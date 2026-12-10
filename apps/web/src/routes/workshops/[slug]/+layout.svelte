@@ -31,7 +31,15 @@
 		<a href="/workshops" class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />All workshops</a>
 		<div class="flex items-center gap-4">
 			<WorkshopLogo workshop={w} size="lg" />
-			<h1 class="text-2xl font-bold sm:text-3xl">{w.name}</h1>
+			<div class="min-w-0 space-y-1">
+				<h1 class="text-2xl font-bold sm:text-3xl">{w.name}</h1>
+				<!-- Tells apart workshops with the same name. -->
+				{#if w.my_role === 'owner'}
+					<p class="text-muted-foreground text-base">by you</p>
+				{:else if w.owner_name}
+					<p class="text-muted-foreground text-base">by {w.owner_name}</p>
+				{/if}
+			</div>
 		</div>
 		<!-- The description belongs to the workshop's identity, under its name;
 		     Overview is kept for tools, instruments and log books. -->

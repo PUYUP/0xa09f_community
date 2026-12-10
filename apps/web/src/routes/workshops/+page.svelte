@@ -63,7 +63,14 @@
 					<Card.Header>
 						<div class="flex items-center gap-3">
 							<WorkshopLogo workshop={w} size="md" />
-							<Card.Title class="text-xl">{w.name}</Card.Title>
+							<div class="min-w-0 space-y-0.5">
+								<Card.Title class="text-xl">{w.name}</Card.Title>
+								{#if w.my_role === 'owner'}
+									<p class="text-muted-foreground text-sm">by you</p>
+								{:else if w.owner_name}
+									<p class="text-muted-foreground text-sm">by {w.owner_name}</p>
+								{/if}
+							</div>
 						</div>
 						{#if w.description}
 							<Card.Description class="line-clamp-2 text-base" title={w.description}>{w.description}</Card.Description>

@@ -298,6 +298,27 @@ func (q *Queries) GetWorkshopOwner(ctx context.Context, workshopID int64) (int64
 	return user_id, err
 }
 
+const getWorkshopOwnerName = `-- name: GetWorkshopOwnerName :one
+SELECT p.display_name, coalesce(p.handle, '')::text AS handle, p.email
+FROM workshop_members o JOIN profiles p ON p.user_id = o.user_id
+WHERE o.workshop_id = $1 AND o.role = 'owner'
+LIMIT 1
+`
+
+type GetWorkshopOwnerNameRow struct {
+	DisplayName string `json:"display_name"`
+	Handle      string `json:"handle"`
+	Email       string `json:"email"`
+}
+
+// The owner's public name parts, for "by ..." under the workshop name.
+func (q *Queries) GetWorkshopOwnerName(ctx context.Context, workshopID int64) (GetWorkshopOwnerNameRow, error) {
+	row := q.db.QueryRow(ctx, getWorkshopOwnerName, workshopID)
+	var i GetWorkshopOwnerNameRow
+	err := row.Scan(&i.DisplayName, &i.Handle, &i.Email)
+	return i, err
+}
+
 const isMemberByEmail = `-- name: IsMemberByEmail :one
 SELECT EXISTS (
     SELECT 1 FROM workshop_members m JOIN profiles p ON p.user_id = m.user_id
@@ -415,24 +436,36 @@ func (q *Queries) ListMyInvitations(ctx context.Context, email string) ([]ListMy
 
 const listMyWorkshops = `-- name: ListMyWorkshops :many
 SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, m.role,
-       (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count
+       (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
+       coalesce(ow.display_name, '')::text AS owner_display_name,
+       coalesce(ow.handle, '')::text AS owner_handle,
+       coalesce(ow.email, '')::text AS owner_email
 FROM workshops w
 JOIN workshop_members m ON m.workshop_id = w.id AND m.user_id = $1
+LEFT JOIN LATERAL (
+    SELECT p.display_name, p.handle, p.email
+    FROM workshop_members o JOIN profiles p ON p.user_id = o.user_id
+    WHERE o.workshop_id = w.id AND o.role = 'owner'
+    LIMIT 1
+) ow ON true
 ORDER BY (m.role = 'owner') DESC, w.name
 `
 
 type ListMyWorkshopsRow struct {
-	ID          int64       `json:"id"`
-	Slug        string      `json:"slug"`
-	Name        string      `json:"name"`
-	Description string      `json:"description"`
-	Visibility  string      `json:"visibility"`
-	CreatedBy   int64       `json:"created_by"`
-	CreatedAt   time.Time   `json:"created_at"`
-	UpdatedAt   time.Time   `json:"updated_at"`
-	LogoKey     pgtype.Text `json:"logo_key"`
-	Role        string      `json:"role"`
-	MemberCount int32       `json:"member_count"`
+	ID               int64       `json:"id"`
+	Slug             string      `json:"slug"`
+	Name             string      `json:"name"`
+	Description      string      `json:"description"`
+	Visibility       string      `json:"visibility"`
+	CreatedBy        int64       `json:"created_by"`
+	CreatedAt        time.Time   `json:"created_at"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+	LogoKey          pgtype.Text `json:"logo_key"`
+	Role             string      `json:"role"`
+	MemberCount      int32       `json:"member_count"`
+	OwnerDisplayName string      `json:"owner_display_name"`
+	OwnerHandle      string      `json:"owner_handle"`
+	OwnerEmail       string      `json:"owner_email"`
 }
 
 func (q *Queries) ListMyWorkshops(ctx context.Context, userID int64) ([]ListMyWorkshopsRow, error) {
@@ -456,6 +489,9 @@ func (q *Queries) ListMyWorkshops(ctx context.Context, userID int64) ([]ListMyWo
 			&i.LogoKey,
 			&i.Role,
 			&i.MemberCount,
+			&i.OwnerDisplayName,
+			&i.OwnerHandle,
+			&i.OwnerEmail,
 		); err != nil {
 			return nil, err
 		}

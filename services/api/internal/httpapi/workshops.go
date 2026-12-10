@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -30,6 +31,24 @@ type workshopResponse struct {
 	LogoURL     *string           `json:"logo_url"` // null: show the initials badge
 	// Only for people who manage members (admins and the owner).
 	PendingInvitations *int32 `json:"pending_invitations,omitempty"`
+	// Who owns it, shown as "by ..." so workshops with the same name can be
+	// told apart. Omitted when the owner has no public name and the caller is
+	// not a member (an email is never shown to outsiders).
+	OwnerName string `json:"owner_name,omitempty"`
+}
+
+// ownerName is the owner's display name, else @handle, else (only for
+// members, who already see emails on the People tab) their email.
+func ownerName(displayName, handle, email string, callerIsMember bool) string {
+	switch {
+	case displayName != "":
+		return displayName
+	case handle != "":
+		return "@" + handle
+	case callerIsMember:
+		return email
+	}
+	return ""
 }
 
 func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) workshopResponse {
@@ -202,6 +221,7 @@ func (s *Server) listMyWorkshops(c *gin.Context) {
 		}, workshop.Role(r.Role))
 		count := r.MemberCount
 		resp.MemberCount = &count
+		resp.OwnerName = ownerName(r.OwnerDisplayName, r.OwnerHandle, r.OwnerEmail, true)
 		out = append(out, resp)
 	}
 	c.JSON(http.StatusOK, gin.H{"workshops": out})
@@ -244,6 +264,13 @@ func (s *Server) getWorkshop(c *gin.Context) {
 		return
 	}
 	resp := s.toWorkshopResponse(wc.w, wc.role)
+	switch owner, err := s.q.GetWorkshopOwnerName(c.Request.Context(), wc.w.ID); {
+	case err == nil:
+		resp.OwnerName = ownerName(owner.DisplayName, owner.Handle, owner.Email, wc.role.Valid())
+	case !errors.Is(err, pgx.ErrNoRows):
+		internalError(c, err)
+		return
+	}
 	if wc.role.Valid() { // shown on the People tab
 		n, err := s.q.CountMembers(c.Request.Context(), wc.w.ID)
 		if err != nil {

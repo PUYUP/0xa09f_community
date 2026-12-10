@@ -96,6 +96,8 @@ export type Workshop = {
 	logo_url: string | null;
 	/** only for people who manage members */
 	pending_invitations?: number;
+	/** Display name, @handle, or (for members) email; omitted if nothing may be shown. */
+	owner_name?: string;
 };
 
 export type WorkshopMember = {

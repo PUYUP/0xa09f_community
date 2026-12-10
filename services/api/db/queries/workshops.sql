@@ -17,10 +17,26 @@ DELETE FROM workshops WHERE id = $1;
 
 -- name: ListMyWorkshops :many
 SELECT w.*, m.role,
-       (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count
+       (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
+       coalesce(ow.display_name, '')::text AS owner_display_name,
+       coalesce(ow.handle, '')::text AS owner_handle,
+       coalesce(ow.email, '')::text AS owner_email
 FROM workshops w
 JOIN workshop_members m ON m.workshop_id = w.id AND m.user_id = $1
+LEFT JOIN LATERAL (
+    SELECT p.display_name, p.handle, p.email
+    FROM workshop_members o JOIN profiles p ON p.user_id = o.user_id
+    WHERE o.workshop_id = w.id AND o.role = 'owner'
+    LIMIT 1
+) ow ON true
 ORDER BY (m.role = 'owner') DESC, w.name;
+
+-- name: GetWorkshopOwnerName :one
+-- The owner's public name parts, for "by ..." under the workshop name.
+SELECT p.display_name, coalesce(p.handle, '')::text AS handle, p.email
+FROM workshop_members o JOIN profiles p ON p.user_id = o.user_id
+WHERE o.workshop_id = $1 AND o.role = 'owner'
+LIMIT 1;
 
 -- ---- members ---------------------------------------------------------------
 
