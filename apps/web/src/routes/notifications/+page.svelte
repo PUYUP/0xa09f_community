@@ -124,8 +124,8 @@
 						<DropdownMenu.Trigger disabled={noneTicked}>
 							{#snippet child({ props })}
 								<Button {...props} variant="outline" class="h-11 text-base" disabled={noneTicked}>
-									<Icon.More data-icon="inline-start" class="size-5" aria-hidden="true" /> Actions
-									<Icon.Expand class="size-4" aria-hidden="true" />
+									Actions
+									<Icon.Expand data-icon="inline-end" class="size-4" aria-hidden="true" />
 								</Button>
 							{/snippet}
 						</DropdownMenu.Trigger>

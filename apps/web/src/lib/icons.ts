@@ -30,7 +30,6 @@ export { default as MarkAllRead } from '@lucide/svelte/icons/check-check';
 export { default as MarkRead } from '@lucide/svelte/icons/mail-open';
 export { default as MarkUnread } from '@lucide/svelte/icons/mail';
 export { default as Overview } from '@lucide/svelte/icons/layout-dashboard';
-export { default as More } from '@lucide/svelte/icons/ellipsis';
 export { default as Owner } from '@lucide/svelte/icons/crown';
 export { default as Password } from '@lucide/svelte/icons/key-round';
 export { default as People } from '@lucide/svelte/icons/users';
