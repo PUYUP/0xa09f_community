@@ -38,9 +38,18 @@
 	{/if}
 
 	<!-- Who can do what: shown to everyone so roles are never a mystery. -->
-	<details class="rounded-lg border p-4 text-base">
-		<summary class="inline-flex cursor-pointer items-center gap-2 font-medium"><Icon.Help class="size-5" aria-hidden="true" />What can each role do?</summary>
-		<ul class="mt-3 space-y-1">
+	<!-- Looks clickable on purpose: chevron, Show/Hide and a hover state. -->
+	<details class="group rounded-lg border text-base">
+		<summary
+			class="hover:bg-muted flex cursor-pointer list-none items-center gap-3 rounded-lg p-4 font-medium group-open:rounded-b-none [&::-webkit-details-marker]:hidden"
+		>
+			<Icon.Help class="size-5 shrink-0" aria-hidden="true" />
+			<span class="flex-1">What can each role do?</span>
+			<span class="font-medium underline underline-offset-4 group-open:hidden">Show details</span>
+			<span class="hidden font-medium underline underline-offset-4 group-open:inline">Hide details</span>
+			<Icon.Expand class="size-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+		</summary>
+		<ul class="space-y-1 border-t px-4 py-3">
 			{#each ROLES as r (r.value)}
 				<li><strong>{r.label}</strong>: {r.description}</li>
 			{/each}

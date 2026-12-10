@@ -13,6 +13,7 @@ export { default as Continue } from '@lucide/svelte/icons/arrow-right';
 export { default as Create } from '@lucide/svelte/icons/plus';
 export { default as Delete } from '@lucide/svelte/icons/trash';
 export { default as Email } from '@lucide/svelte/icons/mail';
+export { default as Expand } from '@lucide/svelte/icons/chevron-down';
 export { default as EmailSettings } from '@lucide/svelte/icons/mail-check';
 export { default as Help } from '@lucide/svelte/icons/circle-question-mark';
 export { default as Hide } from '@lucide/svelte/icons/eye-off';
