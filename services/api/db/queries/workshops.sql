@@ -133,3 +133,26 @@ WHERE workshop_id = $1 AND status = 'pending' AND expires_at > now();
 
 -- name: CountMembers :one
 SELECT count(*)::int FROM workshop_members WHERE workshop_id = $1;
+
+-- ---- discover ------------------------------------------------------------------
+
+-- name: ListDiscoverWorkshops :many
+-- Workshops the viewer may open but is not in: public ones, plus "members"
+-- ones for signed-in people. Never private ones. viewer_id is 0 when signed
+-- out. Newest first.
+SELECT w.*,
+       (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
+       p.display_name AS owner_display_name, p.handle AS owner_handle
+FROM workshops w
+JOIN workshop_members o ON o.workshop_id = w.id AND o.role = 'owner'
+JOIN profiles p ON p.user_id = o.user_id
+WHERE (w.visibility = 'public' OR (w.visibility = 'members' AND sqlc.arg(signed_in)::boolean))
+  AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = sqlc.arg(viewer_id))
+ORDER BY w.created_at DESC, w.id DESC
+LIMIT sqlc.arg(max_rows) OFFSET sqlc.arg(skip_rows);
+
+-- name: CountDiscoverWorkshops :one
+SELECT count(*)::int
+FROM workshops w
+WHERE (w.visibility = 'public' OR (w.visibility = 'members' AND sqlc.arg(signed_in)::boolean))
+  AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = sqlc.arg(viewer_id));

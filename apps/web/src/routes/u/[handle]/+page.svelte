@@ -1,8 +1,7 @@
 <script lang="ts">
 	import * as Icon from '#lib/icons.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import WorkshopLogo from '#lib/components/workshop-logo.svelte';
+	import WorkshopCard from '#lib/components/workshop-card.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -57,19 +56,7 @@
 		{:else}
 			<div class="grid gap-4 sm:grid-cols-2">
 				{#each p.workshops as w (w.slug)}
-					<a href={`/workshops/${w.slug}`} class="block rounded-xl focus-visible:outline-2">
-						<Card.Root class="hover:border-primary/50 h-full transition-colors">
-							<Card.Header>
-								<div class="flex items-center gap-3">
-									<WorkshopLogo workshop={w} size="md" />
-									<Card.Title class="text-xl">{w.name}</Card.Title>
-								</div>
-								{#if w.description}
-									<Card.Description class="line-clamp-2 text-base">{w.description}</Card.Description>
-								{/if}
-							</Card.Header>
-						</Card.Root>
-					</a>
+					<WorkshopCard workshop={w} />
 				{/each}
 			</div>
 		{/if}

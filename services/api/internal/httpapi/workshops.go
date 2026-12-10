@@ -370,7 +370,7 @@ func (s *Server) deleteWorkshop(c *gin.Context) {
 // ---- members -------------------------------------------------------------------
 
 type memberResponse struct {
-	UserID int64 `json:"user_id"`
+	UserID      int64     `json:"user_id"`
 	DisplayName string    `json:"display_name"`
 	Handle      string    `json:"handle"`
 	Role        string    `json:"role"`

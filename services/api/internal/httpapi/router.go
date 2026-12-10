@@ -49,6 +49,7 @@ func (s *Server) Router() *gin.Engine {
 	// Readable without signing in when a workshop is public.
 	v1.GET("/workshops/:slug", s.getWorkshop)
 	v1.GET("/profiles/:handle", s.getPublicProfile)
+	v1.GET("/discover/workshops", s.discoverWorkshops)
 
 	authed := v1.Group("", authn.Required())
 	authed.GET("/me", s.getMe)

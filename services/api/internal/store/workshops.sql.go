@@ -36,6 +36,25 @@ func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
 	return err
 }
 
+const countDiscoverWorkshops = `-- name: CountDiscoverWorkshops :one
+SELECT count(*)::int
+FROM workshops w
+WHERE (w.visibility = 'public' OR (w.visibility = 'members' AND $1::boolean))
+  AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2)
+`
+
+type CountDiscoverWorkshopsParams struct {
+	SignedIn bool  `json:"signed_in"`
+	ViewerID int64 `json:"viewer_id"`
+}
+
+func (q *Queries) CountDiscoverWorkshops(ctx context.Context, arg CountDiscoverWorkshopsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countDiscoverWorkshops, arg.SignedIn, arg.ViewerID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countMembers = `-- name: CountMembers :one
 SELECT count(*)::int FROM workshop_members WHERE workshop_id = $1
 `
@@ -335,6 +354,84 @@ func (q *Queries) IsMemberByEmail(ctx context.Context, arg IsMemberByEmailParams
 	var is_member bool
 	err := row.Scan(&is_member)
 	return is_member, err
+}
+
+const listDiscoverWorkshops = `-- name: ListDiscoverWorkshops :many
+
+SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key,
+       (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
+       p.display_name AS owner_display_name, p.handle AS owner_handle
+FROM workshops w
+JOIN workshop_members o ON o.workshop_id = w.id AND o.role = 'owner'
+JOIN profiles p ON p.user_id = o.user_id
+WHERE (w.visibility = 'public' OR (w.visibility = 'members' AND $1::boolean))
+  AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2)
+ORDER BY w.created_at DESC, w.id DESC
+LIMIT $4 OFFSET $3
+`
+
+type ListDiscoverWorkshopsParams struct {
+	SignedIn bool  `json:"signed_in"`
+	ViewerID int64 `json:"viewer_id"`
+	SkipRows int32 `json:"skip_rows"`
+	MaxRows  int32 `json:"max_rows"`
+}
+
+type ListDiscoverWorkshopsRow struct {
+	ID               int64       `json:"id"`
+	Slug             string      `json:"slug"`
+	Name             string      `json:"name"`
+	Description      string      `json:"description"`
+	Visibility       string      `json:"visibility"`
+	CreatedBy        int64       `json:"created_by"`
+	CreatedAt        time.Time   `json:"created_at"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+	LogoKey          pgtype.Text `json:"logo_key"`
+	MemberCount      int32       `json:"member_count"`
+	OwnerDisplayName string      `json:"owner_display_name"`
+	OwnerHandle      string      `json:"owner_handle"`
+}
+
+// ---- discover ------------------------------------------------------------------
+// Workshops the viewer may open but is not in: public ones, plus "members"
+// ones for signed-in people. Never private ones. viewer_id is 0 when signed
+// out. Newest first.
+func (q *Queries) ListDiscoverWorkshops(ctx context.Context, arg ListDiscoverWorkshopsParams) ([]ListDiscoverWorkshopsRow, error) {
+	rows, err := q.db.Query(ctx, listDiscoverWorkshops,
+		arg.SignedIn,
+		arg.ViewerID,
+		arg.SkipRows,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDiscoverWorkshopsRow{}
+	for rows.Next() {
+		var i ListDiscoverWorkshopsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.Visibility,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.LogoKey,
+			&i.MemberCount,
+			&i.OwnerDisplayName,
+			&i.OwnerHandle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listMembers = `-- name: ListMembers :many

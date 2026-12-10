@@ -47,3 +47,6 @@ export { default as Workshop } from '@lucide/svelte/icons/warehouse';
 export { default as Profile } from '@lucide/svelte/icons/user-round';
 export { default as EditProfile } from '@lucide/svelte/icons/user-round-pen';
 export { default as Joined } from '@lucide/svelte/icons/calendar';
+export { default as Discover } from '@lucide/svelte/icons/compass';
+export { default as Previous } from '@lucide/svelte/icons/chevron-left';
+export { default as Next } from '@lucide/svelte/icons/chevron-right';
