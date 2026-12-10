@@ -30,6 +30,12 @@ export const actions: Actions = {
 		return { update: true, saved: true } satisfies Result;
 	},
 
+	removeLogo: async ({ locals, params, cookies }) => {
+		const r = await tryApi(() => api(locals, `/v1/workshops/${params.slug}/logo`, { method: 'DELETE' }));
+		if (!r.ok) return fail(r.status, { error: r.message } satisfies Result);
+		flash(cookies, 'Logo removed. The initials are shown instead.');
+	},
+
 	delete: async ({ request, locals, params, cookies }) => {
 		const confirmName = field(await request.formData(), 'confirm_name');
 		const r = await tryApi(() =>

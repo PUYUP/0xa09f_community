@@ -27,9 +27,10 @@ type workshopResponse struct {
 	MyRole      *string           `json:"my_role"`     // null when the caller is not a member
 	Permissions []workshop.Action `json:"permissions"` // what the caller may do here
 	MemberCount *int32            `json:"member_count,omitempty"`
+	LogoURL     *string           `json:"logo_url"` // null: show the initials badge
 }
 
-func toWorkshopResponse(w store.Workshop, role workshop.Role) workshopResponse {
+func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) workshopResponse {
 	r := workshopResponse{
 		Slug:        w.Slug,
 		Name:        w.Name,
@@ -39,8 +40,12 @@ func toWorkshopResponse(w store.Workshop, role workshop.Role) workshopResponse {
 		Permissions: role.Permissions(),
 	}
 	if role.Valid() {
-		s := string(role)
-		r.MyRole = &s
+		name := string(role)
+		r.MyRole = &name
+	}
+	if w.LogoKey.Valid {
+		url := s.store.URL(w.LogoKey.String)
+		r.LogoURL = &url
 	}
 	return r
 }
@@ -189,8 +194,9 @@ func (s *Server) listMyWorkshops(c *gin.Context) {
 	}
 	out := make([]workshopResponse, 0, len(rows))
 	for _, r := range rows {
-		resp := toWorkshopResponse(store.Workshop{
+		resp := s.toWorkshopResponse(store.Workshop{
 			Slug: r.Slug, Name: r.Name, Description: r.Description, Visibility: r.Visibility, CreatedAt: r.CreatedAt,
+			LogoKey: r.LogoKey,
 		}, workshop.Role(r.Role))
 		count := r.MemberCount
 		resp.MemberCount = &count
@@ -226,7 +232,7 @@ func (s *Server) createWorkshop(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, toWorkshopResponse(w, workshop.Owner))
+	c.JSON(http.StatusCreated, s.toWorkshopResponse(w, workshop.Owner))
 }
 
 // GET /v1/workshops/:slug
@@ -245,7 +251,7 @@ func (s *Server) getWorkshop(c *gin.Context) {
 			return
 		}
 	}
-	c.JSON(http.StatusOK, toWorkshopResponse(wc.w, wc.role))
+	c.JSON(http.StatusOK, s.toWorkshopResponse(wc.w, wc.role))
 }
 
 // Notification kinds that opening the workshop counts as having seen.
@@ -276,7 +282,7 @@ func (s *Server) updateWorkshop(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, toWorkshopResponse(w, wc.role))
+	c.JSON(http.StatusOK, s.toWorkshopResponse(w, wc.role))
 }
 
 // DELETE /v1/workshops/:slug (owner). Body must repeat the name to confirm.
@@ -318,6 +324,10 @@ func (s *Server) deleteWorkshop(c *gin.Context) {
 	if err != nil {
 		internalError(c, err)
 		return
+	}
+	// The logo belongs to the workshop itself (not community content).
+	if wc.w.LogoKey.Valid {
+		s.deleteQuietly(wc.w.LogoKey.String)
 	}
 	c.Status(http.StatusNoContent)
 }

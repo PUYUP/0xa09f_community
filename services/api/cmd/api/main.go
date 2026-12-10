@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -22,6 +23,7 @@ import (
 	"a09f/api/internal/httpapi"
 	"a09f/api/internal/jobs"
 	"a09f/api/internal/mail"
+	"a09f/api/internal/storage"
 )
 
 func main() {
@@ -75,9 +77,16 @@ func run() error {
 		_ = queue.Stop(stopCtx)
 	}()
 
+	media := storage.New(cfg.S3)
+	if cfg.S3CreateBucket {
+		if err := media.EnsureBucket(ctx); err != nil {
+			return fmt.Errorf("object storage: %w", err)
+		}
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpapi.New(pool, verifier, queue, cfg.FrontendURL).Router(),
+		Handler:           httpapi.New(pool, verifier, queue, media, cfg.FrontendURL).Router(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

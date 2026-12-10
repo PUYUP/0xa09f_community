@@ -53,6 +53,7 @@ smoke: ## End-to-end checks (needs auth, api, web and infra running)
 	python3 scripts/smoke_web_workshops.py
 	python3 scripts/smoke_notifications.py
 	python3 scripts/smoke_web_notifications.py
+	python3 scripts/smoke_logo.py
 
 superuser: ## Create a Django Admin account
 	$(DJANGO) createsuperuser

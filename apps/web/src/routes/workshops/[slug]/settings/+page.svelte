@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LogoUploader from '#lib/components/logo-uploader.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -17,6 +18,15 @@
 <svelte:head><title>Settings · {w.name} · a09f</title></svelte:head>
 
 <div class="max-w-2xl space-y-8">
+	<Card.Root>
+		<Card.Header>
+			<Card.Title class="text-xl">Logo <span class="text-muted-foreground text-base font-normal">(optional)</span></Card.Title>
+		</Card.Header>
+		<Card.Content>
+			<LogoUploader workshop={w} />
+		</Card.Content>
+	</Card.Root>
+
 	<Card.Root>
 		<Card.Header>
 			<Card.Title class="text-xl">General</Card.Title>

@@ -104,3 +104,10 @@ SELECT * FROM workshops WHERE id = $1;
 
 -- name: GetWorkshopOwner :one
 SELECT user_id FROM workshop_members WHERE workshop_id = $1 AND role = 'owner';
+
+-- name: SetWorkshopLogo :one
+-- Returns the previous key so the old file can be removed.
+UPDATE workshops w SET logo_key = $2, updated_at = now()
+FROM (SELECT logo_key AS old_key FROM workshops WHERE id = $1) prev
+WHERE w.id = $1
+RETURNING prev.old_key;

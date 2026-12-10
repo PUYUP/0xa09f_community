@@ -107,6 +107,31 @@ Every content table must reference workshops with `ON DELETE SET NULL`.
 a table other than `workshop_members` and `workshop_invitations` references
 workshops any other way.
 
+## Media uploads (workshop logos first)
+
+Files never pass through the API or the web server:
+
+1. The page asks for a presigned PUT (`POST /v1/workshops/:slug/logo/upload`,
+   admin+). Content type and exact size are part of the signature; the key is
+   `tmp/workshop-logo/<workshop id>/<random>`.
+2. The browser PUTs the file straight to the object store, with progress.
+3. `PUT /v1/workshops/:slug/logo {key}`: the API reads it back, checks the real
+   format (PNG/JPEG/WebP only, never SVG), refuses oversized or decompression-
+   bomb images, centre-crops to a square, writes a 256x256 PNG (no metadata)
+   to `workshops/<id>/logo-<random>.png`, deletes the temporary upload and
+   the previous logo.
+
+Final files are public and cached forever (keys are never reused). Without a
+logo the UI shows the workshop's initials on a colour from the a09f logo.
+
+Development uses SeaweedFS (anonymous read and CORS for `localhost:5173` are
+set in `deploy/`). For production on Cloudflare R2:
+
+- serve the bucket on a custom domain and set `S3_PUBLIC_URL` to it;
+- set `S3_PUBLIC_ENDPOINT` to the R2 S3 endpoint and allow `PUT` from the web
+  origin in the bucket's CORS policy;
+- add a lifecycle rule deleting `tmp/` objects after 1 day (abandoned uploads).
+
 ## Notifications
 
 Modelled on BuddyPress (`bp-notifications`), built in Go

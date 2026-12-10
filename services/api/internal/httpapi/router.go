@@ -14,6 +14,7 @@ import (
 	"a09f/api/internal/authn"
 	"a09f/api/internal/jobs"
 	"a09f/api/internal/notify"
+	"a09f/api/internal/storage"
 	"a09f/api/internal/store"
 )
 
@@ -23,14 +24,15 @@ type Server struct {
 	verifier    *authn.Verifier
 	jobs        *jobs.Client
 	notify      *notify.Notifier
+	store       *storage.Store
 	frontendURL string
 	profiles    profileCache
 }
 
-func New(pool *pgxpool.Pool, verifier *authn.Verifier, jobsClient *jobs.Client, frontendURL string) *Server {
+func New(pool *pgxpool.Pool, verifier *authn.Verifier, jobsClient *jobs.Client, media *storage.Store, frontendURL string) *Server {
 	q := store.New(pool)
 	return &Server{
-		pool: pool, q: q, verifier: verifier, jobs: jobsClient, frontendURL: frontendURL,
+		pool: pool, q: q, verifier: verifier, jobs: jobsClient, store: media, frontendURL: frontendURL,
 		notify: notify.New(q, jobsClient, frontendURL),
 	}
 }
@@ -55,6 +57,9 @@ func (s *Server) Router() *gin.Engine {
 	authed.PATCH("/workshops/:slug", s.updateWorkshop)
 	authed.DELETE("/workshops/:slug", s.deleteWorkshop)
 	authed.POST("/workshops/:slug/transfer", s.transferOwnership)
+	authed.POST("/workshops/:slug/logo/upload", s.presignWorkshopLogo)
+	authed.PUT("/workshops/:slug/logo", s.setWorkshopLogo)
+	authed.DELETE("/workshops/:slug/logo", s.deleteWorkshopLogo)
 
 	authed.GET("/workshops/:slug/members", s.listMembers)
 	authed.PATCH("/workshops/:slug/members/:user_id", s.changeMemberRole)

@@ -92,6 +92,8 @@ export type Workshop = {
 	my_role: Role | null;
 	permissions: Permission[];
 	member_count?: number;
+	/** null: show the initials badge */
+	logo_url: string | null;
 };
 
 export type WorkshopMember = {

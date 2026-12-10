@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WorkshopLogo from '#lib/components/workshop-logo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { page } from '$app/state';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -20,7 +21,10 @@
 <div class="space-y-6">
 	<header class="space-y-3">
 		<a href="/workshops" class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />All workshops</a>
-		<h1 class="text-3xl font-bold">{w.name}</h1>
+		<div class="flex items-center gap-4">
+			<WorkshopLogo workshop={w} size="lg" />
+			<h1 class="text-3xl font-bold">{w.name}</h1>
+		</div>
 		<div class="flex flex-wrap items-center gap-2 text-sm">
 			{#if w.my_role}
 				<Badge>You are {roleLabel(w.my_role).toLowerCase()}</Badge>

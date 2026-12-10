@@ -6,6 +6,10 @@
         { "accessKey": "a09f-dev-access", "secretKey": "a09f-dev-secret-change-me" }
       ],
       "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    },
+    {
+      "name": "anonymous",
+      "actions": ["Read:a09f-media"]
     }
   ]
 }

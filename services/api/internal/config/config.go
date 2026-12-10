@@ -6,6 +6,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"a09f/api/internal/storage"
 )
 
 type Config struct {
@@ -18,6 +20,9 @@ type Config struct {
 	// Public URL of the web app, used in links inside emails.
 	FrontendURL string
 	SMTP        SMTP
+	S3          storage.Config
+	// Create the bucket at start-up when missing (development only).
+	S3CreateBucket bool
 }
 
 // SMTP reuses the auth service's variable names so both send through the
@@ -43,6 +48,16 @@ func Load() (Config, error) {
 		JWTAudience:      get("JWT_AUDIENCE", "a09f-api"),
 		Debug:            isTrue(get("API_DEBUG", get("DJANGO_DEBUG", "false"))),
 		FrontendURL:      strings.TrimRight(get("FRONTEND_URL", "http://localhost:5173"), "/"),
+		S3: storage.Config{
+			Endpoint:       get("S3_ENDPOINT", "http://localhost:8333"),
+			PublicEndpoint: get("S3_PUBLIC_ENDPOINT", ""),
+			PublicURL:      get("S3_PUBLIC_URL", ""),
+			Region:         get("S3_REGION", "auto"),
+			Bucket:         get("S3_BUCKET", "a09f-media"),
+			AccessKey:      get("S3_ACCESS_KEY", ""),
+			SecretKey:      get("S3_SECRET_KEY", ""),
+		},
+		S3CreateBucket: isTrue(get("S3_CREATE_BUCKET", "false")),
 		SMTP: SMTP{
 			Host:     get("EMAIL_HOST", "localhost"),
 			Port:     port,

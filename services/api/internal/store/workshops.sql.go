@@ -76,7 +76,7 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 const createWorkshop = `-- name: CreateWorkshop :one
 INSERT INTO workshops (slug, name, description, visibility, created_by)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at
+RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key
 `
 
 type CreateWorkshopParams struct {
@@ -105,6 +105,7 @@ func (q *Queries) CreateWorkshop(ctx context.Context, arg CreateWorkshopParams) 
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LogoKey,
 	)
 	return i, err
 }
@@ -222,7 +223,7 @@ func (q *Queries) GetPendingInvitation(ctx context.Context, arg GetPendingInvita
 }
 
 const getWorkshopByID = `-- name: GetWorkshopByID :one
-SELECT id, slug, name, description, visibility, created_by, created_at, updated_at FROM workshops WHERE id = $1
+SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key FROM workshops WHERE id = $1
 `
 
 func (q *Queries) GetWorkshopByID(ctx context.Context, id int64) (Workshop, error) {
@@ -237,12 +238,13 @@ func (q *Queries) GetWorkshopByID(ctx context.Context, id int64) (Workshop, erro
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LogoKey,
 	)
 	return i, err
 }
 
 const getWorkshopBySlug = `-- name: GetWorkshopBySlug :one
-SELECT id, slug, name, description, visibility, created_by, created_at, updated_at FROM workshops WHERE slug = $1
+SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key FROM workshops WHERE slug = $1
 `
 
 func (q *Queries) GetWorkshopBySlug(ctx context.Context, slug string) (Workshop, error) {
@@ -257,6 +259,7 @@ func (q *Queries) GetWorkshopBySlug(ctx context.Context, slug string) (Workshop,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LogoKey,
 	)
 	return i, err
 }
@@ -388,7 +391,7 @@ func (q *Queries) ListMyInvitations(ctx context.Context, email string) ([]ListMy
 }
 
 const listMyWorkshops = `-- name: ListMyWorkshops :many
-SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, m.role,
+SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, m.role,
        (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count
 FROM workshops w
 JOIN workshop_members m ON m.workshop_id = w.id AND m.user_id = $1
@@ -396,16 +399,17 @@ ORDER BY (m.role = 'owner') DESC, w.name
 `
 
 type ListMyWorkshopsRow struct {
-	ID          int64     `json:"id"`
-	Slug        string    `json:"slug"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	Visibility  string    `json:"visibility"`
-	CreatedBy   int64     `json:"created_by"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	Role        string    `json:"role"`
-	MemberCount int32     `json:"member_count"`
+	ID          int64       `json:"id"`
+	Slug        string      `json:"slug"`
+	Name        string      `json:"name"`
+	Description string      `json:"description"`
+	Visibility  string      `json:"visibility"`
+	CreatedBy   int64       `json:"created_by"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+	LogoKey     pgtype.Text `json:"logo_key"`
+	Role        string      `json:"role"`
+	MemberCount int32       `json:"member_count"`
 }
 
 func (q *Queries) ListMyWorkshops(ctx context.Context, userID int64) ([]ListMyWorkshopsRow, error) {
@@ -426,6 +430,7 @@ func (q *Queries) ListMyWorkshops(ctx context.Context, userID int64) ([]ListMyWo
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.LogoKey,
 			&i.Role,
 			&i.MemberCount,
 		); err != nil {
@@ -549,11 +554,31 @@ func (q *Queries) SetMemberRole(ctx context.Context, arg SetMemberRoleParams) er
 	return err
 }
 
+const setWorkshopLogo = `-- name: SetWorkshopLogo :one
+UPDATE workshops w SET logo_key = $2, updated_at = now()
+FROM (SELECT logo_key AS old_key FROM workshops WHERE id = $1) prev
+WHERE w.id = $1
+RETURNING prev.old_key
+`
+
+type SetWorkshopLogoParams struct {
+	ID      int64       `json:"id"`
+	LogoKey pgtype.Text `json:"logo_key"`
+}
+
+// Returns the previous key so the old file can be removed.
+func (q *Queries) SetWorkshopLogo(ctx context.Context, arg SetWorkshopLogoParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, setWorkshopLogo, arg.ID, arg.LogoKey)
+	var old_key pgtype.Text
+	err := row.Scan(&old_key)
+	return old_key, err
+}
+
 const updateWorkshop = `-- name: UpdateWorkshop :one
 UPDATE workshops
 SET name = $2, description = $3, visibility = $4, updated_at = now()
 WHERE id = $1
-RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at
+RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key
 `
 
 type UpdateWorkshopParams struct {
@@ -580,6 +605,7 @@ func (q *Queries) UpdateWorkshop(ctx context.Context, arg UpdateWorkshopParams) 
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LogoKey,
 	)
 	return i, err
 }

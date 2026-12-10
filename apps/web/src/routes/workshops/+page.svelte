@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WorkshopLogo from '#lib/components/workshop-logo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -97,7 +98,10 @@
 				     in a row line up whatever the description length. -->
 				<Card.Root class="hover:border-primary/50 flex h-full flex-col transition-colors">
 					<Card.Header>
-						<Card.Title class="text-xl">{w.name}</Card.Title>
+						<div class="flex items-center gap-3">
+							<WorkshopLogo workshop={w} size="md" />
+							<Card.Title class="text-xl">{w.name}</Card.Title>
+						</div>
 						{#if w.description}
 							<Card.Description class="line-clamp-2 text-base" title={w.description}>{w.description}</Card.Description>
 						{:else}
