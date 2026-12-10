@@ -7,6 +7,7 @@ your own. There is no join: membership is by invitation only.
 """
 
 import os
+import re
 import secrets
 import sys
 
@@ -67,7 +68,8 @@ st, _, html = vb.get("/workshops/discover?page=9999")
 check("a page past the end offers the first page", st == 200 and "Go to the first page" in html, st)
 
 st, _, html = anon.get("/")
-check("signed out: the home page and header lead to Discover", html.count('href="/workshops/discover"') >= 2 and "Discover workshops" in html, st)
+check("signed out: the home page leads to Discover", 'href="/workshops/discover"' in html and "Discover workshops" in html, st)
+check("...and the header has just Log in and Sign up", re.search(r"<header.*?</header>", html, re.S) and "/workshops" not in re.search(r"<header.*?</header>", html, re.S).group(0), st)
 st, _, html = vb.get("/")
 check("signed in: the home page offers Discover too", 'href="/workshops/discover"' in html, st)
 st, _, html = anon.get("/workshops/discover")

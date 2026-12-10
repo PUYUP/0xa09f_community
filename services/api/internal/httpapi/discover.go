@@ -13,10 +13,11 @@ import (
 const discoverPerPage = 24
 
 type discoverQuery struct {
-	Page int32 `form:"page" binding:"omitempty,min=1,max=10000"`
+	Page int32  `form:"page" binding:"omitempty,min=1,max=10000"`
+	Q    string `form:"q"` // full-text search, see searchQuery
 }
 
-// GET /v1/discover/workshops?page=N: workshops to look around in. Readable
+// GET /v1/discover/workshops?q=...&page=N: workshops to look around in. Readable
 // signed out (public ones only). There is no "join": people become members
 // by being invited by the workshop.
 func (s *Server) discoverWorkshops(c *gin.Context) {
@@ -29,14 +30,15 @@ func (s *Server) discoverWorkshops(c *gin.Context) {
 		in.Page = 1
 	}
 	viewer, signedIn := authn.FromContext(c)
+	query := searchQuery(in.Q)
 	ctx := c.Request.Context()
-	total, err := s.q.CountDiscoverWorkshops(ctx, store.CountDiscoverWorkshopsParams{SignedIn: signedIn, ViewerID: viewer.UserID})
+	total, err := s.q.CountDiscoverWorkshops(ctx, store.CountDiscoverWorkshopsParams{SignedIn: signedIn, ViewerID: viewer.UserID, Query: query})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
 	rows, err := s.q.ListDiscoverWorkshops(ctx, store.ListDiscoverWorkshopsParams{
-		SignedIn: signedIn, ViewerID: viewer.UserID,
+		SignedIn: signedIn, ViewerID: viewer.UserID, Query: query,
 		MaxRows: discoverPerPage, SkipRows: (in.Page - 1) * discoverPerPage,
 	})
 	if err != nil {

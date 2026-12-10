@@ -195,7 +195,8 @@ func createWorkshop(ctx context.Context, q *store.Queries, owner int64, name, de
 // GET /v1/workshops: the caller's workshops.
 func (s *Server) listMyWorkshops(c *gin.Context) {
 	p, _ := authn.FromContext(c)
-	rows, err := s.q.ListMyWorkshops(c.Request.Context(), p.UserID)
+	// ?q= searches names and descriptions (see searchQuery).
+	rows, err := s.q.ListMyWorkshops(c.Request.Context(), store.ListMyWorkshopsParams{UserID: p.UserID, Query: searchQuery(c.Query("q"))})
 	if err != nil {
 		internalError(c, err)
 		return

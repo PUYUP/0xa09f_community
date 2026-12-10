@@ -3,13 +3,14 @@ import { api, tryApi, type MyInvitation, type Workshop } from '#lib/server/api.j
 import { flash } from '#lib/server/flash.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.accessToken) redirect(303, '/login');
+	const q = url.searchParams.get('q')?.trim().slice(0, 200) ?? '';
 	const [mine, invites] = await Promise.all([
-		api<{ workshops: Workshop[] }>(locals, '/v1/workshops'),
+		api<{ workshops: Workshop[] }>(locals, `/v1/workshops${q ? `?q=${encodeURIComponent(q)}` : ''}`),
 		api<{ invitations: MyInvitation[] }>(locals, '/v1/invitations')
 	]);
-	return { workshops: mine.workshops, invitations: invites.invitations };
+	return { workshops: mine.workshops, invitations: invites.invitations, q };
 };
 
 export const actions: Actions = {

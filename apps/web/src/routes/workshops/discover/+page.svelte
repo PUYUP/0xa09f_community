@@ -3,10 +3,18 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import WorkshopCard from '#lib/components/workshop-card.svelte';
 	import WorkshopsHeader from '#lib/components/workshops-header.svelte';
+	import SearchSummary from '#lib/components/search-summary.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	const href = (n: number) => (n === 1 ? '/workshops/discover' : `/workshops/discover?page=${n}`);
+	// Page links keep the search.
+	const href = (n: number) => {
+		const p = new URLSearchParams();
+		if (data.q) p.set('q', data.q);
+		if (n > 1) p.set('page', String(n));
+		const s = p.toString();
+		return s ? `/workshops/discover?${s}` : '/workshops/discover';
+	};
 </script>
 
 <svelte:head><title>Discover workshops{data.page > 1 ? ` · page ${data.page}` : ''} · a09f</title></svelte:head>
@@ -14,11 +22,17 @@
 <div class="space-y-8">
 	<WorkshopsHeader signedIn={data.signedIn} />
 
-	<p class="text-muted-foreground text-base sm:text-lg">
-		Look around other people's workshops. To work in one, ask its owner to invite you.
-	</p>
+	{#if data.q}
+		<SearchSummary q={data.q} total={data.total} clearHref="/workshops/discover" />
+	{:else}
+		<p class="text-muted-foreground text-base sm:text-lg">
+			Look around other people's workshops. To work in one, ask its owner to invite you.
+		</p>
+	{/if}
 
-	{#if data.workshops.length === 0}
+	{#if data.workshops.length === 0 && data.q && data.page === 1}
+		<!-- SearchSummary already says nothing matched. -->
+	{:else if data.workshops.length === 0}
 		<p class="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-base">
 			{#if data.page > 1}
 				There is nothing on this page. <a class="underline" href={href(1)}>Go to the first page</a>.

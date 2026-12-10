@@ -41,15 +41,17 @@ SELECT count(*)::int
 FROM workshops w
 WHERE (w.visibility = 'public' OR (w.visibility = 'members' AND $1::boolean))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2)
+  AND ($3::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', $3::text))
 `
 
 type CountDiscoverWorkshopsParams struct {
-	SignedIn bool  `json:"signed_in"`
-	ViewerID int64 `json:"viewer_id"`
+	SignedIn bool   `json:"signed_in"`
+	ViewerID int64  `json:"viewer_id"`
+	Query    string `json:"query"`
 }
 
 func (q *Queries) CountDiscoverWorkshops(ctx context.Context, arg CountDiscoverWorkshopsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countDiscoverWorkshops, arg.SignedIn, arg.ViewerID)
+	row := q.db.QueryRow(ctx, countDiscoverWorkshops, arg.SignedIn, arg.ViewerID, arg.Query)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -366,15 +368,17 @@ JOIN workshop_members o ON o.workshop_id = w.id AND o.role = 'owner'
 JOIN profiles p ON p.user_id = o.user_id
 WHERE (w.visibility = 'public' OR (w.visibility = 'members' AND $1::boolean))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2)
-ORDER BY w.created_at DESC, w.id DESC
-LIMIT $4 OFFSET $3
+  AND ($3::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', $3::text))
+ORDER BY CASE WHEN $3::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.description), to_tsquery('english', $3::text)) END DESC, w.created_at DESC, w.id DESC
+LIMIT $5 OFFSET $4
 `
 
 type ListDiscoverWorkshopsParams struct {
-	SignedIn bool  `json:"signed_in"`
-	ViewerID int64 `json:"viewer_id"`
-	SkipRows int32 `json:"skip_rows"`
-	MaxRows  int32 `json:"max_rows"`
+	SignedIn bool   `json:"signed_in"`
+	ViewerID int64  `json:"viewer_id"`
+	Query    string `json:"query"`
+	SkipRows int32  `json:"skip_rows"`
+	MaxRows  int32  `json:"max_rows"`
 }
 
 type ListDiscoverWorkshopsRow struct {
@@ -395,11 +399,13 @@ type ListDiscoverWorkshopsRow struct {
 // ---- discover ------------------------------------------------------------------
 // Workshops the viewer may open but is not in: public ones, plus "members"
 // ones for signed-in people. Never private ones. viewer_id is 0 when signed
-// out. Newest first.
+// out. query is a tsquery built by searchQuery() (” lists everything).
+// Best match first when searching, otherwise newest first.
 func (q *Queries) ListDiscoverWorkshops(ctx context.Context, arg ListDiscoverWorkshopsParams) ([]ListDiscoverWorkshopsRow, error) {
 	rows, err := q.db.Query(ctx, listDiscoverWorkshops,
 		arg.SignedIn,
 		arg.ViewerID,
+		arg.Query,
 		arg.SkipRows,
 		arg.MaxRows,
 	)
@@ -541,8 +547,14 @@ LEFT JOIN LATERAL (
     WHERE o.workshop_id = w.id AND o.role = 'owner'
     LIMIT 1
 ) ow ON true
-ORDER BY (m.role = 'owner') DESC, w.name
+WHERE ($2::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', $2::text))
+ORDER BY CASE WHEN $2::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.description), to_tsquery('english', $2::text)) END DESC, (m.role = 'owner') DESC, w.name
 `
+
+type ListMyWorkshopsParams struct {
+	UserID int64  `json:"user_id"`
+	Query  string `json:"query"`
+}
 
 type ListMyWorkshopsRow struct {
 	ID               int64       `json:"id"`
@@ -560,8 +572,9 @@ type ListMyWorkshopsRow struct {
 	OwnerHandle      string      `json:"owner_handle"`
 }
 
-func (q *Queries) ListMyWorkshops(ctx context.Context, userID int64) ([]ListMyWorkshopsRow, error) {
-	rows, err := q.db.Query(ctx, listMyWorkshops, userID)
+// query is a tsquery built by searchQuery() (” lists everything).
+func (q *Queries) ListMyWorkshops(ctx context.Context, arg ListMyWorkshopsParams) ([]ListMyWorkshopsRow, error) {
+	rows, err := q.db.Query(ctx, listMyWorkshops, arg.UserID, arg.Query)
 	if err != nil {
 		return nil, err
 	}

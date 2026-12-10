@@ -52,7 +52,6 @@
 			<nav class="flex items-center gap-1 sm:gap-2">
 				{#if data.me}
 					{@const unread = data.unreadNotifications ?? 0}
-					<Button href="/workshops" variant="ghost" size="lg"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Workshops</Button>
 					<a
 						href="/notifications"
 						class="hover:bg-muted relative inline-flex size-11 items-center justify-center rounded-lg"
@@ -85,6 +84,10 @@
 										<span class="block truncate text-sm">{data.me.email}</span>
 									</DropdownMenu.Label>
 									<DropdownMenu.Separator />
+									<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto('/workshops')}>
+										<Icon.Workshop class="size-5" aria-hidden="true" /> My workshops
+									</DropdownMenu.Item>
+									<DropdownMenu.Separator />
 									<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto('/settings/profile')}>
 										<Icon.Profile class="size-5" aria-hidden="true" /> Your profile
 									</DropdownMenu.Item>
@@ -102,11 +105,8 @@
 						{/if}
 					</form>
 				{:else}
-					<Button href="/workshops/discover" variant="ghost" size="lg"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Workshops</Button>
 					<Button href="/login" variant="ghost" size="lg"><Icon.LogIn data-icon="inline-start" class="size-5" aria-hidden="true" /> Log in</Button>
-					<!-- Phones have room for two buttons: newcomers find "Join for free" on
-					     the home page and "Create an account" on the login page. -->
-					<Button href="/signup" size="lg" class="hidden sm:inline-flex"><Icon.SignUp data-icon="inline-start" class="size-5" aria-hidden="true" /> Sign up</Button>
+					<Button href="/signup" size="lg"><Icon.SignUp data-icon="inline-start" class="size-5" aria-hidden="true" /> Sign up</Button>
 				{/if}
 			</nav>
 		</div>

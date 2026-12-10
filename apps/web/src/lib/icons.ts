@@ -50,3 +50,5 @@ export { default as Joined } from '@lucide/svelte/icons/calendar';
 export { default as Discover } from '@lucide/svelte/icons/compass';
 export { default as Previous } from '@lucide/svelte/icons/chevron-left';
 export { default as Next } from '@lucide/svelte/icons/chevron-right';
+export { default as Search } from '@lucide/svelte/icons/search';
+export { default as ClearSearch } from '@lucide/svelte/icons/search-x';

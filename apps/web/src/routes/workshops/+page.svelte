@@ -2,6 +2,7 @@
 	import { personName } from '#lib/people.js';
 	import WorkshopCard from '#lib/components/workshop-card.svelte';
 	import WorkshopsHeader from '#lib/components/workshops-header.svelte';
+	import SearchSummary from '#lib/components/search-summary.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -24,7 +25,10 @@
 		<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>
 	{/if}
 
-	{#if data.invitations.length}
+	<SearchSummary q={data.q} total={data.workshops.length} clearHref="/workshops" />
+
+	<!-- While searching, show only the results. -->
+	{#if data.invitations.length && !data.q}
 		<section class="space-y-3" aria-labelledby="invites-heading">
 			<h2 id="invites-heading" class="text-xl font-semibold">Invitations for you</h2>
 			{#each data.invitations as inv (inv.id)}
@@ -57,10 +61,12 @@
 		{#each data.workshops as w (w.slug)}
 			<WorkshopCard workshop={w} />
 		{:else}
-			<p class="text-muted-foreground">
-				You are not in any workshop yet. <a class="underline" href="/workshops/new">Create one</a> or
-				<a class="underline" href="/workshops/discover">look around</a>.
-			</p>
+			{#if !data.q}
+				<p class="text-muted-foreground">
+					You are not in any workshop yet. <a class="underline" href="/workshops/new">Create one</a> or
+					<a class="underline" href="/workshops/discover">look around</a>.
+				</p>
+			{/if}
 		{/each}
 	</section>
 </div>

@@ -7,6 +7,9 @@ type DiscoverPage = { workshops: Workshop[]; page: number; per_page: number; tot
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const n = Number(url.searchParams.get('page') ?? '1');
 	const page = Number.isInteger(n) && n >= 1 && n <= 10000 ? n : 1;
-	const r = await api<DiscoverPage>(locals, `/v1/discover/workshops?page=${page}`);
-	return { ...r, signedIn: Boolean(locals.accessToken), pages: Math.max(1, Math.ceil(r.total / r.per_page)) };
+	const q = url.searchParams.get('q')?.trim().slice(0, 200) ?? '';
+	const params = new URLSearchParams({ page: String(page) });
+	if (q) params.set('q', q);
+	const r = await api<DiscoverPage>(locals, `/v1/discover/workshops?${params}`);
+	return { ...r, q, signedIn: Boolean(locals.accessToken), pages: Math.max(1, Math.ceil(r.total / r.per_page)) };
 };
