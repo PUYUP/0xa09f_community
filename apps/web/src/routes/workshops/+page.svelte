@@ -93,14 +93,18 @@
 	<section class="grid gap-4 sm:grid-cols-2" aria-label="Your workshops">
 		{#each data.workshops as w (w.slug)}
 			<a href={`/workshops/${w.slug}`} class="block rounded-xl focus-visible:outline-2">
-				<Card.Root class="hover:border-primary/50 h-full transition-colors">
+				<!-- Column layout + mt-auto: the badges always sit at the bottom, so cards
+				     in a row line up whatever the description length. -->
+				<Card.Root class="hover:border-primary/50 flex h-full flex-col transition-colors">
 					<Card.Header>
 						<Card.Title class="text-xl">{w.name}</Card.Title>
 						{#if w.description}
-							<Card.Description class="line-clamp-2 text-base">{w.description}</Card.Description>
+							<Card.Description class="line-clamp-2 text-base" title={w.description}>{w.description}</Card.Description>
+						{:else}
+							<Card.Description class="text-base italic">No description provided</Card.Description>
 						{/if}
 					</Card.Header>
-					<Card.Content class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
+					<Card.Content class="text-muted-foreground mt-auto flex flex-wrap items-center gap-2 text-sm">
 						{#if w.my_role}<Badge>{roleLabel(w.my_role)}</Badge>{/if}
 						<Badge variant="outline">{visibilityLabel(w.visibility)}</Badge>
 						<span>{w.member_count} {w.member_count === 1 ? 'person' : 'people'}</span>

@@ -12,6 +12,11 @@
 <div class="space-y-6">
 	{#if w.description}
 		<p class="max-w-3xl text-lg whitespace-pre-line">{w.description}</p>
+	{:else}
+		<p class="text-muted-foreground text-lg italic">
+			No description provided{#if w.permissions.includes('edit_settings')}.
+				<a class="not-italic underline" href={`/workshops/${w.slug}/settings`}>Add one in Settings</a>{/if}
+		</p>
 	{/if}
 
 	<Card.Root class="border-dashed">
