@@ -2,10 +2,15 @@
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+	// Keep the current tab across form actions: "?/bulk" alone would drop
+	// ?filter=all and reload the Unread list after deleting on the All tab.
+	const act = (name: string) => (data.filter === 'all' ? `?filter=all&/${name}` : `?/${name}`);
+
 	const tabs = [
 		{ value: 'unread', label: 'Unread', href: '/notifications', icon: Icon.Inbox },
 		{ value: 'all', label: 'All', href: '/notifications?filter=all', icon: Icon.List }
@@ -19,7 +24,7 @@
 		<h1 class="text-3xl font-bold">Notifications</h1>
 		<div class="flex flex-wrap gap-2">
 			{#if data.unreadCount > 0}
-				<form method="POST" action="?/readAll" use:enhance>
+				<form method="POST" action={act('readAll')} use:enhance>
 					<Button type="submit" variant="outline" size="lg" class="h-11 text-base"><Icon.MarkAllRead data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark all as read</Button>
 				</form>
 			{/if}
@@ -52,7 +57,7 @@
 		</p>
 	{:else}
 		<!-- One form for the checkboxes and bulk buttons (works without JavaScript). -->
-		<form id="bulk" method="POST" action="?/bulk" use:enhance></form>
+		<form id="bulk" method="POST" action={act('bulk')} use:enhance></form>
 
 		<ul class="divide-y rounded-lg border">
 			{#each data.notifications as n (n.ids.join(','))}
@@ -86,7 +91,19 @@
 			<span class="text-muted-foreground text-base">With the ticked ones:</span>
 			<Button type="submit" form="bulk" name="action" value="read" variant="outline" class="h-11 text-base"><Icon.MarkRead data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark as read</Button>
 			<Button type="submit" form="bulk" name="action" value="unread" variant="outline" class="h-11 text-base"><Icon.MarkUnread data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark as unread</Button>
-			<Button type="submit" form="bulk" name="action" value="delete" variant="outline" class="text-destructive h-11 text-base"><Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Delete</Button>
+			<ConfirmSubmit
+				form="bulk"
+				name="action"
+				value="delete"
+				title="Delete the ticked notifications?"
+				description="They are removed for good. This does not undo anything they were about."
+				confirmLabel="Delete"
+				confirmIcon={Icon.Delete}
+				destructive
+				class="text-destructive h-11 text-base"
+			>
+				<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Delete
+			</ConfirmSubmit>
 		</div>
 	{/if}
 </div>
