@@ -31,7 +31,7 @@
 <svelte:head><title>People · {w.name} · a09f</title></svelte:head>
 
 <div class="space-y-8">
-	<section aria-label="Members">
+	<section class="space-y-4" aria-label="Members">
 		<ul class="divide-y rounded-lg border">
 			{#each data.members as m (m.user_id)}
 				<li class="flex flex-wrap items-center justify-between gap-3 p-4">

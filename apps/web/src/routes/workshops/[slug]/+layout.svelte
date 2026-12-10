@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { compactCount } from '#lib/format.js';
 	import WorkshopLogo from '#lib/components/workshop-logo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { page } from '$app/state';
@@ -12,7 +13,14 @@
 	const tabs = $derived(
 		[
 			{ href: base, label: 'Overview', icon: Icon.Overview, show: true },
-			{ href: `${base}/members`, label: 'People', icon: Icon.People, show: !!w.my_role },
+			{ href: `${base}/members`, label: 'People', icon: Icon.People, count: w.member_count, show: !!w.my_role },
+			{
+				href: `${base}/invitations`,
+				label: 'Invitations',
+				icon: Icon.Email,
+				badge: w.pending_invitations,
+				show: w.permissions.includes('manage_members')
+			},
 			{ href: `${base}/settings`, label: 'Settings', icon: Icon.Settings, show: w.permissions.includes('edit_settings') }
 		].filter((t) => t.show)
 	);
@@ -25,6 +33,13 @@
 			<WorkshopLogo workshop={w} size="lg" />
 			<h1 class="text-2xl font-bold sm:text-3xl">{w.name}</h1>
 		</div>
+		<!-- The description belongs to the workshop's identity, under its name;
+		     Overview is kept for tools, instruments and log books. -->
+		{#if w.description}
+			<p class="text-muted-foreground max-w-3xl text-base whitespace-pre-line sm:text-lg">{w.description}</p>
+		{:else if w.permissions.includes('edit_settings')}
+			<a href={`/workshops/${w.slug}/settings`} class="text-muted-foreground inline-block text-base underline">Add a description</a>
+		{/if}
 		<div class="flex flex-wrap items-center gap-2 text-sm">
 			{#if w.my_role}
 				<Badge>You are {roleLabel(w.my_role).toLowerCase()}</Badge>
@@ -42,12 +57,23 @@
 				<a
 					href={tab.href}
 					aria-current={active ? 'page' : undefined}
-					class="inline-flex flex-1 flex-col items-center gap-1 border-b-2 px-3 py-2 text-sm font-medium sm:flex-none sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-base {active
+					class="inline-flex flex-1 flex-col items-center gap-1 border-b-2 px-1.5 py-2 text-sm font-medium sm:flex-none sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-base {active
 						? 'border-primary text-foreground'
 						: 'text-muted-foreground hover:text-foreground border-transparent'}"
 				>
-					<tab.icon class="size-5" aria-hidden="true" />
-					{tab.label}
+					<!-- A count sits on the icon's corner (like the bell), so it never widens the tab. -->
+					<span class={["relative inline-flex", "badge" in tab && tab.badge && "sm:mr-2"]}>
+						<tab.icon class="size-5" aria-hidden="true" />
+						{#if 'badge' in tab && tab.badge}
+							<span
+								class="bg-destructive absolute -top-2 -right-2.5 min-w-4.5 rounded-full px-1 text-center text-[11px] leading-4.5 font-bold text-white"
+								aria-hidden="true">{tab.badge > 99 ? '99+' : tab.badge}</span
+							>
+						{/if}
+					</span>
+					<span>
+						{tab.label}{#if 'count' in tab && tab.count}&nbsp;<span class="text-muted-foreground font-normal">{compactCount(tab.count)}</span>{/if}{#if 'badge' in tab && tab.badge}<span class="sr-only">&nbsp;({tab.badge} pending)</span>{/if}
+					</span>
 				</a>
 			{/each}
 		</nav>

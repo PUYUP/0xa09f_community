@@ -8,7 +8,7 @@ function field(data: FormData, key: string) {
 	return typeof v === 'string' ? v.trim() : '';
 }
 
-/** What the invite dialog reads back (error, the typed email, success). */
+/** What the invite card reads back (error, the typed email, success). */
 export type InviteResult = { invite: true; email?: string; invited?: string; error?: string };
 
 /** Leave the workshop (any role except owner). Content you made stays. */

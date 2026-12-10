@@ -36,6 +36,29 @@ func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
 	return err
 }
 
+const countMembers = `-- name: CountMembers :one
+SELECT count(*)::int FROM workshop_members WHERE workshop_id = $1
+`
+
+func (q *Queries) CountMembers(ctx context.Context, workshopID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countMembers, workshopID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countPendingInvitations = `-- name: CountPendingInvitations :one
+SELECT count(*)::int FROM workshop_invitations
+WHERE workshop_id = $1 AND status = 'pending' AND expires_at > now()
+`
+
+func (q *Queries) CountPendingInvitations(ctx context.Context, workshopID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countPendingInvitations, workshopID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createInvitation = `-- name: CreateInvitation :one
 
 INSERT INTO workshop_invitations (workshop_id, email, role, invited_by)

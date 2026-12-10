@@ -111,3 +111,10 @@ UPDATE workshops w SET logo_key = $2, updated_at = now()
 FROM (SELECT logo_key AS old_key FROM workshops WHERE id = $1) prev
 WHERE w.id = $1
 RETURNING prev.old_key;
+
+-- name: CountPendingInvitations :one
+SELECT count(*)::int FROM workshop_invitations
+WHERE workshop_id = $1 AND status = 'pending' AND expires_at > now();
+
+-- name: CountMembers :one
+SELECT count(*)::int FROM workshop_members WHERE workshop_id = $1;

@@ -94,6 +94,8 @@ export type Workshop = {
 	member_count?: number;
 	/** null: show the initials badge */
 	logo_url: string | null;
+	/** only for people who manage members */
+	pending_invitations?: number;
 };
 
 export type WorkshopMember = {

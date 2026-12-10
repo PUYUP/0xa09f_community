@@ -1,11 +1,21 @@
-import { fail } from '@sveltejs/kit';
-import { api, tryApi } from '#lib/server/api.js';
+import { fail, redirect } from '@sveltejs/kit';
+import { api, rethrowAsPageError, tryApi, type WorkshopMember } from '#lib/server/api.js';
 import { flash } from '#lib/server/flash.js';
-import { inviteToWorkshop, leaveWorkshop } from '#lib/server/workshop-actions.js';
+import { leaveWorkshop } from '#lib/server/workshop-actions.js';
 import { roleLabel, type Role } from '#lib/workshop-roles.js';
-import type { Actions } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 
-// The member list and counts are loaded by +layout.server.ts.
+// Its own URL so the list can take ?page=N later.
+export const load: PageServerLoad = async ({ locals, params, parent }) => {
+	const { workshop } = await parent();
+	if (!workshop.my_role) redirect(303, `/workshops/${params.slug}`);
+	try {
+		const r = await api<{ members: WorkshopMember[] }>(locals, `/v1/workshops/${params.slug}/members`);
+		return { members: r.members };
+	} catch (err) {
+		rethrowAsPageError(err);
+	}
+};
 
 function field(data: FormData, key: string) {
 	const v = data.get(key);
@@ -13,7 +23,6 @@ function field(data: FormData, key: string) {
 }
 
 export const actions: Actions = {
-	invite: inviteToWorkshop,
 
 	role: async ({ request, locals, params, cookies }) => {
 		const data = await request.formData();

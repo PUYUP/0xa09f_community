@@ -28,6 +28,8 @@ type workshopResponse struct {
 	Permissions []workshop.Action `json:"permissions"` // what the caller may do here
 	MemberCount *int32            `json:"member_count,omitempty"`
 	LogoURL     *string           `json:"logo_url"` // null: show the initials badge
+	// Only for people who manage members (admins and the owner).
+	PendingInvitations *int32 `json:"pending_invitations,omitempty"`
 }
 
 func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) workshopResponse {
@@ -241,6 +243,23 @@ func (s *Server) getWorkshop(c *gin.Context) {
 	if !ok {
 		return
 	}
+	resp := s.toWorkshopResponse(wc.w, wc.role)
+	if wc.role.Valid() { // shown on the People tab
+		n, err := s.q.CountMembers(c.Request.Context(), wc.w.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.MemberCount = &n
+	}
+	if wc.role.Can(workshop.ManageMembers) {
+		n, err := s.q.CountPendingInvitations(c.Request.Context(), wc.w.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.PendingInvitations = &n
+	}
 	// Opening a workshop clears the member's notifications about it
 	// (bp_notifications_mark_notifications_by_item_id).
 	if wc.role.Valid() {
@@ -251,7 +270,7 @@ func (s *Server) getWorkshop(c *gin.Context) {
 			return
 		}
 	}
-	c.JSON(http.StatusOK, s.toWorkshopResponse(wc.w, wc.role))
+	c.JSON(http.StatusOK, resp)
 }
 
 // Notification kinds that opening the workshop counts as having seen.

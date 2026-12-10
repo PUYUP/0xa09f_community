@@ -18,7 +18,11 @@ def tabs(html):
     nav = re.search(r'<nav[^>]*aria-label="Workshop sections".*?</nav>', html, re.S)
     if not nav:
         return []
-    return [re.sub(r"<[^>]+>|\s+", " ", a).strip() for a in re.findall(r"<a\b[^>]*>(.*?)</a>", nav.group(0), re.S)]
+    def label(a):
+        a = re.sub(r'<span[^>]*aria-hidden="true"[^>]*>.*?</span>', " ", a, flags=re.S)  # visual-only badge
+        a = re.sub(r"<!--.*?-->|<[^>]+>", " ", a).replace("&nbsp;", " ").replace("\xa0", " ")
+        return " ".join(a.split())
+    return [label(a) for a in re.findall(r"<a\b[^>]*>(.*?)</a>", nav.group(0), re.S)]
 
 
 owner, invitee = Member("wowner"), Member("winvitee")
@@ -45,27 +49,32 @@ st, loc, _ = o.post("/workshops/new", name="Restoration Bench", description="Wee
 check("creating a workshop opens it", st == 303 and "/workshops/restoration-bench-" in loc, (st, loc))
 path = urllib.parse.urlparse(loc).path
 st, _, html = o.get(path)
+desc_at, nav_at = html.find("Weekend radio projects"), html.find('aria-label="Workshop sections"')
+check("the description sits under the name, above the tabs (not in Overview)", 0 < desc_at < nav_at, (desc_at, nav_at))
 check("owner sees the workshop with People and Settings tabs",
-      st == 200 and "Restoration Bench" in html and tabs(html) == ["Overview", "People", "Settings"], tabs(html))
+      st == 200 and "Restoration Bench" in html and tabs(html) == ["Overview", "People 1", "Invitations", "Settings"], tabs(html))
 flash_text = html.split("data-flash", 1)[-1][:300] if "data-flash" in html else ""
 check("a success message confirms the new workshop", "Restoration Bench" in flash_text and "created." in flash_text, flash_text)
 st, _, html = o.get(path)
 check("the message is shown only once", "data-flash" not in html, st)
 
-st, _, html = o.post(path + "/members?/invite", email=invitee.email, role="member")
+st, _, html = o.post(path + "/invitations?/invite", email=invitee.email, role="member")
 check("owner invites by email, with a confirmation", st == 200 and "Invitation sent to " + invitee.email in html, st)
 st, _, html = o.get(path + "/members")
 plain = re.sub(r"<!--.*?-->", "", html)
-check("People tabs show both counts", "People (1)" in plain and "Pending invitations (1)" in plain, st)
+check("counts live in the tabs: People 1, Invitations with 1 pending", tabs(html)[1:3] == ["People 1", "Invitations (1 pending)"], tabs(html))
+check("no count heading inside the tab any more", "People (1)" not in plain, st)
 visible = re.sub(r"<script.*?</script>", "", html, flags=re.S)  # ignore SvelteKit's hydration data
 check("the People tab does not list invitations", invitee.email not in visible, st)
-st, _, html = o.get(path + "/members/invitations")
+check("the People tab has no invite button (that lives in Invitations)", "Send invitation" not in visible and 'action="?/invite"' not in visible, st)
+st, _, html = o.get(path + "/invitations")
 check("pending invitations have their own URL", st == 200 and invitee.email in html and "Cancel invitation" in html, st)
-st, _, html = o.post(path + "/members/invitations?/invite", email="later@example.com", role="viewer")
+check("the invite card sits above the list, no dialog", html.find("Invite someone") < html.find("Waiting for an answer") and html.find("Invite someone") > 0 and 'action="?/invite"' in html, st)
+st, _, html = o.post(path + "/invitations?/invite", email="later@example.com", role="viewer")
 check("inviting also works from the Pending tab", st == 200 and "Invitation sent to later@example.com" in html, st)
 _, invs = owner.api("GET", "/v1/workshops/" + path.rsplit("/", 1)[-1] + "/invitations")
 later = [x for x in invs["invitations"] if x["email"] == "later@example.com"][0]
-st, _, html = o.post(path + "/members/invitations?/revoke", id=str(later["id"]), email="later@example.com")
+st, _, html = o.post(path + "/invitations?/revoke", id=str(later["id"]), email="later@example.com")
 check("cancelling works from the Pending tab", st == 200 and "Invitation for later@example.com cancelled." in html, st)
 
 st, _, html = i.get("/workshops")
@@ -78,15 +87,16 @@ st, _, html = i.get(path)
 check("...and confirms it", "You joined Restoration Bench." in html, st)
 
 st, _, html = i.get(path)
-check("invitee is a member, without a Settings tab", "You are member" in html and tabs(html) == ["Overview", "People"], tabs(html))
+check("invitee is a member, without Invitations or Settings tabs", "You are member" in html and tabs(html) == ["Overview", "People 2"], tabs(html))
 st, loc, _ = i.get(path + "/settings")
 check("member is sent away from settings", st == 303, (st, loc))
-st, loc, _ = i.get(path + "/members/invitations")
+st, loc, _ = i.get(path + "/invitations")
 check("member is sent from Pending invitations back to People", st == 303 and loc.endswith("/members"), (st, loc))
 st, _, html = i.get(path + "/members")
 check("member does not see the invite form", "Send invitation" not in html and "Leave this workshop" in html, st)
-st, _, html = i.post(path + "/members?/invite", email="someone@example.com", role="viewer")
-check("a forged invite from a member is refused by the API", st == 403 and "permission" in html, st)
+st, _, html = i.post(path + "/invitations?/invite", email="someone@example.com", role="viewer")
+_, _, owner_view = o.get(path + "/invitations")
+check("a forged invite from a member is refused (no invitation created)", st in (303, 403) and "someone@example.com" not in owner_view, st)
 
 st, _, html = o.post(path + "/members?/role", user_id=str(invitee.user_id), name=invitee.email, role="viewer")
 check("owner changes the role to viewer, with a confirmation", st == 200 and invitee.email + " role is now Viewer." in html, st)
