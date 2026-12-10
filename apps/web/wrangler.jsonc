@@ -1,0 +1,31 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "a09f-web",
+	"compatibility_date": "2026-12-10",
+	"compatibility_flags": [
+		"nodejs_als"
+	],
+	"main": ".svelte-kit/cloudflare/_worker.js",
+	"assets": {
+		"binding": "ASSETS",
+		"directory": ".svelte-kit/cloudflare"
+	},
+	// Every SSR render calls the auth service and the Go API on our own server.
+	// Smart Placement runs the Worker close to that server instead of close to
+	// the visitor, which removes most of the edge -> origin round-trip cost.
+	"placement": {
+		"mode": "smart"
+	},
+	// Public hostnames of the Cloudflare Tunnel in front of auth + api.
+	// INTERNAL_SECRET is a secret: `npx wrangler secret put INTERNAL_SECRET`.
+	"vars": {
+		"AUTH_URL": "https://auth.a09f.example",
+		"API_URL": "https://api.a09f.example",
+		"GOOGLE_CLIENT_ID": ""
+	},
+	"workers_dev": true,
+	"preview_urls": false,
+	"observability": {
+		"enabled": true
+	}
+}

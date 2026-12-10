@@ -1,0 +1,28 @@
+# secrets
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+
+# python
+__pycache__/
+*.pyc
+.venv/
+services/auth/staticfiles/
+
+# go
+services/api/bin/
+
+# node / sveltekit / wrangler
+node_modules/
+apps/web/.svelte-kit/
+apps/web/build/
+apps/web/.wrangler/
+apps/web/.dev.vars
+
+# os / editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

@@ -1,0 +1,219 @@
+"""
+a09f auth service.
+
+Scope is deliberately narrow:
+  - identity (signup, email OTP, Google) via django-allauth in headless "app" mode
+  - issuing RS256 JWTs that the Go API verifies with the public key
+  - Django Admin as the moderation back-office
+
+Everything else (feed, log books, assets, groups...) lives in the Go API.
+"""
+
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+REPO_DIR = BASE_DIR.parent.parent
+
+
+def env(name: str, default: str | None = None) -> str:
+    value = os.environ.get(name, default)
+    if value is None:
+        raise RuntimeError(f"Missing required environment variable: {name}")
+    return value
+
+
+def env_bool(name: str, default: bool = False) -> bool:
+    return env(name, str(default)).lower() in {"1", "true", "yes", "on"}
+
+
+def env_list(name: str, default: str = "") -> list[str]:
+    return [v.strip() for v in env(name, default).split(",") if v.strip()]
+
+
+DEBUG = env_bool("DJANGO_DEBUG", False)
+SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-insecure-change-me" if DEBUG else None)
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "")
+
+# Public URL of the SvelteKit frontend (used in emails).
+FRONTEND_URL = env("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+
+# Shared secret: only the SvelteKit server may call /_allauth/*.
+INTERNAL_SECRET = env("INTERNAL_SECRET", "dev-internal-secret" if DEBUG else None)
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "allauth",
+    "allauth.account",
+    "allauth.socialaccount",
+    "allauth.socialaccount.providers.google",
+    "allauth.headless",
+    "allauth.usersessions",
+    "accounts",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "accounts.middleware.InternalOnlyMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "allauth.account.middleware.AccountMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+# PostgreSQL: Django owns the `auth` schema only. The Go API owns `app`.
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "HOST": env("DB_HOST", "localhost"),
+        "PORT": env("DB_PORT", "5433"),
+        "NAME": env("DB_NAME", "a09f"),
+        "USER": env("DB_USER", "a09f_auth"),
+        "PASSWORD": env("DB_PASSWORD", "a09f_auth" if DEBUG else None),
+        "OPTIONS": {"options": "-c search_path=auth"},
+        "CONN_MAX_AGE": 60,
+    }
+}
+
+AUTH_USER_MODEL = "accounts.User"
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+    "allauth.account.auth_backends.AuthenticationBackend",
+]
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"  # store UTC; render in each member's own time zone
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# --- Email ------------------------------------------------------------------
+# Dev: Mailpit catches everything (http://localhost:8025).
+EMAIL_HOST = env("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(env("EMAIL_PORT", "1025"))
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", False)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "a09f <no-reply@a09f.local>")
+
+# --- allauth: passwordless, email + OTP, Google ------------------------------
+SITE_NAME = env("SITE_NAME", "a09f")
+ACCOUNT_ADAPTER = "accounts.adapter.A09fAccountAdapter"
+ACCOUNT_USER_MODEL_USERNAME_FIELD = None
+ACCOUNT_LOGIN_METHODS = {"email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*"]  # no password: email + code only
+ACCOUNT_UNIQUE_EMAIL = True
+ACCOUNT_EMAIL_VERIFICATION = "mandatory"
+ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True  # OTP on signup
+ACCOUNT_LOGIN_BY_CODE_ENABLED = True  # OTP on login
+ACCOUNT_LOGIN_BY_CODE_REQUIRED = False
+ACCOUNT_PREVENT_ENUMERATION = True
+ACCOUNT_RATE_LIMITS = {
+    "login": "30/m/ip,10/5m/key",
+    "login_failed": "10/m/ip,5/5m/key",
+    "signup": "20/m/ip",
+    "confirm_email": "1/3m/key",
+}
+ACCOUNT_EMAIL_SUBJECT_PREFIX = "[a09f] "
+
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = True  # Google login with an existing email
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
+SOCIALACCOUNT_EMAIL_VERIFICATION = "none"  # Google already verified it
+SOCIALACCOUNT_PROVIDERS = {
+    "google": {
+        "APPS": [
+            {
+                "client_id": env("GOOGLE_CLIENT_ID", ""),
+                "secret": env("GOOGLE_CLIENT_SECRET", ""),
+                "key": "",
+            }
+        ],
+        "SCOPE": ["profile", "email"],
+        "VERIFIED_EMAIL": True,
+    }
+}
+
+# --- allauth headless + JWT ---------------------------------------------------
+HEADLESS_ONLY = True
+HEADLESS_CLIENTS = ("app",)  # SvelteKit server now, Flutter later: same flow
+HEADLESS_TOKEN_STRATEGY = "accounts.tokens.A09fJWTTokenStrategy"
+HEADLESS_JWT_ALGORITHM = "RS256"
+JWT_PRIVATE_KEY_FILE = Path(
+    env("JWT_PRIVATE_KEY_FILE", str(REPO_DIR / "secrets" / "jwt_private.pem"))
+)
+# Empty until `manage.py gen_jwt_keys` has run; token issuance fails loudly then.
+HEADLESS_JWT_PRIVATE_KEY = (
+    JWT_PRIVATE_KEY_FILE.read_text() if JWT_PRIVATE_KEY_FILE.exists() else ""
+)
+HEADLESS_JWT_ACCESS_TOKEN_EXPIRES_IN = int(env("JWT_ACCESS_TTL", "900"))  # 15 min
+HEADLESS_JWT_REFRESH_TOKEN_EXPIRES_IN = int(env("JWT_REFRESH_TTL", str(60 * 60 * 24 * 30)))
+# No rotation: with SSR, a browser can fire overlapping requests that all see an
+# expired access token and refresh at once. With rotation only the first wins
+# and the others log the member out at random. The refresh token lives only in
+# an httpOnly cookie owned by the SvelteKit server, and dies on logout or when
+# the session is revoked, so a stable refresh token is the safer trade-off.
+HEADLESS_JWT_ROTATE_REFRESH_TOKEN = False
+HEADLESS_JWT_STATEFUL_VALIDATION_ENABLED = False
+
+JWT_ISSUER = env("JWT_ISSUER", "a09f-auth")
+JWT_AUDIENCE = env("JWT_AUDIENCE", "a09f-api")
+
+HEADLESS_FRONTEND_URLS = {
+    "account_confirm_email": f"{FRONTEND_URL}/signup/verify?key={{key}}",
+    "account_reset_password_from_key": f"{FRONTEND_URL}/login?reset={{key}}",
+    "account_signup": f"{FRONTEND_URL}/signup",
+    "socialaccount_login_error": f"{FRONTEND_URL}/login?error=social",
+}
+
+# Sessions back the refresh tokens; keep them as long as refresh tokens live.
+SESSION_COOKIE_AGE = HEADLESS_JWT_REFRESH_TOKEN_EXPIRES_IN
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "INFO"},
+}

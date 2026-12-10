@@ -1,0 +1,97 @@
+# a09f
+
+A platform for electronics hobbyists: service/restoration log books, an
+Instagram-style feed, workshops (assets, inventory, provenance), groups and
+private messages.
+
+## Architecture
+
+```
+Browser ──► SvelteKit (Cloudflare Workers, full SSR)
+               │  hooks.server.ts: httpOnly cookies -> JWT
+               │
+               │  Cloudflare Tunnel (prod) / localhost (dev)
+       ┌───────┴──────────────┐
+       ▼                      ▼
+ services/auth           services/api
+ Django + allauth        Go + Gin
+ (headless, "app")       /v1 JSON API
+ issues RS256 JWTs       verifies JWTs with the public key
+ Django Admin            feed, log books, assets, groups...
+       │                      │
+       └──► PostgreSQL ◄──────┘        S3 (SeaweedFS dev, R2 prod)
+           schema auth  schema app
+```
+
+| Path | What | Port (dev) |
+|---|---|---|
+| `apps/web` | SvelteKit 3 + shadcn-svelte, `adapter-cloudflare` | 5173 |
+| `services/auth` | Django 6 + django-allauth (email OTP, Google), JWT issuer, admin | 8180 |
+| `services/api` | Go + Gin + pgx + sqlc + goose | 8080 |
+| `deploy/` | Docker Compose (Postgres, SeaweedFS, Mailpit, cloudflared) | 5433, 8333, 8025 |
+| `scripts/` | End-to-end smoke tests | |
+
+### Rules that keep the split healthy
+
+- **Schemas are owned, not shared.** Django writes only `auth`, Go writes only
+  `app`. `app.profiles.user_id` is the Django user id, with no cross-schema FK.
+  Django Admin may read/update `app` tables for moderation.
+- **Business rules live in Go.** SvelteKit is one client of `/v1`; the Flutter
+  app will be another. Keep `load()` and form actions thin.
+- **Go never calls Django on the request path.** It verifies RS256 tokens
+  locally (`iss`, `aud`, `exp`, `token_use=access`).
+- **Browsers never hold tokens.** Access/refresh tokens live in httpOnly
+  cookies set by the SvelteKit server. Only the SvelteKit server may call
+  `/_allauth/*` (shared `X-A09f-Internal` secret).
+- **Refresh tokens are not rotated**, on purpose: overlapping SSR requests would
+  otherwise race and log members out. Logout or revoking the session kills the
+  refresh token. See `HEADLESS_JWT_ROTATE_REFRESH_TOKEN` in
+  `services/auth/config/settings.py`.
+
+## Getting started
+
+Requirements: Docker, Go 1.27+, [uv](https://docs.astral.sh/uv/), Node 22+.
+
+```bash
+make setup        # .env files, deps, infra, JWT keys, migrations
+make auth         # terminal 1
+make api          # terminal 2
+make web          # terminal 3 -> http://localhost:5173
+```
+
+OTP emails land in Mailpit: http://localhost:8025.
+
+```bash
+make check        # go vet + tests, django check, svelte-check
+make smoke        # signup -> OTP -> JWT -> Go, refresh, logout, login (needs all running)
+make superuser    # Django Admin at http://localhost:8180/admin/
+```
+
+### Google sign-in
+
+Create an OAuth **Web** client in Google Cloud, add `http://localhost:5173` as
+an authorized JavaScript origin, then set the client id in both `.env`
+(`GOOGLE_CLIENT_ID`) and `apps/web/.env`. The button uses Google Identity
+Services; the SvelteKit server forwards the `id_token` to allauth
+(`/auth/provider/token`), the same call the Flutter app will make.
+
+## Production outline
+
+1. Own server: `docker compose --profile app --profile tunnel up -d` (Postgres,
+   auth, api, cloudflared). No public ports.
+2. Cloudflare Tunnel routes `auth.<domain>` and `api.<domain>` to the
+   containers. Protect `auth.<domain>/admin/` with Cloudflare Access.
+3. Worker: set `AUTH_URL` / `API_URL` in `apps/web/wrangler.jsonc`, then
+   `npx wrangler secret put INTERNAL_SECRET` and `npm run build && npx wrangler deploy`.
+   Smart Placement is on so SSR runs near the origin.
+4. Media: Cloudflare R2. Uploads will use presigned **PUT** with a signed
+   `Content-Length` (R2 has no presigned POST).
+
+## Known notes
+
+- `services/auth/accounts/tokens.py` imports
+  `cryptography.hazmat.primitives.serialization` explicitly to work around an
+  allauth 65.23 lazy-import bug that breaks JWT issuance.
+- `apps/web/vite.config.ts` excludes `@sveltejs/kit` from SSR dep
+  pre-bundling; otherwise `redirect()` thrown in dev is not recognised.
+- MinIO no longer publishes Docker images; dev storage is SeaweedFS.
