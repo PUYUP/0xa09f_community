@@ -118,7 +118,7 @@
 
 	{#if data.invitations.length}
 		<section class="space-y-3" aria-labelledby="pending-heading">
-			<h2 id="pending-heading" class="text-xl font-semibold">Waiting for an answer</h2>
+			<h2 id="pending-heading" class="text-xl font-semibold">Waiting for an answer ({data.invitations.length})</h2>
 			<ul class="divide-y rounded-lg border">
 				{#each data.invitations as inv (inv.id)}
 					<li class="flex flex-wrap items-center justify-between gap-3 p-4">

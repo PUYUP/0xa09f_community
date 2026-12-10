@@ -55,7 +55,8 @@ check("the message is shown only once", "data-flash" not in html, st)
 st, _, html = o.post(path + "/members?/invite", email=invitee.email, role="member")
 check("owner invites by email, with a confirmation", st == 200 and "Invitation sent to " + invitee.email in html, st)
 st, _, html = o.get(path + "/members")
-check("pending invitation is listed", "Waiting for an answer" in html and invitee.email in html, st)
+check("pending invitation is listed, with a count",
+      "Waiting for an answer (1)" in re.sub(r"<!--.*?-->", "", html) and invitee.email in html, st)
 
 st, _, html = i.get("/workshops")
 check("invitee sees the invitation on /workshops", "Invitations for you" in html and "Restoration Bench" in html, st)
