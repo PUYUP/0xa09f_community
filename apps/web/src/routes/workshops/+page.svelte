@@ -17,7 +17,7 @@
 
 <div class="space-y-8">
 	<div class="flex flex-wrap items-center justify-between gap-4">
-		<h1 class="text-3xl font-bold">Workshops</h1>
+		<h1 class="text-2xl font-bold sm:text-3xl">Workshops</h1>
 		<Button href="/workshops/new" size="lg" class="h-12 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> New workshop</Button>
 	</div>
 

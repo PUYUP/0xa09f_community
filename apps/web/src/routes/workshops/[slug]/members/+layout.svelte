@@ -65,15 +65,15 @@
 		<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>
 	{/if}
 
-	<div class="flex flex-wrap items-end justify-between gap-3 border-b">
+	<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 		{#if tabs.length > 1}
-			<nav class="-mb-px flex gap-1" aria-label="People in this workshop">
+			<nav class="tabs-row sm:flex-1" aria-label="People in this workshop">
 				{#each tabs as tab (tab.href)}
 					{@const active = page.url.pathname === tab.href}
 					<a
 						href={tab.href}
 						aria-current={active ? 'page' : undefined}
-						class="inline-flex items-center gap-2 border-b-2 px-4 py-3 text-base font-medium {active
+						class="inline-flex flex-1 flex-col items-center gap-1 border-b-2 px-3 py-2 text-sm font-medium sm:flex-none sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-base {active
 							? 'border-primary text-foreground'
 							: 'text-muted-foreground hover:text-foreground border-transparent'}"
 					>
@@ -82,11 +82,11 @@
 				{/each}
 			</nav>
 		{:else}
-			<h2 class="pb-3 text-xl font-semibold">People ({data.members.length})</h2>
+			<h2 class="text-xl font-semibold sm:pb-3">People ({data.members.length})</h2>
 		{/if}
 
 		{#if canInvite}
-			<div class="pb-2">
+			<div class="order-first sm:order-last sm:pb-2">
 				<Dialog.Root bind:open={inviteOpen}>
 					<Dialog.Trigger>
 						{#snippet child({ props })}

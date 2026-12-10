@@ -55,8 +55,8 @@
 					>
 						<Icon.Help class="size-5 shrink-0" aria-hidden="true" />
 						<span class="flex-1">What can each role do?</span>
-						<span class="font-medium underline underline-offset-4 group-open:hidden">Compare roles</span>
-						<span class="hidden font-medium underline underline-offset-4 group-open:inline">Hide</span>
+						<span class="hidden font-medium underline underline-offset-4 group-open:hidden sm:inline">Compare roles</span>
+						<span class="hidden font-medium underline underline-offset-4 sm:group-open:inline">Hide</span>
 						<Icon.Expand class="size-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
 					</summary>
 					<div class="overflow-x-auto border-t">

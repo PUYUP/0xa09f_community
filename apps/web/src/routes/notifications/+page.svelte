@@ -55,7 +55,7 @@
 
 <div class="space-y-6">
 	<div class="flex flex-wrap items-center justify-between gap-4">
-		<h1 class="text-3xl font-bold">Notifications</h1>
+		<h1 class="text-2xl font-bold sm:text-3xl">Notifications</h1>
 		<div class="flex flex-wrap gap-2">
 			{#if data.unreadCount > 0}
 				<form method="POST" action={act('readAll')} use:enhance>
@@ -66,13 +66,13 @@
 		</div>
 	</div>
 
-	<nav class="flex gap-1 border-b" aria-label="Which notifications">
+	<nav class="tabs-row" aria-label="Which notifications">
 		{#each tabs as tab (tab.value)}
 			{@const active = data.filter === tab.value}
 			<a
 				href={tab.href}
 				aria-current={active ? 'page' : undefined}
-				class="-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-3 text-base font-medium {active
+				class="inline-flex flex-1 flex-col items-center gap-1 border-b-2 px-3 py-2 text-sm font-medium sm:flex-none sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-base {active
 					? 'border-primary text-foreground'
 					: 'text-muted-foreground hover:text-foreground border-transparent'}"
 			>

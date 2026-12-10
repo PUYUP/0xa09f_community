@@ -21,7 +21,7 @@
 
 <article class="mx-auto max-w-3xl space-y-8 text-lg leading-relaxed">
 	<header class="space-y-2">
-		<h1 class="text-4xl font-bold">Terms of use</h1>
+		<h1 class="text-3xl font-bold sm:text-4xl">Terms of use</h1>
 		<p class="text-muted-foreground text-base">Version {TERMS_VERSION}</p>
 		<p class="rounded-lg border border-amber-500/40 bg-amber-50 px-4 py-3 text-base text-amber-900 dark:bg-amber-950 dark:text-amber-100">
 			{TERMS_STATUS}

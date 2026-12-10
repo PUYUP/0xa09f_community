@@ -36,7 +36,7 @@
 			{#each data.members as m (m.user_id)}
 				<li class="flex flex-wrap items-center justify-between gap-3 p-4">
 					<div class="min-w-0">
-						<p class="truncate text-lg font-medium">
+						<p class="text-lg font-medium">
 							{m.display_name || m.email}{#if m.is_me}<span class="text-muted-foreground font-normal">&nbsp;(you)</span>{/if}
 						</p>
 						{#if m.display_name}<p class="text-muted-foreground truncate text-sm">{m.email}</p>{/if}

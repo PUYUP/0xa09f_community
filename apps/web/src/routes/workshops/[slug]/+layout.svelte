@@ -23,7 +23,7 @@
 		<a href="/workshops" class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />All workshops</a>
 		<div class="flex items-center gap-4">
 			<WorkshopLogo workshop={w} size="lg" />
-			<h1 class="text-3xl font-bold">{w.name}</h1>
+			<h1 class="text-2xl font-bold sm:text-3xl">{w.name}</h1>
 		</div>
 		<div class="flex flex-wrap items-center gap-2 text-sm">
 			{#if w.my_role}
@@ -36,13 +36,13 @@
 	</header>
 
 	{#if tabs.length > 1}
-		<nav class="flex gap-1 border-b" aria-label="Workshop sections">
+		<nav class="tabs-row" aria-label="Workshop sections">
 			{#each tabs as tab (tab.href)}
 				{@const active = tab.href === base ? page.url.pathname === base : page.url.pathname.startsWith(tab.href)}
 				<a
 					href={tab.href}
 					aria-current={active ? 'page' : undefined}
-					class="-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-3 text-base font-medium {active
+					class="inline-flex flex-1 flex-col items-center gap-1 border-b-2 px-3 py-2 text-sm font-medium sm:flex-none sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-base {active
 						? 'border-primary text-foreground'
 						: 'text-muted-foreground hover:text-foreground border-transparent'}"
 				>

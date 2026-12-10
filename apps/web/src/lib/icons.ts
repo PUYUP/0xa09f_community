@@ -6,6 +6,7 @@
  * Usage: <Button><Icon.Save data-icon="inline-start" /> Save</Button>
  */
 export { default as Accept } from '@lucide/svelte/icons/check';
+export { default as Account } from '@lucide/svelte/icons/circle-user-round';
 export { default as Back } from '@lucide/svelte/icons/arrow-left';
 export { default as Bell } from '@lucide/svelte/icons/bell';
 export { default as Cancel } from '@lucide/svelte/icons/x';

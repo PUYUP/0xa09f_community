@@ -13,7 +13,7 @@
 
 <div class="max-w-2xl space-y-6">
 	<a href="/notifications" class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />Notifications</a>
-	<h1 class="text-3xl font-bold">Email settings</h1>
+	<h1 class="text-2xl font-bold sm:text-3xl">Email settings</h1>
 	<p class="text-muted-foreground text-lg">
 		Everything always appears under the bell. Tick what you also want by email.
 	</p>

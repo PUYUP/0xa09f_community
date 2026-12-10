@@ -3,6 +3,8 @@
 	import './layout.css';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { goto } from '$app/navigation';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import logo from '#lib/assets/logo.svg';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
@@ -15,6 +17,7 @@
 	let mounted = $state(false);
 	let lastShown = '';
 	onMount(() => (mounted = true));
+	let logoutForm: HTMLFormElement | undefined = $state();
 	$effect(() => {
 		const f = data.flash;
 		if (!mounted || !f || f.id === lastShown) return;
@@ -29,8 +32,8 @@
 	richColors
 	closeButton
 	duration={6000}
-	offset="88px"
-	mobileOffset={{ top: '80px' }}
+	offset={{ top: '88px' }}
+	mobileOffset={{ top: '80px', left: '16px', right: '16px' }}
 	toastOptions={{ classes: { toast: 'cn-toast !text-base !py-4', title: '!text-base !font-medium' } }}
 />
 
@@ -39,10 +42,10 @@
 <div class="flex min-h-svh flex-col">
 	<header class="border-b">
 		<div class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-			<a href="/" class="flex items-center" aria-label="a09f home">
-				<img src={logo} alt="" width="44" height="44" class="size-11" />
+			<a href="/" class="flex shrink-0 items-center" aria-label="a09f home">
+				<img src={logo} alt="" width="44" height="44" class="size-11 shrink-0" />
 			</a>
-			<nav class="flex items-center gap-2">
+			<nav class="flex items-center gap-1 sm:gap-2">
 				{#if data.me}
 					{@const unread = data.unreadNotifications ?? 0}
 					<Button href="/workshops" variant="ghost" size="lg"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Workshops</Button>
@@ -59,9 +62,36 @@
 							>
 						{/if}
 					</a>
-					<span class="text-muted-foreground hidden md:inline">{data.me.display_name || data.me.email}</span>
-					<form method="POST" action="/logout">
-						<Button type="submit" variant="outline" size="lg"><Icon.LogOut data-icon="inline-start" class="size-5" aria-hidden="true" /> Log out</Button>
+					<!-- Account menu: who you are, settings, log out. Saves room on phones. -->
+					<form method="POST" action="/logout" bind:this={logoutForm}>
+						{#if mounted}
+							<DropdownMenu.Root>
+								<DropdownMenu.Trigger>
+									{#snippet child({ props })}
+										<Button {...props} variant="outline" size="lg" aria-label="Account menu">
+											<Icon.Account data-icon="inline-start" class="size-5" aria-hidden="true" />
+											<span class="hidden max-w-48 truncate md:inline">{data.me.display_name || data.me.email}</span>
+											<Icon.Expand data-icon="inline-end" class="size-4" aria-hidden="true" />
+										</Button>
+									{/snippet}
+								</DropdownMenu.Trigger>
+								<DropdownMenu.Content align="end" class="min-w-60">
+									<DropdownMenu.Label class="text-muted-foreground truncate text-sm font-normal">
+										Signed in as<span class="text-foreground block truncate text-base font-medium">{data.me.email}</span>
+									</DropdownMenu.Label>
+									<DropdownMenu.Separator />
+									<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto('/settings/notifications')}>
+										<Icon.EmailSettings class="size-5" aria-hidden="true" /> Email settings
+									</DropdownMenu.Item>
+									<DropdownMenu.Separator />
+									<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => logoutForm?.requestSubmit()}>
+										<Icon.LogOut class="size-5" aria-hidden="true" /> Log out
+									</DropdownMenu.Item>
+								</DropdownMenu.Content>
+							</DropdownMenu.Root>
+						{:else}
+							<Button type="submit" variant="outline" size="lg"><Icon.LogOut data-icon="inline-start" class="size-5" aria-hidden="true" /> Log out</Button>
+						{/if}
 					</form>
 				{:else}
 					<Button href="/login" variant="ghost" size="lg"><Icon.LogIn data-icon="inline-start" class="size-5" aria-hidden="true" /> Log in</Button>

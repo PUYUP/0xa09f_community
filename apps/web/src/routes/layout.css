@@ -122,10 +122,56 @@
 	}
 	body {
 		@apply bg-background text-foreground;
+		/* Long unbroken words (emails, URLs, serial numbers) wrap instead of
+		   pushing the page wider than a phone screen. */
+		overflow-wrap: break-word;
 	}
 	html {
 		@apply font-sans;
-		/* 18px base: members are 30-60 years old. Everything in rem scales with it. */
-		font-size: 112.5%;
+		/* Base size per device class; every rem-based size (text, spacing,
+		   buttons) scales with it, so layouts stay proportional.
+		   Phones 16px, tablets 17px, desktops 18px (members are 30-60). */
+		font-size: 100%;
+	}
+	@media (min-width: 640px) {
+		html {
+			font-size: 106.25%;
+		}
+	}
+	@media (min-width: 1024px) {
+		html {
+			font-size: 112.5%;
+		}
+	}
+}
+
+/* Tab rows (workshop sections, People, notifications): never wrap a label;
+   on narrow screens the row scrolls sideways instead of widening the page.
+   The grey baseline is an inset shadow so the active tab's underline stays
+   visible inside the scrolling row. */
+@layer components {
+	.tabs-row {
+		display: flex;
+		gap: 0.25rem;
+		overflow-x: auto;
+		scrollbar-width: none;
+		box-shadow: inset 0 -1px 0 var(--color-border);
+	}
+	.tabs-row::-webkit-scrollbar {
+		display: none;
+	}
+	.tabs-row > a {
+		flex-shrink: 0;
+		white-space: nowrap;
+	}
+}
+
+
+/* svelte-sonner sets left/right offsets AND width:100% on phones, which makes
+   the toaster wider than the screen (the whole page then scrolls sideways).
+   Let the offsets alone decide its width. */
+@media (max-width: 600px) {
+	[data-sonner-toaster] {
+		width: auto !important;
 	}
 }

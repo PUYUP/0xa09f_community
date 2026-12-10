@@ -13,7 +13,7 @@
 
 {#if data.me}
 	<section class="space-y-3">
-		<h1 class="text-3xl font-bold">Hi, {data.me.display_name || data.me.email}</h1>
+		<h1 class="text-2xl font-bold sm:text-3xl">Hi, {data.me.display_name || data.me.email}</h1>
 		<p class="text-muted-foreground">
 			You are logged in. Your feed and log books will appear here.
 		</p>
@@ -22,7 +22,7 @@
 	</section>
 {:else}
 	<section class="space-y-5 py-10">
-		<h1 class="text-4xl font-bold leading-tight">
+		<h1 class="text-3xl font-bold sm:text-4xl leading-tight">
 			Log every repair.<br />Share every teardown.
 		</h1>
 		<p class="text-muted-foreground max-w-2xl text-lg">

@@ -23,7 +23,7 @@
 		><Icon.Back class="size-5" aria-hidden="true" />All workshops</a
 	>
 	<div class="space-y-2">
-		<h1 class="text-3xl font-bold">New workshop</h1>
+		<h1 class="text-2xl font-bold sm:text-3xl">New workshop</h1>
 		<p class="text-muted-foreground text-lg">
 			A shared place for your equipment, parts and log books. You can add a logo and invite people
 			right after.
