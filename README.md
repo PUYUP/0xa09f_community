@@ -180,8 +180,12 @@ make superuser    # Django Admin at http://localhost:8180/admin/
 ### Google sign-in
 
 Create an OAuth **Web** client in Google Cloud, add `http://localhost:5173` as
-an authorized JavaScript origin, then set the client id in both `.env`
-(`GOOGLE_CLIENT_ID`) and `apps/web/.env`. The button uses Google Identity
+an authorized JavaScript origin, then set the **same** client id in **both**
+`.env` (read by the auth service, which verifies the token) and
+`apps/web/.env` (which shows the button). With only the web one set, the
+button appears but every sign-in fails with "Invalid token"; the auth service
+warns about this at start-up (`a09f.W001`). Restart the auth service after
+changing `.env`. The button uses Google Identity
 Services; the SvelteKit server forwards the `id_token` to allauth
 (`/auth/provider/token`), the same call the Flutter app will make.
 

@@ -264,5 +264,10 @@ export const google: Action = async ({ request, cookies }) => {
 		flash(cookies, 'You are logged in with Google.');
 		redirect(303, '/');
 	}
-	return fail(400, { step: 'email', error: firstError(r, 'Google sign-in failed.') } satisfies AuthFormState);
+	// allauth answers a bad or mismatched id_token with a bare "Invalid token.";
+	// say something a member can act on instead.
+	return fail(400, {
+		step: 'email',
+		error: 'Signing in with Google did not work. Please try again, or log in with your email instead.'
+	} satisfies AuthFormState);
 };
