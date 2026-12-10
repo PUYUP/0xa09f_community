@@ -3,7 +3,6 @@ package mail
 
 import (
 	"fmt"
-	"log/slog"
 	"mime"
 	"net/mail"
 	"net/smtp"
@@ -46,14 +45,4 @@ func (s *Sender) Send(m Message) error {
 	}
 	addr := fmt.Sprintf("%s:%d", s.cfg.Host, s.cfg.Port)
 	return smtp.SendMail(addr, auth, from.Address, []string{m.To}, []byte(b.String()))
-}
-
-// SendAsync sends in the background so a slow mail server never delays the
-// API response. Failures are logged. (A durable job queue comes later.)
-func (s *Sender) SendAsync(m Message) {
-	go func() {
-		if err := s.Send(m); err != nil {
-			slog.Error("send email", "to", m.To, "subject", m.Subject, "err", err)
-		}
-	}()
 }

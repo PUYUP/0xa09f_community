@@ -8,7 +8,11 @@ export const load: LayoutServerLoad = async ({ locals, cookies }) => {
 	const flash = takeFlash(cookies);
 	if (!locals.accessToken) return { me: null, flash };
 	try {
-		return { me: await api<Me>(locals, '/v1/me'), flash };
+		const [me, count] = await Promise.all([
+			api<Me>(locals, '/v1/me'),
+			api<{ unread_count: number }>(locals, '/v1/notifications/count')
+		]);
+		return { me, flash, unreadNotifications: count.unread_count };
 	} catch (err) {
 		if (err instanceof ApiError && err.status === 401) return { me: null, flash };
 		throw err;

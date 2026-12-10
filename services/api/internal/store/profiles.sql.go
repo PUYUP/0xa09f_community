@@ -53,6 +53,26 @@ func (q *Queries) GetProfile(ctx context.Context, userID int64) (Profile, error)
 	return i, err
 }
 
+const getProfileByEmail = `-- name: GetProfileByEmail :one
+SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email FROM profiles WHERE email = $1
+`
+
+func (q *Queries) GetProfileByEmail(ctx context.Context, email string) (Profile, error) {
+	row := q.db.QueryRow(ctx, getProfileByEmail, email)
+	var i Profile
+	err := row.Scan(
+		&i.UserID,
+		&i.Handle,
+		&i.DisplayName,
+		&i.Bio,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.LastSeenAt,
+		&i.Email,
+	)
+	return i, err
+}
+
 const getProfileByHandle = `-- name: GetProfileByHandle :one
 SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email FROM profiles WHERE handle = $1
 `

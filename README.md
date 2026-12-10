@@ -93,6 +93,32 @@ The rules live in one place, `services/api/internal/workshop/policy.go`, with
 unit tests. The web UI hides controls using the `permissions` list the API
 returns, but the API checks every request.
 
+## Notifications
+
+Modelled on BuddyPress (`bp-notifications`), built in Go
+(`services/api/internal/notify`):
+
+- A row only points at what happened: `recipient_id`, `kind` (BuddyPress
+  `component_name` + `component_action`, e.g. `workshop.invited`), `actor_id`,
+  `item_id`, `secondary_item_id`, plus a small `data` snapshot. The sentence is
+  rendered when listed, by the kind's renderer in `notify/registry.go`
+  (BuddyPress: the component's `notification_callback`).
+- Groupable kinds are collapsed per item when listed ("Budi and 2 others
+  joined Tube Lab"); the bell counts every unread row.
+- An unread duplicate (same recipient, kind, item, secondary item) is
+  refreshed instead of repeated, enforced by a unique partial index.
+- Opening the related item marks its notifications read
+  (`mark_notifications_by_item_id`); clicking a notification does too.
+- `notify.Add` runs inside the transaction of the change it reports. Emails
+  go through the River job queue (Postgres) in the same transaction and are
+  retried; invitation emails use the same queue.
+- Members choose emails per kind at `/settings/notifications`. Defaults:
+  invitations (always) and ownership transfers by email; the rest only under
+  the bell.
+
+To add a notification type: add a `Kind` in `notify/registry.go` (the unit
+test fails if it cannot render), then call `notify.Add` where it happens.
+
 ## Getting started
 
 Requirements: Docker, Go 1.27+, [uv](https://docs.astral.sh/uv/), Node 22+.

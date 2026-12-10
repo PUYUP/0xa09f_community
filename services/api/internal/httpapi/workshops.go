@@ -9,9 +9,11 @@ import (
 	"unicode"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"a09f/api/internal/authn"
+	"a09f/api/internal/notify"
 	"a09f/api/internal/store"
 	"a09f/api/internal/workshop"
 )
@@ -233,7 +235,23 @@ func (s *Server) getWorkshop(c *gin.Context) {
 	if !ok {
 		return
 	}
+	// Opening a workshop clears the member's notifications about it
+	// (bp_notifications_mark_notifications_by_item_id).
+	if wc.role.Valid() {
+		if _, err := s.q.MarkNotificationsReadByItem(c.Request.Context(), store.MarkNotificationsReadByItemParams{
+			RecipientID: wc.user.UserID, ItemID: wc.w.ID, Kinds: workshopVisitClears,
+		}); err != nil {
+			internalError(c, err)
+			return
+		}
+	}
 	c.JSON(http.StatusOK, toWorkshopResponse(wc.w, wc.role))
+}
+
+// Notification kinds that opening the workshop counts as having seen.
+var workshopVisitClears = []string{
+	notify.WorkshopInvitationAccepted, notify.WorkshopInvitationDeclined,
+	notify.WorkshopRoleChanged, notify.WorkshopOwnershipTransferred,
 }
 
 // PATCH /v1/workshops/:slug (admin+)
@@ -367,6 +385,13 @@ func (s *Server) changeMemberRole(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	if err := s.notify.Add(ctx, tx, notify.Input{
+		Recipient: uri.UserID, Kind: notify.WorkshopRoleChanged, Actor: wc.user.UserID,
+		ItemID: wc.w.ID, Data: workshopData(wc.w, "role", in.Role),
+	}); err != nil {
+		internalError(c, err)
+		return
+	}
 	if err := tx.Commit(ctx); err != nil {
 		internalError(c, err)
 		return
@@ -401,7 +426,19 @@ func (s *Server) removeMember(c *gin.Context) {
 		policyError(c, err)
 		return
 	}
-	if _, err := s.q.RemoveMember(ctx, store.RemoveMemberParams{WorkshopID: wc.w.ID, UserID: uri.UserID}); err != nil {
+	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		if _, err := q.RemoveMember(ctx, store.RemoveMemberParams{WorkshopID: wc.w.ID, UserID: uri.UserID}); err != nil {
+			return err
+		}
+		if self {
+			return nil // leaving: nobody to tell
+		}
+		return s.notify.Add(ctx, tx, notify.Input{
+			Recipient: uri.UserID, Kind: notify.WorkshopRemoved, Actor: wc.user.UserID,
+			ItemID: wc.w.ID, Data: workshopData(wc.w),
+		})
+	})
+	if err != nil {
 		internalError(c, err)
 		return
 	}
@@ -446,6 +483,12 @@ func (s *Server) transferOwnership(c *gin.Context) {
 	err = q.SetMemberRole(ctx, store.SetMemberRoleParams{WorkshopID: wc.w.ID, UserID: wc.user.UserID, Role: string(workshop.Admin)})
 	if err == nil {
 		err = q.SetMemberRole(ctx, store.SetMemberRoleParams{WorkshopID: wc.w.ID, UserID: in.UserID, Role: string(workshop.Owner)})
+	}
+	if err == nil {
+		err = s.notify.Add(ctx, tx, notify.Input{
+			Recipient: in.UserID, Kind: notify.WorkshopOwnershipTransferred, Actor: wc.user.UserID,
+			ItemID: wc.w.ID, Data: workshopData(wc.w),
+		})
 	}
 	if err == nil {
 		err = tx.Commit(ctx)

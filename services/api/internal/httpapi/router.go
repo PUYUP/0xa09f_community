@@ -12,7 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"a09f/api/internal/authn"
-	"a09f/api/internal/mail"
+	"a09f/api/internal/jobs"
+	"a09f/api/internal/notify"
 	"a09f/api/internal/store"
 )
 
@@ -20,13 +21,18 @@ type Server struct {
 	pool        *pgxpool.Pool
 	q           *store.Queries
 	verifier    *authn.Verifier
-	mail        *mail.Sender
+	jobs        *jobs.Client
+	notify      *notify.Notifier
 	frontendURL string
 	profiles    profileCache
 }
 
-func New(pool *pgxpool.Pool, verifier *authn.Verifier, sender *mail.Sender, frontendURL string) *Server {
-	return &Server{pool: pool, q: store.New(pool), verifier: verifier, mail: sender, frontendURL: frontendURL}
+func New(pool *pgxpool.Pool, verifier *authn.Verifier, jobsClient *jobs.Client, frontendURL string) *Server {
+	q := store.New(pool)
+	return &Server{
+		pool: pool, q: q, verifier: verifier, jobs: jobsClient, frontendURL: frontendURL,
+		notify: notify.New(q, jobsClient, frontendURL),
+	}
 }
 
 func (s *Server) Router() *gin.Engine {
@@ -61,6 +67,13 @@ func (s *Server) Router() *gin.Engine {
 	authed.GET("/invitations", s.listMyInvitations)
 	authed.POST("/invitations/:id/accept", s.respondToInvitation(true))
 	authed.POST("/invitations/:id/decline", s.respondToInvitation(false))
+
+	authed.GET("/notifications", s.listNotifications)
+	authed.GET("/notifications/count", s.countNotifications)
+	authed.POST("/notifications/bulk", s.bulkNotifications)
+	authed.POST("/notifications/read-all", s.readAllNotifications)
+	authed.GET("/notification-settings", s.listNotificationSettings)
+	authed.PUT("/notification-settings", s.updateNotificationSettings)
 
 	return r
 }

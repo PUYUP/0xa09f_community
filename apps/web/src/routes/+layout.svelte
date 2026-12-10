@@ -2,6 +2,7 @@
 	import './layout.css';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import BellIcon from '@lucide/svelte/icons/bell';
 	import logo from '#lib/assets/logo.svg';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
@@ -40,7 +41,21 @@
 		</a>
 		<nav class="flex items-center gap-2">
 			{#if data.me}
+				{@const unread = data.unreadNotifications ?? 0}
 				<Button href="/workshops" variant="ghost" size="lg">Workshops</Button>
+				<a
+					href="/notifications"
+					class="hover:bg-muted relative inline-flex size-11 items-center justify-center rounded-lg"
+					aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+				>
+					<BellIcon class="size-6" aria-hidden="true" />
+					{#if unread}
+						<span
+							class="bg-destructive absolute -top-0.5 -right-0.5 min-w-6 rounded-full px-1.5 text-center text-sm leading-6 font-bold text-white"
+							aria-hidden="true">{unread > 99 ? '99+' : unread}</span
+						>
+					{/if}
+				</a>
 				<span class="text-muted-foreground hidden md:inline">{data.me.display_name || data.me.email}</span>
 				<form method="POST" action="/logout">
 					<Button type="submit" variant="outline" size="lg">Log out</Button>

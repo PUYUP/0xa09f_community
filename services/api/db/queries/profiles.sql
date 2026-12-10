@@ -12,3 +12,6 @@ SELECT * FROM profiles WHERE user_id = $1;
 
 -- name: GetProfileByHandle :one
 SELECT * FROM profiles WHERE handle = $1;
+
+-- name: GetProfileByEmail :one
+SELECT * FROM profiles WHERE email = $1;

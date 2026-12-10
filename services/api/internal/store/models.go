@@ -10,6 +10,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Notification struct {
+	ID              int64              `json:"id"`
+	RecipientID     int64              `json:"recipient_id"`
+	Kind            string             `json:"kind"`
+	ActorID         pgtype.Int8        `json:"actor_id"`
+	ItemID          int64              `json:"item_id"`
+	SecondaryItemID int64              `json:"secondary_item_id"`
+	Data            []byte             `json:"data"`
+	CreatedAt       time.Time          `json:"created_at"`
+	ReadAt          pgtype.Timestamptz `json:"read_at"`
+}
+
+type NotificationPreference struct {
+	UserID  int64  `json:"user_id"`
+	Kind    string `json:"kind"`
+	Channel string `json:"channel"`
+	Enabled bool   `json:"enabled"`
+}
+
 type Profile struct {
 	UserID      int64       `json:"user_id"`
 	Handle      pgtype.Text `json:"handle"`

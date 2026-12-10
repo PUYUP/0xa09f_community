@@ -20,6 +20,7 @@ import (
 	"a09f/api/internal/config"
 	"a09f/api/internal/db"
 	"a09f/api/internal/httpapi"
+	"a09f/api/internal/jobs"
 	"a09f/api/internal/mail"
 )
 
@@ -60,9 +61,23 @@ func run() error {
 		return err
 	}
 
+	// Background jobs (emails) run in this same process.
+	queue, err := jobs.NewClient(pool, mail.New(cfg.SMTP))
+	if err != nil {
+		return err
+	}
+	if err := queue.Start(ctx); err != nil {
+		return err
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = queue.Stop(stopCtx)
+	}()
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpapi.New(pool, verifier, mail.New(cfg.SMTP), cfg.FrontendURL).Router(),
+		Handler:           httpapi.New(pool, verifier, queue, cfg.FrontendURL).Router(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

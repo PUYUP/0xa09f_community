@@ -221,6 +221,26 @@ func (q *Queries) GetPendingInvitation(ctx context.Context, arg GetPendingInvita
 	return i, err
 }
 
+const getWorkshopByID = `-- name: GetWorkshopByID :one
+SELECT id, slug, name, description, visibility, created_by, created_at, updated_at FROM workshops WHERE id = $1
+`
+
+func (q *Queries) GetWorkshopByID(ctx context.Context, id int64) (Workshop, error) {
+	row := q.db.QueryRow(ctx, getWorkshopByID, id)
+	var i Workshop
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.Visibility,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getWorkshopBySlug = `-- name: GetWorkshopBySlug :one
 SELECT id, slug, name, description, visibility, created_by, created_at, updated_at FROM workshops WHERE slug = $1
 `

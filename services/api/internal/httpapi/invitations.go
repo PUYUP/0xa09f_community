@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/mail"
@@ -8,16 +9,40 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"a09f/api/internal/authn"
-	mailer "a09f/api/internal/mail"
+	"a09f/api/internal/jobs"
+	"a09f/api/internal/notify"
 	"a09f/api/internal/store"
 	"a09f/api/internal/workshop"
 )
 
 type invitationIDParam struct {
 	ID int64 `uri:"id" binding:"required,min=1"`
+}
+
+// workshopData is the snapshot stored with workshop notifications.
+func workshopData(w store.Workshop, extra ...string) map[string]string {
+	d := map[string]string{"workshop_name": w.Name, "workshop_slug": w.Slug}
+	for i := 0; i+1 < len(extra); i += 2 {
+		d[extra[i]] = extra[i+1]
+	}
+	return d
+}
+
+// inTx runs fn in a transaction and commits if it returns nil.
+func (s *Server) inTx(ctx context.Context, fn func(tx pgx.Tx, q *store.Queries) error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := fn(tx, s.q.WithTx(tx)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // GET /v1/workshops/:slug/invitations (admin+): pending invitations.
@@ -33,6 +58,11 @@ func (s *Server) listWorkshopInvitations(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"invitations": rows})
 }
+
+// errHandled marks an error whose response was already written.
+type errHandled struct{}
+
+func (errHandled) Error() string { return "handled" }
 
 // POST /v1/workshops/:slug/invitations {"email": "...", "role": "member"}
 func (s *Server) inviteMember(c *gin.Context) {
@@ -63,44 +93,65 @@ func (s *Server) inviteMember(c *gin.Context) {
 		return
 	}
 
-	ctx := c.Request.Context()
-	member, err := s.q.IsMemberByEmail(ctx, store.IsMemberByEmailParams{WorkshopID: wc.w.ID, Email: email})
-	if err != nil {
-		internalError(c, err)
-		return
-	}
-	if member {
-		apiError(c, http.StatusConflict, "already_member", "That person is already a member of this workshop.")
-		return
-	}
-	if err := s.q.ExpireStaleInvitations(ctx, store.ExpireStaleInvitationsParams{WorkshopID: wc.w.ID, Email: email}); err != nil {
-		internalError(c, err)
-		return
-	}
-	inv, err := s.q.CreateInvitation(ctx, store.CreateInvitationParams{
-		WorkshopID: wc.w.ID, Email: email, Role: in.Role, InvitedBy: wc.user.UserID,
+	var inv store.WorkshopInvitation
+	err = s.inTx(c.Request.Context(), func(tx pgx.Tx, q *store.Queries) error {
+		ctx := c.Request.Context()
+		member, err := q.IsMemberByEmail(ctx, store.IsMemberByEmailParams{WorkshopID: wc.w.ID, Email: email})
+		if err != nil {
+			return err
+		}
+		if member {
+			apiError(c, http.StatusConflict, "already_member", "That person is already a member of this workshop.")
+			return errHandled{}
+		}
+		if err := q.ExpireStaleInvitations(ctx, store.ExpireStaleInvitationsParams{WorkshopID: wc.w.ID, Email: email}); err != nil {
+			return err
+		}
+		inv, err = q.CreateInvitation(ctx, store.CreateInvitationParams{
+			WorkshopID: wc.w.ID, Email: email, Role: in.Role, InvitedBy: wc.user.UserID,
+		})
+		if isUniqueViolation(err) {
+			apiError(c, http.StatusConflict, "already_invited", "That email already has a pending invitation. Cancel it first to send a new one.")
+			return errHandled{}
+		}
+		if err != nil {
+			return err
+		}
+		inviter, err := q.GetProfile(ctx, wc.user.UserID)
+		if err != nil {
+			return err
+		}
+		// The invitation email goes to members and non-members alike, through
+		// the durable queue: it is sent if and only if the invitation is saved.
+		if _, err := s.jobs.InsertTx(ctx, tx, invitationEmail(s.frontendURL, inviter, wc.w, inv), nil); err != nil {
+			return err
+		}
+		// Existing members also see it in their notifications.
+		invitee, err := q.GetProfileByEmail(ctx, email)
+		if isNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return s.notify.Add(ctx, tx, notify.Input{
+			Recipient: invitee.UserID, Kind: notify.WorkshopInvited, Actor: wc.user.UserID,
+			ItemID: wc.w.ID, SecondaryID: inv.ID, Data: workshopData(wc.w, "role", inv.Role),
+		})
 	})
-	if isUniqueViolation(err) {
-		apiError(c, http.StatusConflict, "already_invited", "That email already has a pending invitation. Cancel it first to send a new one.")
+	if _, handled := err.(errHandled); handled {
 		return
 	}
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-
-	inviter, err := s.q.GetProfile(ctx, wc.user.UserID)
-	if err != nil {
-		internalError(c, err)
-		return
-	}
-	s.mail.SendAsync(invitationEmail(s.frontendURL, inviter, wc.w, inv))
 	c.JSON(http.StatusCreated, gin.H{
 		"id": inv.ID, "email": inv.Email, "role": inv.Role, "created_at": inv.CreatedAt, "expires_at": inv.ExpiresAt,
 	})
 }
 
-func invitationEmail(frontendURL string, inviter store.Profile, w store.Workshop, inv store.WorkshopInvitation) mailer.Message {
+func invitationEmail(frontendURL string, inviter store.Profile, w store.Workshop, inv store.WorkshopInvitation) jobs.SendEmailArgs {
 	who := inviter.Email
 	if inviter.DisplayName != "" {
 		who = fmt.Sprintf("%s (%s)", inviter.DisplayName, inviter.Email)
@@ -123,7 +174,7 @@ If you were not expecting this, you can ignore this email.
 
 a09f
 `, who, w.Name, article, inv.Role, inv.Email, frontendURL, inv.ExpiresAt.UTC().Format("2 January 2006"))
-	return mailer.Message{
+	return jobs.SendEmailArgs{
 		To:      inv.Email,
 		Subject: fmt.Sprintf("[a09f] You're invited to join %s", w.Name),
 		Body:    body,
@@ -156,7 +207,17 @@ func (s *Server) revokeInvitation(c *gin.Context) {
 		policyError(c, err)
 		return
 	}
-	if _, err := s.q.RevokeInvitation(ctx, store.RevokeInvitationParams{ID: inv.ID, WorkshopID: wc.w.ID}); err != nil {
+	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		if _, err := q.RevokeInvitation(ctx, store.RevokeInvitationParams{ID: inv.ID, WorkshopID: wc.w.ID}); err != nil {
+			return err
+		}
+		// The invitee's notification about it goes too.
+		_, err := q.DeleteNotificationsBySecondary(ctx, store.DeleteNotificationsBySecondaryParams{
+			Kind: notify.WorkshopInvited, SecondaryItemID: inv.ID,
+		})
+		return err
+	})
+	if err != nil {
 		internalError(c, err)
 		return
 	}
@@ -200,42 +261,51 @@ func (s *Server) respondToInvitation(accept bool) gin.HandlerFunc {
 			return
 		}
 		ctx := c.Request.Context()
-		tx, err := s.pool.Begin(ctx)
-		if err != nil {
-			internalError(c, err)
-			return
-		}
-		defer tx.Rollback(ctx)
-		q := s.q.WithTx(tx)
-
-		inv, err := q.GetMyInvitationForUpdate(ctx, store.GetMyInvitationForUpdateParams{ID: uri.ID, Email: strings.ToLower(p.Email)})
-		if isNotFound(err) {
-			apiError(c, http.StatusNotFound, "not_found", "This invitation was cancelled, has expired, or is for a different email.")
-			return
-		}
-		if err != nil {
-			internalError(c, err)
-			return
-		}
-
-		status := "declined"
-		if accept {
-			status = "accepted"
-			err := q.AddMember(ctx, store.AddMemberParams{
-				WorkshopID: inv.WorkshopID, UserID: p.UserID, Role: inv.Role,
-				InvitedBy: pgtype.Int8{Int64: inv.InvitedBy, Valid: true},
-			})
-			// Already a member (e.g. invited twice): accepting is a no-op.
-			if err != nil && !isUniqueViolation(err) {
-				internalError(c, err)
-				return
+		var w store.Workshop
+		err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+			inv, err := q.GetMyInvitationForUpdate(ctx, store.GetMyInvitationForUpdateParams{ID: uri.ID, Email: strings.ToLower(p.Email)})
+			if isNotFound(err) {
+				apiError(c, http.StatusNotFound, "not_found", "This invitation was cancelled, has expired, or is for a different email.")
+				return errHandled{}
 			}
-		}
-		if err := q.RespondToInvitation(ctx, store.RespondToInvitationParams{ID: inv.ID, Status: status}); err != nil {
-			internalError(c, err)
+			if err != nil {
+				return err
+			}
+			if w, err = q.GetWorkshopByID(ctx, inv.WorkshopID); err != nil {
+				return err
+			}
+
+			status, kind := "declined", notify.WorkshopInvitationDeclined
+			if accept {
+				status, kind = "accepted", notify.WorkshopInvitationAccepted
+				err := q.AddMember(ctx, store.AddMemberParams{
+					WorkshopID: inv.WorkshopID, UserID: p.UserID, Role: inv.Role,
+					InvitedBy: pgtype.Int8{Int64: inv.InvitedBy, Valid: true},
+				})
+				// Already a member (e.g. invited twice): accepting is a no-op.
+				if err != nil && !isUniqueViolation(err) {
+					return err
+				}
+			}
+			if err := q.RespondToInvitation(ctx, store.RespondToInvitationParams{ID: inv.ID, Status: status}); err != nil {
+				return err
+			}
+			// Answering clears the invitee's notification about it...
+			if _, err := q.MarkNotificationsReadBySecondary(ctx, store.MarkNotificationsReadBySecondaryParams{
+				RecipientID: p.UserID, Kind: notify.WorkshopInvited, SecondaryItemID: inv.ID,
+			}); err != nil {
+				return err
+			}
+			// ...and tells the person who sent it.
+			return s.notify.Add(ctx, tx, notify.Input{
+				Recipient: inv.InvitedBy, Kind: kind, Actor: p.UserID,
+				ItemID: inv.WorkshopID, SecondaryID: p.UserID, Data: workshopData(w),
+			})
+		})
+		if _, handled := err.(errHandled); handled {
 			return
 		}
-		if err := tx.Commit(ctx); err != nil {
+		if err != nil {
 			internalError(c, err)
 			return
 		}
@@ -243,18 +313,6 @@ func (s *Server) respondToInvitation(accept bool) gin.HandlerFunc {
 			c.Status(http.StatusNoContent)
 			return
 		}
-		// Tell the client where to go next.
-		ws, err := s.q.ListMyWorkshops(ctx, p.UserID)
-		if err != nil {
-			internalError(c, err)
-			return
-		}
-		for _, w := range ws {
-			if w.ID == inv.WorkshopID {
-				c.JSON(http.StatusOK, gin.H{"workshop_slug": w.Slug})
-				return
-			}
-		}
-		c.JSON(http.StatusOK, gin.H{})
+		c.JSON(http.StatusOK, gin.H{"workshop_slug": w.Slug})
 	}
 }

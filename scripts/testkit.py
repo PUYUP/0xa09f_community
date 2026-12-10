@@ -3,6 +3,7 @@ Shared helpers for the smoke tests: HTTP calls, reading codes from Mailpit,
 and creating a fully signed-up member. Stdlib only.
 """
 
+import http.cookiejar
 import json
 import os
 import re
@@ -15,6 +16,7 @@ import uuid
 
 AUTH = os.environ.get("AUTH_URL", "http://127.0.0.1:8180")
 API = os.environ.get("API_URL", "http://127.0.0.1:8080")
+WEB = os.environ.get("WEB_URL", "http://localhost:5173")
 MAILPIT = os.environ.get("MAILPIT_URL", "http://127.0.0.1:8025")
 SECRET = os.environ.get("INTERNAL_SECRET", "dev-internal-secret")
 ALLAUTH = AUTH + "/_allauth/app/v1"
@@ -111,3 +113,40 @@ class Member:
 
     def api(self, method, path, body=None):
         return call(method, API + path, body, {"Authorization": "Bearer " + self.access})
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class Browser:
+    """Cookie-keeping client that posts forms like a browser without JS."""
+
+    def __init__(self):
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar), NoRedirect)
+
+    def _open(self, req):
+        try:
+            with self.opener.open(req) as r:
+                return r.status, r.headers.get("Location", ""), r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers.get("Location", ""), e.read().decode(errors="replace")
+
+    def get(self, path):
+        req = urllib.request.Request(WEB + path)
+        req.add_header("Accept", "text/html")
+        return self._open(req)
+
+    def post(self, path, **form):
+        data = urllib.parse.urlencode(form).encode()
+        req = urllib.request.Request(WEB + path, data=data, method="POST")
+        req.add_header("Origin", WEB)
+        req.add_header("Accept", "text/html")  # a real form post, not use:enhance
+        req.add_header("Content-Type", "application/x-www-form-urlencoded")
+        return self._open(req)
+
+    def login(self, m):
+        st, loc, _ = self.post("/login?/login", email=m.email, password=m.password)
+        assert st == 303 and loc.endswith("/"), (st, loc)

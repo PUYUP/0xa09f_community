@@ -12,6 +12,7 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"a09f/api/db/migrations"
+	"a09f/api/internal/jobs"
 )
 
 // Open returns a pgx pool. Every request runs on its own goroutine and takes
@@ -39,11 +40,15 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// Migrate applies pending goose migrations from the embedded FS.
+// Migrate applies pending goose migrations from the embedded FS, then the
+// job queue's own migrations.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer sqlDB.Close()
-	return migrate(ctx, sqlDB)
+	if err := migrate(ctx, sqlDB); err != nil {
+		return err
+	}
+	return jobs.Migrate(ctx, pool)
 }
 
 func migrate(ctx context.Context, sqlDB *sql.DB) error {

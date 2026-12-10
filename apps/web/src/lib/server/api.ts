@@ -124,3 +124,24 @@ export type MyInvitation = {
 	invited_by_email: string;
 	invited_by_name: string;
 };
+
+/** One line in the notification list; grouped lines carry several ids. */
+export type NotificationItem = {
+	ids: number[];
+	kind: string;
+	text: string;
+	url: string;
+	actor_name: string;
+	count: number;
+	created_at: string;
+	read: boolean;
+};
+
+export type NotificationSetting = {
+	kind: string;
+	label: string;
+	description: string;
+	email_available: boolean;
+	email_enabled: boolean;
+	email_locked: boolean;
+};

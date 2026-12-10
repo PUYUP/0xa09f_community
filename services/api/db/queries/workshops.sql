@@ -98,3 +98,6 @@ FOR UPDATE;
 
 -- name: RespondToInvitation :exec
 UPDATE workshop_invitations SET status = $2, responded_at = now() WHERE id = $1;
+
+-- name: GetWorkshopByID :one
+SELECT * FROM workshops WHERE id = $1;
