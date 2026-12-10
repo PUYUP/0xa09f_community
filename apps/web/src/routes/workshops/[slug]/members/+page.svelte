@@ -184,7 +184,7 @@
 							<form method="POST" action="?/revoke" use:enhance>
 								<input type="hidden" name="id" value={inv.id} />
 								<input type="hidden" name="email" value={inv.email} />
-								<Button type="submit" variant="ghost" class="h-11 text-base"><Icon.Revoke data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel invitation</Button>
+								<Button type="submit" variant="ghost" class="text-destructive h-11 text-base"><Icon.Revoke data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel invitation</Button>
 							</form>
 						{/if}
 					</li>
