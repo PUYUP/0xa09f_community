@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { personName } from '#lib/people.js';
 	import InviteCard from '#lib/components/invite-card.svelte';
 	import { page } from '$app/state';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
@@ -41,7 +42,7 @@
 						<div>
 							<p class="text-lg">{inv.email} <Badge variant="outline">{roleLabel(inv.role)}</Badge></p>
 							<p class="text-muted-foreground text-sm">
-								Invited by {inv.invited_by_name || inv.invited_by_email} · valid until {fmt(inv.expires_at)}
+								Invited by {personName({ display_name: inv.invited_by_name, handle: inv.invited_by_handle })} · valid until {fmt(inv.expires_at)}
 							</p>
 						</div>
 						{#if grantable.some((r) => r.value === inv.role)}

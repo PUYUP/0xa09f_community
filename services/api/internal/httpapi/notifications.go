@@ -68,7 +68,7 @@ func group(rows []store.ListNotificationsRow) []notificationItem {
 		}
 		v := notify.View{
 			Kind:        first.Kind,
-			ActorName:   notify.DisplayName(first.ActorName, first.ActorEmail),
+			ActorName:   notify.DisplayName(first.ActorName, first.ActorHandle),
 			OtherActors: others,
 			Count:       len(a.rows),
 			ItemID:      first.ItemID,

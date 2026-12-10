@@ -66,7 +66,7 @@ export function rethrowAsPageError(err: unknown): never {
 export type Me = {
 	user_id: number;
 	email: string;
-	handle: string | null;
+	handle: string;
 	display_name: string;
 	bio: string;
 	staff: boolean;
@@ -105,9 +105,8 @@ export type Workshop = {
 
 export type WorkshopMember = {
 	user_id: number;
-	email: string;
 	display_name: string;
-	handle: string | null;
+	handle: string;
 	role: Role;
 	joined_at: string;
 	is_me: boolean;
@@ -119,7 +118,7 @@ export type WorkshopInvitation = {
 	role: Exclude<Role, 'owner'>;
 	created_at: string;
 	expires_at: string;
-	invited_by_email: string;
+	invited_by_handle: string;
 	invited_by_name: string;
 };
 
@@ -130,7 +129,7 @@ export type MyInvitation = {
 	expires_at: string;
 	workshop_slug: string;
 	workshop_name: string;
-	invited_by_email: string;
+	invited_by_handle: string;
 	invited_by_name: string;
 };
 

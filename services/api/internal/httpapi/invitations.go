@@ -152,9 +152,9 @@ func (s *Server) inviteMember(c *gin.Context) {
 }
 
 func invitationEmail(frontendURL string, inviter store.Profile, w store.Workshop, inv store.WorkshopInvitation) jobs.SendEmailArgs {
-	who := inviter.Email
+	who := "@" + inviter.Handle
 	if inviter.DisplayName != "" {
-		who = fmt.Sprintf("%s (%s)", inviter.DisplayName, inviter.Email)
+		who = fmt.Sprintf("%s (@%s)", inviter.DisplayName, inviter.Handle)
 	}
 	article := "a"
 	if inv.Role == string(workshop.Admin) {
@@ -225,14 +225,14 @@ func (s *Server) revokeInvitation(c *gin.Context) {
 }
 
 type myInvitationResponse struct {
-	ID             int64     `json:"id"`
-	Role           string    `json:"role"`
-	CreatedAt      time.Time `json:"created_at"`
-	ExpiresAt      time.Time `json:"expires_at"`
-	WorkshopSlug   string    `json:"workshop_slug"`
-	WorkshopName   string    `json:"workshop_name"`
-	InvitedByEmail string    `json:"invited_by_email"`
-	InvitedByName  string    `json:"invited_by_name"`
+	ID              int64     `json:"id"`
+	Role            string    `json:"role"`
+	CreatedAt       time.Time `json:"created_at"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	WorkshopSlug    string    `json:"workshop_slug"`
+	WorkshopName    string    `json:"workshop_name"`
+	InvitedByHandle string    `json:"invited_by_handle"`
+	InvitedByName   string    `json:"invited_by_name"`
 }
 
 // GET /v1/invitations: invitations addressed to the caller's email.

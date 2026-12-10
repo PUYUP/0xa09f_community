@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { personName } from '#lib/people.js';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PageProps } from './$types';
@@ -13,7 +14,7 @@
 
 {#if data.me}
 	<section class="space-y-3">
-		<h1 class="text-2xl font-bold sm:text-3xl">Hi, {data.me.display_name || data.me.email}</h1>
+		<h1 class="text-2xl font-bold sm:text-3xl">Hi, {personName(data.me)}</h1>
 		<p class="text-muted-foreground">
 			You are logged in. Your feed and log books will appear here.
 		</p>

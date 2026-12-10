@@ -123,9 +123,9 @@ st, r = call("GET", API + W)
 check("'public' visibility: anyone can view", st == 200 and r["name"] == "Budi's Tube Lab", (st, r))
 check("an outsider never gets the owner's email as owner_name", owner.email not in json.dumps(r), r.get("owner_name"))
 st, r = admin.api("GET", W)
-check("a member sees who owns it", st == 200 and r.get("owner_name") == owner.email, r.get("owner_name"))
+check("a member sees who owns it", st == 200 and r.get("owner_name") == owner.name, r.get("owner_name"))
 st, r = admin.api("GET", "/v1/workshops")
-check("the workshop list says who owns each one", any(x.get("owner_name") == owner.email for x in r["workshops"]), st)
+check("the workshop list says who owns each one", any(x.get("owner_name") == owner.name for x in r["workshops"]), st)
 
 # --- ownership transfer and deletion ----------------------------------------------
 st, r = owner.api("POST", W + "/transfer", {"user_id": outsider.user_id})

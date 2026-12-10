@@ -32,25 +32,10 @@ type workshopResponse struct {
 	// Only for people who manage members (admins and the owner).
 	PendingInvitations *int32 `json:"pending_invitations,omitempty"`
 	// Who owns it, shown as "by ..." so workshops with the same name can be
-	// told apart. Omitted when the owner has no public name and the caller is
-	// not a member (an email is never shown to outsiders).
+	// told apart: their name, else @handle. Never their email.
 	OwnerName string `json:"owner_name,omitempty"`
-	// Set when the owner chose a handle: links "by ..." to /u/{handle}.
+	// Links "by ..." to /u/{handle}.
 	OwnerHandle string `json:"owner_handle,omitempty"`
-}
-
-// ownerName is the owner's display name, else @handle, else (only for
-// members, who already see emails on the People tab) their email.
-func ownerName(displayName, handle, email string, callerIsMember bool) string {
-	switch {
-	case displayName != "":
-		return displayName
-	case handle != "":
-		return "@" + handle
-	case callerIsMember:
-		return email
-	}
-	return ""
 }
 
 func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) workshopResponse {
@@ -223,7 +208,7 @@ func (s *Server) listMyWorkshops(c *gin.Context) {
 		}, workshop.Role(r.Role))
 		count := r.MemberCount
 		resp.MemberCount = &count
-		resp.OwnerName = ownerName(r.OwnerDisplayName, r.OwnerHandle, r.OwnerEmail, true)
+		resp.OwnerName = notify.DisplayName(r.OwnerDisplayName, r.OwnerHandle)
 		resp.OwnerHandle = r.OwnerHandle
 		out = append(out, resp)
 	}
@@ -269,7 +254,7 @@ func (s *Server) getWorkshop(c *gin.Context) {
 	resp := s.toWorkshopResponse(wc.w, wc.role)
 	switch owner, err := s.q.GetWorkshopOwnerName(c.Request.Context(), wc.w.ID); {
 	case err == nil:
-		resp.OwnerName = ownerName(owner.DisplayName, owner.Handle, owner.Email, wc.role.Valid())
+		resp.OwnerName = notify.DisplayName(owner.DisplayName, owner.Handle)
 		resp.OwnerHandle = owner.Handle
 	case !errors.Is(err, pgx.ErrNoRows):
 		internalError(c, err)
@@ -385,16 +370,15 @@ func (s *Server) deleteWorkshop(c *gin.Context) {
 // ---- members -------------------------------------------------------------------
 
 type memberResponse struct {
-	UserID      int64     `json:"user_id"`
-	Email       string    `json:"email"`
+	UserID int64 `json:"user_id"`
 	DisplayName string    `json:"display_name"`
-	Handle      *string   `json:"handle"`
+	Handle      string    `json:"handle"`
 	Role        string    `json:"role"`
 	JoinedAt    time.Time `json:"joined_at"`
 	IsMe        bool      `json:"is_me"`
 }
 
-// GET /v1/workshops/:slug/members (members only: emails are not public)
+// GET /v1/workshops/:slug/members (members only; names and handles, never emails)
 func (s *Server) listMembers(c *gin.Context) {
 	wc, ok := s.loadWorkshop(c)
 	if !ok {
@@ -411,12 +395,8 @@ func (s *Server) listMembers(c *gin.Context) {
 	}
 	out := make([]memberResponse, 0, len(rows))
 	for _, r := range rows {
-		var handle *string
-		if r.Handle.Valid {
-			handle = &r.Handle.String
-		}
 		out = append(out, memberResponse{
-			UserID: r.UserID, Email: r.Email, DisplayName: r.DisplayName, Handle: handle,
+			UserID: r.UserID, DisplayName: r.DisplayName, Handle: r.Handle,
 			Role: r.Role, JoinedAt: r.JoinedAt, IsMe: r.UserID == wc.user.UserID,
 		})
 	}

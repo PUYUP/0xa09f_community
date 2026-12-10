@@ -7,6 +7,7 @@ profile page, and "by ..." under a workshop's name.
 
 import json
 import os
+import re
 import secrets
 import sys
 
@@ -17,13 +18,18 @@ marco, other = Member("pmarco"), Member("pother")
 tag = secrets.token_hex(3)
 handle = "marco_" + tag
 
+# --- every member starts with a random handle --------------------------------------
+check("a new member gets a random handle", re.fullmatch(r"user_[a-z0-9]{8}", marco.handle) is not None and marco.handle != other.handle, marco.handle)
+st, r = marco.api("PATCH", "/v1/me", {"display_name": "", "handle": "", "bio": ""})
+check("the handle cannot be removed", st == 400 and r.get("field") == "handle", (st, r))
+
 # --- API: validation ------------------------------------------------------------
 for bad, why in [("ab", "too short"), ("Has Space", "spaces"), ("x" * 31, "too long"), ("admin", "reserved"), ("a09f", "reserved")]:
     st, r = marco.api("PATCH", "/v1/me", {"display_name": "Marco", "handle": bad, "bio": ""})
     check(f"handle refused ({why})", st == 400 and r.get("field") == "handle", (st, r))
-st, r = marco.api("PATCH", "/v1/me", {"display_name": "M" * 51, "handle": "", "bio": ""})
+st, r = marco.api("PATCH", "/v1/me", {"display_name": "M" * 51, "handle": marco.handle, "bio": ""})
 check("a name over 50 characters is refused", st == 400 and r.get("field") == "display_name", (st, r))
-st, r = marco.api("PATCH", "/v1/me", {"display_name": "", "handle": "", "bio": "b" * 301})
+st, r = marco.api("PATCH", "/v1/me", {"display_name": "", "handle": marco.handle, "bio": "b" * 301})
 check("a bio over 300 characters is refused", st == 400 and r.get("field") == "bio", (st, r))
 
 # --- API: saving ------------------------------------------------------------------
@@ -78,5 +84,22 @@ check("an unknown profile is a 404 page", st == 404, st)
 
 st, _, html = anon.get("/workshops/" + slug)
 check("the workshop header links 'by' to the profile", f'href="/u/{handle}"' in html and "Marco Reps" in html, st)
+
+# --- names instead of emails ------------------------------------------------------------
+st, r = other.api("GET", "/v1/workshops")
+oslug = r["workshops"][0]["slug"]
+st, inv = other.api("POST", "/v1/workshops/%s/invitations" % oslug, {"email": marco.email, "role": "member"})
+st, r = marco.api("GET", "/v1/invitations")
+mine = [x for x in r["invitations"] if x["workshop_slug"] == oslug]
+check("an invitation names the inviter by name and handle, not email",
+      mine and mine[0]["invited_by_name"] == "Other Person" and mine[0]["invited_by_handle"] == "other_" + tag and "invited_by_email" not in mine[0], mine)
+marco.api("POST", "/v1/invitations/%d/accept" % inv["id"])
+st, r = other.api("GET", "/v1/workshops/%s/members" % oslug)
+check("the member list has names and handles, no emails", st == 200 and all("email" not in m for m in r["members"]) and {m["handle"] for m in r["members"]} == {handle, "other_" + tag}, r)
+st, _, html = b.get("/workshops/%s/members" % oslug)
+visible = re.sub(r"<script.*?</script>", "", html, flags=re.S)
+check("the People tab shows names, not emails", "Marco Reps" in visible and "@" + handle in visible and marco.email not in visible and other.email not in visible, st)
+st, _, html = b.get("/")
+check("the home page greets by name", "Hi, Marco Reps" in html, st)
 
 print("all profile checks passed")

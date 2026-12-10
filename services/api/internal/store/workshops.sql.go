@@ -299,7 +299,7 @@ func (q *Queries) GetWorkshopOwner(ctx context.Context, workshopID int64) (int64
 }
 
 const getWorkshopOwnerName = `-- name: GetWorkshopOwnerName :one
-SELECT p.display_name, coalesce(p.handle, '')::text AS handle, p.email
+SELECT p.display_name, p.handle
 FROM workshop_members o JOIN profiles p ON p.user_id = o.user_id
 WHERE o.workshop_id = $1 AND o.role = 'owner'
 LIMIT 1
@@ -308,14 +308,13 @@ LIMIT 1
 type GetWorkshopOwnerNameRow struct {
 	DisplayName string `json:"display_name"`
 	Handle      string `json:"handle"`
-	Email       string `json:"email"`
 }
 
 // The owner's public name parts, for "by ..." under the workshop name.
 func (q *Queries) GetWorkshopOwnerName(ctx context.Context, workshopID int64) (GetWorkshopOwnerNameRow, error) {
 	row := q.db.QueryRow(ctx, getWorkshopOwnerName, workshopID)
 	var i GetWorkshopOwnerNameRow
-	err := row.Scan(&i.DisplayName, &i.Handle, &i.Email)
+	err := row.Scan(&i.DisplayName, &i.Handle)
 	return i, err
 }
 
@@ -339,7 +338,7 @@ func (q *Queries) IsMemberByEmail(ctx context.Context, arg IsMemberByEmailParams
 }
 
 const listMembers = `-- name: ListMembers :many
-SELECT m.user_id, m.role, m.joined_at, p.email, p.display_name, p.handle
+SELECT m.user_id, m.role, m.joined_at, p.display_name, p.handle
 FROM workshop_members m
 JOIN profiles p ON p.user_id = m.user_id
 WHERE m.workshop_id = $1
@@ -348,12 +347,11 @@ ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'member' THEN 
 `
 
 type ListMembersRow struct {
-	UserID      int64       `json:"user_id"`
-	Role        string      `json:"role"`
-	JoinedAt    time.Time   `json:"joined_at"`
-	Email       string      `json:"email"`
-	DisplayName string      `json:"display_name"`
-	Handle      pgtype.Text `json:"handle"`
+	UserID      int64     `json:"user_id"`
+	Role        string    `json:"role"`
+	JoinedAt    time.Time `json:"joined_at"`
+	DisplayName string    `json:"display_name"`
+	Handle      string    `json:"handle"`
 }
 
 func (q *Queries) ListMembers(ctx context.Context, workshopID int64) ([]ListMembersRow, error) {
@@ -369,7 +367,6 @@ func (q *Queries) ListMembers(ctx context.Context, workshopID int64) ([]ListMemb
 			&i.UserID,
 			&i.Role,
 			&i.JoinedAt,
-			&i.Email,
 			&i.DisplayName,
 			&i.Handle,
 		); err != nil {
@@ -386,7 +383,7 @@ func (q *Queries) ListMembers(ctx context.Context, workshopID int64) ([]ListMemb
 const listMyInvitations = `-- name: ListMyInvitations :many
 SELECT i.id, i.role, i.created_at, i.expires_at,
        w.slug AS workshop_slug, w.name AS workshop_name,
-       p.email AS invited_by_email, p.display_name AS invited_by_name
+       p.handle AS invited_by_handle, p.display_name AS invited_by_name
 FROM workshop_invitations i
 JOIN workshops w ON w.id = i.workshop_id
 JOIN profiles p ON p.user_id = i.invited_by
@@ -395,14 +392,14 @@ ORDER BY i.created_at DESC
 `
 
 type ListMyInvitationsRow struct {
-	ID             int64     `json:"id"`
-	Role           string    `json:"role"`
-	CreatedAt      time.Time `json:"created_at"`
-	ExpiresAt      time.Time `json:"expires_at"`
-	WorkshopSlug   string    `json:"workshop_slug"`
-	WorkshopName   string    `json:"workshop_name"`
-	InvitedByEmail string    `json:"invited_by_email"`
-	InvitedByName  string    `json:"invited_by_name"`
+	ID              int64     `json:"id"`
+	Role            string    `json:"role"`
+	CreatedAt       time.Time `json:"created_at"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	WorkshopSlug    string    `json:"workshop_slug"`
+	WorkshopName    string    `json:"workshop_name"`
+	InvitedByHandle string    `json:"invited_by_handle"`
+	InvitedByName   string    `json:"invited_by_name"`
 }
 
 func (q *Queries) ListMyInvitations(ctx context.Context, email string) ([]ListMyInvitationsRow, error) {
@@ -421,7 +418,7 @@ func (q *Queries) ListMyInvitations(ctx context.Context, email string) ([]ListMy
 			&i.ExpiresAt,
 			&i.WorkshopSlug,
 			&i.WorkshopName,
-			&i.InvitedByEmail,
+			&i.InvitedByHandle,
 			&i.InvitedByName,
 		); err != nil {
 			return nil, err
@@ -438,12 +435,11 @@ const listMyWorkshops = `-- name: ListMyWorkshops :many
 SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, m.role,
        (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
        coalesce(ow.display_name, '')::text AS owner_display_name,
-       coalesce(ow.handle, '')::text AS owner_handle,
-       coalesce(ow.email, '')::text AS owner_email
+       coalesce(ow.handle, '')::text AS owner_handle
 FROM workshops w
 JOIN workshop_members m ON m.workshop_id = w.id AND m.user_id = $1
 LEFT JOIN LATERAL (
-    SELECT p.display_name, p.handle, p.email
+    SELECT p.display_name, p.handle
     FROM workshop_members o JOIN profiles p ON p.user_id = o.user_id
     WHERE o.workshop_id = w.id AND o.role = 'owner'
     LIMIT 1
@@ -465,7 +461,6 @@ type ListMyWorkshopsRow struct {
 	MemberCount      int32       `json:"member_count"`
 	OwnerDisplayName string      `json:"owner_display_name"`
 	OwnerHandle      string      `json:"owner_handle"`
-	OwnerEmail       string      `json:"owner_email"`
 }
 
 func (q *Queries) ListMyWorkshops(ctx context.Context, userID int64) ([]ListMyWorkshopsRow, error) {
@@ -491,7 +486,6 @@ func (q *Queries) ListMyWorkshops(ctx context.Context, userID int64) ([]ListMyWo
 			&i.MemberCount,
 			&i.OwnerDisplayName,
 			&i.OwnerHandle,
-			&i.OwnerEmail,
 		); err != nil {
 			return nil, err
 		}
@@ -504,7 +498,7 @@ func (q *Queries) ListMyWorkshops(ctx context.Context, userID int64) ([]ListMyWo
 }
 
 const listWorkshopInvitations = `-- name: ListWorkshopInvitations :many
-SELECT i.id, i.email, i.role, i.created_at, i.expires_at, p.email AS invited_by_email, p.display_name AS invited_by_name
+SELECT i.id, i.email, i.role, i.created_at, i.expires_at, p.handle AS invited_by_handle, p.display_name AS invited_by_name
 FROM workshop_invitations i
 JOIN profiles p ON p.user_id = i.invited_by
 WHERE i.workshop_id = $1 AND i.status = 'pending' AND i.expires_at > now()
@@ -512,13 +506,13 @@ ORDER BY i.created_at DESC
 `
 
 type ListWorkshopInvitationsRow struct {
-	ID             int64     `json:"id"`
-	Email          string    `json:"email"`
-	Role           string    `json:"role"`
-	CreatedAt      time.Time `json:"created_at"`
-	ExpiresAt      time.Time `json:"expires_at"`
-	InvitedByEmail string    `json:"invited_by_email"`
-	InvitedByName  string    `json:"invited_by_name"`
+	ID              int64     `json:"id"`
+	Email           string    `json:"email"`
+	Role            string    `json:"role"`
+	CreatedAt       time.Time `json:"created_at"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	InvitedByHandle string    `json:"invited_by_handle"`
+	InvitedByName   string    `json:"invited_by_name"`
 }
 
 func (q *Queries) ListWorkshopInvitations(ctx context.Context, workshopID int64) ([]ListWorkshopInvitationsRow, error) {
@@ -536,7 +530,7 @@ func (q *Queries) ListWorkshopInvitations(ctx context.Context, workshopID int64)
 			&i.Role,
 			&i.CreatedAt,
 			&i.ExpiresAt,
-			&i.InvitedByEmail,
+			&i.InvitedByHandle,
 			&i.InvitedByName,
 		); err != nil {
 			return nil, err

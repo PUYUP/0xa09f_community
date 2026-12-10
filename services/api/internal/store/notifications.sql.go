@@ -110,7 +110,7 @@ func (q *Queries) ListNotificationPreferences(ctx context.Context, userID int64)
 
 const listNotifications = `-- name: ListNotifications :many
 SELECT n.id, n.kind, n.item_id, n.secondary_item_id, n.data, n.created_at, n.read_at,
-       n.actor_id, COALESCE(a.display_name, '') AS actor_name, COALESCE(a.email, '') AS actor_email
+       n.actor_id, COALESCE(a.display_name, '') AS actor_name, COALESCE(a.handle, '') AS actor_handle
 FROM notifications n
 LEFT JOIN profiles a ON a.user_id = n.actor_id
 WHERE n.recipient_id = $1
@@ -135,7 +135,7 @@ type ListNotificationsRow struct {
 	ReadAt          pgtype.Timestamptz `json:"read_at"`
 	ActorID         pgtype.Int8        `json:"actor_id"`
 	ActorName       string             `json:"actor_name"`
-	ActorEmail      string             `json:"actor_email"`
+	ActorHandle     string             `json:"actor_handle"`
 }
 
 func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error) {
@@ -157,7 +157,7 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.ReadAt,
 			&i.ActorID,
 			&i.ActorName,
-			&i.ActorEmail,
+			&i.ActorHandle,
 		); err != nil {
 			return nil, err
 		}

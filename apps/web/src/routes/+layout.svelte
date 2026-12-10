@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { personName } from '#lib/people.js';
 	import * as Icon from '#lib/icons.js';
 	import './layout.css';
 	import { onMount } from 'svelte';
@@ -70,14 +71,15 @@
 									{#snippet child({ props })}
 										<Button {...props} variant="outline" size="lg" aria-label="Account menu">
 											<Icon.Account data-icon="inline-start" class="size-5" aria-hidden="true" />
-											<span class="hidden max-w-48 truncate md:inline">{data.me.display_name || data.me.email}</span>
+											<span class="hidden max-w-48 truncate md:inline">{personName(data.me)}</span>
 											<Icon.Expand data-icon="inline-end" class="size-4" aria-hidden="true" />
 										</Button>
 									{/snippet}
 								</DropdownMenu.Trigger>
 								<DropdownMenu.Content align="end" class="min-w-60">
 									<DropdownMenu.Label class="text-muted-foreground truncate text-sm font-normal">
-										Signed in as<span class="text-foreground block truncate text-base font-medium">{data.me.email}</span>
+										Signed in as<span class="text-foreground block truncate text-base font-medium">@{data.me.handle}</span>
+										<span class="block truncate text-sm">{data.me.email}</span>
 									</DropdownMenu.Label>
 									<DropdownMenu.Separator />
 									<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto('/settings/profile')}>

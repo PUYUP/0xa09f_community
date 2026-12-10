@@ -1,9 +1,10 @@
 -- name: EnsureProfile :one
 -- Called once per authenticated request (cached in memory). Creates the
 -- profile on first sight and keeps the email in sync with the auth service.
--- `inserted` is true only for brand-new members.
-INSERT INTO profiles (user_id, email)
-VALUES ($1, $2)
+-- `inserted` is true only for brand-new members. The handle is only used
+-- on insert: a random one the member can change later.
+INSERT INTO profiles (user_id, email, handle)
+VALUES ($1, $2, $3)
 ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email, last_seen_at = now()
 RETURNING (xmax = 0)::boolean AS inserted;
 

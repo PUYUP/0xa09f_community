@@ -7,13 +7,11 @@ package store
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const ensureProfile = `-- name: EnsureProfile :one
-INSERT INTO profiles (user_id, email)
-VALUES ($1, $2)
+INSERT INTO profiles (user_id, email, handle)
+VALUES ($1, $2, $3)
 ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email, last_seen_at = now()
 RETURNING (xmax = 0)::boolean AS inserted
 `
@@ -21,13 +19,15 @@ RETURNING (xmax = 0)::boolean AS inserted
 type EnsureProfileParams struct {
 	UserID int64  `json:"user_id"`
 	Email  string `json:"email"`
+	Handle string `json:"handle"`
 }
 
 // Called once per authenticated request (cached in memory). Creates the
 // profile on first sight and keeps the email in sync with the auth service.
-// `inserted` is true only for brand-new members.
+// `inserted` is true only for brand-new members. The handle is only used
+// on insert: a random one the member can change later.
 func (q *Queries) EnsureProfile(ctx context.Context, arg EnsureProfileParams) (bool, error) {
-	row := q.db.QueryRow(ctx, ensureProfile, arg.UserID, arg.Email)
+	row := q.db.QueryRow(ctx, ensureProfile, arg.UserID, arg.Email, arg.Handle)
 	var inserted bool
 	err := row.Scan(&inserted)
 	return inserted, err
@@ -77,7 +77,7 @@ const getProfileByHandle = `-- name: GetProfileByHandle :one
 SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email FROM profiles WHERE handle = $1
 `
 
-func (q *Queries) GetProfileByHandle(ctx context.Context, handle pgtype.Text) (Profile, error) {
+func (q *Queries) GetProfileByHandle(ctx context.Context, handle string) (Profile, error) {
 	row := q.db.QueryRow(ctx, getProfileByHandle, handle)
 	var i Profile
 	err := row.Scan(
@@ -147,10 +147,10 @@ RETURNING user_id, handle, display_name, bio, created_at, updated_at, last_seen_
 `
 
 type UpdateProfileParams struct {
-	UserID      int64       `json:"user_id"`
-	DisplayName string      `json:"display_name"`
-	Handle      pgtype.Text `json:"handle"`
-	Bio         string      `json:"bio"`
+	UserID      int64  `json:"user_id"`
+	DisplayName string `json:"display_name"`
+	Handle      string `json:"handle"`
+	Bio         string `json:"bio"`
 }
 
 func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (Profile, error) {

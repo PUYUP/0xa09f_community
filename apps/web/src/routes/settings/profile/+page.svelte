@@ -61,6 +61,7 @@
 					id="handle"
 					name="handle"
 					value={values.handle}
+					required
 					maxlength={31}
 					autocomplete="username"
 					autocapitalize="none"

@@ -37,7 +37,7 @@ st, inv_a = owner.api("POST", W + "/invitations", {"email": alice.email, "role":
 n = notes(alice)
 check("an existing member is notified of the invitation",
       unread(alice) == 1 and n[0]["kind"] == "workshop.invited"
-      and n[0]["text"] == "%s invited you to join Signal Lab as a member." % owner.email and n[0]["url"] == "/workshops", n)
+      and n[0]["text"] == "%s invited you to join Signal Lab as a member." % owner.name and n[0]["url"] == "/workshops", n)
 wait_for_mail(alice.email, mails, "invited")
 print("PASS the invitation email arrives through the queue")
 stranger = unique_email("stranger")
@@ -51,7 +51,7 @@ alice.api("POST", "/v1/invitations/%d/accept" % inv_a["id"])
 check("answering clears the invitee's notification", unread(alice) == 0, notes(alice))
 n = notes(owner)
 check("the inviter is told the invitation was accepted",
-      len(n) == 1 and n[0]["text"] == "%s accepted your invitation to Signal Lab." % alice.email, n)
+      len(n) == 1 and n[0]["text"] == "%s accepted your invitation to Signal Lab." % alice.name, n)
 time.sleep(1.5)
 check("no email for that by default", count_mails(owner.email, "accepted") == 0, count_mails(owner.email, "accepted"))
 
@@ -59,7 +59,7 @@ bob.api("POST", "/v1/invitations/%d/accept" % inv_b["id"])
 n = notes(owner)
 check("several acceptances are grouped into one line",
       len(n) == 1 and n[0]["count"] == 2 and len(n[0]["ids"]) == 2
-      and n[0]["text"] in ("%s and 1 other joined Signal Lab." % bob.email, "%s and 1 other joined Signal Lab." % alice.email), n)
+      and n[0]["text"] in ("%s and 1 other joined Signal Lab." % bob.name, "%s and 1 other joined Signal Lab." % alice.name), n)
 check("the count still counts each notification", unread(owner) == 2, unread(owner))
 owner.api("GET", W)
 check("opening the workshop clears its notifications", unread(owner) == 0, notes(owner))
@@ -106,11 +106,11 @@ check("delete", all(n["ids"] != ids for n in notes(alice, "all")), notes(alice, 
 # --- removal, ownership, cancelled invitations ---------------------------------
 owner.api("DELETE", W + "/members/%d" % alice.user_id)
 n = notes(alice)
-check("a removed member is told", len(n) == 1 and n[0]["text"] == "%s removed you from Signal Lab." % owner.email, n)
+check("a removed member is told", len(n) == 1 and n[0]["text"] == "%s removed you from Signal Lab." % owner.name, n)
 mails = count_mails(bob.email, "owner")
 owner.api("POST", W + "/transfer", {"user_id": bob.user_id})
 n = notes(bob)
-check("the new owner is told", any(x["text"] == "%s made you the owner of Signal Lab." % owner.email for x in n), n)
+check("the new owner is told", any(x["text"] == "%s made you the owner of Signal Lab." % owner.name for x in n), n)
 wait_for_mail(bob.email, mails, "owner")
 print("PASS ownership emails are on by default")
 
@@ -132,13 +132,13 @@ bob.api("POST", "/v1/invitations/%d/accept" % i2["id"])
 owner.api("POST", "/v1/notifications/read-all")
 alice.api("DELETE", W2 + "/members/%d" % alice.user_id)
 n = notes(owner)
-check("the owner is told when someone leaves", len(n) == 1 and n[0]["text"] == "%s left Valve Shed." % alice.email, n)
+check("the owner is told when someone leaves", len(n) == 1 and n[0]["text"] == "%s left Valve Shed." % alice.name, n)
 mails = count_mails(bob.email, "deleted")
 st, _ = owner.api("DELETE", W2, {"confirm_name": "Valve Shed"})
 check("owner deletes the workshop", st == 204, st)
 n = [x for x in notes(bob) if x["kind"] == "workshop.deleted"]
 check("every remaining member is told, and that content stays",
-      len(n) == 1 and n[0]["text"] == "%s deleted the workshop Valve Shed. Content made there stays on a09f." % owner.email, n)
+      len(n) == 1 and n[0]["text"] == "%s deleted the workshop Valve Shed. Content made there stays on a09f." % owner.name, n)
 check("the person who deleted it is not notified", not any(x["kind"] == "workshop.deleted" for x in notes(owner, "all")), notes(owner, "all"))
 check("someone who already left is not notified", not any(x["kind"] == "workshop.deleted" for x in notes(alice, "all")), notes(alice, "all"))
 wait_for_mail(bob.email, mails, "deleted")

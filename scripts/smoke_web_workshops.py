@@ -88,9 +88,9 @@ check("...and confirms it", "You joined Restoration Bench." in html, st)
 
 st, _, html = i.get(path)
 check("invitee is a member, without Invitations or Settings tabs", "You are member" in html and tabs(html) == ["Overview", "People 2"], tabs(html))
-check("the header says who owns it", "by " + owner.email in " ".join(re.sub(r"<!--.*?-->", "", html).split()), st)
+check("the header says who owns it, linked to their profile", "by " + owner.name in " ".join(re.sub(r"<!--.*?-->|<[^>]+>", "", html).split()) and 'href="/u/%s"' % owner.handle in html, st)
 st, _, html = i.get("/workshops")
-check("the workshop card says who owns it", "by " + owner.email in html, st)
+check("the workshop card says who owns it", "by " + owner.name in html, st)
 st, _, html = o.get(path)
 check("the owner reads 'by you'", "by you" in html, st)
 st, loc, _ = i.get(path + "/settings")
@@ -103,8 +103,8 @@ st, _, html = i.post(path + "/invitations?/invite", email="someone@example.com",
 _, _, owner_view = o.get(path + "/invitations")
 check("a forged invite from a member is refused (no invitation created)", st in (303, 403) and "someone@example.com" not in owner_view, st)
 
-st, _, html = o.post(path + "/members?/role", user_id=str(invitee.user_id), name=invitee.email, role="viewer")
-check("owner changes the role to viewer, with a confirmation", st == 200 and invitee.email + " role is now Viewer." in html, st)
+st, _, html = o.post(path + "/members?/role", user_id=str(invitee.user_id), name=invitee.name, role="viewer")
+check("owner changes the role to viewer, with a confirmation", st == 200 and invitee.name + " role is now Viewer." in html, st)
 st, _, html = i.get(path)
 check("invitee is now a viewer", "You are viewer" in html, st)
 

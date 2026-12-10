@@ -30,14 +30,14 @@ type NotificationPreference struct {
 }
 
 type Profile struct {
-	UserID      int64       `json:"user_id"`
-	Handle      pgtype.Text `json:"handle"`
-	DisplayName string      `json:"display_name"`
-	Bio         string      `json:"bio"`
-	CreatedAt   time.Time   `json:"created_at"`
-	UpdatedAt   time.Time   `json:"updated_at"`
-	LastSeenAt  time.Time   `json:"last_seen_at"`
-	Email       string      `json:"email"`
+	UserID      int64     `json:"user_id"`
+	Handle      string    `json:"handle"`
+	DisplayName string    `json:"display_name"`
+	Bio         string    `json:"bio"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	LastSeenAt  time.Time `json:"last_seen_at"`
+	Email       string    `json:"email"`
 }
 
 type Workshop struct {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { personName } from '#lib/people.js';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -21,7 +22,7 @@
 	let transferTo = $state<number | undefined>(undefined);
 	const transferName = $derived.by(() => {
 		const m = others.find((o) => o.user_id === (transferTo ?? others[0]?.user_id));
-		return m ? m.display_name || m.email : 'This member';
+		return m ? personName(m) : 'This member';
 	});
 
 	const selectClass =
@@ -37,9 +38,9 @@
 				<li class="flex flex-wrap items-center justify-between gap-3 p-4">
 					<div class="min-w-0">
 						<p class="text-lg font-medium">
-							{m.display_name || m.email}{#if m.is_me}<span class="text-muted-foreground font-normal">&nbsp;(you)</span>{/if}
+							<a href={`/u/${m.handle}`} class="hover:underline">{personName(m)}</a>{#if m.is_me}<span class="text-muted-foreground font-normal">&nbsp;(you)</span>{/if}
 						</p>
-						{#if m.display_name}<p class="text-muted-foreground truncate text-sm">{m.email}</p>{/if}
+						{#if m.display_name}<p class="text-muted-foreground truncate text-sm"><a href={`/u/${m.handle}`} class="underline">@{m.handle}</a></p>{/if}
 						<p class="text-muted-foreground text-sm">Joined {fmt(m.joined_at)}</p>
 					</div>
 
@@ -47,8 +48,8 @@
 						{#if !m.is_me && canManage(myRole, m.role)}
 							<form method="POST" action="?/role" use:enhance class="flex items-center gap-2">
 								<input type="hidden" name="user_id" value={m.user_id} />
-								<input type="hidden" name="name" value={m.display_name || m.email} />
-								<label class="sr-only" for={`role-${m.user_id}`}>Role for {m.email}</label>
+								<input type="hidden" name="name" value={personName(m)} />
+								<label class="sr-only" for={`role-${m.user_id}`}>Role for {personName(m)}</label>
 								<select id={`role-${m.user_id}`} name="role" class={selectClass}>
 									{#each grantable as r (r.value)}
 										<option value={r.value} selected={r.value === m.role}>{r.label}</option>
@@ -58,9 +59,9 @@
 							</form>
 							<form method="POST" action="?/remove" use:enhance>
 								<input type="hidden" name="user_id" value={m.user_id} />
-								<input type="hidden" name="name" value={m.display_name || m.email} />
+								<input type="hidden" name="name" value={personName(m)} />
 								<ConfirmSubmit
-									title={`Remove ${m.display_name || m.email}?`}
+									title={`Remove ${personName(m)}?`}
 									description={`They lose access to ${w.name} straight away and are notified. Anything they made here stays on a09f.`}
 									confirmLabel="Remove"
 									confirmIcon={Icon.Remove}
@@ -99,7 +100,7 @@
 						<Label for="transfer-to" class="text-base">New owner</Label>
 						<select id="transfer-to" name="user_id" class={selectClass} bind:value={transferTo}>
 							{#each others as m (m.user_id)}
-								<option value={m.user_id}>{m.display_name || m.email} ({roleLabel(m.role)})</option>
+								<option value={m.user_id}>{personName(m)} ({roleLabel(m.role)})</option>
 							{/each}
 						</select>
 					</div>

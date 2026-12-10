@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"net/http"
 	"regexp"
 	"strings"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"a09f/api/internal/authn"
 	"a09f/api/internal/store"
@@ -67,7 +67,28 @@ func (s *Server) ensureProfile() gin.HandlerFunc {
 	}
 }
 
+// upsertProfile retries when the random handle of a new member is taken
+// (about one in a trillion per existing member, but cheap to handle).
 func (s *Server) upsertProfile(ctx context.Context, p authn.Principal) error {
+	var err error
+	for range 3 {
+		if err = s.upsertProfileOnce(ctx, p); !isUniqueViolation(err) {
+			return err
+		}
+	}
+	return err
+}
+
+// randomHandle is a new member's starting handle, e.g. "user_k7q3m9x2".
+func randomHandle() string {
+	b := make([]byte, 8)
+	for i := range b {
+		b[i] = slugAlphabet[rand.IntN(len(slugAlphabet))]
+	}
+	return "user_" + string(b)
+}
+
+func (s *Server) upsertProfileOnce(ctx context.Context, p authn.Principal) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -75,7 +96,7 @@ func (s *Server) upsertProfile(ctx context.Context, p authn.Principal) error {
 	defer tx.Rollback(ctx)
 	q := s.q.WithTx(tx)
 
-	inserted, err := q.EnsureProfile(ctx, store.EnsureProfileParams{UserID: p.UserID, Email: strings.ToLower(p.Email)})
+	inserted, err := q.EnsureProfile(ctx, store.EnsureProfileParams{UserID: p.UserID, Email: strings.ToLower(p.Email), Handle: randomHandle()})
 	if err != nil {
 		return err
 	}
@@ -90,7 +111,7 @@ func (s *Server) upsertProfile(ctx context.Context, p authn.Principal) error {
 type meResponse struct {
 	UserID      int64     `json:"user_id"`
 	Email       string    `json:"email"`
-	Handle      *string   `json:"handle"`
+	Handle      string    `json:"handle"`
 	DisplayName string    `json:"display_name"`
 	Bio         string    `json:"bio"`
 	Staff       bool      `json:"staff"`
@@ -98,14 +119,10 @@ type meResponse struct {
 }
 
 func toMeResponse(prof store.Profile, staff bool) meResponse {
-	var handle *string
-	if prof.Handle.Valid {
-		handle = &prof.Handle.String
-	}
 	return meResponse{
 		UserID:      prof.UserID,
 		Email:       prof.Email,
-		Handle:      handle,
+		Handle:      prof.Handle,
 		DisplayName: prof.DisplayName,
 		Bio:         prof.Bio,
 		Staff:       staff,
@@ -128,7 +145,7 @@ func (s *Server) getMe(c *gin.Context) {
 
 type profileInput struct {
 	DisplayName string `json:"display_name"`
-	Handle      string `json:"handle"` // "" removes it
+	Handle      string `json:"handle"` // required: everyone has one
 	Bio         string `json:"bio"`
 }
 
@@ -156,7 +173,9 @@ func (in *profileInput) clean() (field, msg string) {
 		return "display_name", "Your name can be at most 50 characters."
 	case strings.ContainsFunc(in.DisplayName, unicode.IsControl):
 		return "display_name", "Your name contains characters that cannot be shown."
-	case in.Handle != "" && !handlePattern.MatchString(in.Handle):
+	case in.Handle == "":
+		return "handle", "Please choose a handle. It is how people find and mention you."
+	case !handlePattern.MatchString(in.Handle):
 		return "handle", "A handle is 3 to 30 characters: lowercase letters, numbers and underscores."
 	case reservedHandles[in.Handle]:
 		return "handle", "That handle is reserved. Please choose another."
@@ -166,8 +185,7 @@ func (in *profileInput) clean() (field, msg string) {
 	return "", ""
 }
 
-// PATCH /v1/me: change your name, handle and bio. Every field is sent;
-// an empty handle removes it.
+// PATCH /v1/me: change your name, handle and bio. Every field is sent.
 func (s *Server) updateMe(c *gin.Context) {
 	p, _ := authn.FromContext(c)
 	var in profileInput
@@ -182,7 +200,7 @@ func (s *Server) updateMe(c *gin.Context) {
 	prof, err := s.q.UpdateProfile(c.Request.Context(), store.UpdateProfileParams{
 		UserID:      p.UserID,
 		DisplayName: in.DisplayName,
-		Handle:      pgtype.Text{String: in.Handle, Valid: in.Handle != ""},
+		Handle:      in.Handle,
 		Bio:         in.Bio,
 	})
 	if isUniqueViolation(err) {
@@ -212,7 +230,7 @@ type publicProfileResponse struct {
 func (s *Server) getPublicProfile(c *gin.Context) {
 	ctx := c.Request.Context()
 	handle := strings.ToLower(strings.TrimPrefix(c.Param("handle"), "@"))
-	prof, err := s.q.GetProfileByHandle(ctx, pgtype.Text{String: handle, Valid: true})
+	prof, err := s.q.GetProfileByHandle(ctx, handle)
 	if errors.Is(err, pgx.ErrNoRows) {
 		apiError(c, http.StatusNotFound, "not_found", "There is no one with that handle.")
 		return

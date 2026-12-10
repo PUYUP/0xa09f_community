@@ -76,7 +76,7 @@ func (n *Notifier) Add(ctx context.Context, tx pgx.Tx, in Input) error {
 	v := View{Kind: in.Kind, Count: 1, ItemID: in.ItemID, SecondaryID: in.SecondaryID, Data: in.Data}
 	if in.Actor != 0 {
 		if actor, err := q.GetProfile(ctx, in.Actor); err == nil {
-			v.ActorName = DisplayName(actor.DisplayName, actor.Email)
+			v.ActorName = DisplayName(actor.DisplayName, actor.Handle)
 		}
 	}
 	subject, body := kind.EmailMessage(v, n.frontendURL)
@@ -98,10 +98,14 @@ func EmailEnabled(ctx context.Context, q *store.Queries, user int64, kind *Kind)
 	return enabled, err
 }
 
-// DisplayName prefers the member's chosen name over their email.
-func DisplayName(displayName, email string) string {
-	if displayName != "" {
+// DisplayName is how a member is shown to others: their chosen name, else
+// @handle. Never their email.
+func DisplayName(displayName, handle string) string {
+	switch {
+	case displayName != "":
 		return displayName
+	case handle != "":
+		return "@" + handle
 	}
-	return email
+	return "Someone"
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { personName } from '#lib/people.js';
 	import WorkshopLogo from '#lib/components/workshop-logo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
@@ -33,7 +34,7 @@
 					<Card.Content class="flex flex-wrap items-center justify-between gap-4">
 						<div class="space-y-1">
 							<p class="text-lg">
-								<strong>{inv.invited_by_name || inv.invited_by_email}</strong> invited you to
+								<strong>{personName({ display_name: inv.invited_by_name, handle: inv.invited_by_handle })}</strong> invited you to
 								<strong>{inv.workshop_name}</strong> as <Badge variant="secondary">{roleLabel(inv.role)}</Badge>
 							</p>
 							<p class="text-muted-foreground text-sm">Valid until {fmt(inv.expires_at)}</p>

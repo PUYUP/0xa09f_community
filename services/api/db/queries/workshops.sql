@@ -19,12 +19,11 @@ DELETE FROM workshops WHERE id = $1;
 SELECT w.*, m.role,
        (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
        coalesce(ow.display_name, '')::text AS owner_display_name,
-       coalesce(ow.handle, '')::text AS owner_handle,
-       coalesce(ow.email, '')::text AS owner_email
+       coalesce(ow.handle, '')::text AS owner_handle
 FROM workshops w
 JOIN workshop_members m ON m.workshop_id = w.id AND m.user_id = $1
 LEFT JOIN LATERAL (
-    SELECT p.display_name, p.handle, p.email
+    SELECT p.display_name, p.handle
     FROM workshop_members o JOIN profiles p ON p.user_id = o.user_id
     WHERE o.workshop_id = w.id AND o.role = 'owner'
     LIMIT 1
@@ -33,7 +32,7 @@ ORDER BY (m.role = 'owner') DESC, w.name;
 
 -- name: GetWorkshopOwnerName :one
 -- The owner's public name parts, for "by ..." under the workshop name.
-SELECT p.display_name, coalesce(p.handle, '')::text AS handle, p.email
+SELECT p.display_name, p.handle
 FROM workshop_members o JOIN profiles p ON p.user_id = o.user_id
 WHERE o.workshop_id = $1 AND o.role = 'owner'
 LIMIT 1;
@@ -51,7 +50,7 @@ SELECT role FROM workshop_members WHERE workshop_id = $1 AND user_id = $2;
 SELECT role FROM workshop_members WHERE workshop_id = $1 AND user_id = $2 FOR UPDATE;
 
 -- name: ListMembers :many
-SELECT m.user_id, m.role, m.joined_at, p.email, p.display_name, p.handle
+SELECT m.user_id, m.role, m.joined_at, p.display_name, p.handle
 FROM workshop_members m
 JOIN profiles p ON p.user_id = m.user_id
 WHERE m.workshop_id = $1
@@ -83,7 +82,7 @@ UPDATE workshop_invitations SET status = 'revoked', responded_at = now()
 WHERE workshop_id = $1 AND email = $2 AND status = 'pending' AND expires_at <= now();
 
 -- name: ListWorkshopInvitations :many
-SELECT i.id, i.email, i.role, i.created_at, i.expires_at, p.email AS invited_by_email, p.display_name AS invited_by_name
+SELECT i.id, i.email, i.role, i.created_at, i.expires_at, p.handle AS invited_by_handle, p.display_name AS invited_by_name
 FROM workshop_invitations i
 JOIN profiles p ON p.user_id = i.invited_by
 WHERE i.workshop_id = $1 AND i.status = 'pending' AND i.expires_at > now()
@@ -100,7 +99,7 @@ WHERE id = $1 AND workshop_id = $2 AND status = 'pending';
 -- name: ListMyInvitations :many
 SELECT i.id, i.role, i.created_at, i.expires_at,
        w.slug AS workshop_slug, w.name AS workshop_name,
-       p.email AS invited_by_email, p.display_name AS invited_by_name
+       p.handle AS invited_by_handle, p.display_name AS invited_by_name
 FROM workshop_invitations i
 JOIN workshops w ON w.id = i.workshop_id
 JOIN profiles p ON p.user_id = i.invited_by

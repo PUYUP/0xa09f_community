@@ -105,6 +105,8 @@ class Member:
         st, me = self.api("GET", "/v1/me")
         assert st == 200, (st, me)
         self.user_id = me["user_id"]
+        self.handle = me["handle"]  # random until they choose one
+        self.name = "@" + self.handle  # how others see them (no display name yet)
 
     def login(self):
         st, r = call("POST", ALLAUTH + "/auth/login", {"email": self.email, "password": self.password}, internal())
