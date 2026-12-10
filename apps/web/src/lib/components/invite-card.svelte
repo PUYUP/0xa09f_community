@@ -1,5 +1,5 @@
 <!--
-  The "Invite someone" card at the top of the Invitations tab: email, role
+  The "Invite someone" heading and card at the top of the Invitations tab: email, role
   (with what that role can do) and Send invitation, inline rather than in a
   dialog, so it also works without JavaScript. Only for people who manage
   members. The page must provide the `invite` action
@@ -38,13 +38,13 @@
 		'border-input bg-background h-11 w-full rounded-md border px-3 text-base focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none';
 </script>
 
-<section class="space-y-4 rounded-lg border p-4 sm:p-6" aria-labelledby="invite-title">
+<section class="space-y-4" aria-labelledby="invite-title">
 	<div class="space-y-1">
 		<h2 id="invite-title" class="text-lg font-semibold sm:text-xl">Invite someone</h2>
 		<p class="text-muted-foreground text-base">They get an email and accept after signing in with that address.</p>
 	</div>
 
-	<form method="POST" action="?/invite" use:enhance={submit} class="space-y-4">
+	<form method="POST" action="?/invite" use:enhance={submit} class="space-y-4 rounded-lg border p-4 sm:p-6">
 		{#if failed}
 			<Alert variant="destructive"><AlertDescription>{form?.error}</AlertDescription></Alert>
 		{/if}
