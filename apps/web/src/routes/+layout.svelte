@@ -80,6 +80,9 @@
 										Signed in as<span class="text-foreground block truncate text-base font-medium">{data.me.email}</span>
 									</DropdownMenu.Label>
 									<DropdownMenu.Separator />
+									<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto('/settings/profile')}>
+										<Icon.Profile class="size-5" aria-hidden="true" /> Your profile
+									</DropdownMenu.Item>
 									<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto('/settings/notifications')}>
 										<Icon.EmailSettings class="size-5" aria-hidden="true" /> Email settings
 									</DropdownMenu.Item>

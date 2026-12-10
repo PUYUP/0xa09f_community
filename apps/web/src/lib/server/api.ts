@@ -6,7 +6,8 @@ import { error } from '@sveltejs/kit';
 import { API_URL } from '$app/env/private';
 
 /** The API's error body: {"error": "machine_code", "message": "Sentence."} */
-export type ApiErrorBody = { error?: string; message?: string };
+/** `field` names the form field at fault, when there is one. */
+export type ApiErrorBody = { error?: string; message?: string; field?: string };
 
 export class ApiError extends Error {
 	constructor(
@@ -43,12 +44,12 @@ export async function api<T>(
  */
 export async function tryApi<T>(
 	call: () => Promise<T>
-): Promise<{ ok: true; value: T } | { ok: false; status: number; message: string }> {
+): Promise<{ ok: true; value: T } | { ok: false; status: number; message: string; field?: string }> {
 	try {
 		return { ok: true, value: await call() };
 	} catch (err) {
 		if (err instanceof ApiError && err.status < 500) {
-			return { ok: false, status: err.status, message: err.body?.message ?? 'That did not work. Please try again.' };
+			return { ok: false, status: err.status, message: err.body?.message ?? 'That did not work. Please try again.', field: err.body?.field };
 		}
 		throw err;
 	}
@@ -98,6 +99,8 @@ export type Workshop = {
 	pending_invitations?: number;
 	/** Display name, @handle, or (for members) email; omitted if nothing may be shown. */
 	owner_name?: string;
+	/** set when the owner has a handle: link to /u/{handle} */
+	owner_handle?: string;
 };
 
 export type WorkshopMember = {
@@ -150,4 +153,14 @@ export type NotificationSetting = {
 	email_available: boolean;
 	email_enabled: boolean;
 	email_locked: boolean;
+};
+
+/** GET /v1/profiles/{handle}: what anyone may see about a person. */
+export type PublicProfile = {
+	handle: string;
+	display_name: string;
+	bio: string;
+	joined_at: string;
+	is_me: boolean;
+	workshops: Workshop[];
 };

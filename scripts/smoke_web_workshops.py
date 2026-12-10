@@ -88,7 +88,7 @@ check("...and confirms it", "You joined Restoration Bench." in html, st)
 
 st, _, html = i.get(path)
 check("invitee is a member, without Invitations or Settings tabs", "You are member" in html and tabs(html) == ["Overview", "People 2"], tabs(html))
-check("the header says who owns it", "by " + owner.email in html, st)
+check("the header says who owns it", "by " + owner.email in " ".join(re.sub(r"<!--.*?-->", "", html).split()), st)
 st, _, html = i.get("/workshops")
 check("the workshop card says who owns it", "by " + owner.email in html, st)
 st, _, html = o.get(path)

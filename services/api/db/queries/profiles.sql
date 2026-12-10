@@ -15,3 +15,19 @@ SELECT * FROM profiles WHERE handle = $1;
 
 -- name: GetProfileByEmail :one
 SELECT * FROM profiles WHERE email = $1;
+
+-- name: UpdateProfile :one
+UPDATE profiles
+SET display_name = $2, handle = $3, bio = $4, updated_at = now()
+WHERE user_id = $1
+RETURNING *;
+
+-- name: ListProfileWorkshops :many
+-- Workshops a person owns that the viewer may see on their profile: public
+-- ones, plus "members" ones when the viewer is signed in.
+SELECT w.*
+FROM workshops w
+JOIN workshop_members o ON o.workshop_id = w.id AND o.role = 'owner'
+WHERE o.user_id = $1
+  AND (w.visibility = 'public' OR (w.visibility = 'members' AND sqlc.arg(signed_in)::boolean))
+ORDER BY w.name;

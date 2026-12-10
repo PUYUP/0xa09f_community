@@ -44,3 +44,6 @@ export { default as SignUp } from '@lucide/svelte/icons/user-plus';
 export { default as Terms } from '@lucide/svelte/icons/file-text';
 export { default as Upload } from '@lucide/svelte/icons/upload';
 export { default as Workshop } from '@lucide/svelte/icons/warehouse';
+export { default as Profile } from '@lucide/svelte/icons/user-round';
+export { default as EditProfile } from '@lucide/svelte/icons/user-round-pen';
+export { default as Joined } from '@lucide/svelte/icons/calendar';

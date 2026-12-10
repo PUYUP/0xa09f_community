@@ -2,12 +2,17 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"a09f/api/internal/authn"
 	"a09f/api/internal/store"
@@ -92,6 +97,22 @@ type meResponse struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+func toMeResponse(prof store.Profile, staff bool) meResponse {
+	var handle *string
+	if prof.Handle.Valid {
+		handle = &prof.Handle.String
+	}
+	return meResponse{
+		UserID:      prof.UserID,
+		Email:       prof.Email,
+		Handle:      handle,
+		DisplayName: prof.DisplayName,
+		Bio:         prof.Bio,
+		Staff:       staff,
+		CreatedAt:   prof.CreatedAt,
+	}
+}
+
 // GET /v1/me: the caller's own profile.
 func (s *Server) getMe(c *gin.Context) {
 	p, _ := authn.FromContext(c)
@@ -100,17 +121,124 @@ func (s *Server) getMe(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	var handle *string
-	if prof.Handle.Valid {
-		handle = &prof.Handle.String
+	c.JSON(http.StatusOK, toMeResponse(prof, p.Staff))
+}
+
+// ---- editing -------------------------------------------------------------------
+
+type profileInput struct {
+	DisplayName string `json:"display_name"`
+	Handle      string `json:"handle"` // "" removes it
+	Bio         string `json:"bio"`
+}
+
+var handlePattern = regexp.MustCompile(`^[a-z0-9_]{3,30}$`)
+
+// reservedHandles cannot be chosen: they could pass for the platform itself
+// or clash with page names.
+var reservedHandles = map[string]bool{
+	"a09f": true, "admin": true, "administrator": true, "root": true, "system": true,
+	"staff": true, "team": true, "official": true, "support": true, "help": true,
+	"moderator": true, "mod": true, "security": true, "abuse": true, "noreply": true,
+	"api": true, "www": true, "mail": true, "email": true, "settings": true,
+	"login": true, "logout": true, "signup": true, "workshops": true,
+	"notifications": true, "terms": true, "privacy": true, "me": true, "you": true,
+	"null": true, "undefined": true,
+}
+
+// clean normalises the input and returns a message for the first problem.
+func (in *profileInput) clean() (field, msg string) {
+	in.DisplayName = strings.Join(strings.Fields(in.DisplayName), " ")
+	in.Handle = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(in.Handle), "@"))
+	in.Bio = strings.TrimSpace(in.Bio)
+	switch {
+	case len([]rune(in.DisplayName)) > 50:
+		return "display_name", "Your name can be at most 50 characters."
+	case strings.ContainsFunc(in.DisplayName, unicode.IsControl):
+		return "display_name", "Your name contains characters that cannot be shown."
+	case in.Handle != "" && !handlePattern.MatchString(in.Handle):
+		return "handle", "A handle is 3 to 30 characters: lowercase letters, numbers and underscores."
+	case reservedHandles[in.Handle]:
+		return "handle", "That handle is reserved. Please choose another."
+	case len([]rune(in.Bio)) > 300:
+		return "bio", "Your bio can be at most 300 characters."
 	}
-	c.JSON(http.StatusOK, meResponse{
-		UserID:      prof.UserID,
-		Email:       prof.Email,
+	return "", ""
+}
+
+// PATCH /v1/me: change your name, handle and bio. Every field is sent;
+// an empty handle removes it.
+func (s *Server) updateMe(c *gin.Context) {
+	p, _ := authn.FromContext(c)
+	var in profileInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	if field, msg := in.clean(); msg != "" {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid_" + field, "field": field, "message": msg})
+		return
+	}
+	prof, err := s.q.UpdateProfile(c.Request.Context(), store.UpdateProfileParams{
+		UserID:      p.UserID,
+		DisplayName: in.DisplayName,
+		Handle:      pgtype.Text{String: in.Handle, Valid: in.Handle != ""},
+		Bio:         in.Bio,
+	})
+	if isUniqueViolation(err) {
+		c.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": "handle_taken", "field": "handle", "message": "@" + in.Handle + " is already taken. Please choose another."})
+		return
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, toMeResponse(prof, p.Staff))
+}
+
+// ---- public profile --------------------------------------------------------------
+
+type publicProfileResponse struct {
+	Handle      string             `json:"handle"`
+	DisplayName string             `json:"display_name"`
+	Bio         string             `json:"bio"`
+	JoinedAt    time.Time          `json:"joined_at"`
+	IsMe        bool               `json:"is_me"`
+	Workshops   []workshopResponse `json:"workshops"`
+}
+
+// GET /v1/profiles/:handle: what anyone may see about a person. Never the
+// email; only the workshops they own that the viewer may open.
+func (s *Server) getPublicProfile(c *gin.Context) {
+	ctx := c.Request.Context()
+	handle := strings.ToLower(strings.TrimPrefix(c.Param("handle"), "@"))
+	prof, err := s.q.GetProfileByHandle(ctx, pgtype.Text{String: handle, Valid: true})
+	if errors.Is(err, pgx.ErrNoRows) {
+		apiError(c, http.StatusNotFound, "not_found", "There is no one with that handle.")
+		return
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	viewer, signedIn := authn.FromContext(c)
+	rows, err := s.q.ListProfileWorkshops(ctx, store.ListProfileWorkshopsParams{UserID: prof.UserID, SignedIn: signedIn})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	out := publicProfileResponse{
 		Handle:      handle,
 		DisplayName: prof.DisplayName,
 		Bio:         prof.Bio,
-		Staff:       p.Staff,
-		CreatedAt:   prof.CreatedAt,
-	})
+		JoinedAt:    prof.CreatedAt,
+		IsMe:        signedIn && viewer.UserID == prof.UserID,
+		Workshops:   make([]workshopResponse, 0, len(rows)),
+	}
+	for _, w := range rows {
+		resp := s.toWorkshopResponse(w, "")
+		resp.Permissions = nil
+		out.Workshops = append(out.Workshops, resp)
+	}
+	c.JSON(http.StatusOK, out)
 }

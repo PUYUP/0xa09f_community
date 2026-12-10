@@ -37,7 +37,9 @@
 				{#if w.my_role === 'owner'}
 					<p class="text-muted-foreground text-base">by you</p>
 				{:else if w.owner_name}
-					<p class="text-muted-foreground text-base">by {w.owner_name}</p>
+					<p class="text-muted-foreground text-base">
+						by {#if w.owner_handle}<a href={`/u/${w.owner_handle}`} class="underline">{w.owner_name}</a>{:else}{w.owner_name}{/if}
+					</p>
 				{/if}
 			</div>
 		</div>

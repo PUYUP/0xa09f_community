@@ -35,6 +35,8 @@ type workshopResponse struct {
 	// told apart. Omitted when the owner has no public name and the caller is
 	// not a member (an email is never shown to outsiders).
 	OwnerName string `json:"owner_name,omitempty"`
+	// Set when the owner chose a handle: links "by ..." to /u/{handle}.
+	OwnerHandle string `json:"owner_handle,omitempty"`
 }
 
 // ownerName is the owner's display name, else @handle, else (only for
@@ -222,6 +224,7 @@ func (s *Server) listMyWorkshops(c *gin.Context) {
 		count := r.MemberCount
 		resp.MemberCount = &count
 		resp.OwnerName = ownerName(r.OwnerDisplayName, r.OwnerHandle, r.OwnerEmail, true)
+		resp.OwnerHandle = r.OwnerHandle
 		out = append(out, resp)
 	}
 	c.JSON(http.StatusOK, gin.H{"workshops": out})
@@ -267,6 +270,7 @@ func (s *Server) getWorkshop(c *gin.Context) {
 	switch owner, err := s.q.GetWorkshopOwnerName(c.Request.Context(), wc.w.ID); {
 	case err == nil:
 		resp.OwnerName = ownerName(owner.DisplayName, owner.Handle, owner.Email, wc.role.Valid())
+		resp.OwnerHandle = owner.Handle
 	case !errors.Is(err, pgx.ErrNoRows):
 		internalError(c, err)
 		return

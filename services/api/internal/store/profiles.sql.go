@@ -92,3 +92,84 @@ func (q *Queries) GetProfileByHandle(ctx context.Context, handle pgtype.Text) (P
 	)
 	return i, err
 }
+
+const listProfileWorkshops = `-- name: ListProfileWorkshops :many
+SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key
+FROM workshops w
+JOIN workshop_members o ON o.workshop_id = w.id AND o.role = 'owner'
+WHERE o.user_id = $1
+  AND (w.visibility = 'public' OR (w.visibility = 'members' AND $2::boolean))
+ORDER BY w.name
+`
+
+type ListProfileWorkshopsParams struct {
+	UserID   int64 `json:"user_id"`
+	SignedIn bool  `json:"signed_in"`
+}
+
+// Workshops a person owns that the viewer may see on their profile: public
+// ones, plus "members" ones when the viewer is signed in.
+func (q *Queries) ListProfileWorkshops(ctx context.Context, arg ListProfileWorkshopsParams) ([]Workshop, error) {
+	rows, err := q.db.Query(ctx, listProfileWorkshops, arg.UserID, arg.SignedIn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Workshop{}
+	for rows.Next() {
+		var i Workshop
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.Visibility,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.LogoKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateProfile = `-- name: UpdateProfile :one
+UPDATE profiles
+SET display_name = $2, handle = $3, bio = $4, updated_at = now()
+WHERE user_id = $1
+RETURNING user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email
+`
+
+type UpdateProfileParams struct {
+	UserID      int64       `json:"user_id"`
+	DisplayName string      `json:"display_name"`
+	Handle      pgtype.Text `json:"handle"`
+	Bio         string      `json:"bio"`
+}
+
+func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (Profile, error) {
+	row := q.db.QueryRow(ctx, updateProfile,
+		arg.UserID,
+		arg.DisplayName,
+		arg.Handle,
+		arg.Bio,
+	)
+	var i Profile
+	err := row.Scan(
+		&i.UserID,
+		&i.Handle,
+		&i.DisplayName,
+		&i.Bio,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.LastSeenAt,
+		&i.Email,
+	)
+	return i, err
+}
