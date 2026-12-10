@@ -83,3 +83,10 @@
 <main class="mx-auto max-w-5xl px-4 py-8">
 	{@render children()}
 </main>
+
+<footer class="text-muted-foreground mx-auto mt-12 max-w-5xl border-t px-4 py-6 text-base">
+	<nav class="flex flex-wrap gap-x-6 gap-y-2" aria-label="Site">
+		<span>© a09f</span>
+		<a href="/terms" class="hover:text-foreground underline">Terms</a>
+	</nav>
+</footer>

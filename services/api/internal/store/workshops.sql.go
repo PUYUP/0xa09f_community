@@ -261,6 +261,17 @@ func (q *Queries) GetWorkshopBySlug(ctx context.Context, slug string) (Workshop,
 	return i, err
 }
 
+const getWorkshopOwner = `-- name: GetWorkshopOwner :one
+SELECT user_id FROM workshop_members WHERE workshop_id = $1 AND role = 'owner'
+`
+
+func (q *Queries) GetWorkshopOwner(ctx context.Context, workshopID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, getWorkshopOwner, workshopID)
+	var user_id int64
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const isMemberByEmail = `-- name: IsMemberByEmail :one
 SELECT EXISTS (
     SELECT 1 FROM workshop_members m JOIN profiles p ON p.user_id = m.user_id

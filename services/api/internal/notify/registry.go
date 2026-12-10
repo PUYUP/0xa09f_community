@@ -26,6 +26,8 @@ const (
 	WorkshopRoleChanged          = "workshop.role_changed"
 	WorkshopRemoved              = "workshop.removed"
 	WorkshopOwnershipTransferred = "workshop.ownership_transferred"
+	WorkshopMemberLeft           = "workshop.member_left"
+	WorkshopDeleted              = "workshop.deleted"
 )
 
 // View is what a renderer sees: the stored row plus who did it, and for
@@ -156,6 +158,26 @@ var kinds = []Kind{
 		EmailDefault: true,
 		Render: func(v View) (string, string) {
 			return fmt.Sprintf("%s made you the owner of %s.", v.actor(), v.workshop()), v.workshopURL("")
+		},
+		Emailable: true,
+	},
+	{
+		Key:         WorkshopMemberLeft,
+		Label:       "Someone leaves your workshop",
+		Description: "A member leaves a workshop you own.",
+		Groupable:   true,
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s left %s.", v.actors(), v.workshop()), v.workshopURL("/members")
+		},
+		Emailable: true,
+	},
+	{
+		Key:          WorkshopDeleted,
+		Label:        "A workshop you are in is deleted",
+		Description:  "The owner deletes a workshop you are a member of. Content made there stays on a09f.",
+		EmailDefault: true,
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s deleted the workshop %s. Content made there stays on a09f.", v.actor(), v.workshop()), "/workshops"
 		},
 		Emailable: true,
 	},

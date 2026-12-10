@@ -81,6 +81,9 @@
 			</form>
 			{#if mode === 'signup'}
 				<GoogleButton />
+				<p class="text-muted-foreground text-sm">
+					By creating an account you agree to the <a class="underline" href="/terms" target="_blank">Terms</a>.
+				</p>
 			{/if}
 		{:else}
 			<form method="POST" action="?/verify" use:enhance={sending.submit} class="space-y-4">

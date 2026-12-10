@@ -101,3 +101,6 @@ UPDATE workshop_invitations SET status = $2, responded_at = now() WHERE id = $1;
 
 -- name: GetWorkshopByID :one
 SELECT * FROM workshops WHERE id = $1;
+
+-- name: GetWorkshopOwner :one
+SELECT user_id FROM workshop_members WHERE workshop_id = $1 AND role = 'owner';

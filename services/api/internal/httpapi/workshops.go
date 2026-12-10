@@ -251,7 +251,7 @@ func (s *Server) getWorkshop(c *gin.Context) {
 // Notification kinds that opening the workshop counts as having seen.
 var workshopVisitClears = []string{
 	notify.WorkshopInvitationAccepted, notify.WorkshopInvitationDeclined,
-	notify.WorkshopRoleChanged, notify.WorkshopOwnershipTransferred,
+	notify.WorkshopRoleChanged, notify.WorkshopOwnershipTransferred, notify.WorkshopMemberLeft,
 }
 
 // PATCH /v1/workshops/:slug (admin+)
@@ -280,6 +280,11 @@ func (s *Server) updateWorkshop(c *gin.Context) {
 }
 
 // DELETE /v1/workshops/:slug (owner). Body must repeat the name to confirm.
+//
+// Community content rule: this removes the workshop, its memberships and
+// invitations only. Content made in the workshop references it with
+// ON DELETE SET NULL and stays on a09f (enforced by
+// db/migrations/rules_test.go; explained to members in /terms).
 func (s *Server) deleteWorkshop(c *gin.Context) {
 	wc, ok := s.loadWorkshop(c)
 	if !ok || !require(c, wc, workshop.DeleteWorkshop) {
@@ -293,7 +298,24 @@ func (s *Server) deleteWorkshop(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "confirm_name", "Type the workshop name exactly to confirm.")
 		return
 	}
-	if err := s.q.DeleteWorkshop(c.Request.Context(), wc.w.ID); err != nil {
+	ctx := c.Request.Context()
+	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		// Tell everyone else first, while the member list still exists.
+		members, err := q.ListMembers(ctx, wc.w.ID)
+		if err != nil {
+			return err
+		}
+		for _, m := range members {
+			if err := s.notify.Add(ctx, tx, notify.Input{
+				Recipient: m.UserID, Kind: notify.WorkshopDeleted, Actor: wc.user.UserID,
+				ItemID: wc.w.ID, Data: workshopData(wc.w),
+			}); err != nil {
+				return err
+			}
+		}
+		return q.DeleteWorkshop(ctx, wc.w.ID)
+	})
+	if err != nil {
 		internalError(c, err)
 		return
 	}
@@ -431,7 +453,15 @@ func (s *Server) removeMember(c *gin.Context) {
 			return err
 		}
 		if self {
-			return nil // leaving: nobody to tell
+			// Leaving: tell the owner. Content the member made stays.
+			owner, err := q.GetWorkshopOwner(ctx, wc.w.ID)
+			if err != nil {
+				return err
+			}
+			return s.notify.Add(ctx, tx, notify.Input{
+				Recipient: owner, Kind: notify.WorkshopMemberLeft, Actor: wc.user.UserID,
+				ItemID: wc.w.ID, SecondaryID: wc.user.UserID, Data: workshopData(wc.w),
+			})
 		}
 		return s.notify.Add(ctx, tx, notify.Input{
 			Recipient: uri.UserID, Kind: notify.WorkshopRemoved, Actor: wc.user.UserID,

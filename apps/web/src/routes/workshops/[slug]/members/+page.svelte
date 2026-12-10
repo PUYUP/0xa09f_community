@@ -6,6 +6,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import LeaveWorkshop from '#lib/components/leave-workshop.svelte';
 	import { ROLES, assignableRoles, canManage, roleLabel } from '#lib/workshop-roles.js';
 	import type { PageProps } from './$types';
 
@@ -170,10 +171,5 @@
 		</Card.Root>
 	{/if}
 
-	{#if w.permissions.includes('leave')}
-		<form method="POST" action="?/leave" use:enhance onsubmit={confirmFirst(`Leave ${w.name}?`)}>
-			<input type="hidden" name="workshop_name" value={w.name} />
-			<Button type="submit" variant="outline" class="text-destructive h-11 text-base">Leave this workshop</Button>
-		</form>
-	{/if}
+	<LeaveWorkshop workshop={w} />
 </div>

@@ -54,8 +54,16 @@
 		<Card.Root class="border-destructive/50">
 			<Card.Header>
 				<Card.Title class="text-destructive text-xl">Delete workshop</Card.Title>
-				<Card.Description class="text-base">
-					This removes the workshop and everyone's access to it. It cannot be undone.
+				<Card.Description class="space-y-2 text-base">
+					<span class="block">
+						This removes the workshop, its member list and its invitations, and everyone loses
+						access to it. It cannot be undone. Members are notified.
+					</span>
+					<span class="block">
+						<strong class="text-foreground">Content made in this workshop is not deleted.</strong>
+						Assets, log books, photos and comments stay on a09f, credited to the people who made them,
+						but no longer belong to any workshop. See the <a class="underline" href="/terms#workshops">Terms</a>.
+					</span>
 				</Card.Description>
 			</Card.Header>
 			<Card.Content>

@@ -59,12 +59,32 @@ check("owner changes the role to viewer, with a confirmation", st == 200 and inv
 st, _, html = i.get(path)
 check("invitee is now a viewer", "You are viewer" in html, st)
 
+st, _, html = o.get(path)
+check("the owner is told how to leave (transfer first)", "You own this workshop, so you cannot simply leave it" in html, st)
+st, _, html = i.get(path)
+check("a member sees 'Leave this workshop' on the overview", "Your membership" in html and "Leave this workshop" in html, st)
+st, _, html = o.get(path + "/settings")
+check("the delete warning says content is not deleted", "Content made in this workshop is not deleted." in html, st)
+
 st, _, html = anon.get(path)
 check("signed-out visitor cannot see a private workshop", st == 404, st)
 st, _, html = o.post(path + "/settings?/update", name="Restoration Bench", description="Weekend radio projects", visibility="public")
 check("owner makes it public, with a confirmation", st == 200 and "Changes saved." in html, st)
 st, _, html = anon.get(path)
 check("signed-out visitor can now see it", st == 200 and "You are visiting" in html and ">People<" not in html, st)
+
+st, loc, _ = i.post(path + "?/leave", workshop_name="Restoration Bench")
+check("a member leaves from the overview", st == 303 and loc.endswith("/workshops"), (st, loc))
+st, _, html = i.get("/workshops")
+check("...with a confirmation that their content stays", "You left Restoration Bench. What you made there stays on a09f." in html, st)
+st, _, html = i.get(path)
+check("...and can no longer see the (public) workshop as a member", "You are visiting" in html, st)
+
+st, _, html = anon.get("/terms")
+check("the Terms page explains the workshop content rule",
+      st == 200 and "Deleting a workshop does not delete its content." in html and 'id="workshops"' in html, st)
+st, _, html = anon.get("/signup")
+check("sign-up links to the Terms", 'href="/terms"' in html and "you agree to the" in html, st)
 
 st, _, html = o.post(path + "/settings?/delete", confirm_name="Restoration bench")
 check("delete needs the exact name", st == 400 and "exactly" in html, st)

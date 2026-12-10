@@ -93,6 +93,20 @@ The rules live in one place, `services/api/internal/workshop/policy.go`, with
 unit tests. The web UI hides controls using the `permissions` list the API
 returns, but the API checks every request.
 
+### Community content rule
+
+**Deleting a workshop never deletes the content made in it.** Assets, log
+books, photos and comments are community knowledge: when a workshop is
+deleted they stay on a09f, credited to their authors, with `workshop_id`
+set to `NULL`. Leaving or being removed from a workshop does not delete a
+member's content either. This is promised to members in `/terms`
+(section 3, "Workshops and your content").
+
+Every content table must reference workshops with `ON DELETE SET NULL`.
+`services/api/db/migrations/rules_test.go` reads every migration and fails if
+a table other than `workshop_members` and `workshop_invitations` references
+workshops any other way.
+
 ## Notifications
 
 Modelled on BuddyPress (`bp-notifications`), built in Go

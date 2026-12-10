@@ -122,4 +122,26 @@ remaining = {i for x in notes(alice, "all") for i in x["ids"]}
 check("cancelling the invitation removes exactly that notification",
       not (set(fresh[0]["ids"]) & remaining) and len(remaining) >= 1, (fresh, remaining))
 
+# --- leaving and deleting --------------------------------------------------------
+_, w2 = owner.api("POST", "/v1/workshops", {"name": "Valve Shed"})
+W2 = "/v1/workshops/" + w2["slug"]
+_, i1 = owner.api("POST", W2 + "/invitations", {"email": alice.email, "role": "member"})
+_, i2 = owner.api("POST", W2 + "/invitations", {"email": bob.email, "role": "viewer"})
+alice.api("POST", "/v1/invitations/%d/accept" % i1["id"])
+bob.api("POST", "/v1/invitations/%d/accept" % i2["id"])
+owner.api("POST", "/v1/notifications/read-all")
+alice.api("DELETE", W2 + "/members/%d" % alice.user_id)
+n = notes(owner)
+check("the owner is told when someone leaves", len(n) == 1 and n[0]["text"] == "%s left Valve Shed." % alice.email, n)
+mails = count_mails(bob.email, "deleted")
+st, _ = owner.api("DELETE", W2, {"confirm_name": "Valve Shed"})
+check("owner deletes the workshop", st == 204, st)
+n = [x for x in notes(bob) if x["kind"] == "workshop.deleted"]
+check("every remaining member is told, and that content stays",
+      len(n) == 1 and n[0]["text"] == "%s deleted the workshop Valve Shed. Content made there stays on a09f." % owner.email, n)
+check("the person who deleted it is not notified", not any(x["kind"] == "workshop.deleted" for x in notes(owner, "all")), notes(owner, "all"))
+check("someone who already left is not notified", not any(x["kind"] == "workshop.deleted" for x in notes(alice, "all")), notes(alice, "all"))
+wait_for_mail(bob.email, mails, "deleted")
+print("PASS members get the deletion by email by default")
+
 print("\nall notification checks passed")

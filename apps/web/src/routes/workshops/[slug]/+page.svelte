@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as Card from '#lib/components/ui/card/index.js';
+	import LeaveWorkshop from '#lib/components/leave-workshop.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -25,4 +26,6 @@
 			</Card.Description>
 		</Card.Header>
 	</Card.Root>
+
+	<LeaveWorkshop workshop={w} />
 </div>

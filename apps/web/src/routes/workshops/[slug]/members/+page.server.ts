@@ -7,6 +7,7 @@ import {
 	type WorkshopMember
 } from '#lib/server/api.js';
 import { flash } from '#lib/server/flash.js';
+import { leaveWorkshop } from '#lib/server/workshop-actions.js';
 import { roleLabel, type Role } from '#lib/workshop-roles.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -75,16 +76,7 @@ export const actions: Actions = {
 		flash(cookies, `${field(data, 'name') || 'They'} can no longer access this workshop.`);
 	},
 
-	leave: async ({ request, locals, params, cookies }) => {
-		const name = field(await request.formData(), 'workshop_name') || 'the workshop';
-		const me = await api<{ user_id: number }>(locals, '/v1/me');
-		const r = await tryApi(() =>
-			api(locals, `/v1/workshops/${params.slug}/members/${me.user_id}`, { method: 'DELETE' })
-		);
-		if (!r.ok) return fail(r.status, { error: r.message } satisfies Result);
-		flash(cookies, `You left ${name}.`);
-		redirect(303, '/workshops');
-	},
+	leave: leaveWorkshop,
 
 	transfer: async ({ request, locals, params, cookies }) => {
 		const userId = Number(field(await request.formData(), 'user_id'));
