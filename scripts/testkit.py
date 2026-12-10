@@ -1,0 +1,113 @@
+"""
+Shared helpers for the smoke tests: HTTP calls, reading codes from Mailpit,
+and creating a fully signed-up member. Stdlib only.
+"""
+
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+AUTH = os.environ.get("AUTH_URL", "http://127.0.0.1:8180")
+API = os.environ.get("API_URL", "http://127.0.0.1:8080")
+MAILPIT = os.environ.get("MAILPIT_URL", "http://127.0.0.1:8025")
+SECRET = os.environ.get("INTERNAL_SECRET", "dev-internal-secret")
+ALLAUTH = AUTH + "/_allauth/app/v1"
+
+
+def call(method, url, body=None, headers=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method)
+    req.add_header("Content-Type", "application/json")
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
+    try:
+        with urllib.request.urlopen(req) as r:
+            raw = r.read()
+            return r.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            return e.code, json.loads(raw)
+        except ValueError:
+            return e.code, {"raw": raw[:200].decode(errors="replace")}
+
+
+def internal(extra=None):
+    h = {"X-A09f-Internal": SECRET}
+    h.update(extra or {})
+    return h
+
+
+def mails_to(email):
+    _, r = call("GET", MAILPIT + "/api/v1/search?query=" + urllib.parse.quote("to:" + email))
+    return r.get("messages", [])
+
+
+def count_mails(email, subject_contains=""):
+    return len([m for m in mails_to(email) if subject_contains in m["Subject"]])
+
+
+def wait_for_mail(email, after_count, subject_contains=""):
+    """Newest message to `email` (matching the subject filter) once more than
+    `after_count` such messages exist. Count with the same filter."""
+    for _ in range(40):
+        msgs = [m for m in mails_to(email) if subject_contains in m["Subject"]]
+        if len(msgs) > after_count:
+            _, msg = call("GET", MAILPIT + "/api/v1/message/" + msgs[0]["ID"])
+            return msg
+        time.sleep(0.25)
+    raise SystemExit("no email to %s (subject ~ %r)" % (email, subject_contains))
+
+
+def code_in(msg):
+    found = re.search(r"^\s*([A-Z0-9]{3,6}(?:-[A-Z0-9]{3,6})*)\s*$", msg.get("Text", ""), re.M)
+    if not found:
+        raise SystemExit("no code in email: " + msg.get("Subject", ""))
+    return found.group(1)
+
+
+def check(label, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + label + (("  " + str(detail)) if not cond else ""))
+    if not cond:
+        sys.exit(1)
+
+
+def unique_email(prefix):
+    return "%s-%s@example.com" % (prefix, uuid.uuid4().hex[:8])
+
+
+class Member:
+    """A signed-up member with a password, holding a fresh access token."""
+
+    def __init__(self, prefix, password="workbench123"):
+        self.email = unique_email(prefix)
+        self.password = password
+        n = len(mails_to(self.email))
+        st, r = call("POST", ALLAUTH + "/auth/signup", {"email": self.email}, internal())
+        assert st == 401, (st, r)
+        flow = r["meta"]["session_token"]
+        code = code_in(wait_for_mail(self.email, n))
+        st, r = call("POST", ALLAUTH + "/auth/email/verify", {"key": code}, internal({"X-Session-Token": flow}))
+        assert st == 200, (st, r)
+        access = r["meta"]["access_token"]
+        st, r = call("POST", ALLAUTH + "/account/password/change", {"new_password": password},
+                     internal({"Authorization": "Bearer " + access}))
+        assert st == 200, (st, r)
+        self.login()
+        st, me = self.api("GET", "/v1/me")
+        assert st == 200, (st, me)
+        self.user_id = me["user_id"]
+
+    def login(self):
+        st, r = call("POST", ALLAUTH + "/auth/login", {"email": self.email, "password": self.password}, internal())
+        assert st == 200, (st, r)
+        self.access = r["meta"]["access_token"]
+
+    def api(self, method, path, body=None):
+        return call(method, API + path, body, {"Authorization": "Bearer " + self.access})

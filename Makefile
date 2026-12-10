@@ -49,6 +49,8 @@ check: ## Static checks and unit tests for all three apps
 smoke: ## End-to-end checks (needs auth, api, web and infra running)
 	python3 scripts/smoke_auth.py
 	bash scripts/smoke_web.sh
+	python3 scripts/smoke_workshops.py
+	python3 scripts/smoke_web_workshops.py
 
 superuser: ## Create a Django Admin account
 	$(DJANGO) createsuperuser

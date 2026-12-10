@@ -11,8 +11,50 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const ensureProfile = `-- name: EnsureProfile :one
+INSERT INTO profiles (user_id, email)
+VALUES ($1, $2)
+ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email, last_seen_at = now()
+RETURNING (xmax = 0)::boolean AS inserted
+`
+
+type EnsureProfileParams struct {
+	UserID int64  `json:"user_id"`
+	Email  string `json:"email"`
+}
+
+// Called once per authenticated request (cached in memory). Creates the
+// profile on first sight and keeps the email in sync with the auth service.
+// `inserted` is true only for brand-new members.
+func (q *Queries) EnsureProfile(ctx context.Context, arg EnsureProfileParams) (bool, error) {
+	row := q.db.QueryRow(ctx, ensureProfile, arg.UserID, arg.Email)
+	var inserted bool
+	err := row.Scan(&inserted)
+	return inserted, err
+}
+
+const getProfile = `-- name: GetProfile :one
+SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email FROM profiles WHERE user_id = $1
+`
+
+func (q *Queries) GetProfile(ctx context.Context, userID int64) (Profile, error) {
+	row := q.db.QueryRow(ctx, getProfile, userID)
+	var i Profile
+	err := row.Scan(
+		&i.UserID,
+		&i.Handle,
+		&i.DisplayName,
+		&i.Bio,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.LastSeenAt,
+		&i.Email,
+	)
+	return i, err
+}
+
 const getProfileByHandle = `-- name: GetProfileByHandle :one
-SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at FROM profiles WHERE handle = $1
+SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email FROM profiles WHERE handle = $1
 `
 
 func (q *Queries) GetProfileByHandle(ctx context.Context, handle pgtype.Text) (Profile, error) {
@@ -26,29 +68,7 @@ func (q *Queries) GetProfileByHandle(ctx context.Context, handle pgtype.Text) (P
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LastSeenAt,
-	)
-	return i, err
-}
-
-const touchProfile = `-- name: TouchProfile :one
-INSERT INTO profiles (user_id)
-VALUES ($1)
-ON CONFLICT (user_id) DO UPDATE SET last_seen_at = now()
-RETURNING user_id, handle, display_name, bio, created_at, updated_at, last_seen_at
-`
-
-// Creates the profile on first sight, otherwise just records activity.
-func (q *Queries) TouchProfile(ctx context.Context, userID int64) (Profile, error) {
-	row := q.db.QueryRow(ctx, touchProfile, userID)
-	var i Profile
-	err := row.Scan(
-		&i.UserID,
-		&i.Handle,
-		&i.DisplayName,
-		&i.Bio,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.LastSeenAt,
+		&i.Email,
 	)
 	return i, err
 }

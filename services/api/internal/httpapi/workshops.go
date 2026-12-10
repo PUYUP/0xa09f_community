@@ -1,0 +1,458 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/rand"
+	"net/http"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"a09f/api/internal/authn"
+	"a09f/api/internal/store"
+	"a09f/api/internal/workshop"
+)
+
+type workshopResponse struct {
+	Slug        string            `json:"slug"`
+	Name        string            `json:"name"`
+	Description string            `json:"description"`
+	Visibility  string            `json:"visibility"`
+	CreatedAt   time.Time         `json:"created_at"`
+	MyRole      *string           `json:"my_role"`     // null when the caller is not a member
+	Permissions []workshop.Action `json:"permissions"` // what the caller may do here
+	MemberCount *int32            `json:"member_count,omitempty"`
+}
+
+func toWorkshopResponse(w store.Workshop, role workshop.Role) workshopResponse {
+	r := workshopResponse{
+		Slug:        w.Slug,
+		Name:        w.Name,
+		Description: w.Description,
+		Visibility:  w.Visibility,
+		CreatedAt:   w.CreatedAt,
+		Permissions: role.Permissions(),
+	}
+	if role.Valid() {
+		s := string(role)
+		r.MyRole = &s
+	}
+	return r
+}
+
+// workshopCtx is a loaded workshop plus the caller's role in it ("" if none).
+type workshopCtx struct {
+	w    store.Workshop
+	role workshop.Role
+	user authn.Principal
+}
+
+// loadWorkshop resolves :slug and the caller's role. Workshops the caller may
+// not see answer 404, so their existence is not revealed.
+func (s *Server) loadWorkshop(c *gin.Context) (workshopCtx, bool) {
+	ctx := c.Request.Context()
+	w, err := s.q.GetWorkshopBySlug(ctx, c.Param("slug"))
+	if isNotFound(err) {
+		apiError(c, http.StatusNotFound, "not_found", "Workshop not found.")
+		return workshopCtx{}, false
+	}
+	if err != nil {
+		internalError(c, err)
+		return workshopCtx{}, false
+	}
+	p, signedIn := authn.FromContext(c)
+	var role workshop.Role
+	if signedIn {
+		r, err := s.q.GetMemberRole(ctx, store.GetMemberRoleParams{WorkshopID: w.ID, UserID: p.UserID})
+		if err != nil && !isNotFound(err) {
+			internalError(c, err)
+			return workshopCtx{}, false
+		}
+		role = workshop.Role(r)
+	}
+	if !workshop.CanView(workshop.Visibility(w.Visibility), role, signedIn) {
+		apiError(c, http.StatusNotFound, "not_found", "Workshop not found.")
+		return workshopCtx{}, false
+	}
+	return workshopCtx{w: w, role: role, user: p}, true
+}
+
+// require stops the request unless the caller's role allows the action.
+func require(c *gin.Context, wc workshopCtx, a workshop.Action) bool {
+	if wc.role.Can(a) {
+		return true
+	}
+	apiError(c, http.StatusForbidden, "forbidden", "You do not have permission to do that.")
+	return false
+}
+
+// ---- input -------------------------------------------------------------------
+
+type workshopInput struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Visibility  string `json:"visibility"`
+}
+
+func (in *workshopInput) clean() (msg string) {
+	in.Name = strings.TrimSpace(in.Name)
+	in.Description = strings.TrimSpace(in.Description)
+	if in.Visibility == "" {
+		in.Visibility = string(workshop.Private)
+	}
+	switch {
+	case in.Name == "":
+		return "Please give the workshop a name."
+	case len([]rune(in.Name)) > 80:
+		return "The name can be at most 80 characters."
+	case len([]rune(in.Description)) > 2000:
+		return "The description can be at most 2000 characters."
+	case !workshop.Visibility(in.Visibility).Valid():
+		return "Visibility must be private, members or public."
+	}
+	return ""
+}
+
+// ---- slugs -------------------------------------------------------------------
+
+const slugAlphabet = "abcdefghijkmnpqrstuvwxyz23456789" // no look-alikes (l, 1, o, 0)
+
+// newSlug turns "Budi's Tube Lab" into "budis-tube-lab-7kq3". The random
+// suffix keeps slugs unique without asking members to pick one.
+func newSlug(name string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(name) {
+		switch {
+		case r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)):
+			b.WriteRune(r)
+			dash = false
+		case unicode.IsSpace(r) || r == '-' || r == '_':
+			if b.Len() > 0 && !dash {
+				b.WriteByte('-')
+				dash = true
+			}
+		}
+		if b.Len() >= 40 {
+			break
+		}
+	}
+	base := strings.Trim(b.String(), "-")
+	if base == "" {
+		base = "workshop"
+	}
+	suffix := make([]byte, 4)
+	rnd := make([]byte, 4)
+	_, _ = rand.Read(rnd)
+	for i := range suffix {
+		suffix[i] = slugAlphabet[int(rnd[i])%len(slugAlphabet)]
+	}
+	return base + "-" + string(suffix)
+}
+
+// createWorkshop inserts the workshop and makes `owner` its owner. Run it in
+// a transaction (the caller commits).
+func createWorkshop(ctx context.Context, q *store.Queries, owner int64, name, description string, v workshop.Visibility) (store.Workshop, error) {
+	var w store.Workshop
+	var err error
+	for range 5 { // retry on the (very unlikely) slug collision
+		w, err = q.CreateWorkshop(ctx, store.CreateWorkshopParams{
+			Slug: newSlug(name), Name: name, Description: description, Visibility: string(v), CreatedBy: owner,
+		})
+		if !isUniqueViolation(err) {
+			break
+		}
+	}
+	if err != nil {
+		return w, err
+	}
+	err = q.AddMember(ctx, store.AddMemberParams{
+		WorkshopID: w.ID, UserID: owner, Role: string(workshop.Owner), InvitedBy: pgtype.Int8{},
+	})
+	return w, err
+}
+
+// ---- handlers ----------------------------------------------------------------
+
+// GET /v1/workshops: the caller's workshops.
+func (s *Server) listMyWorkshops(c *gin.Context) {
+	p, _ := authn.FromContext(c)
+	rows, err := s.q.ListMyWorkshops(c.Request.Context(), p.UserID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	out := make([]workshopResponse, 0, len(rows))
+	for _, r := range rows {
+		resp := toWorkshopResponse(store.Workshop{
+			Slug: r.Slug, Name: r.Name, Description: r.Description, Visibility: r.Visibility, CreatedAt: r.CreatedAt,
+		}, workshop.Role(r.Role))
+		count := r.MemberCount
+		resp.MemberCount = &count
+		out = append(out, resp)
+	}
+	c.JSON(http.StatusOK, gin.H{"workshops": out})
+}
+
+// POST /v1/workshops
+func (s *Server) createWorkshop(c *gin.Context) {
+	p, _ := authn.FromContext(c)
+	var in workshopInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	if msg := in.clean(); msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid", msg)
+		return
+	}
+	ctx := c.Request.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	w, err := createWorkshop(ctx, s.q.WithTx(tx), p.UserID, in.Name, in.Description, workshop.Visibility(in.Visibility))
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, toWorkshopResponse(w, workshop.Owner))
+}
+
+// GET /v1/workshops/:slug
+func (s *Server) getWorkshop(c *gin.Context) {
+	wc, ok := s.loadWorkshop(c)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, toWorkshopResponse(wc.w, wc.role))
+}
+
+// PATCH /v1/workshops/:slug (admin+)
+func (s *Server) updateWorkshop(c *gin.Context) {
+	wc, ok := s.loadWorkshop(c)
+	if !ok || !require(c, wc, workshop.EditSettings) {
+		return
+	}
+	in := workshopInput{Name: wc.w.Name, Description: wc.w.Description, Visibility: wc.w.Visibility}
+	if err := c.ShouldBindJSON(&in); err != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	if msg := in.clean(); msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid", msg)
+		return
+	}
+	w, err := s.q.UpdateWorkshop(c.Request.Context(), store.UpdateWorkshopParams{
+		ID: wc.w.ID, Name: in.Name, Description: in.Description, Visibility: in.Visibility,
+	})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, toWorkshopResponse(w, wc.role))
+}
+
+// DELETE /v1/workshops/:slug (owner). Body must repeat the name to confirm.
+func (s *Server) deleteWorkshop(c *gin.Context) {
+	wc, ok := s.loadWorkshop(c)
+	if !ok || !require(c, wc, workshop.DeleteWorkshop) {
+		return
+	}
+	var in struct {
+		ConfirmName string `json:"confirm_name"`
+	}
+	_ = c.ShouldBindJSON(&in)
+	if strings.TrimSpace(in.ConfirmName) != wc.w.Name {
+		apiError(c, http.StatusBadRequest, "confirm_name", "Type the workshop name exactly to confirm.")
+		return
+	}
+	if err := s.q.DeleteWorkshop(c.Request.Context(), wc.w.ID); err != nil {
+		internalError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// ---- members -------------------------------------------------------------------
+
+type memberResponse struct {
+	UserID      int64     `json:"user_id"`
+	Email       string    `json:"email"`
+	DisplayName string    `json:"display_name"`
+	Handle      *string   `json:"handle"`
+	Role        string    `json:"role"`
+	JoinedAt    time.Time `json:"joined_at"`
+	IsMe        bool      `json:"is_me"`
+}
+
+// GET /v1/workshops/:slug/members (members only: emails are not public)
+func (s *Server) listMembers(c *gin.Context) {
+	wc, ok := s.loadWorkshop(c)
+	if !ok {
+		return
+	}
+	if !wc.role.Valid() {
+		apiError(c, http.StatusForbidden, "forbidden", "Only members can see who else is in this workshop.")
+		return
+	}
+	rows, err := s.q.ListMembers(c.Request.Context(), wc.w.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	out := make([]memberResponse, 0, len(rows))
+	for _, r := range rows {
+		var handle *string
+		if r.Handle.Valid {
+			handle = &r.Handle.String
+		}
+		out = append(out, memberResponse{
+			UserID: r.UserID, Email: r.Email, DisplayName: r.DisplayName, Handle: handle,
+			Role: r.Role, JoinedAt: r.JoinedAt, IsMe: r.UserID == wc.user.UserID,
+		})
+	}
+	c.JSON(http.StatusOK, gin.H{"members": out})
+}
+
+type userIDParam struct {
+	UserID int64 `uri:"user_id" binding:"required,min=1"`
+}
+
+// PATCH /v1/workshops/:slug/members/:user_id {"role": "..."}
+func (s *Server) changeMemberRole(c *gin.Context) {
+	wc, ok := s.loadWorkshop(c)
+	if !ok {
+		return
+	}
+	var uri userIDParam
+	var in struct {
+		Role string `json:"role"`
+	}
+	if c.ShouldBindUri(&uri) != nil || c.ShouldBindJSON(&in) != nil {
+		apiError(c, http.StatusBadRequest, "invalid", "Send the new role as JSON.")
+		return
+	}
+	ctx := c.Request.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	q := s.q.WithTx(tx)
+
+	target, err := q.GetMemberRoleForUpdate(ctx, store.GetMemberRoleForUpdateParams{WorkshopID: wc.w.ID, UserID: uri.UserID})
+	if isNotFound(err) {
+		apiError(c, http.StatusNotFound, "not_member", "That person is not a member of this workshop.")
+		return
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if err := workshop.CanChangeRole(wc.role, workshop.Role(target), workshop.Role(in.Role)); err != nil {
+		policyError(c, err)
+		return
+	}
+	if err := q.SetMemberRole(ctx, store.SetMemberRoleParams{WorkshopID: wc.w.ID, UserID: uri.UserID, Role: in.Role}); err != nil {
+		internalError(c, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		internalError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// DELETE /v1/workshops/:slug/members/:user_id: remove someone, or leave
+// when :user_id is the caller.
+func (s *Server) removeMember(c *gin.Context) {
+	wc, ok := s.loadWorkshop(c)
+	if !ok {
+		return
+	}
+	var uri userIDParam
+	if c.ShouldBindUri(&uri) != nil {
+		apiError(c, http.StatusBadRequest, "invalid", "Invalid member id.")
+		return
+	}
+	ctx := c.Request.Context()
+	target, err := s.q.GetMemberRole(ctx, store.GetMemberRoleParams{WorkshopID: wc.w.ID, UserID: uri.UserID})
+	if isNotFound(err) {
+		apiError(c, http.StatusNotFound, "not_member", "That person is not a member of this workshop.")
+		return
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	self := uri.UserID == wc.user.UserID
+	if err := workshop.CanRemove(wc.role, workshop.Role(target), self); err != nil {
+		policyError(c, err)
+		return
+	}
+	if _, err := s.q.RemoveMember(ctx, store.RemoveMemberParams{WorkshopID: wc.w.ID, UserID: uri.UserID}); err != nil {
+		internalError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// POST /v1/workshops/:slug/transfer {"user_id": n} (owner). The old owner
+// becomes an admin.
+func (s *Server) transferOwnership(c *gin.Context) {
+	wc, ok := s.loadWorkshop(c)
+	if !ok || !require(c, wc, workshop.TransferOwner) {
+		return
+	}
+	var in struct {
+		UserID int64 `json:"user_id"`
+	}
+	if c.ShouldBindJSON(&in) != nil || in.UserID <= 0 {
+		apiError(c, http.StatusBadRequest, "invalid", "Choose the member who will become the owner.")
+		return
+	}
+	if in.UserID == wc.user.UserID {
+		apiError(c, http.StatusBadRequest, "invalid", "You already own this workshop.")
+		return
+	}
+	ctx := c.Request.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	q := s.q.WithTx(tx)
+	if _, err := q.GetMemberRoleForUpdate(ctx, store.GetMemberRoleForUpdateParams{WorkshopID: wc.w.ID, UserID: in.UserID}); err != nil {
+		if isNotFound(err) {
+			apiError(c, http.StatusNotFound, "not_member", "Ownership can only go to a current member.")
+			return
+		}
+		internalError(c, err)
+		return
+	}
+	// Demote first: the one-owner index forbids two owners even briefly.
+	err = q.SetMemberRole(ctx, store.SetMemberRoleParams{WorkshopID: wc.w.ID, UserID: wc.user.UserID, Role: string(workshop.Admin)})
+	if err == nil {
+		err = q.SetMemberRole(ctx, store.SetMemberRoleParams{WorkshopID: wc.w.ID, UserID: in.UserID, Role: string(workshop.Owner)})
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

@@ -14,8 +14,9 @@
 	<section class="space-y-3">
 		<h1 class="text-3xl font-bold">Hi, {data.me.display_name || data.me.email}</h1>
 		<p class="text-muted-foreground">
-			You are logged in. Your feed, log books and workshop will appear here.
+			You are logged in. Your feed and log books will appear here.
 		</p>
+		<Button href="/workshops" size="lg">Go to your workshops</Button>
 		<p class="text-muted-foreground text-sm">Member ID: {data.me.user_id}</p>
 	</section>
 {:else}

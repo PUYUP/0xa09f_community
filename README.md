@@ -26,7 +26,7 @@ Browser ──► SvelteKit (Cloudflare Workers, full SSR)
 | Path | What | Port (dev) |
 |---|---|---|
 | `apps/web` | SvelteKit 3 + shadcn-svelte, `adapter-cloudflare` | 5173 |
-| `services/auth` | Django 6 + django-allauth (email OTP, Google), JWT issuer, admin | 8180 |
+| `services/auth` | Django 6 + django-allauth (password, email codes, Google), JWT issuer, admin | 8180 |
 | `services/api` | Go + Gin + pgx + sqlc + goose | 8080 |
 | `deploy/` | Docker Compose (Postgres, SeaweedFS, Mailpit, cloudflared) | 5433, 8333, 8025 |
 | `scripts/` | End-to-end smoke tests | |
@@ -47,6 +47,51 @@ Browser ──► SvelteKit (Cloudflare Workers, full SSR)
   otherwise race and log members out. Logout or revoking the session kills the
   refresh token. See `HEADLESS_JWT_ROTATE_REFRESH_TOKEN` in
   `services/auth/config/settings.py`.
+
+## Member sign-in
+
+| Page | Flow |
+|---|---|
+| `/signup` | email -> verification code -> `/signup/password` -> home |
+| `/login` | email + password (main way in), or Google |
+| `/login/code` | one-time code by email, for when the password is forgotten or not set |
+| `/reset-password` | email -> code -> new password -> logged in |
+
+Password rules are deliberately friendly: **at least 8 characters with a
+letter and a number; symbols optional**. Common passwords and ones close to
+the email are refused (`services/auth/accounts/validators.py`,
+`AUTH_PASSWORD_VALIDATORS`). The web form shows the same rules as a live
+checklist (`apps/web/src/lib/password-rules.ts`) and has a Show/Hide button.
+
+Setting or resetting a password makes Django cycle the session, which ends
+every existing session (other devices are signed out). The web app logs the
+member straight back in with the new password.
+
+## Workshops and roles
+
+A workshop is a shared space (like a Notion workspace) for equipment, parts
+and log books. Every new member gets a personal "My workshop"; anyone can
+create more and invite people by email.
+
+|                                   | Owner | Admin | Member | Viewer |
+|---|:-:|:-:|:-:|:-:|
+| View the workshop and its content | ✓ | ✓ | ✓ | ✓ |
+| Add and edit content              | ✓ | ✓ | ✓ |   |
+| Edit name, description, visibility| ✓ | ✓ |   |   |
+| Invite and manage members/viewers | ✓ | ✓ |   |   |
+| Invite and manage admins          | ✓ |   |   |   |
+| Transfer ownership, delete        | ✓ |   |   |   |
+| Leave                             |   | ✓ | ✓ | ✓ |
+
+You can only manage people ranked below you; there is exactly one owner.
+Invitations are addressed to an email and can only be accepted by a member
+signed in with that email. Visibility: `private` (members only), `members`
+(any signed-in a09f member), `public` (anyone). Non-members get 404 for
+workshops they may not see.
+
+The rules live in one place, `services/api/internal/workshop/policy.go`, with
+unit tests. The web UI hides controls using the `permissions` list the API
+returns, but the API checks every request.
 
 ## Getting started
 

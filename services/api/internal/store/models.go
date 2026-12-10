@@ -18,4 +18,36 @@ type Profile struct {
 	CreatedAt   time.Time   `json:"created_at"`
 	UpdatedAt   time.Time   `json:"updated_at"`
 	LastSeenAt  time.Time   `json:"last_seen_at"`
+	Email       string      `json:"email"`
+}
+
+type Workshop struct {
+	ID          int64     `json:"id"`
+	Slug        string    `json:"slug"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Visibility  string    `json:"visibility"`
+	CreatedBy   int64     `json:"created_by"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type WorkshopInvitation struct {
+	ID          int64              `json:"id"`
+	WorkshopID  int64              `json:"workshop_id"`
+	Email       string             `json:"email"`
+	Role        string             `json:"role"`
+	InvitedBy   int64              `json:"invited_by"`
+	Status      string             `json:"status"`
+	CreatedAt   time.Time          `json:"created_at"`
+	ExpiresAt   time.Time          `json:"expires_at"`
+	RespondedAt pgtype.Timestamptz `json:"responded_at"`
+}
+
+type WorkshopMember struct {
+	WorkshopID int64       `json:"workshop_id"`
+	UserID     int64       `json:"user_id"`
+	Role       string      `json:"role"`
+	InvitedBy  pgtype.Int8 `json:"invited_by"`
+	JoinedAt   time.Time   `json:"joined_at"`
 }

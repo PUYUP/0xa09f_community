@@ -14,7 +14,8 @@
 		</a>
 		<nav class="flex items-center gap-2">
 			{#if data.me}
-				<span class="text-muted-foreground hidden sm:inline">{data.me.display_name || data.me.email}</span>
+				<Button href="/workshops" variant="ghost" size="lg">Workshops</Button>
+				<span class="text-muted-foreground hidden md:inline">{data.me.display_name || data.me.email}</span>
 				<form method="POST" action="/logout">
 					<Button type="submit" variant="outline" size="lg">Log out</Button>
 				</form>

@@ -1,0 +1,77 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { VISIBILITY } from '#lib/workshop-roles.js';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+	const w = $derived(data.workshop);
+</script>
+
+<svelte:head><title>Settings · {w.name} · a09f</title></svelte:head>
+
+<div class="max-w-2xl space-y-8">
+	<Card.Root>
+		<Card.Header>
+			<Card.Title class="text-xl">General</Card.Title>
+		</Card.Header>
+		<Card.Content>
+			<form method="POST" action="?/update" use:enhance={() => async ({ update }) => update({ reset: false })} class="space-y-5">
+				{#if form?.update && form?.error}
+					<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>
+				{:else if form?.saved}
+					<Alert><AlertDescription>Saved.</AlertDescription></Alert>
+				{/if}
+				<div class="space-y-2">
+					<Label for="name" class="text-base">Name</Label>
+					<Input id="name" name="name" maxlength={80} required value={w.name} class="h-12 text-lg" />
+				</div>
+				<div class="space-y-2">
+					<Label for="description" class="text-base">Description</Label>
+					<Textarea id="description" name="description" maxlength={2000} rows={4} value={w.description} class="text-base" />
+				</div>
+				<fieldset class="space-y-2">
+					<legend class="mb-2 text-base font-medium">Who can see this workshop?</legend>
+					{#each VISIBILITY as v (v.value)}
+						<label class="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-checked:border-primary">
+							<input type="radio" name="visibility" value={v.value} checked={w.visibility === v.value} class="mt-1.5 size-4" />
+							<span>
+								<span class="block text-base font-medium">{v.label}</span>
+								<span class="text-muted-foreground block text-sm">{v.description}</span>
+							</span>
+						</label>
+					{/each}
+				</fieldset>
+				<Button type="submit" size="lg" class="h-12 text-base">Save changes</Button>
+			</form>
+		</Card.Content>
+	</Card.Root>
+
+	{#if w.permissions.includes('delete')}
+		<Card.Root class="border-destructive/50">
+			<Card.Header>
+				<Card.Title class="text-destructive text-xl">Delete workshop</Card.Title>
+				<Card.Description class="text-base">
+					This removes the workshop and everyone's access to it. It cannot be undone.
+				</Card.Description>
+			</Card.Header>
+			<Card.Content>
+				<form method="POST" action="?/delete" use:enhance class="space-y-4">
+					{#if form?.delete && form?.error}
+						<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>
+					{/if}
+					<div class="space-y-2">
+						<Label for="confirm_name" class="text-base">Type <strong>{w.name}</strong> to confirm</Label>
+						<Input id="confirm_name" name="confirm_name" autocomplete="off" required class="h-12 text-lg" />
+					</div>
+					<Button type="submit" variant="destructive" size="lg" class="h-12 text-base">Delete this workshop</Button>
+				</form>
+			</Card.Content>
+		</Card.Root>
+	{/if}
+</div>

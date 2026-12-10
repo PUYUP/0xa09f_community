@@ -20,6 +20,7 @@ import (
 	"a09f/api/internal/config"
 	"a09f/api/internal/db"
 	"a09f/api/internal/httpapi"
+	"a09f/api/internal/mail"
 )
 
 func main() {
@@ -61,7 +62,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpapi.New(pool, verifier).Router(),
+		Handler:           httpapi.New(pool, verifier, mail.New(cfg.SMTP), cfg.FrontendURL).Router(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

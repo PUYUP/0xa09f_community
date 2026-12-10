@@ -2,14 +2,18 @@
  * Server-side client for the Go API. SvelteKit is just one client of /v1;
  * business rules belong in Go, not here.
  */
+import { error } from '@sveltejs/kit';
 import { API_URL } from '$app/env/private';
+
+/** The API's error body: {"error": "machine_code", "message": "Sentence."} */
+export type ApiErrorBody = { error?: string; message?: string };
 
 export class ApiError extends Error {
 	constructor(
 		public status: number,
-		public body: unknown
+		public body: ApiErrorBody | null
 	) {
-		super(`API ${status}`);
+		super(body?.message ?? `API ${status}`);
 	}
 }
 
@@ -28,8 +32,34 @@ export async function api<T>(
 		body: init.body === undefined ? undefined : JSON.stringify(init.body)
 	});
 	const body = res.headers.get('content-type')?.includes('application/json') ? await res.json() : null;
-	if (!res.ok) throw new ApiError(res.status, body);
+	if (!res.ok) throw new ApiError(res.status, body as ApiErrorBody | null);
 	return body as T;
+}
+
+/**
+ * For form actions: run an API call and report an API refusal (4xx) as a
+ * value instead of an exception, so the action can `fail()` with the API's
+ * own message. Server errors (5xx) still throw.
+ */
+export async function tryApi<T>(
+	call: () => Promise<T>
+): Promise<{ ok: true; value: T } | { ok: false; status: number; message: string }> {
+	try {
+		return { ok: true, value: await call() };
+	} catch (err) {
+		if (err instanceof ApiError && err.status < 500) {
+			return { ok: false, status: err.status, message: err.body?.message ?? 'That did not work. Please try again.' };
+		}
+		throw err;
+	}
+}
+
+/** For load functions: API 404/403 become the matching error page. */
+export function rethrowAsPageError(err: unknown): never {
+	if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+		error(err.status, err.body?.message ?? 'Not found');
+	}
+	throw err;
 }
 
 export type Me = {
@@ -40,4 +70,57 @@ export type Me = {
 	bio: string;
 	staff: boolean;
 	created_at: string;
+};
+
+export type Role = 'owner' | 'admin' | 'member' | 'viewer';
+export type Visibility = 'private' | 'members' | 'public';
+export type Permission =
+	| 'view'
+	| 'edit_content'
+	| 'edit_settings'
+	| 'manage_members'
+	| 'transfer_ownership'
+	| 'delete'
+	| 'leave';
+
+export type Workshop = {
+	slug: string;
+	name: string;
+	description: string;
+	visibility: Visibility;
+	created_at: string;
+	my_role: Role | null;
+	permissions: Permission[];
+	member_count?: number;
+};
+
+export type WorkshopMember = {
+	user_id: number;
+	email: string;
+	display_name: string;
+	handle: string | null;
+	role: Role;
+	joined_at: string;
+	is_me: boolean;
+};
+
+export type WorkshopInvitation = {
+	id: number;
+	email: string;
+	role: Exclude<Role, 'owner'>;
+	created_at: string;
+	expires_at: string;
+	invited_by_email: string;
+	invited_by_name: string;
+};
+
+export type MyInvitation = {
+	id: number;
+	role: Exclude<Role, 'owner'>;
+	created_at: string;
+	expires_at: string;
+	workshop_slug: string;
+	workshop_name: string;
+	invited_by_email: string;
+	invited_by_name: string;
 };
