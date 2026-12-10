@@ -9,7 +9,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import LeaveWorkshop from '#lib/components/leave-workshop.svelte';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
-	import { ROLES, assignableRoles, canManage, roleLabel } from '#lib/workshop-roles.js';
+	import { assignableRoles, canManage, roleLabel } from '#lib/workshop-roles.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -37,24 +37,6 @@
 		<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>
 	{/if}
 
-	<!-- Who can do what: shown to everyone so roles are never a mystery. -->
-	<!-- Looks clickable on purpose: chevron, Show/Hide and a hover state. -->
-	<details class="group rounded-lg border text-base">
-		<summary
-			class="hover:bg-muted flex cursor-pointer list-none items-center gap-3 rounded-lg p-4 font-medium group-open:rounded-b-none [&::-webkit-details-marker]:hidden"
-		>
-			<Icon.Help class="size-5 shrink-0" aria-hidden="true" />
-			<span class="flex-1">What can each role do?</span>
-			<span class="font-medium underline underline-offset-4 group-open:hidden">Show details</span>
-			<span class="hidden font-medium underline underline-offset-4 group-open:inline">Hide details</span>
-			<Icon.Expand class="size-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
-		</summary>
-		<ul class="space-y-1 border-t px-4 py-3">
-			{#each ROLES as r (r.value)}
-				<li><strong>{r.label}</strong>: {r.description}</li>
-			{/each}
-		</ul>
-	</details>
 
 	{#if w.permissions.includes('manage_members')}
 		<Card.Root>

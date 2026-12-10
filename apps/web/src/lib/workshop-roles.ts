@@ -34,3 +34,18 @@ export const VISIBILITY = [
 ] as const;
 
 export const visibilityLabel = (v: string) => VISIBILITY.find((x) => x.value === v)?.label ?? v;
+
+/**
+ * What each role may do, for the membership card and the role comparison.
+ * Mirrors services/api/internal/workshop/policy.go, which enforces it.
+ */
+export const CAPABILITIES: { label: string; roles: Role[] }[] = [
+	{ label: 'See the workshop and its content', roles: ['owner', 'admin', 'member', 'viewer'] },
+	{ label: 'Add and edit equipment, parts and log books', roles: ['owner', 'admin', 'member'] },
+	{ label: 'Change the name, description, logo and visibility', roles: ['owner', 'admin'] },
+	{ label: 'Invite people and manage members and viewers', roles: ['owner', 'admin'] },
+	{ label: 'Invite and manage admins', roles: ['owner'] },
+	{ label: 'Give ownership to someone else', roles: ['owner'] },
+	{ label: 'Delete the workshop', roles: ['owner'] },
+	{ label: 'Leave the workshop', roles: ['admin', 'member', 'viewer'] }
+];
