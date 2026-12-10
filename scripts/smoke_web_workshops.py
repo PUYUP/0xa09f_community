@@ -69,9 +69,13 @@ path = urllib.parse.urlparse(loc).path
 st, _, html = o.get(path)
 check("owner sees the workshop with People and Settings tabs",
       st == 200 and "Restoration Bench" in html and ">People<" in html and ">Settings<" in html, st)
+flash_text = html.split("data-flash", 1)[-1][:300] if "data-flash" in html else ""
+check("a success message confirms the new workshop", "Restoration Bench" in flash_text and "created." in flash_text, flash_text)
+st, _, html = o.get(path)
+check("the message is shown only once", "data-flash" not in html, st)
 
 st, _, html = o.post(path + "/members?/invite", email=invitee.email, role="member")
-check("owner invites by email", st == 200 and "Invitation sent" in html, st)
+check("owner invites by email, with a confirmation", st == 200 and "Invitation sent to " + invitee.email in html, st)
 st, _, html = o.get(path + "/members")
 check("pending invitation is listed", "Waiting for an answer" in html and invitee.email in html, st)
 
@@ -81,6 +85,8 @@ _, r = invitee.api("GET", "/v1/invitations")
 inv_id = r["invitations"][0]["id"]
 st, loc, _ = i.post("/workshops?/accept", id=str(inv_id))
 check("accepting opens the workshop", st == 303 and urllib.parse.urlparse(loc).path == path, (st, loc))
+st, _, html = i.get(path)
+check("...and confirms it", "You joined Restoration Bench." in html, st)
 
 st, _, html = i.get(path)
 check("invitee is a member, without a Settings tab", "You are member" in html and ">Settings<" not in html, st)
@@ -91,15 +97,15 @@ check("member does not see the invite form", "Send invitation" not in html and "
 st, _, html = i.post(path + "/members?/invite", email="someone@example.com", role="viewer")
 check("a forged invite from a member is refused by the API", st == 403 and "permission" in html, st)
 
-st, _, html = o.post(path + "/members?/role", user_id=str(invitee.user_id), role="viewer")
-check("owner changes the role to viewer", st == 200, st)
+st, _, html = o.post(path + "/members?/role", user_id=str(invitee.user_id), name=invitee.email, role="viewer")
+check("owner changes the role to viewer, with a confirmation", st == 200 and invitee.email + " role is now Viewer." in html, st)
 st, _, html = i.get(path)
 check("invitee is now a viewer", "You are viewer" in html, st)
 
 st, _, html = anon.get(path)
 check("signed-out visitor cannot see a private workshop", st == 404, st)
 st, _, html = o.post(path + "/settings?/update", name="Restoration Bench", description="Weekend radio projects", visibility="public")
-check("owner makes it public", st == 200 and "Saved." in html, st)
+check("owner makes it public, with a confirmation", st == 200 and "Changes saved." in html, st)
 st, _, html = anon.get(path)
 check("signed-out visitor can now see it", st == 200 and "You are visiting" in html and ">People<" not in html, st)
 
@@ -107,6 +113,8 @@ st, _, html = o.post(path + "/settings?/delete", confirm_name="Restoration bench
 check("delete needs the exact name", st == 400 and "exactly" in html, st)
 st, loc, _ = o.post(path + "/settings?/delete", confirm_name="Restoration Bench")
 check("owner deletes the workshop", st == 303 and loc.endswith("/workshops"), (st, loc))
+st, _, html = o.get("/workshops")
+check("...and is told it is deleted", "Restoration Bench" in html and "deleted." in html, st)
 st, _, _ = i.get(path)
 check("the workshop is gone for everyone", st == 404, st)
 

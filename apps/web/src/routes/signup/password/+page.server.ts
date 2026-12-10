@@ -4,6 +4,7 @@
  */
 import { fail, redirect } from '@sveltejs/kit';
 import { allauth, allErrors, tokensOf } from '#lib/server/allauth.js';
+import { flash } from '#lib/server/flash.js';
 import { clearTokens, writeTokens } from '#lib/server/session.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -45,6 +46,7 @@ export const actions: Actions = {
 			redirect(303, '/login');
 		}
 		writeTokens(cookies, login);
+		flash(cookies, 'Password saved. Welcome to a09f!');
 		redirect(303, '/');
 	}
 };

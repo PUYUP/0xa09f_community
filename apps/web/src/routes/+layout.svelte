@@ -1,11 +1,37 @@
 <script lang="ts">
 	import './layout.css';
+	import { onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
 	import logo from '#lib/assets/logo.svg';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+
+	// Success messages from form actions. With JavaScript they appear as a
+	// toast; before hydration (or without JS) the same text is a banner.
+	let mounted = $state(false);
+	let lastShown = '';
+	onMount(() => (mounted = true));
+	$effect(() => {
+		const f = data.flash;
+		if (!mounted || !f || f.id === lastShown) return;
+		lastShown = f.id;
+		toast[f.type](f.message);
+	});
 </script>
+
+<!-- Big, centred, below the header and slow: people should not miss that something worked. -->
+<Toaster
+	position="top-center"
+	richColors
+	closeButton
+	duration={6000}
+	offset="88px"
+	mobileOffset={{ top: '80px' }}
+	toastOptions={{ classes: { toast: 'cn-toast !text-base !py-4', title: '!text-base !font-medium' } }}
+/>
 
 <header class="border-b">
 	<div class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
@@ -26,6 +52,18 @@
 		</nav>
 	</div>
 </header>
+
+{#if data.flash && !mounted}
+	<div
+		role="status"
+		data-flash
+		class="mx-auto mt-4 max-w-5xl rounded-lg border px-4 py-3 text-base font-medium {data.flash.type === 'error'
+			? 'border-destructive/40 bg-destructive/10 text-destructive'
+			: 'border-green-600/30 bg-green-50 text-green-800 dark:bg-green-950 dark:text-green-200'}"
+	>
+		{data.flash.message}
+	</div>
+{/if}
 
 <main class="mx-auto max-w-5xl px-4 py-8">
 	{@render children()}

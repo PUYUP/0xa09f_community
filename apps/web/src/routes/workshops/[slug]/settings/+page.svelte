@@ -24,8 +24,6 @@
 			<form method="POST" action="?/update" use:enhance={() => async ({ update }) => update({ reset: false })} class="space-y-5">
 				{#if form?.update && form?.error}
 					<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>
-				{:else if form?.saved}
-					<Alert><AlertDescription>Saved.</AlertDescription></Alert>
 				{/if}
 				<div class="space-y-2">
 					<Label for="name" class="text-base">Name</Label>

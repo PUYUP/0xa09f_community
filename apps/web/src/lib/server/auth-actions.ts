@@ -16,6 +16,7 @@ import {
 	tokensOf,
 	type AllauthResponse
 } from './allauth.js';
+import { flash } from './flash.js';
 import { flow, writeTokens } from './session.js';
 
 export type CodeFlowMode = 'code-login' | 'signup';
@@ -63,7 +64,10 @@ export const passwordLogin: Action = async ({ request, cookies }) => {
 	}
 
 	const r = await allauth.login(email, password);
-	if (done(cookies, r)) redirect(303, '/');
+	if (done(cookies, r)) {
+		flash(cookies, 'Welcome back! You are logged in.');
+		redirect(303, '/');
+	}
 	if (r.status === 429) return fail(429, { step: 'email', email, error: TOO_MANY } satisfies AuthFormState);
 	if (r.status === 401) {
 		// Authenticated but something is pending (e.g. an unverified email).
@@ -88,7 +92,10 @@ export function codeFlow(mode: CodeFlowMode) {
 		if (!EMAIL_RE.test(email)) return badEmail(email);
 
 		const r = mode === 'signup' ? await allauth.signup(email) : await allauth.requestLoginCode(email);
-		if (done(cookies, r)) redirect(303, '/');
+		if (done(cookies, r)) {
+			flash(cookies, 'Welcome back! You are logged in.');
+			redirect(303, '/');
+		}
 
 		const pending = pendingFlow(r);
 		if (!pending) {
@@ -99,6 +106,13 @@ export function codeFlow(mode: CodeFlowMode) {
 			} satisfies AuthFormState);
 		}
 		flow.set(cookies, pending.flowToken);
+		flash(
+			cookies,
+			mode === 'signup'
+				? `We sent a verification code to ${email}.`
+				: `If an account exists, we sent a login code to ${email}.`,
+			'info'
+		);
 		return { step: 'code', email } satisfies AuthFormState;
 	};
 
@@ -123,7 +137,14 @@ export function codeFlow(mode: CodeFlowMode) {
 				? await allauth.verifyEmail(code, flowToken)
 				: await allauth.confirmLoginCode(code, flowToken);
 		// New members choose a password next; returning members go home.
-		if (done(cookies, r)) redirect(303, mode === 'signup' ? '/signup/password' : '/');
+		if (done(cookies, r)) {
+			if (mode === 'signup') {
+				flash(cookies, 'Email confirmed. Now choose your password.');
+				redirect(303, '/signup/password');
+			}
+			flash(cookies, 'Welcome back! You are logged in.');
+			redirect(303, '/');
+		}
 
 		if (r.status === 409 || r.status === 410) {
 			// Too many wrong codes or the flow expired: allauth discarded it.
@@ -162,6 +183,7 @@ export const passwordReset = {
 			} satisfies AuthFormState);
 		}
 		flow.set(cookies, pending.flowToken);
+		flash(cookies, `If an account exists, we sent a code to ${email}.`, 'info');
 		return { step: 'code', email } satisfies AuthFormState;
 	}) satisfies Action,
 
@@ -182,7 +204,10 @@ export const passwordReset = {
 		}
 
 		const r = await allauth.confirmPasswordResetCode(code, flowToken);
-		if (r.status === 200) return { step: 'password', email, code } satisfies AuthFormState;
+		if (r.status === 200) {
+			flash(cookies, 'Code accepted. Choose your new password.');
+			return { step: 'password', email, code } satisfies AuthFormState;
+		}
 		if (r.status === 409 || r.status === 410) {
 			flow.clear(cookies);
 			return fail(400, {
@@ -209,7 +234,10 @@ export const passwordReset = {
 		}
 
 		const r = await allauth.resetPassword(code, password, flowToken);
-		if (done(cookies, r)) redirect(303, '/');
+		if (done(cookies, r)) {
+			flash(cookies, 'Your new password is saved. You are logged in.');
+			redirect(303, '/');
+		}
 		if (r.status === 409 || r.status === 410) {
 			flow.clear(cookies);
 			return fail(400, {
@@ -232,6 +260,9 @@ export const google: Action = async ({ request, cookies }) => {
 		return fail(400, { step: 'email', error: 'Google sign-in is not available.' } satisfies AuthFormState);
 	}
 	const r = await allauth.google(credential, GOOGLE_CLIENT_ID);
-	if (done(cookies, r)) redirect(303, '/');
+	if (done(cookies, r)) {
+		flash(cookies, 'You are logged in with Google.');
+		redirect(303, '/');
+	}
 	return fail(400, { step: 'email', error: firstError(r, 'Google sign-in failed.') } satisfies AuthFormState);
 };

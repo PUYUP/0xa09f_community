@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { api, tryApi, type MyInvitation, type Workshop } from '#lib/server/api.js';
+import { flash } from '#lib/server/flash.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -17,7 +18,7 @@ function field(data: FormData, key: string) {
 }
 
 export const actions: Actions = {
-	create: async ({ request, locals }) => {
+	create: async ({ request, locals, cookies }) => {
 		const data = await request.formData();
 		const name = field(data, 'name');
 		const description = field(data, 'description');
@@ -27,21 +28,27 @@ export const actions: Actions = {
 			api<Workshop>(locals, '/v1/workshops', { method: 'POST', body: { name, description } })
 		);
 		if (!r.ok) return fail(r.status, { create: true, name, description, error: r.message });
+		flash(cookies, `Workshop "${r.value.name}" created.`);
 		redirect(303, `/workshops/${r.value.slug}`);
 	},
 
-	accept: async ({ request, locals }) => {
+	accept: async ({ request, locals, cookies }) => {
 		const id = Number((await request.formData()).get('id'));
 		const r = await tryApi(() =>
 			api<{ workshop_slug?: string }>(locals, `/v1/invitations/${id}/accept`, { method: 'POST' })
 		);
 		if (!r.ok) return fail(r.status, { error: r.message });
-		redirect(303, r.value.workshop_slug ? `/workshops/${r.value.workshop_slug}` : '/workshops');
+		const slug = r.value.workshop_slug;
+		if (!slug) redirect(303, '/workshops');
+		const joined = await api<Workshop>(locals, `/v1/workshops/${slug}`);
+		flash(cookies, `You joined ${joined.name}.`);
+		redirect(303, `/workshops/${slug}`);
 	},
 
-	decline: async ({ request, locals }) => {
+	decline: async ({ request, locals, cookies }) => {
 		const id = Number((await request.formData()).get('id'));
 		const r = await tryApi(() => api(locals, `/v1/invitations/${id}/decline`, { method: 'POST' }));
 		if (!r.ok) return fail(r.status, { error: r.message });
+		flash(cookies, 'Invitation declined.');
 	}
 };

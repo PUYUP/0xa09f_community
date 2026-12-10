@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { api, tryApi, type Workshop } from '#lib/server/api.js';
+import { flash } from '#lib/server/flash.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent, params }) => {
@@ -15,7 +16,7 @@ function field(data: FormData, key: string) {
 type Result = { update?: boolean; saved?: boolean; delete?: boolean; error?: string };
 
 export const actions: Actions = {
-	update: async ({ request, locals, params }) => {
+	update: async ({ request, locals, params, cookies }) => {
 		const data = await request.formData();
 		const body = {
 			name: field(data, 'name'),
@@ -25,15 +26,17 @@ export const actions: Actions = {
 		if (!body.name) return fail(400, { update: true, error: 'Please give the workshop a name.' } satisfies Result);
 		const r = await tryApi(() => api<Workshop>(locals, `/v1/workshops/${params.slug}`, { method: 'PATCH', body }));
 		if (!r.ok) return fail(r.status, { update: true, error: r.message } satisfies Result);
+		flash(cookies, 'Changes saved.');
 		return { update: true, saved: true } satisfies Result;
 	},
 
-	delete: async ({ request, locals, params }) => {
+	delete: async ({ request, locals, params, cookies }) => {
 		const confirmName = field(await request.formData(), 'confirm_name');
 		const r = await tryApi(() =>
 			api(locals, `/v1/workshops/${params.slug}`, { method: 'DELETE', body: { confirm_name: confirmName } })
 		);
 		if (!r.ok) return fail(r.status, { delete: true, error: r.message } satisfies Result);
+		flash(cookies, `Workshop "${confirmName}" deleted.`);
 		redirect(303, '/workshops');
 	}
 };

@@ -51,9 +51,6 @@
 				</Card.Description>
 			</Card.Header>
 			<Card.Content>
-				{#if form?.invited}
-					<Alert class="mb-4"><AlertDescription>Invitation sent to <strong>{form.invited}</strong>.</AlertDescription></Alert>
-				{/if}
 				<form method="POST" action="?/invite" use:enhance class="flex flex-wrap items-end gap-3">
 					<div class="min-w-64 flex-1 space-y-2">
 						<Label for="invite-email" class="text-base">Email</Label>
@@ -90,6 +87,7 @@
 						{#if !m.is_me && canManage(myRole, m.role)}
 							<form method="POST" action="?/role" use:enhance class="flex items-center gap-2">
 								<input type="hidden" name="user_id" value={m.user_id} />
+								<input type="hidden" name="name" value={m.display_name || m.email} />
 								<label class="sr-only" for={`role-${m.user_id}`}>Role for {m.email}</label>
 								<select id={`role-${m.user_id}`} name="role" class={selectClass}>
 									{#each grantable as r (r.value)}
@@ -105,6 +103,7 @@
 								onsubmit={confirmFirst(`Remove ${m.display_name || m.email} from ${w.name}?`)}
 							>
 								<input type="hidden" name="user_id" value={m.user_id} />
+								<input type="hidden" name="name" value={m.display_name || m.email} />
 								<Button type="submit" variant="ghost" class="text-destructive h-11 text-base">Remove</Button>
 							</form>
 						{:else}
@@ -131,6 +130,7 @@
 						{#if grantable.some((r) => r.value === inv.role)}
 							<form method="POST" action="?/revoke" use:enhance>
 								<input type="hidden" name="id" value={inv.id} />
+								<input type="hidden" name="email" value={inv.email} />
 								<Button type="submit" variant="ghost" class="h-11 text-base">Cancel invitation</Button>
 							</form>
 						{/if}
@@ -172,6 +172,7 @@
 
 	{#if w.permissions.includes('leave')}
 		<form method="POST" action="?/leave" use:enhance onsubmit={confirmFirst(`Leave ${w.name}?`)}>
+			<input type="hidden" name="workshop_name" value={w.name} />
 			<Button type="submit" variant="outline" class="text-destructive h-11 text-base">Leave this workshop</Button>
 		</form>
 	{/if}

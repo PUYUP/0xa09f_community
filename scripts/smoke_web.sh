@@ -50,7 +50,9 @@ out=$(post '/signup/password' --data-urlencode "password=radiotube")
 check "password without a number is refused" "${out%% *}" 400
 out=$(post '/signup/password' --data-urlencode "password=$PASSWORD")
 check "letters + numbers password is saved, member goes home" "$out" "303 $WEB/"
-contains "home shows the member (SSR via Go /v1/me)" "Hi, $EMAIL" "$(page /)"
+home=$(page /)
+contains "home shows the member (SSR via Go /v1/me)" "Hi, $EMAIL" "$home"
+contains "a message confirms the password and welcomes the member" "Password saved. Welcome to a09f!" "$home"
 check "password page now redirects (password already set)" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "$WEB/signup/password")" 303
 check "/login redirects a logged-in member" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "$WEB/login")" 303
 
@@ -60,7 +62,9 @@ contains "silent refresh when the access token is gone" "Hi, $EMAIL" "$(page /)"
 
 out=$(post '/logout' --data '')  # empty urlencoded body, like the browser form
 check "logout redirects home" "$out" "303 $WEB/"
-contains "logged out" "Join for free" "$(page /)"
+home=$(page /)
+contains "logged out" "Join for free" "$home"
+contains "a message confirms the logout" "You are logged out." "$home"
 
 # --- email + password login ---------------------------------------------------
 out=$(post '/login?/login' --data-urlencode "email=$EMAIL" --data-urlencode "password=wrong12345")
