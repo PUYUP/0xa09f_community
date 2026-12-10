@@ -6,11 +6,20 @@ the owner creates and invites, the invitee accepts from /workshops.
 """
 
 import os
+import re
 import sys
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(__file__))
 from testkit import Browser, Member, check  # noqa: E402
+
+def tabs(html):
+    """Labels of the workshop tabs (the nav links), ignoring icons and spacing."""
+    nav = re.search(r'<nav[^>]*aria-label="Workshop sections".*?</nav>', html, re.S)
+    if not nav:
+        return []
+    return [re.sub(r"<[^>]+>|\s+", " ", a).strip() for a in re.findall(r"<a\b[^>]*>(.*?)</a>", nav.group(0), re.S)]
+
 
 owner, invitee = Member("wowner"), Member("winvitee")
 o, i, anon = Browser(), Browser(), Browser()
@@ -37,7 +46,7 @@ check("creating a workshop opens it", st == 303 and "/workshops/restoration-benc
 path = urllib.parse.urlparse(loc).path
 st, _, html = o.get(path)
 check("owner sees the workshop with People and Settings tabs",
-      st == 200 and "Restoration Bench" in html and ">People<" in html and ">Settings<" in html, st)
+      st == 200 and "Restoration Bench" in html and tabs(html) == ["Overview", "People", "Settings"], tabs(html))
 flash_text = html.split("data-flash", 1)[-1][:300] if "data-flash" in html else ""
 check("a success message confirms the new workshop", "Restoration Bench" in flash_text and "created." in flash_text, flash_text)
 st, _, html = o.get(path)
@@ -58,7 +67,7 @@ st, _, html = i.get(path)
 check("...and confirms it", "You joined Restoration Bench." in html, st)
 
 st, _, html = i.get(path)
-check("invitee is a member, without a Settings tab", "You are member" in html and ">Settings<" not in html, st)
+check("invitee is a member, without a Settings tab", "You are member" in html and tabs(html) == ["Overview", "People"], tabs(html))
 st, loc, _ = i.get(path + "/settings")
 check("member is sent away from settings", st == 303, (st, loc))
 st, _, html = i.get(path + "/members")
@@ -72,9 +81,12 @@ st, _, html = i.get(path)
 check("invitee is now a viewer", "You are viewer" in html, st)
 
 st, _, html = o.get(path)
-check("the owner is told how to leave (transfer first)", "You own this workshop, so you cannot simply leave it" in html, st)
-st, _, html = i.get(path)
-check("a member sees 'Leave this workshop' on the overview", "Your membership" in html and "Leave this workshop" in html, st)
+check("the Overview tab has no membership card", "Your membership" not in html, st)
+st, _, html = o.get(path + "/members")
+check("on People the owner is told how to leave (transfer first)", "You own this workshop, so you cannot simply leave it" in html, st)
+st, _, html = i.get(path + "/members")
+check("on People a member sees their permissions and 'Leave this workshop'",
+      "Your membership" in html and "Compare roles" in html and "Leave this workshop" in html, st)
 st, _, html = o.get(path + "/settings")
 check("the delete warning says content is not deleted", "Content made in this workshop is not deleted." in html, st)
 
@@ -83,10 +95,10 @@ check("signed-out visitor cannot see a private workshop", st == 404, st)
 st, _, html = o.post(path + "/settings?/update", name="Restoration Bench", description="Weekend radio projects", visibility="public")
 check("owner makes it public, with a confirmation", st == 200 and "Changes saved." in html, st)
 st, _, html = anon.get(path)
-check("signed-out visitor can now see it", st == 200 and "You are visiting" in html and ">People<" not in html, st)
+check("signed-out visitor can now see it", st == 200 and "You are visiting" in html and tabs(html) == [], tabs(html))
 
-st, loc, _ = i.post(path + "?/leave", workshop_name="Restoration Bench")
-check("a member leaves from the overview", st == 303 and loc.endswith("/workshops"), (st, loc))
+st, loc, _ = i.post(path + "/members?/leave", workshop_name="Restoration Bench")
+check("a member leaves from People", st == 303 and loc.endswith("/workshops"), (st, loc))
 st, _, html = i.get("/workshops")
 check("...with a confirmation that their content stays", "You left Restoration Bench. What you made there stays on a09f." in html, st)
 st, _, html = i.get(path)
