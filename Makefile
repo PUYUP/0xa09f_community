@@ -1,6 +1,8 @@
 # a09f — developer commands. Run `make help`.
 SHELL := /bin/bash
 COMPOSE := docker compose -f deploy/compose.yml --env-file .env
+# Python 3.13 via uv: the macOS system Python cannot do TLS 1.3 with R2.
+PY := uv run --python 3.13 --no-project python
 DJANGO := cd services/auth && uv run --env-file ../../.env python manage.py
 
 .DEFAULT_GOAL := help
@@ -47,13 +49,13 @@ check: ## Static checks and unit tests for all three apps
 	cd apps/web && npm run check
 
 smoke: ## End-to-end checks (needs auth, api, web and infra running)
-	python3 scripts/smoke_auth.py
+	$(PY) scripts/smoke_auth.py
 	bash scripts/smoke_web.sh
-	python3 scripts/smoke_workshops.py
-	python3 scripts/smoke_web_workshops.py
-	python3 scripts/smoke_notifications.py
-	python3 scripts/smoke_web_notifications.py
-	python3 scripts/smoke_logo.py
+	$(PY) scripts/smoke_workshops.py
+	$(PY) scripts/smoke_web_workshops.py
+	$(PY) scripts/smoke_notifications.py
+	$(PY) scripts/smoke_web_notifications.py
+	$(PY) scripts/smoke_logo.py
 
 superuser: ## Create a Django Admin account
 	$(DJANGO) createsuperuser

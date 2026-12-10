@@ -132,6 +132,23 @@ set in `deploy/`). For production on Cloudflare R2:
   origin in the bucket's CORS policy;
 - add a lifecycle rule deleting `tmp/` objects after 1 day (abandoned uploads).
 
+Things learned while checking R2:
+
+- **Cloudflare's Browser Integrity Check** answers `403 error code: 1010` on
+  the media domain to clients that do not look like a browser (e.g. the
+  default `Python-urllib`, and likely `Dart/... (dart:io)`). Browsers are
+  fine. For the Flutter app, either send a normal User-Agent or turn the check
+  off for the media hostname (Security > Settings, or a Configuration Rule).
+- **Deleted files stay in Cloudflare's cache.** Logos are served with
+  `immutable` caching, so after a delete the edge keeps serving the old copy
+  until it expires. Harmless for logos (keys are random and never reused).
+  Private or removable content (e.g. photos in private workshops) must not
+  rely on public caching: serve it with short-lived signed URLs, or purge the
+  URL on delete.
+- macOS's system `curl` (LibreSSL) fails the TLS 1.3 handshake with the R2 S3
+  endpoint; use `--tls-max 1.2` when debugging with curl. Go, Python 3.13 and
+  browsers are fine.
+
 ## Notifications
 
 Modelled on BuddyPress (`bp-notifications`), built in Go

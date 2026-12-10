@@ -35,12 +35,24 @@ def put(url, data, headers):
         return e.code
 
 
+# Cloudflare's Browser Integrity Check answers "error 1010" to the default
+# Python-urllib agent in front of R2 custom domains, so look like a browser.
+BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
+
+
 def fetch(url):
     try:
-        with urllib.request.urlopen(url) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": BROWSER_UA})) as r:
             return r.status, r.headers.get("Content-Type"), r.read()
     except urllib.error.HTTPError as e:
         return e.code, None, b""
+
+
+def gone(url):
+    """True when the file no longer exists at the origin. A CDN in front of
+    the store (Cloudflare for R2) may keep serving a cached copy of a deleted
+    file, so ask past the cache with a unique query string."""
+    return fetch(url + "?origin-check=" + os.urandom(6).hex())[0] == 404
 
 
 def upload(m, slug, data, content_type="image/png"):
@@ -75,7 +87,7 @@ w_, h_ = struct.unpack(">II", body[16:24]) if body[:8] == b"\x89PNG\r\n\x1a\n" e
 check("the logo is public and a 256x256 PNG", st == 200 and ctype == "image/png" and (w_, h_) == (256, 256), (st, ctype, w_, h_))
 import time; time.sleep(1)
 tmp_url = first_url.split("/workshops/")[0] + "/" + key  # the temporary object
-check("the temporary upload is cleaned up", fetch(tmp_url)[0] == 404, tmp_url)
+check("the temporary upload is cleaned up", gone(tmp_url), tmp_url)
 
 st, r = owner.api("PUT", "/v1/workshops/%s/logo" % slug, {"key": key})
 check("an upload can be used only once", st == 400 and r["error"] == "upload_missing", r)
@@ -100,7 +112,7 @@ key = upload(owner, slug, png(300, 300, (20, 120, 220)))
 st, r = owner.api("PUT", "/v1/workshops/%s/logo" % slug, {"key": key})
 check("replacing the logo gives a new URL", st == 200 and r["logo_url"] != first_url, r)
 time.sleep(1)
-check("the previous logo file is removed", fetch(first_url)[0] == 404, fetch(first_url)[0])
+check("the previous logo file is removed", gone(first_url), first_url)
 second_url = r["logo_url"]
 
 st, r = owner.api("GET", "/v1/workshops")
@@ -109,6 +121,6 @@ check("the workshop list carries the logo", any(x["logo_url"] == second_url for 
 st, _ = owner.api("DELETE", "/v1/workshops/%s/logo" % slug)
 _, r = owner.api("GET", "/v1/workshops/%s" % slug)
 time.sleep(1)
-check("removing the logo goes back to initials and deletes the file", st == 204 and r["logo_url"] is None and fetch(second_url)[0] == 404, r)
+check("removing the logo goes back to initials and deletes the file", st == 204 and r["logo_url"] is None and gone(second_url), r)
 
 print("\nall logo checks passed")
