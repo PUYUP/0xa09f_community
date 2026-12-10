@@ -38,7 +38,7 @@
 	{#if tabs.length > 1}
 		<nav class="flex gap-1 border-b" aria-label="Workshop sections">
 			{#each tabs as tab (tab.href)}
-				{@const active = page.url.pathname === tab.href}
+				{@const active = tab.href === base ? page.url.pathname === base : page.url.pathname.startsWith(tab.href)}
 				<a
 					href={tab.href}
 					aria-current={active ? 'page' : undefined}
