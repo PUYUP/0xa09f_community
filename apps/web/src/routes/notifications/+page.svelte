@@ -1,9 +1,10 @@
 <script lang="ts">
 	import * as Icon from '#lib/icons.js';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import type { PageProps } from './$types';
 
@@ -33,6 +34,16 @@
 		selected = [];
 	};
 	const noneTicked = $derived(mounted && selected.length === 0);
+
+	// The Actions menu submits the bulk form with the chosen action.
+	let bulkForm: HTMLFormElement | undefined = $state();
+	let bulkAction = $state('');
+	let confirmDelete = $state(false);
+	async function runBulk(action: 'read' | 'unread' | 'delete') {
+		bulkAction = action;
+		await tick();
+		bulkForm?.requestSubmit();
+	}
 
 	const tabs = [
 		{ value: 'unread', label: 'Unread', href: '/notifications', icon: Icon.Inbox },
@@ -80,7 +91,9 @@
 		</p>
 	{:else}
 		<!-- One form for the checkboxes and bulk buttons (works without JavaScript). -->
-		<form id="bulk" method="POST" action={act('bulk')} use:enhance={afterBulk}></form>
+		<form id="bulk" method="POST" action={act('bulk')} use:enhance={afterBulk} bind:this={bulkForm}>
+			{#if mounted}<input type="hidden" name="action" value={bulkAction} />{/if}
+		</form>
 
 		<!-- Actions sit above the list and stay in view while scrolling. -->
 		<div
@@ -105,22 +118,59 @@
 			{:else}
 				<span class="text-muted-foreground text-base">With the ticked ones:</span>
 			{/if}
-			<Button type="submit" form="bulk" name="action" value="read" variant="outline" class="h-11 text-base" disabled={noneTicked}><Icon.MarkRead data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark as read</Button>
-			<Button type="submit" form="bulk" name="action" value="unread" variant="outline" class="h-11 text-base" disabled={noneTicked}><Icon.MarkUnread data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark as unread</Button>
-			<ConfirmSubmit
-				form="bulk"
-				name="action"
-				value="delete"
-				title={selected.length > 1 ? `Delete ${selected.length} notifications?` : 'Delete the ticked notification?'}
-				description="They are removed for good. This does not undo anything they were about."
-				confirmLabel="Delete"
-				confirmIcon={Icon.Delete}
-				destructive
-				disabled={noneTicked}
-				class="text-destructive h-11 text-base"
-			>
-				<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Delete
-			</ConfirmSubmit>
+			{#if mounted}
+				<div class="ml-auto">
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger disabled={noneTicked}>
+							{#snippet child({ props })}
+								<Button {...props} variant="outline" class="h-11 text-base" disabled={noneTicked}>
+									<Icon.More data-icon="inline-start" class="size-5" aria-hidden="true" /> Actions
+									<Icon.Expand class="size-4" aria-hidden="true" />
+								</Button>
+							{/snippet}
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Content align="end" class="min-w-56">
+							<DropdownMenu.Label class="text-muted-foreground text-sm font-normal">
+								With {selected.length} selected
+							</DropdownMenu.Label>
+							<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => runBulk('read')}>
+								<Icon.MarkRead class="size-5" aria-hidden="true" /> Mark as read
+							</DropdownMenu.Item>
+							<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => runBulk('unread')}>
+								<Icon.MarkUnread class="size-5" aria-hidden="true" /> Mark as unread
+							</DropdownMenu.Item>
+							<DropdownMenu.Separator />
+							<DropdownMenu.Item variant="destructive" class="py-2.5 text-base" onSelect={() => (confirmDelete = true)}>
+								<Icon.Delete class="size-5" aria-hidden="true" /> Delete
+							</DropdownMenu.Item>
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
+				</div>
+
+				<AlertDialog.Root bind:open={confirmDelete}>
+					<AlertDialog.Content>
+						<AlertDialog.Header>
+							<AlertDialog.Title class="text-xl">
+								{selected.length > 1 ? `Delete ${selected.length} notifications?` : 'Delete the ticked notification?'}
+							</AlertDialog.Title>
+							<AlertDialog.Description class="text-base">
+								They are removed for good. This does not undo anything they were about.
+							</AlertDialog.Description>
+						</AlertDialog.Header>
+						<AlertDialog.Footer>
+							<AlertDialog.Cancel class="h-11 text-base">Cancel</AlertDialog.Cancel>
+							<AlertDialog.Action variant="destructive" class="h-11 text-base" onclick={() => runBulk('delete')}>
+								<Icon.Delete class="size-5" aria-hidden="true" /> Delete
+							</AlertDialog.Action>
+						</AlertDialog.Footer>
+					</AlertDialog.Content>
+				</AlertDialog.Root>
+			{:else}
+				<!-- Without JavaScript: plain buttons (a menu needs JavaScript). -->
+				<Button type="submit" form="bulk" name="action" value="read" variant="outline" class="h-11 text-base"><Icon.MarkRead data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark as read</Button>
+				<Button type="submit" form="bulk" name="action" value="unread" variant="outline" class="h-11 text-base"><Icon.MarkUnread data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark as unread</Button>
+				<Button type="submit" form="bulk" name="action" value="delete" variant="outline" class="text-destructive h-11 text-base"><Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Delete</Button>
+			{/if}
 		</div>
 
 		<ul class="divide-y rounded-lg border">
