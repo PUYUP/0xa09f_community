@@ -22,6 +22,7 @@
 		name,
 		value,
 		form,
+		disabled = false,
 		children
 	}: {
 		title: string;
@@ -36,6 +37,7 @@
 		value?: string;
 		/** id of the form, when the button sits outside it */
 		form?: string;
+		disabled?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -54,7 +56,7 @@
 	}
 </script>
 
-<Button bind:ref={trigger} type="submit" {name} {value} {form} {variant} class={className} onclick={ask}>
+<Button bind:ref={trigger} type="submit" {name} {value} {form} {variant} {disabled} class={className} onclick={ask}>
 	{@render children()}
 </Button>
 

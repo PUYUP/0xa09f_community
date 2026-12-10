@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as Icon from '#lib/icons.js';
+	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
@@ -10,6 +11,28 @@
 	// Keep the current tab across form actions: "?/bulk" alone would drop
 	// ?filter=all and reload the Unread list after deleting on the All tab.
 	const act = (name: string) => (data.filter === 'all' ? `?filter=all&/${name}` : `?/${name}`);
+
+	// Selection for the bulk actions (Select all needs JavaScript; without it
+	// the boxes still post normally and the server explains an empty choice).
+	let selected = $state<string[]>([]);
+	let mounted = $state(false);
+	let selectAllBox: HTMLInputElement | undefined = $state();
+	onMount(() => (mounted = true));
+	const allKeys = $derived(data.notifications.map((n) => n.ids.join(',')));
+	const allSelected = $derived(allKeys.length > 0 && allKeys.every((k) => selected.includes(k)));
+	const someSelected = $derived(selected.length > 0 && !allSelected);
+	$effect(() => {
+		if (selectAllBox) selectAllBox.indeterminate = someSelected;
+	});
+	function toggleAll() {
+		selected = allSelected ? [] : [...allKeys];
+	}
+	// After an action the list reloads: start with nothing ticked.
+	const afterBulk = () => async ({ update }: { update: () => Promise<void> }) => {
+		await update();
+		selected = [];
+	};
+	const noneTicked = $derived(mounted && selected.length === 0);
 
 	const tabs = [
 		{ value: 'unread', label: 'Unread', href: '/notifications', icon: Icon.Inbox },
@@ -57,7 +80,48 @@
 		</p>
 	{:else}
 		<!-- One form for the checkboxes and bulk buttons (works without JavaScript). -->
-		<form id="bulk" method="POST" action={act('bulk')} use:enhance></form>
+		<form id="bulk" method="POST" action={act('bulk')} use:enhance={afterBulk}></form>
+
+		<!-- Actions sit above the list and stay in view while scrolling. -->
+		<div
+			class="bg-background/95 sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 border-b px-1 py-3 backdrop-blur"
+			role="toolbar"
+			aria-label="Actions for the ticked notifications"
+		>
+			{#if mounted}
+				<label class="hover:bg-muted inline-flex h-11 cursor-pointer items-center gap-2 rounded-md pr-3 pl-2 text-base font-medium">
+					<input
+						bind:this={selectAllBox}
+						type="checkbox"
+						class="size-5"
+						checked={allSelected}
+						onchange={toggleAll}
+					/>
+					{allSelected ? 'Unselect all' : 'Select all'}
+				</label>
+				<span class="text-muted-foreground mr-2 text-base" aria-live="polite">
+					{selected.length ? `${selected.length} selected` : 'Tick notifications to act on them'}
+				</span>
+			{:else}
+				<span class="text-muted-foreground text-base">With the ticked ones:</span>
+			{/if}
+			<Button type="submit" form="bulk" name="action" value="read" variant="outline" class="h-11 text-base" disabled={noneTicked}><Icon.MarkRead data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark as read</Button>
+			<Button type="submit" form="bulk" name="action" value="unread" variant="outline" class="h-11 text-base" disabled={noneTicked}><Icon.MarkUnread data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark as unread</Button>
+			<ConfirmSubmit
+				form="bulk"
+				name="action"
+				value="delete"
+				title={selected.length > 1 ? `Delete ${selected.length} notifications?` : 'Delete the ticked notification?'}
+				description="They are removed for good. This does not undo anything they were about."
+				confirmLabel="Delete"
+				confirmIcon={Icon.Delete}
+				destructive
+				disabled={noneTicked}
+				class="text-destructive h-11 text-base"
+			>
+				<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Delete
+			</ConfirmSubmit>
+		</div>
 
 		<ul class="divide-y rounded-lg border">
 			{#each data.notifications as n (n.ids.join(','))}
@@ -67,6 +131,7 @@
 						form="bulk"
 						name="ids"
 						value={n.ids.join(',')}
+						bind:group={selected}
 						class="mt-1.5 size-5 shrink-0"
 						aria-label={`Select: ${n.text}`}
 					/>
@@ -87,23 +152,5 @@
 			{/each}
 		</ul>
 
-		<div class="flex flex-wrap items-center gap-2">
-			<span class="text-muted-foreground text-base">With the ticked ones:</span>
-			<Button type="submit" form="bulk" name="action" value="read" variant="outline" class="h-11 text-base"><Icon.MarkRead data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark as read</Button>
-			<Button type="submit" form="bulk" name="action" value="unread" variant="outline" class="h-11 text-base"><Icon.MarkUnread data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark as unread</Button>
-			<ConfirmSubmit
-				form="bulk"
-				name="action"
-				value="delete"
-				title="Delete the ticked notifications?"
-				description="They are removed for good. This does not undo anything they were about."
-				confirmLabel="Delete"
-				confirmIcon={Icon.Delete}
-				destructive
-				class="text-destructive h-11 text-base"
-			>
-				<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Delete
-			</ConfirmSubmit>
-		</div>
 	{/if}
 </div>
