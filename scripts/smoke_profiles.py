@@ -23,6 +23,21 @@ check("a new member gets a random handle", re.fullmatch(r"user_[a-z0-9]{8}", mar
 st, r = marco.api("PATCH", "/v1/me", {"display_name": "", "handle": "", "bio": ""})
 check("the handle cannot be removed", st == 400 and r.get("field") == "handle", (st, r))
 
+# --- the "choose your name" banner ---------------------------------------------------
+nb, ob = Browser(), Browser()
+nb.login(marco)
+ob.login(other)
+st, _, html = nb.get("/workshops")
+check("a new member is invited to choose a name and handle", "Choose your name and handle" in html and "@" + marco.handle in html, st)
+st, _, html = nb.get("/settings/profile")
+check("...but not on the profile page itself", "Choose your name and handle" not in html and "picked this one at random" in html, st)
+st, loc, _ = ob.post("/profile-nudge?/later", back="/workshops?x=1")
+check("'Not now' goes back to the same page", st == 303 and loc.endswith("/workshops?x=1"), (st, loc))
+st, _, html = ob.get("/workshops")
+check("...and the banner stays hidden", "Choose your name and handle" not in html, st)
+st, loc, _ = ob.post("/profile-nudge?/later", back="//evil.example/")
+check("'Not now' never sends people to another site", st == 303 and "evil.example" not in loc, (st, loc))
+
 # --- API: validation ------------------------------------------------------------
 for bad, why in [("ab", "too short"), ("Has Space", "spaces"), ("x" * 31, "too long"), ("admin", "reserved"), ("a09f", "reserved")]:
     st, r = marco.api("PATCH", "/v1/me", {"display_name": "Marco", "handle": bad, "bio": ""})
@@ -101,5 +116,6 @@ visible = re.sub(r"<script.*?</script>", "", html, flags=re.S)
 check("the People tab shows names, not emails", "Marco Reps" in visible and "@" + handle in visible and marco.email not in visible and other.email not in visible, st)
 st, _, html = b.get("/")
 check("the home page greets by name", "Hi, Marco Reps" in html, st)
+check("once a name is chosen the banner is gone", "Choose your name and handle" not in html, st)
 
 print("all profile checks passed")

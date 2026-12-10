@@ -5,3 +5,6 @@
 export function personName(p: { display_name?: string; handle?: string }): string {
 	return p.display_name || (p.handle ? '@' + p.handle : 'Someone');
 }
+
+/** The random handle every member starts with (services/api randomHandle). */
+export const isStarterHandle = (handle: string) => /^user_[a-z0-9]{8}$/.test(handle);

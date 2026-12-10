@@ -5,6 +5,8 @@
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { enhance } from '$app/forms';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import logo from '#lib/assets/logo.svg';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -12,6 +14,7 @@
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+	let nudgeHidden = $state(false);
 
 	// Success messages from form actions. With JavaScript they appear as a
 	// toast; before hydration (or without JS) the same text is a banner.
@@ -116,6 +119,38 @@
 		>
 			{data.flash.message}
 		</div>
+	{/if}
+
+	<!-- New members start with a random @handle: invite them to choose a name. -->
+	{#if data.me && data.profileNudge && !nudgeHidden && !page.url.pathname.startsWith('/settings/profile')}
+		<aside class="mx-auto mt-4 w-full max-w-5xl px-4" aria-labelledby="nudge-title">
+			<div class="bg-muted/60 flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+				<div class="space-y-1">
+					<p id="nudge-title" class="text-base font-semibold sm:text-lg">Choose your name and handle</p>
+					<p class="text-muted-foreground text-base">
+						Others see you as <span class="text-foreground font-medium">@{data.me.handle}</span>. Pick a name people will recognise.
+					</p>
+				</div>
+				<div class="flex shrink-0 flex-col gap-2 sm:flex-row">
+					<Button href="/settings/profile" class="h-11 text-base">
+						<Icon.EditProfile data-icon="inline-start" class="size-5" aria-hidden="true" /> Set up profile
+					</Button>
+					<form
+						method="POST"
+						action="/profile-nudge?/later"
+						use:enhance={() => {
+							nudgeHidden = true; // hide at once; the cookie keeps it hidden later
+							return async () => {};
+						}}
+					>
+						<input type="hidden" name="back" value={page.url.pathname + page.url.search} />
+						<Button type="submit" variant="ghost" class="h-11 w-full text-base">
+							<Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Not now
+						</Button>
+					</form>
+				</div>
+			</div>
+		</aside>
 	{/if}
 
 	<main class="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
