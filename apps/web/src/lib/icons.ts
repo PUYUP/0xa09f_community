@@ -21,6 +21,7 @@ export { default as Hide } from '@lucide/svelte/icons/eye-off';
 export { default as Inbox } from '@lucide/svelte/icons/inbox';
 export { default as Info } from '@lucide/svelte/icons/info';
 export { default as Invite } from '@lucide/svelte/icons/send';
+export { default as InvitePeople } from '@lucide/svelte/icons/user-plus';
 export { default as Leave } from '@lucide/svelte/icons/door-open';
 export { default as List } from '@lucide/svelte/icons/list';
 export { default as LogIn } from '@lucide/svelte/icons/log-in';
