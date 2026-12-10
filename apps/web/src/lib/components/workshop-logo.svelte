@@ -46,7 +46,7 @@
 	<img
 		src={image}
 		alt=""
-		class="{SIZES[size]} shrink-0 border object-cover"
+		class="{SIZES[size]} shrink-0 object-cover"
 		loading="lazy"
 		decoding="async"
 	/>
