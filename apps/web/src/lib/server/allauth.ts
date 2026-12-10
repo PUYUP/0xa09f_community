@@ -13,7 +13,7 @@ export type AllauthResponse = {
 		flows?: { id: string; is_pending?: boolean }[];
 		access_token?: string;
 		refresh_token?: string;
-		user?: { id: number; email: string };
+		user?: { id: number; email: string; has_usable_password?: boolean };
 	};
 	meta?: {
 		is_authenticated?: boolean;
@@ -26,7 +26,12 @@ export type AllauthResponse = {
 
 export type Tokens = { access: string; refresh: string };
 
-type Options = { body?: unknown; flowToken?: string; accessToken?: string };
+type Options = {
+	body?: unknown;
+	flowToken?: string;
+	accessToken?: string;
+	headers?: Record<string, string>;
+};
 
 async function call(method: string, path: string, opts: Options = {}): Promise<AllauthResponse> {
 	const headers: Record<string, string> = {
@@ -36,6 +41,7 @@ async function call(method: string, path: string, opts: Options = {}): Promise<A
 	if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
 	if (opts.flowToken) headers['X-Session-Token'] = opts.flowToken;
 	if (opts.accessToken) headers['Authorization'] = `Bearer ${opts.accessToken}`;
+	Object.assign(headers, opts.headers);
 
 	const res = await fetch(`${AUTH_URL}/_allauth/app/v1${path}`, {
 		method,
@@ -71,7 +77,15 @@ export function firstError(r: AllauthResponse, fallback = 'Something went wrong.
 	return r.errors?.[0]?.message ?? fallback;
 }
 
+/** Every message, e.g. all the password rules a new password breaks. */
+export function allErrors(r: AllauthResponse, fallback = 'Something went wrong. Please try again.'): string[] {
+	const messages = r.errors?.map((e) => e.message).filter(Boolean) ?? [];
+	return messages.length ? messages : [fallback];
+}
+
 export const allauth = {
+	login: (email: string, password: string) =>
+		call('POST', '/auth/login', { body: { email, password } }),
 	signup: (email: string) => call('POST', '/auth/signup', { body: { email } }),
 	verifyEmail: (code: string, flowToken: string) =>
 		call('POST', '/auth/email/verify', { body: { key: code }, flowToken }),
@@ -84,5 +98,19 @@ export const allauth = {
 		}),
 	refresh: (refreshToken: string) =>
 		call('POST', '/tokens/refresh', { body: { refresh_token: refreshToken } }),
-	logout: (accessToken: string) => call('DELETE', '/auth/session', { accessToken })
+	logout: (accessToken: string) => call('DELETE', '/auth/session', { accessToken }),
+	session: (accessToken: string) => call('GET', '/auth/session', { accessToken }),
+	/**
+	 * First password right after signup (no current password needed). Django
+	 * cycles the session, so existing tokens die: log in again afterwards.
+	 */
+	setPassword: (accessToken: string, newPassword: string) =>
+		call('POST', '/account/password/change', { body: { new_password: newPassword }, accessToken }),
+	requestPasswordReset: (email: string) =>
+		call('POST', '/auth/password/request', { body: { email } }),
+	confirmPasswordResetCode: (code: string, flowToken: string) =>
+		call('GET', '/auth/password/reset', { flowToken, headers: { 'X-Password-Reset-Key': code } }),
+	/** Sets the new password and logs the member in (ACCOUNT_LOGIN_ON_PASSWORD_RESET). */
+	resetPassword: (code: string, password: string, flowToken: string) =>
+		call('POST', '/auth/password/reset', { body: { key: code, password }, flowToken })
 };

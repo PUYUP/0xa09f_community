@@ -110,11 +110,16 @@ AUTHENTICATION_BACKENDS = [
     "allauth.account.auth_backends.AuthenticationBackend",
 ]
 
+# Friendly rules: 8+ characters with a letter and a number. Symbols optional.
+# Common passwords ("password1") and ones resembling the email are refused.
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 8},
+    },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "accounts.validators.LettersAndNumbersValidator"},
 ]
 
 LANGUAGE_CODE = "en-us"
@@ -134,23 +139,33 @@ EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", False)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "a09f <no-reply@a09f.local>")
 
-# --- allauth: passwordless, email + OTP, Google ------------------------------
+# --- allauth: email + password, email codes, Google ---------------------------
+# Signup:  email -> verification code -> set a password (web: /signup/password)
+# Login:   email + password, or a one-time code by email, or Google
+# Forgot:  code by email -> new password (logs the member in)
 SITE_NAME = env("SITE_NAME", "a09f")
 ACCOUNT_ADAPTER = "accounts.adapter.A09fAccountAdapter"
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_LOGIN_METHODS = {"email"}
-ACCOUNT_SIGNUP_FIELDS = ["email*"]  # no password: email + code only
+ACCOUNT_SIGNUP_FIELDS = ["email*"]  # password is set right after verification
 ACCOUNT_UNIQUE_EMAIL = True
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
 ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True  # OTP on signup
 ACCOUNT_LOGIN_BY_CODE_ENABLED = True  # OTP on login
 ACCOUNT_LOGIN_BY_CODE_REQUIRED = False
+ACCOUNT_PASSWORD_RESET_BY_CODE_ENABLED = True
+ACCOUNT_LOGIN_ON_PASSWORD_RESET = True
+# Setting the first password needs a "recent" login. 5 minutes (the default)
+# is too short for someone reading the rules slowly after verifying.
+ACCOUNT_REAUTHENTICATION_TIMEOUT = 30 * 60
 ACCOUNT_PREVENT_ENUMERATION = True
 ACCOUNT_RATE_LIMITS = {
-    "login": "30/m/ip,10/5m/key",
-    "login_failed": "10/m/ip,5/5m/key",
+    "login": "30/m/ip",  # allauth applies this one per IP only
+    "login_failed": "10/m/ip,5/5m/key",  # password guessing: 5 misses per email per 5 min
     "signup": "20/m/ip",
     "confirm_email": "1/3m/key",
+    "reset_password": "20/m/ip,5/5m/key",
+    "change_password": "10/m/user",
 }
 ACCOUNT_EMAIL_SUBJECT_PREFIX = "[a09f] "
 

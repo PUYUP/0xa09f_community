@@ -95,6 +95,30 @@ st, me = call("GET", API + "/v1/me", headers={"Authorization": "Bearer " + acces
 check("Go API accepts the JWT and creates the profile", st == 200 and me.get("email") == email, (st, me))
 user_id = me["user_id"]
 
+# --- right after verification the member sets a password -------------------
+bearer = internal({"Authorization": "Bearer " + access})
+st, r = call("GET", BASE + "/auth/session", headers=bearer)
+check("new member has no password yet", st == 200 and r["data"]["user"]["has_usable_password"] is False, (st, r))
+st, r = call("POST", BASE + "/account/password/change", {"new_password": "radio12"}, bearer)
+check("password under 8 characters is refused", st == 400, (st, r))
+st, r = call("POST", BASE + "/account/password/change", {"new_password": "onlyletters"}, bearer)
+check("password without a number is refused", st == 400, (st, r))
+st, r = call("POST", BASE + "/account/password/change", {"new_password": "12345678"}, bearer)
+check("password without a letter is refused", st == 400, (st, r))
+PASSWORD = "restore1958"  # letters + numbers, no symbols: must be accepted
+st, r = call("POST", BASE + "/account/password/change", {"new_password": PASSWORD}, bearer)
+check("letters + numbers, no symbols, is accepted", st == 200, (st, r))
+# Django cycles the session key on a password change, so every token tied to
+# the old session dies (good: other devices are signed out). The web app then
+# logs straight back in with the new password to get fresh tokens.
+st, _ = call("POST", BASE + "/tokens/refresh", {"refresh_token": refresh}, internal())
+check("old tokens die when the password is set", st != 200, st)
+st, r = call("POST", BASE + "/auth/login", {"email": email, "password": PASSWORD}, internal())
+check("logging in with the new password gives fresh tokens", st == 200 and r["meta"].get("access_token"), (st, r))
+access, refresh = r["meta"]["access_token"], r["meta"]["refresh_token"]
+st, r = call("GET", BASE + "/auth/session", headers=internal({"Authorization": "Bearer " + access}))
+check("member now has a password", st == 200 and r["data"]["user"]["has_usable_password"] is True, (st, r))
+
 st, me = call("GET", API + "/v1/me")
 check("Go API rejects anonymous /v1/me", st == 401, st)
 st, me = call("GET", API + "/v1/me", headers={"Authorization": "Bearer " + refresh})
@@ -128,5 +152,29 @@ st, r = call("POST", BASE + "/auth/code/confirm", {"code": code}, internal({"X-S
 check("login-by-code confirms", st == 200 and r["meta"].get("access_token"), (st, r))
 st, me = call("GET", API + "/v1/me", headers={"Authorization": "Bearer " + r["meta"]["access_token"]})
 check("same user id after logging in again", st == 200 and me["user_id"] == user_id, (st, me))
+
+# --- email + password login --------------------------------------------------
+st, r = call("POST", BASE + "/auth/login", {"email": email, "password": "wrong1234"}, internal())
+check("wrong password is refused", st == 400, (st, r))
+st, r = call("POST", BASE + "/auth/login", {"email": email.upper(), "password": PASSWORD}, internal())
+check("email + password logs in (email case-insensitive)", st == 200 and r["meta"].get("access_token"), (st, r))
+
+# --- forgot password: code by email -> new password -> logged in -------------
+t2 = now_iso()
+st, r = call("POST", BASE + "/auth/password/request", {"email": email}, internal())
+pending = [f["id"] for f in r.get("data", {}).get("flows", []) if f.get("is_pending")]
+check("password reset code requested", st == 401 and "password_reset_by_code" in pending, (st, r))
+session = r["meta"]["session_token"]
+code = latest_code(email, t2)
+flow_headers = internal({"X-Session-Token": session})
+st, r = call("GET", BASE + "/auth/password/reset", headers=internal({"X-Session-Token": session, "X-Password-Reset-Key": code}))
+check("reset code is confirmed", st == 200, (st, r))
+NEW_PASSWORD = "amplifier2024"
+st, r = call("POST", BASE + "/auth/password/reset", {"key": code, "password": NEW_PASSWORD}, flow_headers)
+check("new password is set and the member is logged in", st == 200 and r["meta"].get("access_token"), (st, r))
+st, r = call("POST", BASE + "/auth/login", {"email": email, "password": PASSWORD}, internal())
+check("old password no longer works", st == 400, (st, r))
+st, r = call("POST", BASE + "/auth/login", {"email": email, "password": NEW_PASSWORD}, internal())
+check("new password works", st == 200, (st, r))
 
 print("\nall auth checks passed")
