@@ -27,97 +27,96 @@
 {/snippet}
 
 {#if role}
-	<Card.Root>
-		<Card.Header>
-			<Card.Title class="flex flex-wrap items-center gap-3 text-xl">
-				Your membership
-				<Badge class="text-sm">You are {roleLabel(role).toLowerCase()}</Badge>
-			</Card.Title>
-			<Card.Description class="text-base">
-				{ROLES.find((r) => r.value === role)?.description}
-			</Card.Description>
-		</Card.Header>
+	<!-- Heading outside the card, like "People (N)" above it. -->
+	<section class="space-y-3" aria-labelledby="membership-heading">
+		<div class="flex flex-wrap items-center gap-3">
+			<h2 id="membership-heading" class="text-xl font-semibold">Your membership</h2>
+			<Badge class="text-sm">You are {roleLabel(role).toLowerCase()}</Badge>
+		</div>
+		<Card.Root>
+			<Card.Content class="space-y-5">
+				<p class="text-muted-foreground text-base">{ROLES.find((r) => r.value === role)?.description}</p>
 
-		<Card.Content class="space-y-5">
-			<!-- What your role lets you do here -->
-			<ul class="grid gap-x-6 gap-y-2 text-base sm:grid-cols-2" aria-label="What you can do in this workshop">
-				{#each CAPABILITIES as cap (cap.label)}
-					{@const allowed = cap.roles.includes(role)}
-					<li class="flex items-start gap-2.5 {allowed ? '' : 'text-muted-foreground'}">
-						<span class="mt-0.5 inline-flex">{@render mark(allowed)}</span>
-						{cap.label}
-					</li>
-				{/each}
-			</ul>
+				<!-- What your role lets you do here -->
+				<ul class="grid gap-x-6 gap-y-2 text-base sm:grid-cols-2" aria-label="What you can do in this workshop">
+					{#each CAPABILITIES as cap (cap.label)}
+						{@const allowed = cap.roles.includes(role)}
+						<li class="flex items-start gap-2.5 {allowed ? '' : 'text-muted-foreground'}">
+							<span class="mt-0.5 inline-flex">{@render mark(allowed)}</span>
+							{cap.label}
+						</li>
+					{/each}
+				</ul>
 
-			<!-- All roles side by side -->
-			<details class="group rounded-lg border text-base">
-				<summary
-					class="hover:bg-muted flex cursor-pointer list-none items-center gap-3 rounded-lg p-4 font-medium group-open:rounded-b-none [&::-webkit-details-marker]:hidden"
-				>
-					<Icon.Help class="size-5 shrink-0" aria-hidden="true" />
-					<span class="flex-1">What can each role do?</span>
-					<span class="font-medium underline underline-offset-4 group-open:hidden">Compare roles</span>
-					<span class="hidden font-medium underline underline-offset-4 group-open:inline">Hide</span>
-					<Icon.Expand class="size-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
-				</summary>
-				<div class="overflow-x-auto border-t">
-					<table class="w-full text-left text-base">
-						<thead>
-							<tr class="border-b">
-								<th scope="col" class="p-3 font-medium"><span class="sr-only">Permission</span></th>
-								{#each ROLES as r (r.value)}
-									<th scope="col" class="p-3 text-center font-medium {r.value === role ? 'bg-primary/10' : ''}">
-										{r.label}{#if r.value === role}<span class="text-muted-foreground block text-xs font-normal">you</span>{/if}
-									</th>
-								{/each}
-							</tr>
-						</thead>
-						<tbody>
-							{#each CAPABILITIES as cap (cap.label)}
-								<tr class="border-b last:border-b-0">
-									<th scope="row" class="p-3 font-normal">{cap.label}</th>
+				<!-- All roles side by side -->
+				<details class="group rounded-lg border text-base">
+					<summary
+						class="hover:bg-muted flex cursor-pointer list-none items-center gap-3 rounded-lg p-4 font-medium group-open:rounded-b-none [&::-webkit-details-marker]:hidden"
+					>
+						<Icon.Help class="size-5 shrink-0" aria-hidden="true" />
+						<span class="flex-1">What can each role do?</span>
+						<span class="font-medium underline underline-offset-4 group-open:hidden">Compare roles</span>
+						<span class="hidden font-medium underline underline-offset-4 group-open:inline">Hide</span>
+						<Icon.Expand class="size-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+					</summary>
+					<div class="overflow-x-auto border-t">
+						<table class="w-full text-left text-base">
+							<thead>
+								<tr class="border-b">
+									<th scope="col" class="p-3 font-medium"><span class="sr-only">Permission</span></th>
 									{#each ROLES as r (r.value)}
-										<td class="p-3 {r.value === role ? 'bg-primary/10' : ''}">
-											<span class="flex justify-center">{@render mark(cap.roles.includes(r.value))}</span>
-										</td>
+										<th scope="col" class="p-3 text-center font-medium {r.value === role ? 'bg-primary/10' : ''}">
+											{r.label}{#if r.value === role}<span class="text-muted-foreground block text-xs font-normal">you</span>{/if}
+										</th>
 									{/each}
 								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			</details>
+							</thead>
+							<tbody>
+								{#each CAPABILITIES as cap (cap.label)}
+									<tr class="border-b last:border-b-0">
+										<th scope="row" class="p-3 font-normal">{cap.label}</th>
+										{#each ROLES as r (r.value)}
+											<td class="p-3 {r.value === role ? 'bg-primary/10' : ''}">
+												<span class="flex justify-center">{@render mark(cap.roles.includes(r.value))}</span>
+											</td>
+										{/each}
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				</details>
 
-			<!-- Leaving -->
-			<div class="space-y-3 border-t pt-5">
-				{#if w.permissions.includes('leave')}
-					<p class="text-muted-foreground text-base">
-						You can leave this workshop at any time. Anything you made here, such as log books and
-						photos, stays on a09f.
-					</p>
-					<form method="POST" action="?/leave" use:enhance>
-						<input type="hidden" name="workshop_name" value={w.name} />
-						<ConfirmSubmit
-							title={`Leave ${w.name}?`}
-							description="You will need a new invitation to come back. Anything you made here, such as log books and photos, stays on a09f."
-							confirmLabel="Leave workshop"
-							confirmIcon={Icon.Leave}
-							destructive
-							class="text-destructive h-11 text-base"
-						>
-							<Icon.Leave data-icon="inline-start" class="size-5" aria-hidden="true" />
-							Leave this workshop
-						</ConfirmSubmit>
-					</form>
-				{:else}
-					<p class="text-muted-foreground text-base">
-						You own this workshop, so you cannot simply leave it. First make someone else the owner
-						in <a class="underline" href={`/workshops/${w.slug}/members`}>People</a>, then leave. Or
-						delete the workshop in <a class="underline" href={`/workshops/${w.slug}/settings`}>Settings</a>.
-					</p>
-				{/if}
-			</div>
-		</Card.Content>
-	</Card.Root>
+				<!-- Leaving -->
+				<div class="space-y-3 border-t pt-5">
+					{#if w.permissions.includes('leave')}
+						<p class="text-muted-foreground text-base">
+							You can leave this workshop at any time. Anything you made here, such as log books and
+							photos, stays on a09f.
+						</p>
+						<form method="POST" action="?/leave" use:enhance>
+							<input type="hidden" name="workshop_name" value={w.name} />
+							<ConfirmSubmit
+								title={`Leave ${w.name}?`}
+								description="You will need a new invitation to come back. Anything you made here, such as log books and photos, stays on a09f."
+								confirmLabel="Leave workshop"
+								confirmIcon={Icon.Leave}
+								destructive
+								class="text-destructive h-11 text-base"
+							>
+								<Icon.Leave data-icon="inline-start" class="size-5" aria-hidden="true" />
+								Leave this workshop
+							</ConfirmSubmit>
+						</form>
+					{:else}
+						<p class="text-muted-foreground text-base">
+							You own this workshop, so you cannot simply leave it. First make someone else the owner
+							in <a class="underline" href={`/workshops/${w.slug}/members`}>People</a>, then leave. Or
+							delete the workshop in <a class="underline" href={`/workshops/${w.slug}/settings`}>Settings</a>.
+						</p>
+					{/if}
+				</div>
+			</Card.Content>
+		</Card.Root>
+	</section>
 {/if}
