@@ -167,6 +167,16 @@ ACCOUNT_RATE_LIMITS = {
     "reset_password": "20/m/ip,5/5m/key",
     "change_password": "10/m/user",
 }
+if DEBUG:
+    # Locally every request comes from 127.0.0.1, and `make smoke` signs up and
+    # logs in dozens of test members a minute. Lift only the per-IP limits; the
+    # per-email ("key") and per-user limits stay as in production.
+    ACCOUNT_RATE_LIMITS.update({
+        "login": "1000/m/ip",
+        "login_failed": "1000/m/ip,5/5m/key",
+        "signup": "1000/m/ip",
+        "reset_password": "1000/m/ip,5/5m/key",
+    })
 ACCOUNT_EMAIL_SUBJECT_PREFIX = "[a09f] "
 
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = True  # Google login with an existing email

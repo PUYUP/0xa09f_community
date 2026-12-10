@@ -66,4 +66,11 @@ check("a nonsense page number falls back to page 1", st == 200 and f"Open Bench 
 st, _, html = vb.get("/workshops/discover?page=9999")
 check("a page past the end offers the first page", st == 200 and "Go to the first page" in html, st)
 
+st, _, html = anon.get("/")
+check("signed out: the home page and header lead to Discover", html.count('href="/workshops/discover"') >= 2 and "Discover workshops" in html, st)
+st, _, html = vb.get("/")
+check("signed in: the home page offers Discover too", 'href="/workshops/discover"' in html, st)
+st, _, html = anon.get("/workshops/discover")
+check("a name-less owner shows as @handle only", "by @" + owner.handle in html and "· @" + owner.handle not in html, st)
+
 print("all discover checks passed")

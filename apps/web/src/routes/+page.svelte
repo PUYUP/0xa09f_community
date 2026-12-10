@@ -18,7 +18,10 @@
 		<p class="text-muted-foreground">
 			You are logged in. Your feed and log books will appear here.
 		</p>
-		<Button href="/workshops" size="lg"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Go to your workshops</Button>
+		<div class="flex flex-wrap gap-3">
+			<Button href="/workshops" size="lg"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Go to your workshops</Button>
+			<Button href="/workshops/discover" size="lg" variant="outline"><Icon.Discover data-icon="inline-start" class="size-5" aria-hidden="true" /> Discover workshops</Button>
+		</div>
 		<p class="text-muted-foreground text-sm">Member ID: {data.me.user_id}</p>
 	</section>
 {:else}
@@ -34,5 +37,13 @@
 			<Button href="/signup" size="lg"><Icon.SignUp data-icon="inline-start" class="size-5" aria-hidden="true" /> Join for free</Button>
 			<Button href="/login" size="lg" variant="outline"><Icon.LogIn data-icon="inline-start" class="size-5" aria-hidden="true" /> I already have an account</Button>
 		</div>
+	</section>
+
+	<section class="space-y-3 border-t py-10" aria-labelledby="discover-title">
+		<h2 id="discover-title" class="text-xl font-semibold sm:text-2xl">See what others are working on</h2>
+		<p class="text-muted-foreground max-w-2xl text-lg">
+			Look around the workshops people have opened to everyone: their benches, their projects, their log books.
+		</p>
+		<Button href="/workshops/discover" size="lg" variant="outline"><Icon.Discover data-icon="inline-start" class="size-5" aria-hidden="true" /> Discover workshops</Button>
 	</section>
 {/if}

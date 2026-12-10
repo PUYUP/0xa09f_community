@@ -8,6 +8,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { roleLabel, visibilityLabel } from '#lib/workshop-roles.js';
+	import { ownerLabel } from '#lib/people.js';
 	import type { Workshop } from '#lib/server/api.js';
 
 	let { workshop: w }: { workshop: Workshop } = $props();
@@ -25,7 +26,7 @@
 					{#if w.my_role === 'owner'}
 						<p class="text-muted-foreground text-sm">by you</p>
 					{:else if w.owner_name}
-						<p class="text-muted-foreground text-sm">by {w.owner_name}</p>
+						<p class="text-muted-foreground text-sm">by {ownerLabel(w)}</p>
 					{/if}
 				</div>
 			</div>

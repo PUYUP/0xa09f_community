@@ -99,6 +99,9 @@ check("an unknown profile is a 404 page", st == 404, st)
 
 st, _, html = anon.get("/workshops/" + slug)
 check("the workshop header links 'by' to the profile", f'href="/u/{handle}"' in html and "Marco Reps" in html, st)
+check("...as name and handle, since names can repeat", f"Marco Reps · @{handle}" in html, st)
+st, _, html = anon.get("/workshops/discover")
+check("Discover cards show name and handle too", f"by Marco Reps · @{handle}" in html, st)
 
 # --- names instead of emails ------------------------------------------------------------
 st, r = other.api("GET", "/v1/workshops")

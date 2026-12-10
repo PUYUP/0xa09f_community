@@ -102,8 +102,11 @@
 						{/if}
 					</form>
 				{:else}
+					<Button href="/workshops/discover" variant="ghost" size="lg"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Workshops</Button>
 					<Button href="/login" variant="ghost" size="lg"><Icon.LogIn data-icon="inline-start" class="size-5" aria-hidden="true" /> Log in</Button>
-					<Button href="/signup" size="lg"><Icon.SignUp data-icon="inline-start" class="size-5" aria-hidden="true" /> Sign up</Button>
+					<!-- Phones have room for two buttons: newcomers find "Join for free" on
+					     the home page and "Create an account" on the login page. -->
+					<Button href="/signup" size="lg" class="hidden sm:inline-flex"><Icon.SignUp data-icon="inline-start" class="size-5" aria-hidden="true" /> Sign up</Button>
 				{/if}
 			</nav>
 		</div>
