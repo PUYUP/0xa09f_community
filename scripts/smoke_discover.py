@@ -75,4 +75,19 @@ check("signed in: the home page offers Discover too", 'href="/workshops/discover
 st, _, html = anon.get("/workshops/discover")
 check("a name-less owner shows as @handle only", "by @" + owner.handle in html and "· @" + owner.handle not in html, st)
 
+# --- "←" at the top of a workshop goes back where people came from ------------------------
+vb.get("/workshops/discover?q=" + tag)
+st, _, html = vb.get("/workshops/" + public)
+check("a visitor goes back to Discover, with their search", f'href="/workshops/discover?q={tag}"' in html and ">Discover</a>" in html, st)
+vb.get("/notifications")
+st, _, html = vb.get("/workshops/" + public)
+check("...even after visiting other pages in between", f'href="/workshops/discover?q={tag}"' in html, st)
+st, _, html = anon.get("/workshops/" + public)
+check("signed out with no list visited: back to plain Discover", 'href="/workshops/discover"' in html and ">Discover</a>" in html, st)
+ob = Browser()
+ob.login(owner)
+ob.get("/workshops/discover?q=" + tag)
+st, _, html = ob.get("/workshops/" + public)
+check("a member goes back to My workshops (not to Discover)", 'href="/workshops"' in html and ">My workshops</a>" in html, st)
+
 print("all discover checks passed")

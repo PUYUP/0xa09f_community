@@ -20,7 +20,7 @@
 
 <div class="mx-auto max-w-2xl space-y-6">
 	<a href="/workshops" class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"
-		><Icon.Back class="size-5" aria-hidden="true" />All workshops</a
+		><Icon.Back class="size-5" aria-hidden="true" />My workshops</a
 	>
 	<div class="space-y-2">
 		<h1 class="text-2xl font-bold sm:text-3xl">New workshop</h1>

@@ -1,10 +1,12 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { api, tryApi, type MyInvitation, type Workshop } from '#lib/server/api.js';
 import { flash } from '#lib/server/flash.js';
+import { rememberWorkshopList } from '#lib/server/workshop-back.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	if (!locals.accessToken) redirect(303, '/login');
+	rememberWorkshopList(cookies, url);
 	const q = url.searchParams.get('q')?.trim().slice(0, 200) ?? '';
 	const [mine, invites] = await Promise.all([
 		api<{ workshops: Workshop[] }>(locals, `/v1/workshops${q ? `?q=${encodeURIComponent(q)}` : ''}`),

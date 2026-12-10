@@ -29,7 +29,7 @@
 
 <div class="space-y-6">
 	<header class="space-y-3">
-		<a href="/workshops" class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />All workshops</a>
+		<a href={data.back.href} class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />{data.back.label}</a>
 		<div class="flex items-center gap-4">
 			<WorkshopLogo workshop={w} size="lg" />
 			<div class="min-w-0 space-y-1">
