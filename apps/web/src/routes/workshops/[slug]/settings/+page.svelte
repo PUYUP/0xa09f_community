@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -45,7 +46,7 @@
 						</label>
 					{/each}
 				</fieldset>
-				<Button type="submit" size="lg" class="h-12 text-base">Save changes</Button>
+				<Button type="submit" size="lg" class="h-12 text-base"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> Save changes</Button>
 			</form>
 		</Card.Content>
 	</Card.Root>
@@ -75,7 +76,7 @@
 						<Label for="confirm_name" class="text-base">Type <strong>{w.name}</strong> to confirm</Label>
 						<Input id="confirm_name" name="confirm_name" autocomplete="off" required class="h-12 text-lg" />
 					</div>
-					<Button type="submit" variant="destructive" size="lg" class="h-12 text-base">Delete this workshop</Button>
+					<Button type="submit" variant="destructive" size="lg" class="h-12 text-base"><Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Delete this workshop</Button>
 				</form>
 			</Card.Content>
 		</Card.Root>

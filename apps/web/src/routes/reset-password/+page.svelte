@@ -2,6 +2,7 @@
   Forgot password: email -> code from email -> new password (logs in).
 -->
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -61,6 +62,7 @@
 					/>
 				</div>
 				<Button type="submit" size="lg" class="h-12 w-full text-base" disabled={sending.pending}>
+					<Icon.Email data-icon="inline-start" class="size-5" aria-hidden="true" />
 					{sending.pending ? 'Sending…' : 'Send reset code'}
 				</Button>
 			</form>
@@ -81,6 +83,7 @@
 				</div>
 				<Button type="submit" size="lg" class="h-12 w-full text-base" disabled={sending.pending}>
 					{sending.pending ? 'Checking…' : 'Continue'}
+					<Icon.Continue data-icon="inline-end" class="size-5" aria-hidden="true" />
 				</Button>
 			</form>
 		{:else}
@@ -93,6 +96,7 @@
 					<PasswordInput id="password" autocomplete="new-password" showRules />
 				</div>
 				<Button type="submit" size="lg" class="h-12 w-full text-base" disabled={sending.pending}>
+					<Icon.Password data-icon="inline-start" class="size-5" aria-hidden="true" />
 					{sending.pending ? 'Saving…' : 'Save new password & log in'}
 				</Button>
 			</form>
@@ -100,7 +104,7 @@
 
 		{#if step !== 'email'}
 			<form method="POST" action="?/restart" use:enhance={sending.submit}>
-				<Button type="submit" variant="link" class="px-0 text-base">Start over</Button>
+				<Button type="submit" variant="link" class="px-0 text-base"><Icon.Retry data-icon="inline-start" class="size-5" aria-hidden="true" /> Start over</Button>
 			</form>
 		{/if}
 	</Card.Content>

@@ -3,6 +3,7 @@
   Shown on the Overview and People tabs.
 -->
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -35,6 +36,7 @@
 				<form method="POST" action="?/leave" use:enhance onsubmit={confirmLeave}>
 					<input type="hidden" name="workshop_name" value={w.name} />
 					<Button type="submit" variant="outline" size="lg" class="text-destructive h-11 text-base">
+						<Icon.Leave data-icon="inline-start" class="size-5" aria-hidden="true" />
 						Leave this workshop
 					</Button>
 				</form>

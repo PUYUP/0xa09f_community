@@ -1,8 +1,8 @@
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import './layout.css';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import BellIcon from '@lucide/svelte/icons/bell';
 	import logo from '#lib/assets/logo.svg';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
@@ -42,13 +42,13 @@
 		<nav class="flex items-center gap-2">
 			{#if data.me}
 				{@const unread = data.unreadNotifications ?? 0}
-				<Button href="/workshops" variant="ghost" size="lg">Workshops</Button>
+				<Button href="/workshops" variant="ghost" size="lg"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Workshops</Button>
 				<a
 					href="/notifications"
 					class="hover:bg-muted relative inline-flex size-11 items-center justify-center rounded-lg"
 					aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
 				>
-					<BellIcon class="size-6" aria-hidden="true" />
+					<Icon.Bell class="size-6" aria-hidden="true" />
 					{#if unread}
 						<span
 							class="bg-destructive absolute -top-0.5 -right-0.5 min-w-6 rounded-full px-1.5 text-center text-sm leading-6 font-bold text-white"
@@ -58,11 +58,11 @@
 				</a>
 				<span class="text-muted-foreground hidden md:inline">{data.me.display_name || data.me.email}</span>
 				<form method="POST" action="/logout">
-					<Button type="submit" variant="outline" size="lg">Log out</Button>
+					<Button type="submit" variant="outline" size="lg"><Icon.LogOut data-icon="inline-start" class="size-5" aria-hidden="true" /> Log out</Button>
 				</form>
 			{:else}
-				<Button href="/login" variant="ghost" size="lg">Log in</Button>
-				<Button href="/signup" size="lg">Sign up</Button>
+				<Button href="/login" variant="ghost" size="lg"><Icon.LogIn data-icon="inline-start" class="size-5" aria-hidden="true" /> Log in</Button>
+				<Button href="/signup" size="lg"><Icon.SignUp data-icon="inline-start" class="size-5" aria-hidden="true" /> Sign up</Button>
 			{/if}
 		</nav>
 	</div>
@@ -87,6 +87,6 @@
 <footer class="text-muted-foreground mx-auto mt-12 max-w-5xl border-t px-4 py-6 text-base">
 	<nav class="flex flex-wrap gap-x-6 gap-y-2" aria-label="Site">
 		<span>© a09f</span>
-		<a href="/terms" class="hover:text-foreground underline">Terms</a>
+		<a href="/terms" class="hover:text-foreground inline-flex items-center gap-1.5 underline"><Icon.Terms class="size-4" aria-hidden="true" />Terms</a>
 	</nav>
 </footer>

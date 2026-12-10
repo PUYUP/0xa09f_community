@@ -3,6 +3,7 @@
   icon) and, for new passwords, a live checklist of the rules.
 -->
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { passwordRules } from '#lib/password-rules.js';
 
@@ -32,17 +33,17 @@
 		bind:value
 		autocapitalize="off"
 		spellcheck="false"
-		class="h-12 pr-20 text-lg"
+		class="h-12 pr-28 text-lg"
 		aria-describedby={showRules ? `${id}-rules` : undefined}
 	/>
 	<button
 		type="button"
-		class="text-muted-foreground hover:text-foreground absolute inset-y-0 right-0 px-4 text-base font-medium"
+		class="text-muted-foreground hover:text-foreground absolute inset-y-0 right-0 inline-flex items-center gap-1.5 px-4 text-base font-medium"
 		aria-controls={id}
 		aria-pressed={visible}
 		onclick={() => (visible = !visible)}
 	>
-		{visible ? 'Hide' : 'Show'}
+		{#if visible}<Icon.Hide class="size-5" aria-hidden="true" />Hide{:else}<Icon.Show class="size-5" aria-hidden="true" />Show{/if}
 	</button>
 </div>
 

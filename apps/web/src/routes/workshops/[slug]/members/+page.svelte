@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -35,7 +36,7 @@
 
 	<!-- Who can do what: shown to everyone so roles are never a mystery. -->
 	<details class="rounded-lg border p-4 text-base">
-		<summary class="cursor-pointer font-medium">What can each role do?</summary>
+		<summary class="inline-flex cursor-pointer items-center gap-2 font-medium"><Icon.Help class="size-5" aria-hidden="true" />What can each role do?</summary>
 		<ul class="mt-3 space-y-1">
 			{#each ROLES as r (r.value)}
 				<li><strong>{r.label}</strong>: {r.description}</li>
@@ -65,7 +66,7 @@
 							{/each}
 						</select>
 					</div>
-					<Button type="submit" size="lg" class="h-11 text-base">Send invitation</Button>
+					<Button type="submit" size="lg" class="h-11 text-base"><Icon.Invite data-icon="inline-start" class="size-5" aria-hidden="true" /> Send invitation</Button>
 				</form>
 			</Card.Content>
 		</Card.Root>
@@ -78,7 +79,7 @@
 				<li class="flex flex-wrap items-center justify-between gap-3 p-4">
 					<div class="min-w-0">
 						<p class="truncate text-lg font-medium">
-							{m.display_name || m.email}{#if m.is_me}<span class="text-muted-foreground font-normal"> (you)</span>{/if}
+							{m.display_name || m.email}{#if m.is_me}<span class="text-muted-foreground font-normal">&nbsp;(you)</span>{/if}
 						</p>
 						{#if m.display_name}<p class="text-muted-foreground truncate text-sm">{m.email}</p>{/if}
 						<p class="text-muted-foreground text-sm">Joined {fmt(m.joined_at)}</p>
@@ -95,7 +96,7 @@
 										<option value={r.value} selected={r.value === m.role}>{r.label}</option>
 									{/each}
 								</select>
-								<Button type="submit" variant="outline" class="h-11 text-base">Update</Button>
+								<Button type="submit" variant="outline" class="h-11 text-base"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> Update</Button>
 							</form>
 							<form
 								method="POST"
@@ -105,7 +106,7 @@
 							>
 								<input type="hidden" name="user_id" value={m.user_id} />
 								<input type="hidden" name="name" value={m.display_name || m.email} />
-								<Button type="submit" variant="ghost" class="text-destructive h-11 text-base">Remove</Button>
+								<Button type="submit" variant="ghost" class="text-destructive h-11 text-base"><Icon.Remove data-icon="inline-start" class="size-5" aria-hidden="true" /> Remove</Button>
 							</form>
 						{:else}
 							<Badge variant={m.role === 'owner' ? 'default' : 'secondary'} class="text-sm">{roleLabel(m.role)}</Badge>
@@ -132,7 +133,7 @@
 							<form method="POST" action="?/revoke" use:enhance>
 								<input type="hidden" name="id" value={inv.id} />
 								<input type="hidden" name="email" value={inv.email} />
-								<Button type="submit" variant="ghost" class="h-11 text-base">Cancel invitation</Button>
+								<Button type="submit" variant="ghost" class="h-11 text-base"><Icon.Revoke data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel invitation</Button>
 							</form>
 						{/if}
 					</li>
@@ -165,7 +166,7 @@
 							{/each}
 						</select>
 					</div>
-					<Button type="submit" variant="outline" size="lg" class="h-11 text-base">Transfer</Button>
+					<Button type="submit" variant="outline" size="lg" class="h-11 text-base"><Icon.Owner data-icon="inline-start" class="size-5" aria-hidden="true" /> Transfer</Button>
 				</form>
 			</Card.Content>
 		</Card.Root>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -50,11 +51,13 @@
 				<PasswordInput id="password" autocomplete="current-password" />
 			</div>
 			<Button type="submit" size="lg" class="h-12 w-full text-base" disabled={sending.pending}>
+				<Icon.LogIn data-icon="inline-start" class="size-5" aria-hidden="true" />
 				{sending.pending ? 'Logging in…' : 'Log in'}
 			</Button>
 		</form>
 
 		<Button href="/login/code" variant="outline" size="lg" class="h-12 w-full text-base">
+			<Icon.Email data-icon="inline-start" class="size-5" aria-hidden="true" />
 			Email me a login code instead
 		</Button>
 

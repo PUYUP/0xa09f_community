@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
@@ -11,7 +12,7 @@
 <svelte:head><title>Email settings · a09f</title></svelte:head>
 
 <div class="max-w-2xl space-y-6">
-	<a href="/notifications" class="text-muted-foreground text-base underline">← Notifications</a>
+	<a href="/notifications" class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />Notifications</a>
 	<h1 class="text-3xl font-bold">Email settings</h1>
 	<p class="text-muted-foreground text-lg">
 		Everything always appears under the bell. Tick what you also want by email.
@@ -42,7 +43,7 @@
 					</label>
 				{/each}
 				<div class="pt-4">
-					<Button type="submit" size="lg" class="h-12 text-base">Save email settings</Button>
+					<Button type="submit" size="lg" class="h-12 text-base"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> Save email settings</Button>
 				</div>
 			</form>
 		</Card.Content>

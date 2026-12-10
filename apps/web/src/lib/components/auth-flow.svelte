@@ -5,6 +5,7 @@
   Works without JavaScript (plain form posts); `use:enhance` makes it smoother.
 -->
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -76,6 +77,7 @@
 					/>
 				</div>
 				<Button type="submit" size="lg" class="h-12 w-full text-base" disabled={sending.pending}>
+					<Icon.Email data-icon="inline-start" class="size-5" aria-hidden="true" />
 					{sending.pending ? 'Sending…' : copy.send}
 				</Button>
 			</form>
@@ -101,11 +103,12 @@
 					/>
 				</div>
 				<Button type="submit" size="lg" class="h-12 w-full text-base" disabled={sending.pending}>
+					{#if mode === 'signup'}<Icon.Accept data-icon="inline-start" class="size-5" aria-hidden="true" />{:else}<Icon.LogIn data-icon="inline-start" class="size-5" aria-hidden="true" />{/if}
 					{sending.pending ? 'Checking…' : copy.verify}
 				</Button>
 			</form>
 			<form method="POST" action="?/restart" use:enhance={sending.submit}>
-				<Button type="submit" variant="link" class="px-0 text-base">Use a different email / resend code</Button>
+				<Button type="submit" variant="link" class="px-0 text-base"><Icon.Retry data-icon="inline-start" class="size-5" aria-hidden="true" /> Use a different email / resend code</Button>
 			</form>
 		{/if}
 	</Card.Content>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -45,6 +46,7 @@
 				<PasswordInput id="password" autocomplete="new-password" showRules />
 			</div>
 			<Button type="submit" size="lg" class="h-12 w-full text-base" disabled={sending.pending}>
+				<Icon.Password data-icon="inline-start" class="size-5" aria-hidden="true" />
 				{sending.pending ? 'Saving…' : 'Save password & continue'}
 			</Button>
 		</form>

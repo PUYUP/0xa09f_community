@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import { page } from '$app/state';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { roleLabel, visibilityLabel } from '#lib/workshop-roles.js';
@@ -9,16 +10,16 @@
 	const base = $derived(`/workshops/${w.slug}`);
 	const tabs = $derived(
 		[
-			{ href: base, label: 'Overview', show: true },
-			{ href: `${base}/members`, label: 'People', show: !!w.my_role },
-			{ href: `${base}/settings`, label: 'Settings', show: w.permissions.includes('edit_settings') }
+			{ href: base, label: 'Overview', icon: Icon.Overview, show: true },
+			{ href: `${base}/members`, label: 'People', icon: Icon.People, show: !!w.my_role },
+			{ href: `${base}/settings`, label: 'Settings', icon: Icon.Settings, show: w.permissions.includes('edit_settings') }
 		].filter((t) => t.show)
 	);
 </script>
 
 <div class="space-y-6">
 	<header class="space-y-3">
-		<a href="/workshops" class="text-muted-foreground text-base underline">← All workshops</a>
+		<a href="/workshops" class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />All workshops</a>
 		<h1 class="text-3xl font-bold">{w.name}</h1>
 		<div class="flex flex-wrap items-center gap-2 text-sm">
 			{#if w.my_role}
@@ -37,10 +38,11 @@
 				<a
 					href={tab.href}
 					aria-current={active ? 'page' : undefined}
-					class="-mb-px border-b-2 px-4 py-3 text-base font-medium {active
+					class="-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-3 text-base font-medium {active
 						? 'border-primary text-foreground'
 						: 'text-muted-foreground hover:text-foreground border-transparent'}"
 				>
+					<tab.icon class="size-5" aria-hidden="true" />
 					{tab.label}
 				</a>
 			{/each}

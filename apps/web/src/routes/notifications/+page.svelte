@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
@@ -6,8 +7,8 @@
 
 	let { data, form }: PageProps = $props();
 	const tabs = [
-		{ value: 'unread', label: 'Unread', href: '/notifications' },
-		{ value: 'all', label: 'All', href: '/notifications?filter=all' }
+		{ value: 'unread', label: 'Unread', href: '/notifications', icon: Icon.Inbox },
+		{ value: 'all', label: 'All', href: '/notifications?filter=all', icon: Icon.List }
 	];
 </script>
 
@@ -19,10 +20,10 @@
 		<div class="flex flex-wrap gap-2">
 			{#if data.unreadCount > 0}
 				<form method="POST" action="?/readAll" use:enhance>
-					<Button type="submit" variant="outline" size="lg" class="h-11 text-base">Mark all as read</Button>
+					<Button type="submit" variant="outline" size="lg" class="h-11 text-base"><Icon.MarkAllRead data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark all as read</Button>
 				</form>
 			{/if}
-			<Button href="/settings/notifications" variant="ghost" size="lg" class="h-11 text-base">Email settings</Button>
+			<Button href="/settings/notifications" variant="ghost" size="lg" class="h-11 text-base"><Icon.EmailSettings data-icon="inline-start" class="size-5" aria-hidden="true" /> Email settings</Button>
 		</div>
 	</div>
 
@@ -32,11 +33,11 @@
 			<a
 				href={tab.href}
 				aria-current={active ? 'page' : undefined}
-				class="-mb-px border-b-2 px-4 py-3 text-base font-medium {active
+				class="-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-3 text-base font-medium {active
 					? 'border-primary text-foreground'
 					: 'text-muted-foreground hover:text-foreground border-transparent'}"
 			>
-				{tab.label}{#if tab.value === 'unread' && data.unreadCount}&nbsp;({data.unreadCount}){/if}
+				<tab.icon class="size-5" aria-hidden="true" />{tab.label}{#if tab.value === 'unread' && data.unreadCount}&nbsp;({data.unreadCount}){/if}
 			</a>
 		{/each}
 	</nav>
@@ -83,9 +84,9 @@
 
 		<div class="flex flex-wrap items-center gap-2">
 			<span class="text-muted-foreground text-base">With the ticked ones:</span>
-			<Button type="submit" form="bulk" name="action" value="read" variant="outline" class="h-11 text-base">Mark as read</Button>
-			<Button type="submit" form="bulk" name="action" value="unread" variant="outline" class="h-11 text-base">Mark as unread</Button>
-			<Button type="submit" form="bulk" name="action" value="delete" variant="outline" class="text-destructive h-11 text-base">Delete</Button>
+			<Button type="submit" form="bulk" name="action" value="read" variant="outline" class="h-11 text-base"><Icon.MarkRead data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark as read</Button>
+			<Button type="submit" form="bulk" name="action" value="unread" variant="outline" class="h-11 text-base"><Icon.MarkUnread data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark as unread</Button>
+			<Button type="submit" form="bulk" name="action" value="delete" variant="outline" class="text-destructive h-11 text-base"><Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Delete</Button>
 		</div>
 	{/if}
 </div>

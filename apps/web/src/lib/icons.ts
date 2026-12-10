@@ -1,0 +1,41 @@
+/**
+ * One icon per meaning, used next to button and tab labels everywhere, so the
+ * same action always looks the same (Delete is always the bin, and so on).
+ * Icons sit beside text, never replace it: older members read the words.
+ *
+ * Usage: <Button><Icon.Save data-icon="inline-start" /> Save</Button>
+ */
+export { default as Accept } from '@lucide/svelte/icons/check';
+export { default as Back } from '@lucide/svelte/icons/arrow-left';
+export { default as Bell } from '@lucide/svelte/icons/bell';
+export { default as Cancel } from '@lucide/svelte/icons/x';
+export { default as Continue } from '@lucide/svelte/icons/arrow-right';
+export { default as Create } from '@lucide/svelte/icons/plus';
+export { default as Delete } from '@lucide/svelte/icons/trash';
+export { default as Email } from '@lucide/svelte/icons/mail';
+export { default as EmailSettings } from '@lucide/svelte/icons/mail-check';
+export { default as Help } from '@lucide/svelte/icons/circle-question-mark';
+export { default as Hide } from '@lucide/svelte/icons/eye-off';
+export { default as Inbox } from '@lucide/svelte/icons/inbox';
+export { default as Info } from '@lucide/svelte/icons/info';
+export { default as Invite } from '@lucide/svelte/icons/send';
+export { default as Leave } from '@lucide/svelte/icons/door-open';
+export { default as List } from '@lucide/svelte/icons/list';
+export { default as LogIn } from '@lucide/svelte/icons/log-in';
+export { default as LogOut } from '@lucide/svelte/icons/log-out';
+export { default as MarkAllRead } from '@lucide/svelte/icons/check-check';
+export { default as MarkRead } from '@lucide/svelte/icons/mail-open';
+export { default as MarkUnread } from '@lucide/svelte/icons/mail';
+export { default as Overview } from '@lucide/svelte/icons/layout-dashboard';
+export { default as Owner } from '@lucide/svelte/icons/crown';
+export { default as Password } from '@lucide/svelte/icons/key-round';
+export { default as People } from '@lucide/svelte/icons/users';
+export { default as Remove } from '@lucide/svelte/icons/user-minus';
+export { default as Retry } from '@lucide/svelte/icons/rotate-ccw';
+export { default as Revoke } from '@lucide/svelte/icons/mail-x';
+export { default as Save } from '@lucide/svelte/icons/save';
+export { default as Settings } from '@lucide/svelte/icons/settings';
+export { default as Show } from '@lucide/svelte/icons/eye';
+export { default as SignUp } from '@lucide/svelte/icons/user-plus';
+export { default as Terms } from '@lucide/svelte/icons/file-text';
+export { default as Workshop } from '@lucide/svelte/icons/warehouse';

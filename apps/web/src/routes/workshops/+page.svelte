@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -22,7 +23,7 @@
 	<div class="flex flex-wrap items-center justify-between gap-4">
 		<h1 class="text-3xl font-bold">Workshops</h1>
 		{#if !showCreate}
-			<Button size="lg" class="h-12 text-base" onclick={() => (creating = true)}>New workshop</Button>
+			<Button size="lg" class="h-12 text-base" onclick={() => (creating = true)}><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> New workshop</Button>
 		{/if}
 	</div>
 
@@ -46,11 +47,11 @@
 						<div class="flex gap-2">
 							<form method="POST" action="?/accept" use:enhance>
 								<input type="hidden" name="id" value={inv.id} />
-								<Button type="submit" size="lg" class="h-11 text-base">Accept</Button>
+								<Button type="submit" size="lg" class="h-11 text-base"><Icon.Accept data-icon="inline-start" class="size-5" aria-hidden="true" /> Accept</Button>
 							</form>
 							<form method="POST" action="?/decline" use:enhance>
 								<input type="hidden" name="id" value={inv.id} />
-								<Button type="submit" size="lg" variant="outline" class="h-11 text-base">Decline</Button>
+								<Button type="submit" size="lg" variant="outline" class="h-11 text-base"><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Decline</Button>
 							</form>
 						</div>
 					</Card.Content>
@@ -81,8 +82,8 @@
 						<Textarea id="description" name="description" maxlength={2000} rows={3} value={form?.description ?? ''} class="text-base" />
 					</div>
 					<div class="flex gap-2">
-						<Button type="submit" size="lg" class="h-12 text-base">Create workshop</Button>
-						<Button type="button" size="lg" variant="ghost" class="h-12 text-base" onclick={() => (creating = false)}>Cancel</Button>
+						<Button type="submit" size="lg" class="h-12 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Create workshop</Button>
+						<Button type="button" size="lg" variant="ghost" class="h-12 text-base" onclick={() => (creating = false)}><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
 					</div>
 				</form>
 			</Card.Content>

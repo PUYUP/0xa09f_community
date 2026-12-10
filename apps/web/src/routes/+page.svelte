@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PageProps } from './$types';
 
@@ -16,7 +17,7 @@
 		<p class="text-muted-foreground">
 			You are logged in. Your feed and log books will appear here.
 		</p>
-		<Button href="/workshops" size="lg">Go to your workshops</Button>
+		<Button href="/workshops" size="lg"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Go to your workshops</Button>
 		<p class="text-muted-foreground text-sm">Member ID: {data.me.user_id}</p>
 	</section>
 {:else}
@@ -29,8 +30,8 @@
 			of what is inside, and help each other.
 		</p>
 		<div class="flex flex-wrap gap-3">
-			<Button href="/signup" size="lg">Join for free</Button>
-			<Button href="/login" size="lg" variant="outline">I already have an account</Button>
+			<Button href="/signup" size="lg"><Icon.SignUp data-icon="inline-start" class="size-5" aria-hidden="true" /> Join for free</Button>
+			<Button href="/login" size="lg" variant="outline"><Icon.LogIn data-icon="inline-start" class="size-5" aria-hidden="true" /> I already have an account</Button>
 		</div>
 	</section>
 {/if}
