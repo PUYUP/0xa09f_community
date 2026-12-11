@@ -64,6 +64,14 @@ type AssetLogPhoto struct {
 	Caption   string      `json:"caption"`
 }
 
+type AssetLogTool struct {
+	ID        int64     `json:"id"`
+	EntryID   int64     `json:"entry_id"`
+	AssetID   int64     `json:"asset_id"`
+	ToolID    int64     `json:"tool_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type AssetPhoto struct {
 	ID        int64       `json:"id"`
 	AssetID   int64       `json:"asset_id"`

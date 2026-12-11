@@ -16,6 +16,8 @@
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import PartsPicker, { type PickedPart } from '#lib/components/parts-picker.svelte';
 	import PickedParts from '#lib/components/picked-parts.svelte';
+	import ToolsPicker, { type PickedTool } from '#lib/components/tools-picker.svelte';
+	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
 	import LinkedText from '#lib/components/linked-text.svelte';
@@ -72,6 +74,7 @@
 			.catch(() => {});
 	});
 	let picked = $state<PickedPart[]>([]); // parts used in the entry being written
+	let pickedTools = $state<PickedTool[]>([]); // its tools
 	let newUploads = $state<LogUpload[]>([]); // its photos
 	// Photos being added to entries that are being edited, per entry.
 	let editUploads = $state<Record<number, LogUpload[]>>({});
@@ -80,10 +83,13 @@
 	let editPicked = $state<Record<number, PickedPart[]>>({});
 	const partsOf = (e: LogEntry): PickedPart[] =>
 		(e.parts ?? []).map((p) => ({ id: p.part_id, name: p.part_name, stock: p.stock + p.quantity, qty: p.quantity }));
+	let editTools = $state<Record<number, PickedTool[]>>({});
+	const toolsOf = (e: LogEntry): PickedTool[] => (e.tools ?? []).map((t) => ({ id: t.tool_id, name: t.tool_name }));
 	$effect.pre(() => {
 		for (const e of entries) {
 			if (!(e.id in editUploads)) editUploads[e.id] = [];
 			if (!(e.id in editPicked)) editPicked[e.id] = partsOf(e);
+			if (!(e.id in editTools)) editTools[e.id] = toolsOf(e);
 		}
 	});
 	const uploading = (list: LogUpload[] | undefined) => (list ?? []).some((u) => !u.key && !u.error);
@@ -122,7 +128,10 @@
 		const id = Number(formEl?.id.replace('log-', ''));
 		if (id in editUploads) editUploads[id] = [];
 		const entry = entries.find((x) => x.id === id);
-		if (entry) editPicked[id] = partsOf(entry);
+		if (entry) {
+			editPicked[id] = partsOf(entry);
+			editTools[id] = toolsOf(entry);
+		}
 	}
 </script>
 
@@ -138,10 +147,29 @@
 		{/if}
 		{#if e.body}<p class="mt-1 text-base break-words whitespace-pre-line group-has-[details[open]]/entry:hidden"><LinkedText text={e.body} /></p>{/if}
 		{#if e.parts?.length}
-			<p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm group-has-[details[open]]/entry:hidden">
-				<Icon.Part class="text-muted-foreground size-4" aria-hidden="true" /><span class="sr-only">Parts used:</span>
-				{#each e.parts as p, i (p.part_id)}<a href={`/workshops/${a.workshop?.slug}/inventory/${p.part_id}`} class="underline">{p.quantity}× {p.part_name}</a>{#if i < e.parts.length - 1}<span aria-hidden="true">·</span>{/if}{/each}
-			</p>
+			<!-- Parts used: one per line, how many in a column of its own. -->
+			<div class="bg-muted/40 mt-2 max-w-md rounded-md border px-3 py-2 group-has-[details[open]]/entry:hidden">
+				<p class="text-muted-foreground flex items-center gap-1.5 text-xs font-medium"><Icon.Part class="size-3.5" aria-hidden="true" />Parts used</p>
+				<ul class="mt-1 space-y-1 text-sm">
+					{#each e.parts as p (p.part_id)}
+						<li class="flex items-baseline gap-2">
+							<span class="w-9 shrink-0 text-right font-semibold tabular-nums">{p.quantity}×</span>
+							<a href={`/workshops/${a.workshop?.slug}/inventory/${p.part_id}`} class="min-w-0 break-words underline">{p.part_name}</a>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+		{#if e.tools?.length}
+			<!-- Tools used: one per line, each a link to the tool (and its list of jobs). -->
+			<div class="bg-muted/40 mt-2 max-w-md rounded-md border px-3 py-2 group-has-[details[open]]/entry:hidden">
+				<p class="text-muted-foreground flex items-center gap-1.5 text-xs font-medium"><Icon.Tool class="size-3.5" aria-hidden="true" />Tools used</p>
+				<ul class="mt-1 space-y-1 text-sm">
+					{#each e.tools as t (t.tool_id)}
+						<li><a href={`/workshops/${a.workshop?.slug}/inventory/${t.tool_id}?tab=used`} class="break-words underline">{t.tool_name}</a></li>
+					{/each}
+				</ul>
+			</div>
 		{/if}
 		{#if e.photos?.length}
 			<div class="group-has-[details[open]]/entry:hidden"><EntryPhotos photos={e.photos} label={e.body.slice(0, 60) || 'logbook entry'} /></div>
@@ -173,6 +201,7 @@
 								// Saved: back to reading the entry (its parts again from the server).
 								editUploads[e.id] = [];
 								delete editPicked[e.id];
+								delete editTools[e.id];
 								formElement.closest('details')?.removeAttribute('open');
 							}
 						};
@@ -182,22 +211,6 @@
 					<input type="hidden" name="entry_id" value={e.id} />
 					<label for={`log-body-${e.id}`} class="sr-only">Entry text</label>
 					<textarea id={`log-body-${e.id}`} name="body" rows="2" maxlength="5000" value={e.body} defaultValue={e.body} oninput={(ev) => grow(ev.currentTarget)} class={textareaClass}></textarea>
-					{#if e.photos?.length}
-						<ul class="divide-y rounded-lg border" aria-label="Photos of this entry">
-							{#each e.photos as p (p.id)}
-								<li class="flex gap-3 p-2.5">
-									<img src={p.thumb_url} alt="" class="bg-muted size-20 shrink-0 rounded-md border object-cover" />
-									<div class="min-w-0 flex-1 space-y-1">
-										<label for={`caption-${p.id}`} class="sr-only">Caption</label>
-										<Input id={`caption-${p.id}`} name={`caption_${p.id}`} value={p.caption} defaultValue={p.caption} maxlength={500} placeholder="Caption (optional)" class="h-10 text-base" />
-										<ConfirmSubmit form={`del-photo-${p.id}`} title="Remove this photo?" description="It is deleted from the entry for everyone. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive -ml-2 h-8 gap-1 px-2 text-sm">
-											<Icon.Delete class="size-4" aria-hidden="true" /> Remove
-										</ConfirmSubmit>
-									</div>
-								</li>
-							{/each}
-						</ul>
-					{/if}
 					<!-- As when writing: Parts used and the status side by side, the picked parts below.
 					     The device's status follows the latest entry that has one. -->
 					<!-- Devices: half each; tools have no status, so the parts take the whole row. -->
@@ -222,9 +235,37 @@
 						<input type="hidden" name="parts_edited" value="1" />
 						<PickedParts bind:picked={editPicked[e.id]} />
 					{/if}
-					{#if editUploads[e.id]}
-						<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={editUploads[e.id]} room={6 - (e.photos?.length ?? 0)} inputId={`log-photo-input-${e.id}`} />
+					{#if a.workshop && editTools[e.id]}
+						<div class="space-y-1.5 pt-3">
+							<input type="hidden" name="tools_edited" value="1" />
+							<Label for={`tools-select-${e.id}`} class="block text-sm leading-snug" optional>Tools used</Label>
+							<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={editTools[e.id]} buttonId={`tools-select-${e.id}`} />
+							<PickedTools bind:picked={editTools[e.id]} />
+						</div>
 					{/if}
+					<!-- Photos last: those already in the entry (caption, Remove), then more. -->
+					<div class="space-y-2 pt-3">
+						<p class="text-sm font-medium">Photos <span class="text-muted-foreground font-normal">(optional)</span></p>
+						{#if e.photos?.length}
+							<ul class="divide-y rounded-lg border" aria-label="Photos of this entry">
+								{#each e.photos as p (p.id)}
+									<li class="flex gap-3 p-2.5">
+										<img src={p.thumb_url} alt="" class="bg-muted size-20 shrink-0 rounded-md border object-cover" />
+										<div class="min-w-0 flex-1 space-y-1">
+											<label for={`caption-${p.id}`} class="sr-only">Caption</label>
+											<Input id={`caption-${p.id}`} name={`caption_${p.id}`} value={p.caption} defaultValue={p.caption} maxlength={500} placeholder="Caption (optional)" class="h-10 text-base" />
+											<ConfirmSubmit form={`del-photo-${p.id}`} title="Remove this photo?" description="It is deleted from the entry for everyone. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive -ml-2 h-8 gap-1 px-2 text-sm">
+												<Icon.Delete class="size-4" aria-hidden="true" /> Remove
+											</ConfirmSubmit>
+										</div>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						{#if editUploads[e.id]}
+							<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={editUploads[e.id]} room={6 - (e.photos?.length ?? 0)} inputId={`log-photo-input-${e.id}`} />
+						{/if}
+					</div>
 				</form>
 				<div class="mt-2 flex flex-wrap items-center justify-between gap-2">
 					<form method="POST" action="?/deleteLog" use:enhance>
@@ -263,6 +304,7 @@
 					adding = false;
 					if (result.type === 'success') {
 						picked = [];
+						pickedTools = [];
 						newUploads = [];
 					}
 				};
@@ -281,10 +323,6 @@
 					oninput={(ev) => grow(ev.currentTarget)}
 					class={textareaClass}
 				></textarea>
-			</div>
-			<div class="space-y-1.5">
-				<p class="text-base font-medium">Photos <span class="text-muted-foreground font-normal">(optional)</span></p>
-				<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={newUploads} />
 			</div>
 			<!-- Parts used and the repair status side by side (half each); the
 			     picked parts below, full width. -->
@@ -307,6 +345,19 @@
 			</div>
 			<noscript><p class="text-muted-foreground text-sm">Selecting parts here needs JavaScript; you can also use them from the part's own page.</p></noscript>
 			<PickedParts bind:picked />
+			<!-- Tools used: each tool keeps the list of jobs it was used on. -->
+			{#if a.workshop}
+				<div class="space-y-1.5 pt-3">
+					<Label for="tools-select" class="block text-base leading-snug" optional>Tools used</Label>
+					<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={pickedTools} />
+					<PickedTools bind:picked={pickedTools} />
+				</div>
+			{/if}
+			<!-- Photos last; a little more room before Tools and Photos (each has its label). -->
+			<div class="space-y-1.5 pt-3">
+				<p class="text-base font-medium">Photos <span class="text-muted-foreground font-normal">(optional)</span></p>
+				<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={newUploads} />
+			</div>
 			<p class="text-muted-foreground flex items-start gap-1.5 text-sm"><Icon.Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />Anyone who can see this {kindName} can read its logbook.</p>
 			<Button type="submit" class="h-11 w-full text-base sm:w-auto" disabled={adding || uploading(newUploads)} aria-live="polite">
 				<Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> {adding ? 'Saving…' : uploading(newUploads) ? 'Uploading photos…' : 'Add to logbook'}

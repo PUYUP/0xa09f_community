@@ -219,6 +219,8 @@ export type LogEntry = {
 	can_edit: boolean;
 	/** parts used in it (members only) */
 	parts?: { part_id: number; part_name: string; quantity: number; stock: number }[];
+	/** tools used in it */
+	tools?: { tool_id: number; tool_name: string }[];
 	/** photos of what was found or done */
 	photos?: { id: number; url: string; thumb_url: string; width: number; height: number; caption: string }[];
 };
@@ -237,6 +239,17 @@ export type WorkshopLogEntry = {
 
 /** A manual, schematic or datasheet: an uploaded PDF or a link (members only). */
 export type AssetDocument = { id: number; title: string; url: string; is_file: boolean; size?: number; created_at: string };
+
+/** A job a tool was used on: a logbook entry of another item. */
+export type ToolUse = {
+	id: number;
+	entry_id: number;
+	entry_created_at: string;
+	excerpt: string;
+	asset_id: number;
+	asset_name: string;
+	asset_kind: string;
+};
 
 export type DeviceOwner = { name: string; address: string; contact: string };
 
@@ -277,6 +290,10 @@ export type Asset = {
 	parts_used_uses?: number;
 	parts_used_pieces?: number;
 	parts_used_has_more?: boolean;
+	/** tools: the jobs it was used on */
+	used_in?: ToolUse[];
+	used_in_total?: number;
+	used_in_has_more?: boolean;
 	/** the workshop's people only */
 	documents?: AssetDocument[];
 	created_at: string;

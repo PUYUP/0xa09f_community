@@ -63,6 +63,7 @@ func (s *Server) Router() *gin.Engine {
 	v1.GET("/assets/:id/log/photos", s.listAssetLogPhotos)
 	v1.GET("/assets/:id/stock", s.listAssetStock)
 	v1.GET("/assets/:id/parts-used", s.listAssetPartsUsed)
+	v1.GET("/assets/:id/used-in", s.listToolUses)
 
 	authed := v1.Group("", authn.Required())
 	authed.GET("/me", s.getMe)

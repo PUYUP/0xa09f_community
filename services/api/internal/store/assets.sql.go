@@ -211,6 +211,22 @@ func (q *Queries) AddLogEntryPhoto(ctx context.Context, arg AddLogEntryPhotoPara
 	return i, err
 }
 
+const addLogEntryTool = `-- name: AddLogEntryTool :exec
+INSERT INTO asset_log_tools (entry_id, asset_id, tool_id) VALUES ($1, $2, $3)
+ON CONFLICT (entry_id, tool_id) DO NOTHING
+`
+
+type AddLogEntryToolParams struct {
+	EntryID int64 `json:"entry_id"`
+	AssetID int64 `json:"asset_id"`
+	ToolID  int64 `json:"tool_id"`
+}
+
+func (q *Queries) AddLogEntryTool(ctx context.Context, arg AddLogEntryToolParams) error {
+	_, err := q.db.Exec(ctx, addLogEntryTool, arg.EntryID, arg.AssetID, arg.ToolID)
+	return err
+}
+
 const addStockMovement = `-- name: AddStockMovement :one
 
 INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, created_by)
@@ -268,6 +284,15 @@ func (q *Queries) ApplyStockDelta(ctx context.Context, arg ApplyStockDeltaParams
 	var quantity int32
 	err := row.Scan(&quantity)
 	return quantity, err
+}
+
+const clearLogEntryTools = `-- name: ClearLogEntryTools :exec
+DELETE FROM asset_log_tools WHERE entry_id = $1
+`
+
+func (q *Queries) ClearLogEntryTools(ctx context.Context, entryID int64) error {
+	_, err := q.db.Exec(ctx, clearLogEntryTools, entryID)
+	return err
 }
 
 const countAssetDocuments = `-- name: CountAssetDocuments :one
@@ -336,6 +361,17 @@ func (q *Queries) CountLogEntryPhotos(ctx context.Context, entryID int64) (int32
 	return column_1, err
 }
 
+const countLogEntryTools = `-- name: CountLogEntryTools :one
+SELECT count(*)::int FROM asset_log_tools WHERE entry_id = $1
+`
+
+func (q *Queries) CountLogEntryTools(ctx context.Context, entryID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countLogEntryTools, entryID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countSitemapAssets = `-- name: CountSitemapAssets :one
 SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE w.visibility = 'public' AND a.kind <> 'part'
@@ -354,6 +390,17 @@ SELECT count(*)::int FROM stock_movements WHERE asset_id = $1
 
 func (q *Queries) CountStockMovements(ctx context.Context, assetID int64) (int32, error) {
 	row := q.db.QueryRow(ctx, countStockMovements, assetID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countToolUses = `-- name: CountToolUses :one
+SELECT count(*)::int FROM asset_log_tools WHERE tool_id = $1
+`
+
+func (q *Queries) CountToolUses(ctx context.Context, toolID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countToolUses, toolID)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -716,6 +763,27 @@ func (q *Queries) GetWorkshopPartForUpdate(ctx context.Context, arg GetWorkshopP
 		&i.OwnerAddress,
 		&i.OwnerContact,
 	)
+	return i, err
+}
+
+const getWorkshopTool = `-- name: GetWorkshopTool :one
+SELECT id, name FROM assets WHERE id = $1 AND workshop_id = $2 AND kind = 'tool'
+`
+
+type GetWorkshopToolParams struct {
+	ID         int64       `json:"id"`
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+}
+
+type GetWorkshopToolRow struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+func (q *Queries) GetWorkshopTool(ctx context.Context, arg GetWorkshopToolParams) (GetWorkshopToolRow, error) {
+	row := q.db.QueryRow(ctx, getWorkshopTool, arg.ID, arg.WorkshopID)
+	var i GetWorkshopToolRow
+	err := row.Scan(&i.ID, &i.Name)
 	return i, err
 }
 
@@ -1144,6 +1212,41 @@ func (q *Queries) ListLogEntryPhotos(ctx context.Context, ids []int64) ([]AssetL
 	return items, nil
 }
 
+const listLogEntryTools = `-- name: ListLogEntryTools :many
+
+SELECT t.entry_id, t.tool_id, a.name AS tool_name
+FROM asset_log_tools t JOIN assets a ON a.id = t.tool_id
+WHERE t.entry_id = ANY($1::bigint[])
+ORDER BY t.entry_id, t.id
+`
+
+type ListLogEntryToolsRow struct {
+	EntryID  int64  `json:"entry_id"`
+	ToolID   int64  `json:"tool_id"`
+	ToolName string `json:"tool_name"`
+}
+
+// ---- tools used in logbook entries --------------------------------------------------------
+func (q *Queries) ListLogEntryTools(ctx context.Context, ids []int64) ([]ListLogEntryToolsRow, error) {
+	rows, err := q.db.Query(ctx, listLogEntryTools, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLogEntryToolsRow{}
+	for rows.Next() {
+		var i ListLogEntryToolsRow
+		if err := rows.Scan(&i.EntryID, &i.ToolID, &i.ToolName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLogPhotoKeysOfAsset = `-- name: ListLogPhotoKeysOfAsset :many
 SELECT key, thumb_key FROM asset_log_photos WHERE asset_id = $1
 `
@@ -1349,6 +1452,65 @@ func (q *Queries) ListStockMovementsPage(ctx context.Context, arg ListStockMovem
 			&i.DeviceName,
 			&i.ByName,
 			&i.ByHandle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listToolUsesPage = `-- name: ListToolUsesPage :many
+SELECT t.id, e.id AS entry_id, e.created_at AS entry_created_at, e.body AS entry_body,
+       a.id AS asset_id, a.name AS asset_name, a.kind AS asset_kind
+FROM asset_log_tools t
+JOIN asset_log_entries e ON e.id = t.entry_id
+JOIN assets a ON a.id = t.asset_id
+WHERE t.tool_id = $1
+  AND ($2::bigint = 0 OR (e.created_at, t.id) < (
+      SELECT be.created_at, b.id FROM asset_log_tools b JOIN asset_log_entries be ON be.id = b.entry_id
+      WHERE b.id = $2 AND b.tool_id = $1))
+ORDER BY e.created_at DESC, t.id DESC
+LIMIT $3
+`
+
+type ListToolUsesPageParams struct {
+	ToolID  int64 `json:"tool_id"`
+	Before  int64 `json:"before"`
+	MaxRows int32 `json:"max_rows"`
+}
+
+type ListToolUsesPageRow struct {
+	ID             int64     `json:"id"`
+	EntryID        int64     `json:"entry_id"`
+	EntryCreatedAt time.Time `json:"entry_created_at"`
+	EntryBody      string    `json:"entry_body"`
+	AssetID        int64     `json:"asset_id"`
+	AssetName      string    `json:"asset_name"`
+	AssetKind      string    `json:"asset_kind"`
+}
+
+// The jobs a tool was used on (logbook entries of other items), newest first.
+func (q *Queries) ListToolUsesPage(ctx context.Context, arg ListToolUsesPageParams) ([]ListToolUsesPageRow, error) {
+	rows, err := q.db.Query(ctx, listToolUsesPage, arg.ToolID, arg.Before, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListToolUsesPageRow{}
+	for rows.Next() {
+		var i ListToolUsesPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EntryID,
+			&i.EntryCreatedAt,
+			&i.EntryBody,
+			&i.AssetID,
+			&i.AssetName,
+			&i.AssetKind,
 		); err != nil {
 			return nil, err
 		}

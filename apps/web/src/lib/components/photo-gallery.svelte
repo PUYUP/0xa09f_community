@@ -11,7 +11,7 @@
 	import type { AssetPhoto } from '#lib/server/api.js';
 	import 'photoswipe/style.css';
 
-	let { photos, name }: { photos: AssetPhoto[]; name: string } = $props();
+	let { photos, name, title = 'Photos' }: { photos: AssetPhoto[]; name: string; /** the heading: 'Of the item' next to 'From the logbook' */ title?: string } = $props();
 
 	let gallery: HTMLElement | undefined = $state();
 	const altOf = (p: AssetPhoto, i: number) => p.caption || (i === 0 ? name : `${name}, photo ${i + 1}`);
@@ -66,7 +66,7 @@
 <section bind:this={gallery} aria-labelledby="gallery-title" class="space-y-3">
 	<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
 		<h2 id="gallery-title" class="flex items-center gap-2 text-lg font-semibold">
-			<Icon.Gallery class="text-muted-foreground size-5" aria-hidden="true" />Photos
+			<Icon.Gallery class="text-muted-foreground size-5" aria-hidden="true" />{title}
 			<span class="text-muted-foreground font-normal">{photos.length}</span>
 		</h2>
 		<p class="text-muted-foreground text-sm">Click or tap a photo to see it large and zoom in.</p>

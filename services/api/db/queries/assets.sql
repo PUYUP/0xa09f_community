@@ -335,3 +335,41 @@ LIMIT @max_rows;
 -- name: PartsUsedTotals :one
 -- How many uses and how many pieces went into a device or tool.
 SELECT count(*)::int AS uses, coalesce(sum(-delta), 0)::int AS pieces FROM stock_movements WHERE device_id = $1;
+
+-- ---- tools used in logbook entries --------------------------------------------------------
+
+-- name: ListLogEntryTools :many
+SELECT t.entry_id, t.tool_id, a.name AS tool_name
+FROM asset_log_tools t JOIN assets a ON a.id = t.tool_id
+WHERE t.entry_id = ANY(@ids::bigint[])
+ORDER BY t.entry_id, t.id;
+
+-- name: GetWorkshopTool :one
+SELECT id, name FROM assets WHERE id = @id AND workshop_id = @workshop_id AND kind = 'tool';
+
+-- name: AddLogEntryTool :exec
+INSERT INTO asset_log_tools (entry_id, asset_id, tool_id) VALUES (@entry_id, @asset_id, @tool_id)
+ON CONFLICT (entry_id, tool_id) DO NOTHING;
+
+-- name: ClearLogEntryTools :exec
+DELETE FROM asset_log_tools WHERE entry_id = $1;
+
+-- name: CountLogEntryTools :one
+SELECT count(*)::int FROM asset_log_tools WHERE entry_id = $1;
+
+-- name: ListToolUsesPage :many
+-- The jobs a tool was used on (logbook entries of other items), newest first.
+SELECT t.id, e.id AS entry_id, e.created_at AS entry_created_at, e.body AS entry_body,
+       a.id AS asset_id, a.name AS asset_name, a.kind AS asset_kind
+FROM asset_log_tools t
+JOIN asset_log_entries e ON e.id = t.entry_id
+JOIN assets a ON a.id = t.asset_id
+WHERE t.tool_id = @tool_id
+  AND (@before::bigint = 0 OR (e.created_at, t.id) < (
+      SELECT be.created_at, b.id FROM asset_log_tools b JOIN asset_log_entries be ON be.id = b.entry_id
+      WHERE b.id = @before AND b.tool_id = @tool_id))
+ORDER BY e.created_at DESC, t.id DESC
+LIMIT @max_rows;
+
+-- name: CountToolUses :one
+SELECT count(*)::int FROM asset_log_tools WHERE tool_id = $1;

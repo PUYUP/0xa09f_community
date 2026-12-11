@@ -9,10 +9,13 @@ electronics bench, about a year of activity. Development databases only.
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --log
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --parts-used
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --documents
+    uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --tools-used
 
 - the parts' uses linked to the devices they went into (and to the logbook
   entry nearest in time, which then lists them);
 - document links (search pages for manuals and datasheets, never made-up files);
+- the tools used in logbook entries, by what each entry says (a scope for a
+  soak test, the valve tester for valves...);
 - a logbook per device (one dated entry per repair step up to its status,
   plus notes) and maintenance notes on some tools;
 - 32 devices (being repaired or restored, with a status and notes); about
@@ -370,6 +373,44 @@ def seed_documents(db, asset_ids, owner, rng) -> int:
     return total
 
 
+# Tools used in the demo logbook: what an entry says -> the models of the tools for it.
+TOOLS_FOR = [
+    ("variac with a lamp limiter", ["TDGC2-1KVA", ""]),  # "" = the home-made dim-bulb tester
+    ("supply rail measures", ["87V"]), ("HT rail measures", ["87V"]),
+    ("Valve tester", ["600A"]), ("ESR meter", ["ESR70"]),
+    ("cracked resistor", ["Slimline 3", "87V"]),
+    ("Recapped the power supply", ["FX-888D", "FR-301"]),
+    ("Replaced the rectifier", ["WE1010", "LC53"]),
+    ("Reflowed the joints", ["FX-888D", "Slimline 3"]),
+    ("fuse holder fitted", ["WE1010", "87V"]),
+    ("Soak test", ["2465B"]), ("Aligned the IF", ["SDG1032X", "2465B"]),
+    ("Listening test at full volume", ["DS1054Z"]), ("Checked the bias", ["87V"]),
+    ("Ran it on the bench", ["STE 500"]), ("Measured all resistors", ["17B+"]),
+]
+
+
+def seed_tools_used(db, asset_ids) -> int:
+    """(Re)set the tools used in the demo logbook entries (by what each entry says)."""
+    db.execute("DELETE FROM asset_log_tools WHERE asset_id = ANY(%s)", [asset_ids])
+    tools = {}
+    for tid, model, name in db.execute("SELECT id, model, name FROM assets WHERE id = ANY(%s) AND kind = 'tool'", [asset_ids]).fetchall():
+        tools[model if model else name] = tid
+    tools[""] = tools.get("Dim-bulb tester")
+    entries = db.execute("""SELECT e.id, e.asset_id, e.body, e.created_at FROM asset_log_entries e
+                            JOIN assets a ON a.id = e.asset_id WHERE e.asset_id = ANY(%s) AND a.kind = 'device'""", [asset_ids]).fetchall()
+    total = 0
+    for entry_id, asset_id, body, at in entries:
+        for text, models in TOOLS_FOR:
+            if text in body:
+                for m in models:
+                    tid = tools.get(m)
+                    if tid:
+                        db.execute("""INSERT INTO asset_log_tools (entry_id, asset_id, tool_id, created_at)
+                                      VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING""", [entry_id, asset_id, tid, at])
+                        total += 1
+    return total
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("slug")
@@ -379,6 +420,7 @@ def main():
     ap.add_argument("--log", action="store_true", help="(re)write the logbooks of the demo devices and tools only")
     ap.add_argument("--parts-used", action="store_true", help="link the demo parts' uses to their devices only")
     ap.add_argument("--documents", action="store_true", help="(re)set the document links of the demo items only")
+    ap.add_argument("--tools-used", action="store_true", help="(re)set the tools used in the demo logbook only")
     args = ap.parse_args()
 
     with psycopg.connect(database_url(), options="-c search_path=app") as db:
@@ -408,6 +450,10 @@ def main():
         if args.units:
             n = seed_units(db, existing)
             print(f"Set {n} units on the demo tools of {args.slug}.")
+            return
+        if args.tools_used:
+            n = seed_tools_used(db, existing)
+            print(f"Put {n} tools on demo logbook entries of {args.slug}.")
             return
         if args.documents:
             n = seed_documents(db, existing, owner, random.Random(f"a09f-docs-{args.slug}"))
@@ -509,6 +555,7 @@ def main():
             statuses[d[4]] = statuses.get(d[4], 0) + 1
         seed_parts_used(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()], rng)
         seed_documents(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()], owner, rng)
+        seed_tools_used(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
         print(f"Seeded {args.slug}: {len(DEVICES)} devices {statuses}, {len(TOOLS)} tools, "
               f"{len(PARTS)} parts ({out_of_stock} out of stock, {movements} stock movements).")
 

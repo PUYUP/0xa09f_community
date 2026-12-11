@@ -273,6 +273,10 @@ type assetResponse struct {
 	PartsUsedUses    *int32              `json:"parts_used_uses,omitempty"`
 	PartsUsedPieces  *int32              `json:"parts_used_pieces,omitempty"`
 	PartsUsedHasMore bool                `json:"parts_used_has_more,omitempty"`
+	// Tools: the jobs it was used on (first page, total).
+	UsedIn        []toolUse `json:"used_in,omitempty"`
+	UsedInTotal   *int32    `json:"used_in_total,omitempty"`
+	UsedInHasMore bool      `json:"used_in_has_more,omitempty"`
 	// Devices, members only: the parts used on it.
 	PartsUsed []partUsedResponse `json:"parts_used,omitempty"`
 	// The workshop's people only: manuals, schematics, datasheets.
@@ -679,6 +683,17 @@ func (s *Server) getAsset(c *gin.Context) {
 		}
 		n := int32(len(units))
 		resp.UnitCount, resp.UnitsNeedingAttention = &n, &bad
+		uses, more, err := s.toolUsesPage(c, ac, 0, toolUsesPageSize)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		total, err := s.q.CountToolUses(ctx, ac.a.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.UsedIn, resp.UsedInHasMore, resp.UsedInTotal = uses, more, &total
 	}
 	if ac.a.Kind == "part" {
 		moves, more, err := s.stockPage(c, ac, 0, stockPageSize)

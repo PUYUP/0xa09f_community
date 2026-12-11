@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -20,6 +21,7 @@ const (
 	logPhotoPageSize  = 24
 	stockPageSize     = 20
 	partsUsedPageSize = 20
+	toolUsesPageSize  = 20
 	// limit lets the page refresh what it already shows (after a change) in one call.
 	maxPageLimit = 200
 )
@@ -199,4 +201,61 @@ func (s *Server) listAssetPartsUsed(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"parts_used": used, "has_more": more})
+}
+
+// toolUse is one job a tool was used on: a logbook entry of another item.
+type toolUse struct {
+	ID             int64     `json:"id"`
+	EntryID        int64     `json:"entry_id"`
+	EntryCreatedAt time.Time `json:"entry_created_at"`
+	Excerpt        string    `json:"excerpt"` // the entry's first line
+	AssetID        int64     `json:"asset_id"`
+	AssetName      string    `json:"asset_name"`
+	AssetKind      string    `json:"asset_kind"`
+}
+
+func (s *Server) toolUsesPage(c *gin.Context, ac assetCtx, before int64, size int32) ([]toolUse, bool, error) {
+	rows, err := s.q.ListToolUsesPage(c.Request.Context(), store.ListToolUsesPageParams{ToolID: ac.a.ID, Before: before, MaxRows: size + 1})
+	if err != nil {
+		return nil, false, err
+	}
+	more := len(rows) > int(size)
+	if more {
+		rows = rows[:size]
+	}
+	out := make([]toolUse, 0, len(rows))
+	for _, r := range rows {
+		ex := r.EntryBody
+		if i := strings.IndexByte(ex, '\n'); i >= 0 {
+			ex = ex[:i]
+		}
+		if rs := []rune(ex); len(rs) > 160 {
+			ex = string(rs[:159]) + "…"
+		}
+		out = append(out, toolUse{ID: r.ID, EntryID: r.EntryID, EntryCreatedAt: r.EntryCreatedAt, Excerpt: ex,
+			AssetID: r.AssetID, AssetName: r.AssetName, AssetKind: r.AssetKind})
+	}
+	return out, more, nil
+}
+
+// GET /v1/assets/:id/used-in?before=: a page of the jobs a tool was used on.
+func (s *Server) listToolUses(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok {
+		return
+	}
+	q, ok := bindPage(c)
+	if !ok {
+		return
+	}
+	if ac.a.Kind != "tool" {
+		apiError(c, http.StatusBadRequest, "not_a_tool", "Only tools are used in jobs.")
+		return
+	}
+	uses, more, err := s.toolUsesPage(c, ac, q.Before, q.size(toolUsesPageSize))
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"used_in": uses, "has_more": more})
 }

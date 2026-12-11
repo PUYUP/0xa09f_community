@@ -22,32 +22,33 @@
 	{#if picked.length}
 		<ul class="divide-y rounded-lg border" aria-label="Parts used">
 			{#each picked as p (p.id)}
-				<li class="space-y-1.5 p-3">
+				<!-- Name with the stock just under it on the left; how many and Remove on the right. -->
+				<li class="flex items-start justify-between gap-3 p-3">
 					<input type="hidden" name="part_id" value={p.id} />
 					<input type="hidden" name="part_qty" value={p.qty} />
-					<div class="flex items-center justify-between gap-3">
-						<span class="min-w-0 text-base font-medium break-words">{p.name}</span>
-						<div class="border-input flex h-10 shrink-0 items-center rounded-full border px-1">
-							<button type="button" class="hover:bg-muted grid size-8 place-items-center rounded-full disabled:opacity-40" aria-label={`One fewer ${p.name}`} disabled={p.qty <= 1} onclick={() => (p.qty = Math.max(1, p.qty - 1))}>
-								<Icon.StockOut class="size-4" aria-hidden="true" />
-							</button>
-							<span class="min-w-8 text-center text-base font-semibold tabular-nums" aria-live="polite">{p.qty}</span>
-							<button type="button" class="hover:bg-muted grid size-8 place-items-center rounded-full" aria-label={`One more ${p.name}`} onclick={() => (p.qty = Math.min(10000, p.qty + 1))}>
-								<Icon.Create class="size-4" aria-hidden="true" />
-							</button>
-						</div>
-					</div>
-					<div class="flex items-center justify-between gap-3">
+					<div class="min-w-0 space-y-0.5">
+						<p class="text-base font-medium break-words">{p.name}</p>
 						{#if p.qty > p.stock}
-							<span class="text-sm text-amber-700 dark:text-amber-400">
-								{p.stock > 0 ? `Only ${p.stock} in stock` : 'None in stock'}: the stock will show {p.stock - p.qty}.
-							</span>
-						{:else}
-							<span class="text-muted-foreground text-sm">{p.stock - p.qty} left in stock after this</span>
-						{/if}
-						<Button type="button" variant="ghost" class="text-destructive -mr-2 h-8 shrink-0 px-2 text-sm" onclick={() => (removing = p)}>
-							<Icon.Delete data-icon="inline-start" class="size-4" aria-hidden="true" /> Remove
-						</Button>
+								<span class="block text-sm text-amber-700 dark:text-amber-400">
+									{p.stock > 0 ? `Only ${p.stock} in stock` : 'None in stock'}: the stock will show {p.stock - p.qty}.
+								</span>
+							{:else}
+								<span class="text-muted-foreground block text-sm">{p.stock - p.qty} left in stock after this</span>
+							{/if}
+					</div>
+					<div class="flex shrink-0 flex-col items-end gap-1">
+						<div class="border-input flex h-10 shrink-0 items-center rounded-full border px-1">
+								<button type="button" class="hover:bg-muted grid size-8 place-items-center rounded-full disabled:opacity-40" aria-label={`One fewer ${p.name}`} disabled={p.qty <= 1} onclick={() => (p.qty = Math.max(1, p.qty - 1))}>
+									<Icon.StockOut class="size-4" aria-hidden="true" />
+								</button>
+								<span class="min-w-8 text-center text-base font-semibold tabular-nums" aria-live="polite">{p.qty}</span>
+								<button type="button" class="hover:bg-muted grid size-8 place-items-center rounded-full" aria-label={`One more ${p.name}`} onclick={() => (p.qty = Math.min(10000, p.qty + 1))}>
+									<Icon.Create class="size-4" aria-hidden="true" />
+								</button>
+							</div>
+						<Button type="button" variant="ghost" class="text-destructive -mr-2 h-8 px-2 text-sm" onclick={() => (removing = p)}>
+								<Icon.Delete data-icon="inline-start" class="size-4" aria-hidden="true" /> Remove
+							</Button>
 					</div>
 				</li>
 			{/each}

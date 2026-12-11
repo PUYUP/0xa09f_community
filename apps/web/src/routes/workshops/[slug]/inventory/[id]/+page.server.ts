@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { api, tryApi, type LogEntry, type LogPhoto, type PartUsed, type StockMovement } from '#lib/server/api.js';
+import { api, tryApi, type LogEntry, type LogPhoto, type PartUsed, type StockMovement, type ToolUse } from '#lib/server/api.js';
 import { loadAsset } from '#lib/server/asset-load.js';
 import { flash } from '#lib/server/flash.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -10,7 +10,7 @@ import type { Actions, PageServerLoad } from './$types';
 // entry) gets that page instead, and says so (`older`).
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const asset = await loadAsset(locals, params.slug, params.id);
-	const older = { log: false, photos: false, stock: false, parts: false };
+	const older = { log: false, photos: false, stock: false, parts: false, used: false };
 	const idParam = (k: string) => {
 		const v = url.searchParams.get(k) ?? '';
 		return /^\d{1,18}$/.test(v) ? v : '';
@@ -37,6 +37,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	if (partsBefore) {
 		const r = await page<{ parts_used: PartUsed[] }>('parts-used', { before: partsBefore });
 		if (r.ok) [asset.parts_used, asset.parts_used_has_more, older.parts] = [r.value.parts_used, r.value.has_more, true];
+	}
+	const usedBefore = idParam('used_before');
+	if (usedBefore) {
+		const r = await page<{ used_in: ToolUse[] }>('used-in', { before: usedBefore });
+		if (r.ok) [asset.used_in, asset.used_in_has_more, older.used] = [r.value.used_in, r.value.has_more, true];
 	}
 	return { asset, older };
 };
@@ -109,7 +114,8 @@ export const actions: Actions = {
 		// Photos: photo_key / photo_caption pairs, in order.
 		const photo_keys = data.getAll('photo_key').map(String);
 		const photo_captions = data.getAll('photo_caption').map(String);
-		const body = { body: String(data.get('body') ?? '').trim(), status: String(data.get('status') ?? ''), parts, photo_keys, photo_captions };
+		const tool_ids = data.getAll('tool_id').map(Number).filter((n) => Number.isInteger(n) && n > 0);
+		const body = { body: String(data.get('body') ?? '').trim(), status: String(data.get('status') ?? ''), parts, photo_keys, photo_captions, tool_ids };
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/log`, { method: 'POST', body }));
 		if (!r.ok) return fail(r.status, { logError: r.message, logId: 0 });
 		flash(cookies, 'Added to the logbook.');
@@ -131,6 +137,8 @@ export const actions: Actions = {
 						.map((k) => ({ id: Number(k.slice(8)), caption: String(data.get(k) ?? '') })),
 					// devices: the status the entry records ("" none)
 					...(data.has('status') ? { status: String(data.get('status') ?? '') } : {}),
+					// all the tools the entry used, when the editor showed them
+					...(data.has('tools_edited') ? { tool_ids: data.getAll('tool_id').map(Number).filter((n) => Number.isInteger(n) && n > 0) } : {}),
 					// all the parts the entry used, when the editor showed them
 					...(data.has('parts_edited')
 						? {

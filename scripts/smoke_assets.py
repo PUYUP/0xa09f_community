@@ -221,6 +221,30 @@ check("logbook photos: a viewer cannot remove them", st == 403, st)
 st, _ = member.api("DELETE", f"{L}/{pe['id']}")
 check("logbook photos: removing the entry deletes its photos' files", st == 204 and gone_soon(mine["photos"][1]["url"], mine["photos"][2]["url"]), st)
 
+# --- tools used in logbook entries: each tool keeps its jobs ---------------------------------------
+st, te = member.api("POST", L, {"body": "Checked the HT with the meter.", "tool_ids": [scopes["id"], tool["id"], scopes["id"]]})
+check("tools used: an entry lists its tools (each once)", st == 201 and [t["tool_id"] for t in te.get("tools", [])] == [scopes["id"], tool["id"]], (st, te.get("tools")))
+st, r = call("GET", API + f"/v1/assets/{dev['id']}")
+check("tools used: visitors see them with the entry (tools are public)", any([t["tool_name"] for t in x.get("tools", [])] == ["Fluke 87V", "Tektronix 465"] for x in r["log"]), [x.get("tools") for x in r["log"]][:3])
+st, r = call("GET", API + f"/v1/assets/{scopes['id']}")
+check("tools used: the tool lists the job, with the device and the entry's first line", r.get("used_in_total") == 1 and r["used_in"][0]["asset_name"] == "Grundig 5040 W/3D"
+      and r["used_in"][0]["excerpt"] == "Checked the HT with the meter." and r["used_in"][0]["entry_id"] == te["id"], r.get("used_in"))
+st, r = member.api("PATCH", f"{L}/{te['id']}", {"body": "Checked the HT with the meter.", "tool_ids": [tool["id"]]})
+st2, r2 = call("GET", API + f"/v1/assets/{scopes['id']}/used-in")
+check("tools used: editing the entry changes its tools; the other tool's job goes", st == 200 and r2["used_in"] == [], (st, r2))
+st, r = member.api("PATCH", f"{L}/{te['id']}", {"body": "Checked the HT with the meter."})
+st2, d = member.api("GET", f"/v1/assets/{dev['id']}")
+mine = next(x for x in d["log"] if x["id"] == te["id"])
+check("tools used: saving without tools leaves them as they are", [t["tool_id"] for t in mine.get("tools", [])] == [tool["id"]], mine.get("tools"))
+st, r = member.api("POST", f"/v1/assets/{scopes['id']}/log", {"body": "x", "tool_ids": [scopes["id"]]})
+check("tools used: an item cannot list itself", st == 400, (st, r))
+st, r = member.api("POST", L, {"body": "x", "tool_ids": [part["id"]]})
+check("tools used: only this workshop's tools", st == 400 and r.get("error") == "unknown_tool", (st, r))
+st, r = member.api("POST", L, {"body": "", "tool_ids": [tool["id"]]})
+check("tools used: an entry may be only its tools", st == 201, (st, r))
+member.api("DELETE", f"{L}/{r['id']}")
+member.api("DELETE", f"{L}/{te['id']}")
+
 # --- long lists come a page at a time (cursor: older than the last one shown) -----------------
 st, pd = member.api("POST", A, {"kind": "device", "name": "Paging test radio"})
 PL = f"/v1/assets/{pd['id']}/log"

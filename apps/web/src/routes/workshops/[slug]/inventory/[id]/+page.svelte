@@ -23,7 +23,7 @@
 	import { inventoryListAddress } from '#lib/inventory-back.js';
 	import { compactCount } from '#lib/format.js';
 	import type { PageProps } from './$types';
-	import type { LogPhoto, PartUsed, StockMovement } from '#lib/server/api.js';
+	import type { LogPhoto, PartUsed, StockMovement, ToolUse } from '#lib/server/api.js';
 
 	let { data, form }: PageProps = $props();
 	const w = $derived(data.workshop);
@@ -84,6 +84,7 @@
 	const logPhotoPages = new Paged<LogPhoto>(() => a.log_photos ?? [], () => !!a.log_photos_has_more, page_<LogPhoto>('photos', 'photos'));
 	const stockPages = new Paged<StockMovement>(() => a.stock ?? [], () => !!a.stock_has_more, page_<StockMovement>('stock', 'stock'));
 	const partsPages = new Paged<PartUsed>(() => a.parts_used ?? [], () => !!a.parts_used_has_more, page_<PartUsed>('parts', 'parts_used'));
+	const usedPages = new Paged<ToolUse>(() => a.used_in ?? [], () => !!a.used_in_has_more, page_<ToolUse>('used', 'used_in'));
 	// Every photo from the logbook, each linked to its entry (on the page if it
 	// is among the entries shown, else the logbook from that entry on).
 	const logPhotos = $derived(
@@ -102,6 +103,7 @@
 		...(a.kind === 'part'
 			? [{ value: 'stock', label: 'Stock', icon: Icon.Part, count: 0 }]
 			: [{ value: 'logbook', label: 'Logbook', icon: Icon.Logbook, count: a.log_total ?? 0 }]),
+		...(a.kind === 'tool' ? [{ value: 'used', label: 'Used in', icon: Icon.History, count: a.used_in_total ?? 0 }] : []),
 		{ value: 'photos', label: 'Photos', icon: Icon.Gallery, count: photoCount },
 		...(member && a.kind !== 'part' ? [{ value: 'parts', label: 'Parts used', icon: Icon.Part, count: partsTotal }] : []),
 		...(member || a.can_delete ? [{ value: 'details', label: 'Details', icon: Icon.Details, count: a.documents?.length ?? 0 }] : [])
@@ -237,7 +239,7 @@
 	     workshop's people (links: no JavaScript needed, Back works; switching
 	     keeps the scroll position instead of jumping to the top). -->
 	{#if tabs.length > 1}
-		<nav class="grid gap-1 sm:flex sm:flex-wrap sm:gap-2 {['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4'][tabs.length]}" aria-label="Item sections">
+		<nav class="grid gap-1 sm:flex sm:flex-wrap sm:gap-2 {['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-4'][tabs.length]}" aria-label="Item sections">
 			{#each tabs as t (t.value)}
 				{@const active = tab === t.value}
 				<a
@@ -263,8 +265,9 @@
 	<!-- Logbook / Stock and Photos: the tab on the left, the item at a glance
 	     on the right (cover, repair status, facts; below the tab on phones).
 	     min-w-0: long one-line texts (truncated) must not widen the page. -->
-	{#if tab === 'logbook' || tab === 'photos' || tab === 'stock'}
-		<div class="grid gap-6 lg:grid-cols-[2fr_1fr]">
+	{#if tab === 'logbook' || tab === 'photos' || tab === 'stock' || tab === 'used'}
+		<!-- The Photos tab is the photos alone, full width; the others have the item at a glance beside them. -->
+		<div class="grid gap-6 {tab === 'photos' ? '' : 'lg:grid-cols-[2fr_1fr]'}">
 			<div class="min-w-0 space-y-6">
 				{#if tab === 'logbook'}
 					{#if a.kind === 'tool' && a.units}
@@ -345,10 +348,36 @@
 							<p>No logbook entries yet.</p>
 						</div>
 					{/if}
+				{:else if tab === 'used'}
+					<!-- A tool's jobs: the logbook entries (of devices and other tools) it was used in. -->
+					<section aria-label="Used in">
+						{#if data.older.used}<p class="text-muted-foreground mb-3 text-sm">Older jobs. <a href={`${base}/${a.id}?tab=used`} class="underline">Back to the newest</a></p>{/if}
+						{#if usedPages.items.length}
+							<ul class="divide-y rounded-lg border">
+								{#each usedPages.items as u (u.id)}
+									<li class="p-3">
+										<a href={`${base}/${u.asset_id}?log_from=${u.entry_id}#log-entry-${u.entry_id}`} class="block space-y-0.5 hover:underline">
+											<span class="flex items-center gap-2 text-base font-medium">{#if u.asset_kind === 'tool'}<Icon.Tool class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />{:else}<Icon.Device class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />{/if}<span class="break-words">{u.asset_name}</span></span>
+											{#if u.excerpt}<span class="block text-sm break-words">{u.excerpt}</span>{/if}
+											<span class="text-muted-foreground block text-sm">{fmt(u.entry_created_at)}</span>
+										</a>
+									</li>
+								{/each}
+							</ul>
+							{#if usedPages.hasMore}
+								<div class="mt-3"><ShowOlder href={`?tab=used&used_before=${usedPages.lastId}`} label="Show older jobs" loading={usedPages.loading} error={usedPages.error} onclick={usedPages.next} /></div>
+							{/if}
+						{:else}
+							<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
+								<Icon.History class="mx-auto size-10" aria-hidden="true" />
+								<p>Not used in a job yet. Pick it under “Tools used” when you write a logbook entry.</p>
+							</div>
+						{/if}
+					</section>
 				{:else if tab === 'photos'}
 					<!-- The item's photos, then every photo from its logbook (each linked to its entry). -->
 					{#if photos.length}
-						<PhotoGallery {photos} name={a.name} />
+						<PhotoGallery {photos} name={a.name} title="Of the item" />
 					{:else if a.can_edit}
 						<a href={`${base}/${a.id}/edit#photos`} class="text-muted-foreground hover:bg-muted flex min-h-48 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-base">
 							<Icon.AddPhotos class="size-8" aria-hidden="true" /> Add photos
@@ -467,9 +496,10 @@
 				{/if}
 			</div>
 
+			{#if tab !== 'photos'}
 			<aside class="min-w-0 space-y-6">
 				<!-- The cover, opening the Photos tab (on phones it sits by the name). -->
-				{#if photos[0] && tab !== 'photos'}
+				{#if photos[0]}
 					<a href={`${base}/${a.id}?tab=photos`} data-sveltekit-reset="false" class="group bg-muted relative hidden overflow-hidden rounded-lg border lg:block" aria-label={`Photos of ${a.name}`}>
 						<img src={photos[0].thumb_url} alt={photos[0].caption || a.name} class="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
 						<span class="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white"><Icon.Gallery class="size-3.5" aria-hidden="true" />{photoCount} {photoCount === 1 ? 'photo' : 'photos'}</span>
@@ -529,6 +559,7 @@
 				{/if}
 
 			</aside>
+			{/if}
 		</div>
 	{:else if tab === 'parts'}
 		<!-- Parts that went into this device (members only: parts are). Wide, so the reasons show in full. -->

@@ -37,6 +37,8 @@ type logEntryResponse struct {
 	Parts []logPart `json:"parts,omitempty"`
 	// Photos of what was found or done.
 	Photos []logPhoto `json:"photos,omitempty"`
+	// Tools used (each tool keeps the list of jobs it was used on).
+	Tools []logTool `json:"tools,omitempty"`
 }
 
 type logPart struct {
@@ -44,6 +46,60 @@ type logPart struct {
 	PartName string `json:"part_name"`
 	Quantity int32  `json:"quantity"`
 	Stock    int32  `json:"stock"` // the part's stock now (to edit the entry)
+}
+
+type logTool struct {
+	ToolID   int64  `json:"tool_id"`
+	ToolName string `json:"tool_name"`
+}
+
+// toolList checks the tools of an entry: at most 20, each once, never the
+// item itself; on a problem it answers.
+func toolList(c *gin.Context, ids []int64, self int64) ([]int64, bool) {
+	var out []int64
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if id <= 0 || id == self {
+			apiError(c, http.StatusBadRequest, "invalid", "Choose other tools of this workshop.")
+			return nil, false
+		}
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	if len(out) > maxPartsPerEntry {
+		apiError(c, http.StatusBadRequest, "invalid", "An entry can list at most 20 tools.")
+		return nil, false
+	}
+	return out, true
+}
+
+// setEntryTools makes an entry's tools exactly these (checked to be the workshop's tools).
+func (s *Server) setEntryTools(ctx context.Context, c *gin.Context, q *store.Queries, ac assetCtx, entryID int64, ids []int64) ([]logTool, error) {
+	if err := q.ClearLogEntryTools(ctx, entryID); err != nil {
+		return nil, err
+	}
+	var out []logTool
+	for _, id := range ids {
+		var workshopID int64
+		if ac.w != nil {
+			workshopID = ac.w.ID
+		}
+		t, err := q.GetWorkshopTool(ctx, store.GetWorkshopToolParams{ID: id, WorkshopID: pgtype.Int8{Int64: workshopID, Valid: true}})
+		if isNotFound(err) {
+			apiError(c, http.StatusBadRequest, "unknown_tool", "Choose tools of this workshop.")
+			return nil, errHandled{}
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err := q.AddLogEntryTool(ctx, store.AddLogEntryToolParams{EntryID: entryID, AssetID: ac.a.ID, ToolID: id}); err != nil {
+			return nil, err
+		}
+		out = append(out, logTool{ToolID: t.ID, ToolName: t.Name})
+	}
+	return out, nil
 }
 
 type partLine struct {
@@ -161,6 +217,15 @@ func (s *Server) logPage(c *gin.Context, ac assetCtx, before, from int64, size i
 			out[i].Photos = append(out[i].Photos, s.toLogPhoto(p))
 		}
 	}
+	tools, err := s.q.ListLogEntryTools(c.Request.Context(), ids)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, t := range tools {
+		if i, ok := at[t.EntryID]; ok {
+			out[i].Tools = append(out[i].Tools, logTool{ToolID: t.ToolID, ToolName: t.ToolName})
+		}
+	}
 	if ac.role.Valid() { // parts are members only
 		parts, err := s.q.ListLogEntryParts(c.Request.Context(), ids)
 		if err != nil {
@@ -200,6 +265,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		Parts         []partLine `json:"parts"`          // parts used, taken from stock (even below zero)
 		PhotoKeys     []string   `json:"photo_keys"`     // uploaded photos (tmp/log-photo/<id>/...)
 		PhotoCaptions []string   `json:"photo_captions"` // their captions, in the same order (optional)
+		ToolIDs       []int64    `json:"tool_ids"`       // tools used (the workshop\'s, not the item itself)
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -231,7 +297,15 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "too_many_photos", fmt.Sprintf("An entry can have at most %d photos.", maxPhotosPerEntry))
 		return
 	}
-	if body == "" && !status.Valid && len(partIDs) == 0 && len(in.PhotoKeys) == 0 {
+	toolIDs, ok := toolList(c, in.ToolIDs, ac.a.ID)
+	if !ok {
+		return
+	}
+	if len(toolIDs) > 0 && ac.w == nil {
+		apiError(c, http.StatusBadRequest, "invalid", "This item no longer belongs to a workshop with tools.")
+		return
+	}
+	if body == "" && !status.Valid && len(partIDs) == 0 && len(in.PhotoKeys) == 0 && len(toolIDs) == 0 {
 		apiError(c, http.StatusBadRequest, "empty", "Write what you did or found, change the status, or add parts or photos.")
 		return
 	}
@@ -286,6 +360,11 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 				return err
 			}
 			resp.Parts = append(resp.Parts, logPart{PartID: id, PartName: part.Name, Quantity: n, Stock: part.Quantity.Int32 - n})
+		}
+		if len(toolIDs) > 0 {
+			if resp.Tools, err = s.setEntryTools(ctx, c, q, ac, e.ID, toolIDs); err != nil {
+				return err
+			}
 		}
 		for i, p := range photos {
 			added, err := q.AddLogEntryPhoto(ctx, store.AddLogEntryPhotoParams{
@@ -365,6 +444,8 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		// Devices: the repair status the entry records ("" none; absent:
 		// unchanged). The device's status follows the latest entry that has one.
 		Status *string `json:"status"`
+		// The tools the entry used, all of them (absent: unchanged).
+		ToolIDs *[]int64 `json:"tool_ids"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -394,6 +475,25 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		}
 		partsAfter = len(partIDs)
 	}
+	toolsAfter := 0
+	var toolIDs []int64
+	if in.ToolIDs != nil {
+		if toolIDs, ok = toolList(c, *in.ToolIDs, ac.a.ID); !ok {
+			return
+		}
+		if len(toolIDs) > 0 && ac.w == nil {
+			apiError(c, http.StatusBadRequest, "invalid", "This item no longer belongs to a workshop with tools.")
+			return
+		}
+		toolsAfter = len(toolIDs)
+	} else {
+		n, err := s.q.CountLogEntryTools(ctx, e.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		toolsAfter = int(n)
+	}
 	status := e.Status
 	if in.Status != nil {
 		switch {
@@ -411,7 +511,7 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 	case msg != "":
 	case int(have)+len(in.PhotoKeys) > maxPhotosPerEntry:
 		msg = fmt.Sprintf("An entry can have at most %d photos.", maxPhotosPerEntry)
-	case body == "" && !status.Valid && have == 0 && len(in.PhotoKeys) == 0 && partsAfter == 0:
+	case body == "" && !status.Valid && have == 0 && len(in.PhotoKeys) == 0 && partsAfter == 0 && toolsAfter == 0:
 		msg = "Write what you did or found."
 	}
 	if msg != "" {
@@ -440,6 +540,11 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		}
 		if in.Parts != nil {
 			if err := s.setEntryParts(ctx, c, q, ac, e.ID, body, current, partIDs, partQty); err != nil {
+				return err
+			}
+		}
+		if in.ToolIDs != nil {
+			if _, err := s.setEntryTools(ctx, c, q, ac, e.ID, toolIDs); err != nil {
 				return err
 			}
 		}

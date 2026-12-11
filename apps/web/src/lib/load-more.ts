@@ -2,7 +2,7 @@
  * "Show older": the next page of an item's long list (logbook, its photos,
  * stock history, parts used), older than the last one shown.
  */
-export type ListName = 'log' | 'photos' | 'stock' | 'parts';
+export type ListName = 'log' | 'photos' | 'stock' | 'parts' | 'used';
 
 export async function loadMore<T>(slug: string, id: number, list: ListName, opts: { before?: number; from?: number; limit?: number }): Promise<T> {
 	const qs = new URLSearchParams({ list });
