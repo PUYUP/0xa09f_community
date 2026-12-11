@@ -3,12 +3,15 @@
 	import { page } from '$app/state';
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
 	import { ownerLabel } from '#lib/people.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Icon from '#lib/icons.js';
+	import { kindOf } from '#lib/assets.js';
+	import { timeAgo } from '#lib/format.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const w = $derived(data.workshop);
 	const origin = $derived(siteOrigin(page.url.origin));
+	const base = $derived(`/workshops/${w.slug}`);
 </script>
 
 <!-- Only public workshops are indexed; "a09f members" and private ones are not for search results. -->
@@ -41,17 +44,40 @@
 	]}
 />
 
-<div class="space-y-6">
-	<Card.Root class="border-dashed">
-		<Card.Header>
-			<Card.Title class="text-xl">Equipment, parts and log books</Card.Title>
-			<Card.Description class="text-base">
-				{#if w.permissions.includes('edit_content')}
-					Coming next: add the devices you are repairing, your tools and your parts stock here.
-				{:else}
-					This workshop's equipment and log books will appear here.
-				{/if}
-			</Card.Description>
-		</Card.Header>
-	</Card.Root>
-</div>
+<!-- Feed: what happened in the workshop. For now the inventory's latest
+     changes; the activity log (added, edited, photos, stock, log books, people
+     joining) will fill it. Adding things happens in their own section. -->
+<section class="space-y-4" aria-labelledby="feed-title">
+	<h2 id="feed-title" class="text-xl font-semibold sm:text-2xl">Recent activity</h2>
+	{#if data.recent.assets.length}
+		<ol class="divide-y rounded-lg border">
+			{#each data.recent.assets.slice(0, 12) as a (a.id)}
+				{@const kind = kindOf(a.kind)}
+				{@const isNew = Math.abs(new Date(a.updated_at).getTime() - new Date(a.created_at).getTime()) < 60_000}
+				<li>
+					<a href={`${base}/inventory/${a.id}`} class="hover:bg-muted flex items-center gap-4 p-3">
+						<span class="bg-muted text-muted-foreground flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg">
+							{#if a.cover_thumb_url}
+								<img src={a.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />
+							{:else}
+								<kind.icon class="size-7" aria-hidden="true" />
+							{/if}
+						</span>
+						<span class="min-w-0 flex-1">
+							<span class="block truncate text-base font-medium">{a.name}</span>
+							<span class="text-muted-foreground block text-sm">
+								{kind.label} {isNew ? 'added to' : 'updated in'} the inventory · <time datetime={a.updated_at}>{timeAgo(a.updated_at)}</time>
+							</span>
+						</span>
+						<Icon.Next class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
+					</a>
+				</li>
+			{/each}
+		</ol>
+	{:else}
+		<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
+			<Icon.Feed class="mx-auto size-10" aria-hidden="true" />
+			<p>Nothing has happened here yet. New things in the <a class="underline" href={`${base}/inventory`}>inventory</a> will show up here.</p>
+		</div>
+	{/if}
+</section>

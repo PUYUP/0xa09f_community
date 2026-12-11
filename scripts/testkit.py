@@ -5,6 +5,8 @@ and creating a fully signed-up member. Stdlib only.
 
 import http.cookiejar
 import json
+import zlib
+import struct
 import os
 import re
 import sys
@@ -152,3 +154,41 @@ class Browser:
     def login(self, m):
         st, loc, _ = self.post("/login?/login", email=m.email, password=m.password)
         assert st == 303 and loc.endswith("/"), (st, loc)
+
+# ---- images and uploads (logo, asset photos) -----------------------------------------
+
+def png(w, h, rgb=(200, 30, 40)):
+    """A minimal valid RGB PNG, without any imaging library."""
+    raw = b"".join(b"\x00" + bytes(rgb) * w for _ in range(h))
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def put(url, data, headers):
+    req = urllib.request.Request(url, data=data, method="PUT", headers=headers)
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+# Cloudflare's Browser Integrity Check answers "error 1010" to the default
+# Python-urllib agent in front of R2 custom domains, so look like a browser.
+BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
+
+
+def fetch(url):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": BROWSER_UA})) as r:
+            return r.status, r.headers.get("Content-Type"), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, None, b""
+
+
+def gone(url):
+    """True when the file no longer exists at the origin (asks past a CDN cache)."""
+    return fetch(url + "?origin-check=" + os.urandom(6).hex())[0] == 404

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Seo from '#lib/components/seo.svelte';
 	import LogoUploader from '#lib/components/logo-uploader.svelte';
+	import WorkshopLogo from '#lib/components/workshop-logo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -18,7 +19,16 @@
 
 <Seo title={`Settings · ${w.name}`} description={`Settings of ${w.name} on a09f.`} noindex />
 
-<div class="max-w-2xl space-y-8">
+<!-- A page of its own (no workshop sections around it), like creating a workshop. -->
+<div class="mx-auto max-w-2xl space-y-8">
+	<header class="space-y-4">
+		<a href={`/workshops/${w.slug}`} class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />{w.name}</a>
+		<div class="flex items-center gap-3">
+			<WorkshopLogo workshop={w} size="md" />
+			<h1 class="text-2xl font-bold sm:text-3xl">Workshop settings</h1>
+		</div>
+	</header>
+
 	<Card.Root>
 		<Card.Header>
 			<Card.Title class="text-xl">Logo <span class="text-muted-foreground text-base font-normal">(optional)</span></Card.Title>

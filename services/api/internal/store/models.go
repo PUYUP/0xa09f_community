@@ -10,6 +10,36 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Asset struct {
+	ID         int64       `json:"id"`
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	Kind       string      `json:"kind"`
+	Name       string      `json:"name"`
+	Brand      string      `json:"brand"`
+	Model      string      `json:"model"`
+	Year       pgtype.Int4 `json:"year"`
+	Serial     string      `json:"serial"`
+	Notes      string      `json:"notes"`
+	Status     pgtype.Text `json:"status"`
+	Quantity   pgtype.Int4 `json:"quantity"`
+	CreatedBy  pgtype.Int8 `json:"created_by"`
+	CreatedAt  time.Time   `json:"created_at"`
+	UpdatedAt  time.Time   `json:"updated_at"`
+}
+
+type AssetPhoto struct {
+	ID        int64       `json:"id"`
+	AssetID   int64       `json:"asset_id"`
+	Key       string      `json:"key"`
+	ThumbKey  string      `json:"thumb_key"`
+	Width     int32       `json:"width"`
+	Height    int32       `json:"height"`
+	Caption   string      `json:"caption"`
+	Position  int32       `json:"position"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
 type Notification struct {
 	ID              int64              `json:"id"`
 	RecipientID     int64              `json:"recipient_id"`
@@ -38,6 +68,15 @@ type Profile struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 	LastSeenAt  time.Time `json:"last_seen_at"`
 	Email       string    `json:"email"`
+}
+
+type StockMovement struct {
+	ID        int64       `json:"id"`
+	AssetID   int64       `json:"asset_id"`
+	Delta     int32       `json:"delta"`
+	Reason    string      `json:"reason"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
 }
 
 type Workshop struct {

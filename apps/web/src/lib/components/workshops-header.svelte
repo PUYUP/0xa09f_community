@@ -6,6 +6,7 @@
   and results can be shared; it searches the tab that is open.
 -->
 <script lang="ts">
+	import { scrollTabs } from '#lib/tabs.js';
 	import { page } from '$app/state';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -32,7 +33,7 @@
 	</div>
 
 	{#if signedIn}
-		<nav class="tabs-row" aria-label="Workshop lists">
+		<nav class="tabs-row" use:scrollTabs={page.url.pathname + page.url.search} aria-label="Workshop lists">
 			{#each tabs as tab (tab.href)}
 				{@const active = page.url.pathname === tab.href}
 				<a

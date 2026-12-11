@@ -1,0 +1,773 @@
+package httpapi
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"a09f/api/internal/authn"
+	"a09f/api/internal/imaging"
+	"a09f/api/internal/store"
+	"a09f/api/internal/workshop"
+)
+
+// A workshop's inventory ("assets" in the code, "Inventory" on the site):
+// devices being repaired, tools and instruments, and parts in stock.
+//
+// Who may do what (on top of being able to see the workshop):
+//   - devices and tools: everyone who can see the workshop;
+//   - parts: members only, even in a public workshop (stock is private);
+//   - add, edit, photos, stock: members and up (EditContent);
+//   - delete: admins and the owner, or the member who added it;
+//   - an asset whose workshop was deleted: only the person who added it.
+
+const (
+	assetsPerPage     = 24
+	maxPhotosPerAsset = 20
+	maxStockQuantity  = 1_000_000
+)
+
+var assetKinds = map[string]bool{"device": true, "tool": true, "part": true}
+var deviceStatuses = map[string]bool{"received": true, "diagnosing": true, "in_repair": true, "testing": true, "done": true}
+
+// ---- input -------------------------------------------------------------------------
+
+type assetInput struct {
+	Kind     string  `json:"kind"`
+	Name     string  `json:"name"`
+	Brand    string  `json:"brand"`
+	Model    string  `json:"model"`
+	Year     *int32  `json:"year"`
+	Serial   string  `json:"serial"`
+	Notes    string  `json:"notes"`
+	Status   *string `json:"status"`
+	Quantity *int32  `json:"quantity"`
+}
+
+// clean tidies the input for an asset of the given kind and returns a
+// message for the first problem.
+func (in *assetInput) clean(kind string) string {
+	in.Name = strings.TrimSpace(in.Name)
+	in.Brand = strings.TrimSpace(in.Brand)
+	in.Model = strings.TrimSpace(in.Model)
+	in.Serial = strings.TrimSpace(in.Serial)
+	in.Notes = strings.TrimSpace(in.Notes)
+	for _, v := range []string{in.Name, in.Brand, in.Model, in.Serial, in.Notes} {
+		if strings.ContainsRune(v, 0) {
+			return "The text contains characters that cannot be stored."
+		}
+	}
+	switch {
+	case !assetKinds[kind]:
+		return "Choose a device, a tool or a part."
+	case in.Name == "":
+		return "Please give it a name."
+	case len([]rune(in.Name)) > 120:
+		return "The name can be at most 120 characters."
+	case len([]rune(in.Brand)) > 80, len([]rune(in.Model)) > 80, len([]rune(in.Serial)) > 80:
+		return "Brand, model and serial number can be at most 80 characters each."
+	case len([]rune(in.Notes)) > 5000:
+		return "The notes can be at most 5000 characters."
+	case in.Year != nil && (*in.Year < 1800 || *in.Year > int32(time.Now().Year()+1)):
+		return fmt.Sprintf("The year must be between 1800 and %d.", time.Now().Year()+1)
+	}
+	// Fields of one kind only.
+	if kind == "device" {
+		if in.Status == nil || *in.Status == "" {
+			s := "received"
+			in.Status = &s
+		}
+		if !deviceStatuses[*in.Status] {
+			return "Choose a repair status."
+		}
+	} else {
+		in.Status = nil
+	}
+	if kind == "part" {
+		if in.Quantity == nil {
+			zero := int32(0)
+			in.Quantity = &zero
+		}
+		if *in.Quantity < 0 || *in.Quantity > maxStockQuantity {
+			return fmt.Sprintf("The quantity must be between 0 and %d.", maxStockQuantity)
+		}
+	} else {
+		in.Quantity = nil
+	}
+	return ""
+}
+
+func optInt4(v *int32) pgtype.Int4 {
+	if v == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: *v, Valid: true}
+}
+
+func optText(v *string) pgtype.Text {
+	if v == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *v, Valid: true}
+}
+
+// ---- output ------------------------------------------------------------------------
+
+type assetPhotoResponse struct {
+	ID       int64  `json:"id"`
+	URL      string `json:"url"`
+	ThumbURL string `json:"thumb_url"`
+	Width    int32  `json:"width"`
+	Height   int32  `json:"height"`
+	Caption  string `json:"caption"` // optional; also the alt text
+}
+
+const maxCaption = 500
+
+// cleanCaption tidies an optional photo caption ("" is fine).
+func cleanCaption(s string) (string, string) {
+	s = strings.TrimSpace(s)
+	if len([]rune(s)) > maxCaption || strings.ContainsRune(s, 0) {
+		return "", fmt.Sprintf("A caption can be at most %d characters.", maxCaption)
+	}
+	return s, ""
+}
+
+type stockMovementResponse struct {
+	Delta     int32     `json:"delta"`
+	Reason    string    `json:"reason"`
+	CreatedAt time.Time `json:"created_at"`
+	By        string    `json:"by"`
+}
+
+type assetResponse struct {
+	ID            int64     `json:"id"`
+	Kind          string    `json:"kind"`
+	Name          string    `json:"name"`
+	Brand         string    `json:"brand"`
+	Model         string    `json:"model"`
+	Year          *int32    `json:"year"`
+	Serial        string    `json:"serial"`
+	Notes         string    `json:"notes"`
+	Status        *string   `json:"status,omitempty"`
+	Quantity      *int32    `json:"quantity,omitempty"`
+	CoverThumbURL *string   `json:"cover_thumb_url"`
+	PhotoCount    int32     `json:"photo_count"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+
+	// Detail only.
+	Workshop  *assetWorkshop          `json:"workshop,omitempty"`
+	Photos    []assetPhotoResponse    `json:"photos,omitempty"`
+	Stock     []stockMovementResponse `json:"stock,omitempty"`
+	CanEdit   bool                    `json:"can_edit"`
+	CanDelete bool                    `json:"can_delete"`
+}
+
+type assetWorkshop struct {
+	Slug       string `json:"slug"`
+	Name       string `json:"name"`
+	Visibility string `json:"visibility"`
+}
+
+func (s *Server) toAssetResponse(a store.Asset) assetResponse {
+	r := assetResponse{
+		ID: a.ID, Kind: a.Kind, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial,
+		Notes: a.Notes, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
+	}
+	if a.Year.Valid {
+		r.Year = &a.Year.Int32
+	}
+	if a.Status.Valid {
+		r.Status = &a.Status.String
+	}
+	if a.Quantity.Valid {
+		r.Quantity = &a.Quantity.Int32
+	}
+	return r
+}
+
+// ---- access ------------------------------------------------------------------------
+
+type assetCtx struct {
+	a         store.Asset
+	w         *store.Workshop // nil when its workshop was deleted
+	role      workshop.Role
+	user      authn.Principal
+	canEdit   bool
+	canDelete bool
+}
+
+// loadAsset resolves :id and what the caller may do with it. Assets the
+// caller may not see answer 404, so their existence is not revealed.
+func (s *Server) loadAsset(c *gin.Context) (assetCtx, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		apiError(c, http.StatusNotFound, "not_found", "Not found.")
+		return assetCtx{}, false
+	}
+	ctx := c.Request.Context()
+	a, err := s.q.GetAsset(ctx, id)
+	if isNotFound(err) {
+		apiError(c, http.StatusNotFound, "not_found", "Not found.")
+		return assetCtx{}, false
+	}
+	if err != nil {
+		internalError(c, err)
+		return assetCtx{}, false
+	}
+	p, signedIn := authn.FromContext(c)
+	ac := assetCtx{a: a, user: p}
+	mine := signedIn && a.CreatedBy.Valid && a.CreatedBy.Int64 == p.UserID
+
+	if !a.WorkshopID.Valid { // its workshop was deleted: the maker keeps it
+		if !mine {
+			apiError(c, http.StatusNotFound, "not_found", "Not found.")
+			return assetCtx{}, false
+		}
+		ac.canEdit, ac.canDelete = true, true
+		return ac, true
+	}
+	w, err := s.q.GetWorkshopByID(ctx, a.WorkshopID.Int64)
+	if err != nil {
+		internalError(c, err)
+		return assetCtx{}, false
+	}
+	if signedIn {
+		r, err := s.q.GetMemberRole(ctx, store.GetMemberRoleParams{WorkshopID: w.ID, UserID: p.UserID})
+		if err != nil && !isNotFound(err) {
+			internalError(c, err)
+			return assetCtx{}, false
+		}
+		ac.role = workshop.Role(r)
+	}
+	if !workshop.CanView(workshop.Visibility(w.Visibility), ac.role, signedIn) ||
+		(a.Kind == "part" && !ac.role.Valid()) {
+		apiError(c, http.StatusNotFound, "not_found", "Not found.")
+		return assetCtx{}, false
+	}
+	ac.w = &w
+	ac.canEdit = ac.role.Can(workshop.EditContent)
+	ac.canDelete = ac.role.Can(workshop.EditSettings) || (ac.canEdit && mine)
+	return ac, true
+}
+
+func requireAssetEdit(c *gin.Context, ac assetCtx) bool {
+	if ac.canEdit {
+		return true
+	}
+	apiError(c, http.StatusForbidden, "forbidden", "You do not have permission to do that.")
+	return false
+}
+
+// ---- workshop inventory --------------------------------------------------------------
+
+type assetListQuery struct {
+	Kind string `form:"kind"`
+	Page int32  `form:"page" binding:"omitempty,min=1,max=10000"`
+}
+
+// GET /v1/workshops/:slug/assets?kind=device&page=2
+func (s *Server) listWorkshopAssets(c *gin.Context) {
+	wc, ok := s.loadWorkshop(c)
+	if !ok {
+		return
+	}
+	var in assetListQuery
+	if err := c.ShouldBindQuery(&in); err != nil || (in.Kind != "" && !assetKinds[in.Kind]) {
+		apiError(c, http.StatusBadRequest, "invalid", "Unknown kind or page.")
+		return
+	}
+	if in.Page == 0 {
+		in.Page = 1
+	}
+	members := wc.role.Valid() // only members see parts
+	if in.Kind == "part" && !members {
+		apiError(c, http.StatusForbidden, "members_only", "Only members can see this workshop's parts.")
+		return
+	}
+	ctx := c.Request.Context()
+	counts, err := s.q.CountWorkshopAssets(ctx, store.CountWorkshopAssetsParams{WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, IncludeParts: members})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	rows, err := s.q.ListWorkshopAssets(ctx, store.ListWorkshopAssetsParams{
+		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, IncludeParts: members,
+		MaxRows: assetsPerPage, SkipRows: (in.Page - 1) * assetsPerPage,
+	})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	byKind := map[string]int32{"device": 0, "tool": 0}
+	if members {
+		byKind["part"] = 0
+	}
+	var total int32
+	for _, k := range counts {
+		byKind[k.Kind] = k.N
+		if in.Kind == "" || in.Kind == k.Kind {
+			total += k.N
+		}
+	}
+	out := make([]assetResponse, 0, len(rows))
+	for _, r := range rows {
+		resp := s.toAssetResponse(store.Asset{
+			ID: r.ID, WorkshopID: r.WorkshopID, Kind: r.Kind, Name: r.Name, Brand: r.Brand, Model: r.Model,
+			Year: r.Year, Serial: r.Serial, Notes: r.Notes, Status: r.Status, Quantity: r.Quantity,
+			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		})
+		resp.PhotoCount = r.PhotoCount
+		if r.CoverThumbKey != "" {
+			u := s.store.URL(r.CoverThumbKey)
+			resp.CoverThumbURL = &u
+		}
+		out = append(out, resp)
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"assets": out, "counts": byKind, "page": in.Page, "per_page": assetsPerPage, "total": total,
+		"can_add": wc.role.Can(workshop.EditContent),
+	})
+}
+
+// POST /v1/workshops/:slug/assets
+func (s *Server) createAsset(c *gin.Context) {
+	wc, ok := s.loadWorkshop(c)
+	if !ok || !require(c, wc, workshop.EditContent) {
+		return
+	}
+	var in assetInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	if msg := in.clean(in.Kind); msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid", msg)
+		return
+	}
+	ctx := c.Request.Context()
+	var a store.Asset
+	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		var err error
+		a, err = q.CreateAsset(ctx, store.CreateAssetParams{
+			WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Name: in.Name,
+			Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year), Serial: in.Serial, Notes: in.Notes,
+			Status: optText(in.Status), Quantity: optInt4(in.Quantity),
+			CreatedBy: pgtype.Int8{Int64: wc.user.UserID, Valid: true},
+		})
+		if err != nil || in.Kind != "part" || *in.Quantity == 0 {
+			return err
+		}
+		// The opening stock is the first movement of the part's history.
+		_, err = q.AddStockMovement(ctx, store.AddStockMovementParams{
+			AssetID: a.ID, Delta: *in.Quantity, Reason: "Starting stock",
+			CreatedBy: pgtype.Int8{Int64: wc.user.UserID, Valid: true},
+		})
+		return err
+	})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	resp := s.toAssetResponse(a)
+	resp.CanEdit, resp.CanDelete = true, true
+	c.JSON(http.StatusCreated, resp)
+}
+
+// ---- one asset --------------------------------------------------------------------------
+
+// GET /v1/assets/:id
+func (s *Server) getAsset(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
+	resp := s.toAssetResponse(ac.a)
+	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
+	if ac.w != nil {
+		resp.Workshop = &assetWorkshop{Slug: ac.w.Slug, Name: ac.w.Name, Visibility: ac.w.Visibility}
+	}
+	photos, err := s.q.ListAssetPhotos(ctx, ac.a.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	resp.Photos = make([]assetPhotoResponse, 0, len(photos))
+	for _, p := range photos {
+		resp.Photos = append(resp.Photos, assetPhotoResponse{
+			ID: p.ID, URL: s.store.URL(p.Key), ThumbURL: s.store.URL(p.ThumbKey), Width: p.Width, Height: p.Height,
+			Caption: p.Caption,
+		})
+	}
+	resp.PhotoCount = int32(len(photos))
+	if len(photos) > 0 {
+		u := resp.Photos[0].ThumbURL
+		resp.CoverThumbURL = &u
+	}
+	if ac.a.Kind == "part" {
+		moves, err := s.q.ListStockMovements(ctx, ac.a.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.Stock = make([]stockMovementResponse, 0, len(moves))
+		for _, m := range moves {
+			by := m.ByName
+			if by == "" && m.ByHandle != "" {
+				by = "@" + m.ByHandle
+			}
+			resp.Stock = append(resp.Stock, stockMovementResponse{Delta: m.Delta, Reason: m.Reason, CreatedAt: m.CreatedAt, By: by})
+		}
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+// PATCH /v1/assets/:id (the kind cannot change; stock moves via /stock)
+func (s *Server) updateAsset(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return
+	}
+	a := ac.a
+	in := assetInput{Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial, Notes: a.Notes}
+	if a.Year.Valid {
+		in.Year = &a.Year.Int32
+	}
+	if a.Status.Valid {
+		in.Status = &a.Status.String
+	}
+	if err := c.ShouldBindJSON(&in); err != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	in.Quantity = nil // not editable here
+	if a.Kind == "part" {
+		in.Quantity = &a.Quantity.Int32
+	}
+	if msg := in.clean(a.Kind); msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid", msg)
+		return
+	}
+	updated, err := s.q.UpdateAsset(c.Request.Context(), store.UpdateAssetParams{
+		ID: a.ID, Name: in.Name, Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year),
+		Serial: in.Serial, Notes: in.Notes, Status: optText(in.Status),
+	})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	resp := s.toAssetResponse(updated)
+	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
+	c.JSON(http.StatusOK, resp)
+}
+
+// DELETE /v1/assets/:id
+func (s *Server) deleteAsset(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok {
+		return
+	}
+	if !ac.canDelete {
+		apiError(c, http.StatusForbidden, "forbidden", "You do not have permission to do that.")
+		return
+	}
+	ctx := c.Request.Context()
+	keys, err := s.q.ListAllAssetPhotoKeys(ctx, ac.a.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if err := s.q.DeleteAsset(ctx, ac.a.ID); err != nil {
+		internalError(c, err)
+		return
+	}
+	for _, k := range keys {
+		s.deleteQuietly(k.Key)
+		s.deleteQuietly(k.ThumbKey)
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// ---- stock ------------------------------------------------------------------------------
+
+// POST /v1/assets/:id/stock {"delta": -2, "reason": "Used in log book #45"}
+func (s *Server) addStock(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return
+	}
+	if ac.a.Kind != "part" {
+		apiError(c, http.StatusBadRequest, "not_a_part", "Only parts have stock.")
+		return
+	}
+	var in struct {
+		Delta  int32  `json:"delta"`
+		Reason string `json:"reason"`
+	}
+	if c.ShouldBindJSON(&in) != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	in.Reason = strings.TrimSpace(in.Reason)
+	switch {
+	case in.Delta == 0 || in.Delta > maxStockQuantity || in.Delta < -maxStockQuantity:
+		apiError(c, http.StatusBadRequest, "invalid", "Enter how many were added (+) or used (-).")
+		return
+	case len([]rune(in.Reason)) > 200 || strings.ContainsRune(in.Reason, 0):
+		apiError(c, http.StatusBadRequest, "invalid", "The reason can be at most 200 characters.")
+		return
+	}
+	ctx := c.Request.Context()
+	var quantity int32
+	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		a, err := q.GetAssetForUpdate(ctx, ac.a.ID) // one change at a time per part
+		if err != nil {
+			return err
+		}
+		if int64(a.Quantity.Int32)+int64(in.Delta) < 0 {
+			apiError(c, http.StatusBadRequest, "not_enough",
+				fmt.Sprintf("Only %d in stock: you cannot take %d.", a.Quantity.Int32, -in.Delta))
+			return errHandled{}
+		}
+		if int64(a.Quantity.Int32)+int64(in.Delta) > maxStockQuantity {
+			apiError(c, http.StatusBadRequest, "too_many", fmt.Sprintf("Stock can be at most %d.", maxStockQuantity))
+			return errHandled{}
+		}
+		if _, err := q.AddStockMovement(ctx, store.AddStockMovementParams{
+			AssetID: a.ID, Delta: in.Delta, Reason: in.Reason, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
+		}); err != nil {
+			return err
+		}
+		quantity, err = q.ApplyStockDelta(ctx, store.ApplyStockDeltaParams{ID: a.ID, Delta: in.Delta})
+		return err
+	})
+	if _, handled := err.(errHandled); handled {
+		return
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"quantity": quantity})
+}
+
+// ---- photos -----------------------------------------------------------------------------
+
+func tmpAssetPhotoPrefix(assetID int64) string { return fmt.Sprintf("tmp/asset-photo/%d/", assetID) }
+
+// POST /v1/assets/:id/photos/upload {content_type, size} -> a presigned PUT
+func (s *Server) presignAssetPhoto(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return
+	}
+	var in struct {
+		ContentType string `json:"content_type"`
+		Size        int64  `json:"size"`
+	}
+	if c.ShouldBindJSON(&in) != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	if !logoTypes[in.ContentType] {
+		apiError(c, http.StatusBadRequest, "invalid_type", "Choose a PNG, JPEG or WebP photo.")
+		return
+	}
+	if in.Size <= 0 || in.Size > imaging.MaxPhotoBytes {
+		apiError(c, http.StatusBadRequest, "too_large", "A photo can be at most 15 MB.")
+		return
+	}
+	n, err := s.q.CountAssetPhotos(c.Request.Context(), ac.a.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if n >= maxPhotosPerAsset {
+		apiError(c, http.StatusBadRequest, "too_many_photos", fmt.Sprintf("An item can have at most %d photos.", maxPhotosPerAsset))
+		return
+	}
+	up, err := s.store.PresignPut(c.Request.Context(), tmpAssetPhotoPrefix(ac.a.ID)+randomHex(16), in.ContentType, in.Size)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, up)
+}
+
+// POST /v1/assets/:id/photos {"key": "tmp/asset-photo/<id>/<random>", "caption": "optional"}
+func (s *Server) addAssetPhoto(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return
+	}
+	var in struct {
+		Key     string `json:"key"`
+		Caption string `json:"caption"`
+	}
+	if c.ShouldBindJSON(&in) != nil || !strings.HasPrefix(in.Key, tmpAssetPhotoPrefix(ac.a.ID)) ||
+		strings.Contains(in.Key, "..") || len(in.Key) > 200 {
+		apiError(c, http.StatusBadRequest, "invalid_key", "Upload the photo first.")
+		return
+	}
+	caption, msg := cleanCaption(in.Caption)
+	if msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid_caption", msg)
+		return
+	}
+	ctx := c.Request.Context()
+	raw, err := s.store.Get(ctx, in.Key, imaging.MaxPhotoBytes)
+	if err != nil {
+		apiError(c, http.StatusBadRequest, "upload_missing", "The upload did not arrive. Please try again.")
+		return
+	}
+	defer s.deleteQuietly(in.Key)
+
+	photo, err := imaging.ProcessPhoto(raw)
+	if err != nil {
+		if errors.Is(err, imaging.ErrNotAnImage) || errors.Is(err, imaging.ErrTooLarge) || errors.Is(err, imaging.ErrPhotoTooSmall) {
+			apiError(c, http.StatusBadRequest, "invalid_image", capitalize(err.Error())+".")
+			return
+		}
+		internalError(c, err)
+		return
+	}
+	base := fmt.Sprintf("assets/%d/%s", ac.a.ID, randomHex(8))
+	key, thumbKey := base+".jpg", base+"-thumb.jpg"
+	if err := s.store.Put(ctx, key, "image/jpeg", photo.Large); err != nil {
+		internalError(c, err)
+		return
+	}
+	if err := s.store.Put(ctx, thumbKey, "image/jpeg", photo.Thumb); err != nil {
+		s.deleteQuietly(key)
+		internalError(c, err)
+		return
+	}
+	var added store.AssetPhoto
+	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		if _, err := q.GetAssetForUpdate(ctx, ac.a.ID); err != nil { // serialise the count check
+			return err
+		}
+		n, err := q.CountAssetPhotos(ctx, ac.a.ID)
+		if err != nil {
+			return err
+		}
+		if n >= maxPhotosPerAsset {
+			apiError(c, http.StatusBadRequest, "too_many_photos", fmt.Sprintf("An item can have at most %d photos.", maxPhotosPerAsset))
+			return errHandled{}
+		}
+		added, err = q.AddAssetPhoto(ctx, store.AddAssetPhotoParams{
+			AssetID: ac.a.ID, Key: key, ThumbKey: thumbKey, Width: int32(photo.Width), Height: int32(photo.Height),
+			Caption: caption, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
+		})
+		if err != nil {
+			return err
+		}
+		return q.TouchAsset(ctx, ac.a.ID)
+	})
+	if err != nil {
+		s.deleteQuietly(key)
+		s.deleteQuietly(thumbKey)
+		if _, handled := err.(errHandled); handled {
+			return
+		}
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, assetPhotoResponse{
+		ID: added.ID, URL: s.store.URL(key), ThumbURL: s.store.URL(thumbKey), Width: added.Width, Height: added.Height,
+		Caption: added.Caption,
+	})
+}
+
+// PATCH /v1/assets/:id/photos/:photo_id {"caption": "Rear panel: ..."} ("" clears it)
+func (s *Server) setAssetPhotoCaption(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return
+	}
+	pid, ok := photoIDParam(c)
+	if !ok {
+		return
+	}
+	var in struct {
+		Caption string `json:"caption"`
+	}
+	if c.ShouldBindJSON(&in) != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	caption, msg := cleanCaption(in.Caption)
+	if msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid_caption", msg)
+		return
+	}
+	n, err := s.q.SetAssetPhotoCaption(c.Request.Context(), store.SetAssetPhotoCaptionParams{ID: pid, AssetID: ac.a.ID, Caption: caption})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if n == 0 {
+		apiError(c, http.StatusNotFound, "not_found", "Photo not found.")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"caption": caption})
+}
+
+func photoIDParam(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("photo_id"), 10, 64)
+	if err != nil || id <= 0 {
+		apiError(c, http.StatusNotFound, "not_found", "Photo not found.")
+		return 0, false
+	}
+	return id, true
+}
+
+// DELETE /v1/assets/:id/photos/:photo_id
+func (s *Server) deleteAssetPhoto(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return
+	}
+	pid, ok := photoIDParam(c)
+	if !ok {
+		return
+	}
+	keys, err := s.q.DeleteAssetPhoto(c.Request.Context(), store.DeleteAssetPhotoParams{ID: pid, AssetID: ac.a.ID})
+	if isNotFound(err) {
+		apiError(c, http.StatusNotFound, "not_found", "Photo not found.")
+		return
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	s.deleteQuietly(keys.Key)
+	s.deleteQuietly(keys.ThumbKey)
+	c.Status(http.StatusNoContent)
+}
+
+// POST /v1/assets/:id/photos/:photo_id/cover: show this photo first.
+func (s *Server) makeAssetPhotoCover(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return
+	}
+	pid, ok := photoIDParam(c)
+	if !ok {
+		return
+	}
+	if err := s.q.MoveAssetPhotoFirst(c.Request.Context(), store.MoveAssetPhotoFirstParams{ID: pid, AssetID: ac.a.ID}); err != nil {
+		internalError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

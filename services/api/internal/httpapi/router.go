@@ -55,6 +55,8 @@ func (s *Server) Router() *gin.Engine {
 	v1.GET("/profiles/:handle", s.getPublicProfile)
 	v1.GET("/discover/workshops", s.discoverWorkshops)
 	v1.GET("/sitemap", s.sitemap)
+	v1.GET("/workshops/:slug/assets", s.listWorkshopAssets)
+	v1.GET("/assets/:id", s.getAsset)
 
 	authed := v1.Group("", authn.Required())
 	authed.GET("/me", s.getMe)
@@ -68,6 +70,16 @@ func (s *Server) Router() *gin.Engine {
 	authed.POST("/workshops/:slug/logo/upload", s.presignWorkshopLogo)
 	authed.PUT("/workshops/:slug/logo", s.setWorkshopLogo)
 	authed.DELETE("/workshops/:slug/logo", s.deleteWorkshopLogo)
+
+	authed.POST("/workshops/:slug/assets", s.createAsset)
+	authed.PATCH("/assets/:id", s.updateAsset)
+	authed.DELETE("/assets/:id", s.deleteAsset)
+	authed.POST("/assets/:id/stock", s.addStock)
+	authed.POST("/assets/:id/photos/upload", s.presignAssetPhoto)
+	authed.POST("/assets/:id/photos", s.addAssetPhoto)
+	authed.PATCH("/assets/:id/photos/:photo_id", s.setAssetPhotoCaption)
+	authed.DELETE("/assets/:id/photos/:photo_id", s.deleteAssetPhoto)
+	authed.POST("/assets/:id/photos/:photo_id/cover", s.makeAssetPhotoCover)
 
 	authed.GET("/workshops/:slug/members", s.listMembers)
 	authed.PATCH("/workshops/:slug/members/:user_id", s.changeMemberRole)

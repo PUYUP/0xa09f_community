@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { page } from '$app/state';
+	import { scrollTabs } from '#lib/tabs.js';
 	import Seo from '#lib/components/seo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { onMount, tick } from 'svelte';
@@ -67,7 +69,7 @@
 		</div>
 	</div>
 
-	<nav class="tabs-row" aria-label="Which notifications">
+	<nav class="tabs-row" use:scrollTabs={page.url.pathname + page.url.search} aria-label="Which notifications">
 		{#each tabs as tab (tab.value)}
 			{@const active = data.filter === tab.value}
 			<a

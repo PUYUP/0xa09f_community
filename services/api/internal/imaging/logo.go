@@ -28,10 +28,11 @@ const (
 )
 
 var (
-	ErrNotAnImage  = errors.New("the file is not a PNG, JPEG or WebP image")
-	ErrTooLarge    = errors.New("the image is too large")
-	ErrTooSmall    = fmt.Errorf("the image must be at least %d×%d pixels", minLogoSide, minLogoSide)
-	allowedFormats = map[string]bool{"png": true, "jpeg": true, "webp": true}
+	ErrNotAnImage    = errors.New("the file is not a PNG, JPEG or WebP image")
+	ErrTooLarge      = errors.New("the image is too large")
+	ErrTooSmall      = fmt.Errorf("the image must be at least %d×%d pixels", minLogoSide, minLogoSide)
+	ErrPhotoTooSmall = fmt.Errorf("the photo must be at least %d×%d pixels", minPhotoSide, minPhotoSide)
+	allowedFormats   = map[string]bool{"png": true, "jpeg": true, "webp": true}
 )
 
 // Logo checks an uploaded image and returns a square PNG of LogoSize×LogoSize.

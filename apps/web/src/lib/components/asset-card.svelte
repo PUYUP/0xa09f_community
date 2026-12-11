@@ -1,0 +1,42 @@
+<!--
+  One inventory entry in a list: cover photo (or the kind's icon), name,
+  brand/model/year, and the repair status (devices) or stock (parts).
+-->
+<script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { assetSubtitle, kindOf, statusLabel } from '#lib/assets.js';
+	import type { Asset } from '#lib/server/api.js';
+
+	let { asset: a, href }: { asset: Asset; href: string } = $props();
+	const kind = $derived(kindOf(a.kind));
+	const subtitle = $derived(assetSubtitle(a));
+</script>
+
+<a {href} class="hover:border-primary/50 bg-card flex h-full flex-col overflow-hidden rounded-xl border transition-colors focus-visible:outline-2">
+	<div class="bg-muted relative aspect-[4/3] w-full">
+		{#if a.cover_thumb_url}
+			<img src={a.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />
+		{:else}
+			<div class="text-muted-foreground flex size-full items-center justify-center">
+				<kind.icon class="size-12" aria-hidden="true" />
+			</div>
+		{/if}
+		{#if a.photo_count > 1}
+			<span class="absolute right-2 bottom-2 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white">{a.photo_count} photos</span>
+		{/if}
+	</div>
+	<div class="flex flex-1 flex-col gap-2 p-4">
+		<div class="space-y-0.5">
+			<p class="line-clamp-2 text-lg font-semibold">{a.name}</p>
+			{#if subtitle}<p class="text-muted-foreground line-clamp-1 text-sm">{subtitle}</p>{/if}
+		</div>
+		<div class="mt-auto flex flex-wrap items-center gap-2 text-sm">
+			<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
+			{#if a.kind === 'device' && a.status}
+				<Badge variant={a.status === 'done' ? 'default' : 'secondary'}>{statusLabel(a.status)}</Badge>
+			{:else if a.kind === 'part' && a.quantity !== undefined}
+				<Badge variant={a.quantity === 0 ? 'destructive' : 'secondary'}>{a.quantity === 0 ? 'Out of stock' : `${a.quantity} in stock`}</Badge>
+			{/if}
+		</div>
+	</div>
+</a>

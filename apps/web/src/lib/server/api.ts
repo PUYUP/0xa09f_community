@@ -169,3 +169,42 @@ export type PublicProfile = {
 	is_me: boolean;
 	workshops: Workshop[];
 };
+
+/** One photo of an asset; the caption is optional and also the alt text. */
+export type AssetPhoto = { id: number; url: string; thumb_url: string; width: number; height: number; caption: string };
+
+export type StockMovement = { delta: number; reason: string; created_at: string; by: string };
+
+/** A workshop inventory entry: a device, a tool or a part. */
+export type Asset = {
+	id: number;
+	kind: import('#lib/assets.js').AssetKind;
+	name: string;
+	brand: string;
+	model: string;
+	year: number | null;
+	serial: string;
+	notes: string;
+	/** devices only */
+	status?: import('#lib/assets.js').DeviceStatus;
+	/** parts only */
+	quantity?: number;
+	cover_thumb_url: string | null;
+	photo_count: number;
+	created_at: string;
+	updated_at: string;
+	workshop?: { slug: string; name: string; visibility: Visibility };
+	photos?: AssetPhoto[];
+	stock?: StockMovement[];
+	can_edit: boolean;
+	can_delete: boolean;
+};
+
+export type AssetList = {
+	assets: Asset[];
+	counts: Partial<Record<import('#lib/assets.js').AssetKind, number>>;
+	page: number;
+	per_page: number;
+	total: number;
+	can_add: boolean;
+};
