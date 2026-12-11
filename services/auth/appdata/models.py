@@ -1,0 +1,131 @@
+"""
+Mirrors of the Go API's tables (services/api/db/migrations).
+`managed = False`: Django never creates or alters them. The checks in
+checks.py compare these fields with the live schema and the a09f_admin
+grants, so a Go migration that changes a table shows up as a failed check.
+"""
+
+from django.db import models
+
+# What staff may change in Django Admin: only columns with no side effects in
+# the Go API. The database grants a09f_admin UPDATE on exactly these columns
+# (goose migration 00007); everything else is refused there too.
+EDITABLE = {
+    "workshops": ("name", "description", "visibility"),
+    "profiles": ("display_name", "handle", "bio"),
+}
+# Set on every edit, so the Go API and the site see when it changed.
+TOUCHED = "updated_at"
+
+ROLES = [("owner", "Owner"), ("admin", "Admin"), ("member", "Member"), ("viewer", "Viewer")]
+VISIBILITY = [("private", "Private"), ("members", "a09f members"), ("public", "Public")]
+INVITATION_STATUS = [
+    ("pending", "Pending"),
+    ("accepted", "Accepted"),
+    ("declined", "Declined"),
+    ("revoked", "Cancelled"),
+]
+
+
+class Profile(models.Model):
+    user_id = models.BigIntegerField(primary_key=True, help_text="Same id as the account in Users.")
+    handle = models.TextField(unique=True)
+    display_name = models.TextField(blank=True)
+    bio = models.TextField(blank=True)
+    email = models.TextField(blank=True)
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+    last_seen_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = "profiles"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.display_name} (@{self.handle})" if self.display_name else f"@{self.handle}"
+
+
+class Workshop(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    slug = models.TextField(unique=True)
+    name = models.TextField()
+    description = models.TextField(blank=True)
+    visibility = models.TextField(choices=VISIBILITY)
+    created_by = models.ForeignKey(Profile, models.DO_NOTHING, db_column="created_by", related_name="+")
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+    logo_key = models.TextField(null=True, blank=True)
+
+    class Meta:
+        managed = False
+        db_table = "workshops"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name
+
+
+class WorkshopMember(models.Model):
+    pk = models.CompositePrimaryKey("workshop_id", "user_id")
+    workshop = models.ForeignKey(Workshop, models.DO_NOTHING, related_name="members")
+    user = models.ForeignKey(Profile, models.DO_NOTHING, related_name="memberships")
+    role = models.TextField(choices=ROLES)
+    invited_by = models.ForeignKey(Profile, models.DO_NOTHING, null=True, db_column="invited_by", related_name="+")
+    joined_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = "workshop_members"
+
+
+class WorkshopInvitation(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    workshop = models.ForeignKey(Workshop, models.DO_NOTHING, related_name="invitations")
+    email = models.TextField()
+    role = models.TextField(choices=ROLES)
+    invited_by = models.ForeignKey(Profile, models.DO_NOTHING, db_column="invited_by", related_name="+")
+    status = models.TextField(choices=INVITATION_STATUS)
+    created_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    responded_at = models.DateTimeField(null=True)
+
+    class Meta:
+        managed = False
+        db_table = "workshop_invitations"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.email} → {self.workshop_id}"
+
+
+class Notification(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    recipient = models.ForeignKey(Profile, models.DO_NOTHING, related_name="notifications")
+    kind = models.TextField()
+    actor = models.ForeignKey(Profile, models.DO_NOTHING, null=True, related_name="+")
+    item_id = models.BigIntegerField()
+    secondary_item_id = models.BigIntegerField()
+    data = models.JSONField()
+    created_at = models.DateTimeField()
+    read_at = models.DateTimeField(null=True)
+
+    class Meta:
+        managed = False
+        db_table = "notifications"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.kind} for {self.recipient_id}"
+
+
+class NotificationPreference(models.Model):
+    pk = models.CompositePrimaryKey("user_id", "kind", "channel")
+    user = models.ForeignKey(Profile, models.DO_NOTHING, related_name="notification_preferences")
+    kind = models.TextField()
+    channel = models.TextField()
+    enabled = models.BooleanField()
+
+    class Meta:
+        managed = False
+        db_table = "notification_preferences"

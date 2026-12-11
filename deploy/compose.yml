@@ -18,6 +18,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       A09F_AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-a09f_auth}
       A09F_API_DB_PASSWORD: ${API_DB_PASSWORD:-a09f_api}
+      A09F_ADMIN_DB_PASSWORD: ${ADMIN_DB_PASSWORD:-a09f_admin}
     ports:
       - "5433:5432"
     volumes:

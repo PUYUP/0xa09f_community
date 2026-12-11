@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "allauth.headless",
     "allauth.usersessions",
     "accounts",
+    "appdata",
 ]
 
 MIDDLEWARE = [
@@ -99,8 +100,22 @@ DATABASES = {
         "PASSWORD": env("DB_PASSWORD", "a09f_auth" if DEBUG else None),
         "OPTIONS": {"options": "-c search_path=auth"},
         "CONN_MAX_AGE": 60,
-    }
+    },
+    # The Go API's tables, for Django Admin (appdata), through the a09f_admin
+    # role: reads everything, may update only the columns that are safe to
+    # edit. See config/routers.py and services/api/db/migrations/00007.
+    "app": {
+        "ENGINE": "django.db.backends.postgresql",
+        "HOST": env("DB_HOST", "localhost"),
+        "PORT": env("DB_PORT", "5433"),
+        "NAME": env("DB_NAME", "a09f"),
+        "USER": env("ADMIN_DB_USER", "a09f_admin"),
+        "PASSWORD": env("ADMIN_DB_PASSWORD", "a09f_admin" if DEBUG else None),
+        "OPTIONS": {"options": "-c search_path=app"},
+        "CONN_MAX_AGE": 60,
+    },
 }
+DATABASE_ROUTERS = ["config.routers.AppDataRouter"]
 
 AUTH_USER_MODEL = "accounts.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

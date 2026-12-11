@@ -23,6 +23,10 @@ setup: ## First run: .env files, JWT keys, deps, infra, migrations
 infra-up: ## Start Postgres, S3 storage, Mailpit
 	$(COMPOSE) up -d --wait postgres mailpit storage
 
+admin-role: ## Create/refresh the read-only a09f_admin role on an existing Postgres volume
+	set -a; [ -f .env ] && . ./.env; set +a; \
+	$(COMPOSE) exec -T -e A09F_ADMIN_DB_PASSWORD="$${ADMIN_DB_PASSWORD:-a09f_admin}" postgres sh /docker-entrypoint-initdb.d/02-admin-role.sh
+
 infra-down: ## Stop infra (data volumes are kept)
 	$(COMPOSE) down
 
@@ -46,6 +50,8 @@ sqlc: ## Regenerate typed Go queries from db/queries/*.sql
 check: ## Static checks and unit tests for all three apps
 	cd services/api && go vet ./... && go test ./...
 	$(DJANGO) check
+	$(DJANGO) check --database app  # Django Admin models match the Go schema
+	python3 scripts/check_reserved_handles.py
 	cd apps/web && npm run check
 
 smoke: ## End-to-end checks (needs auth, api, web and infra running)
@@ -63,4 +69,4 @@ smoke: ## End-to-end checks (needs auth, api, web and infra running)
 superuser: ## Create a Django Admin account
 	$(DJANGO) createsuperuser
 
-.PHONY: help setup infra-up infra-down auth api web migrate sqlc check smoke superuser
+.PHONY: help setup infra-up infra-down admin-role auth api web migrate sqlc check smoke superuser
