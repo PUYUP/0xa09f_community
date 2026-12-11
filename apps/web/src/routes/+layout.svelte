@@ -28,8 +28,29 @@
 		{ value: 'dark', label: 'Dark', icon: Icon.ThemeDark },
 		{ value: 'system', label: 'System', icon: Icon.ThemeSystem }
 	] as const;
+	const currentTheme = $derived(THEME_OPTIONS.find((o) => o.value === theme) ?? THEME_OPTIONS[2]);
+	let themeMenu = $state<HTMLDetailsElement>();
+	// Close the drop-up on a click outside it or on Escape (back to its button).
+	$effect(() => {
+		const onClick = (e: MouseEvent) => {
+			if (themeMenu?.open && !themeMenu.contains(e.target as Node)) themeMenu.open = false;
+		};
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === 'Escape' && themeMenu?.open) {
+				themeMenu.open = false;
+				themeMenu.querySelector('summary')?.focus();
+			}
+		};
+		document.addEventListener('click', onClick);
+		document.addEventListener('keydown', onKey);
+		return () => {
+			document.removeEventListener('click', onClick);
+			document.removeEventListener('keydown', onKey);
+		};
+	});
 	const chooseTheme = ({ formData }: { formData: FormData }) => {
 		const next = formData.get('theme');
+		if (themeMenu) themeMenu.open = false;
 		if (isTheme(next)) {
 			theme = next;
 			document.documentElement.classList.remove('light', 'dark', 'system');
@@ -189,23 +210,38 @@
 				<span>© a09f</span>
 				<a href="/terms" class="hover:text-foreground inline-flex items-center gap-1.5 underline"><Icon.Terms class="size-4" aria-hidden="true" />Terms</a>
 			</nav>
-			<form method="POST" action="/theme" use:enhance={chooseTheme} class="flex items-center gap-2">
+			<!-- Theme: a small drop-up, since it is rarely changed. <details> opens
+			     and closes without JavaScript; with it, the menu also closes after a
+			     choice, on a click outside or on Escape. -->
+			<form method="POST" action="/theme" use:enhance={chooseTheme}>
 				<input type="hidden" name="back" value={page.url.pathname + page.url.search} />
-				<div class="bg-muted inline-flex rounded-lg p-1" role="group" aria-label="Theme">
-					{#each THEME_OPTIONS as opt (opt.value)}
-						<button
-							type="submit"
-							name="theme"
-							value={opt.value}
-							aria-pressed={theme === opt.value}
-							class="inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors {theme === opt.value
-								? 'bg-background text-foreground shadow-sm'
-								: 'text-muted-foreground hover:text-foreground'}"
-						>
-							<opt.icon class="size-4" aria-hidden="true" />{opt.label}
-						</button>
-					{/each}
-				</div>
+				<details bind:this={themeMenu} class="group relative">
+					<summary
+						class="hover:bg-muted hover:text-foreground inline-flex h-10 cursor-pointer list-none items-center gap-1.5 rounded-md border px-3 text-sm font-medium select-none [&::-webkit-details-marker]:hidden"
+					>
+						<currentTheme.icon class="size-4" aria-hidden="true" />
+						<span class="sr-only">Theme:</span>
+						{currentTheme.label}
+						<Icon.ExpandUp class="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+					</summary>
+					<div class="bg-popover text-popover-foreground absolute right-0 bottom-full z-50 mb-2 min-w-44 rounded-lg border p-1 shadow-md" role="group" aria-label="Theme">
+						{#each THEME_OPTIONS as opt (opt.value)}
+							<button
+								type="submit"
+								name="theme"
+								value={opt.value}
+								aria-pressed={theme === opt.value}
+								class="hover:bg-accent hover:text-accent-foreground flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm {theme === opt.value
+									? 'text-foreground font-medium'
+									: 'text-muted-foreground'}"
+							>
+								<opt.icon class="size-4" aria-hidden="true" />
+								<span class="flex-1">{opt.label}</span>
+								{#if theme === opt.value}<Icon.Accept class="size-4" aria-hidden="true" />{/if}
+							</button>
+						{/each}
+					</div>
+				</details>
 			</form>
 		</div>
 	</footer>

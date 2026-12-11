@@ -55,3 +55,4 @@ export { default as ClearSearch } from '@lucide/svelte/icons/search-x';
 export { default as ThemeLight } from '@lucide/svelte/icons/sun';
 export { default as ThemeDark } from '@lucide/svelte/icons/moon';
 export { default as ThemeSystem } from '@lucide/svelte/icons/monitor';
+export { default as ExpandUp } from '@lucide/svelte/icons/chevron-up';
