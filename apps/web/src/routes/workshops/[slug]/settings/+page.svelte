@@ -10,6 +10,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import RequiredNote from '#lib/components/required-note.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { VISIBILITY } from '#lib/workshop-roles.js';
 	import type { PageProps } from './$types';
@@ -45,15 +46,16 @@
 		</Card.Header>
 		<Card.Content>
 			<form method="POST" action="?/update" use:enhance={() => async ({ update }) => update({ reset: false })} class="space-y-5">
+				<RequiredNote />
 				{#if form?.update && form?.error}
 					<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>
 				{/if}
 				<div class="space-y-2">
-					<Label for="name" class="text-base">Name</Label>
+					<Label for="name" class="text-base" required>Name</Label>
 					<Input id="name" name="name" maxlength={80} required value={w.name} class="h-12 text-lg" />
 				</div>
 				<div class="space-y-2">
-					<Label for="description" class="text-base">Description</Label>
+					<Label for="description" class="text-base" optional>Description</Label>
 					<Textarea id="description" name="description" maxlength={2000} rows={4} value={w.description} class="text-base" />
 				</div>
 				<fieldset class="space-y-2">

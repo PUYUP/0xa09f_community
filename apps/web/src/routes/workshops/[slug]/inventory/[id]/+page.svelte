@@ -115,11 +115,11 @@
 {#snippet unitFields(id: number, u: { label: string; serial: string; condition: string; condition_note: string } | undefined, askWhich: boolean)}
 	<div class="grid gap-3 {askWhich ? 'sm:grid-cols-2' : ''}">
 		{#if askWhich}
-			<div class="space-y-1"><Label for={`unit-label-${id}`} class="text-sm">Which one? <span class="text-muted-foreground font-normal">(optional)</span></Label><Input id={`unit-label-${id}`} name="label" maxlength={60} value={u?.label ?? ''} defaultValue={u?.label ?? ''} placeholder="Bench, Field bag, Shelf" class="h-10 text-base" /></div>
+			<div class="space-y-1"><Label for={`unit-label-${id}`} class="text-sm" optional>Which one?</Label><Input id={`unit-label-${id}`} name="label" maxlength={60} value={u?.label ?? ''} defaultValue={u?.label ?? ''} placeholder="Bench, Field bag, Shelf" class="h-10 text-base" /></div>
 		{:else}
 			<input type="hidden" name="label" value={u?.label ?? ''} />
 		{/if}
-		<div class="space-y-1"><Label for={`unit-serial-${id}`} class="text-sm">Serial number</Label><Input id={`unit-serial-${id}`} name="serial" maxlength={80} value={u?.serial ?? ''} defaultValue={u?.serial ?? ''} class="h-10 text-base" /></div>
+		<div class="space-y-1"><Label for={`unit-serial-${id}`} class="text-sm" optional>Serial number</Label><Input id={`unit-serial-${id}`} name="serial" maxlength={80} value={u?.serial ?? ''} defaultValue={u?.serial ?? ''} class="h-10 text-base" /></div>
 	</div>
 	<div class="space-y-1">
 		<Label for={`unit-condition-${id}`} class="text-sm">Condition</Label>
@@ -128,7 +128,7 @@
 		</select>
 	</div>
 	<div class="space-y-1">
-		<Label for={`unit-note-${id}`} class="text-sm">Note on its condition <span class="text-muted-foreground font-normal">(optional)</span></Label>
+		<Label for={`unit-note-${id}`} class="text-sm" optional>Note on its condition</Label>
 		<textarea id={`unit-note-${id}`} name="condition_note" rows="1" maxlength="500" placeholder="CH2 noisy, trigger fine" value={u?.condition_note ?? ''} defaultValue={u?.condition_note ?? ''} oninput={(e) => grow(e.currentTarget)} class="border-input focus-visible:ring-ring/50 w-full resize-none overflow-hidden rounded-md border bg-transparent px-3 py-2 text-base focus-visible:ring-3 focus-visible:outline-none"></textarea>
 	</div>
 {/snippet}
@@ -345,7 +345,7 @@
 								</div>
 							</div>
 							<div class="space-y-1.5">
-								<Label for="reason" class="text-sm">Why <span class="text-muted-foreground font-normal">(optional)</span></Label>
+								<Label for="reason" class="text-sm" optional>Why</Label>
 								<textarea
 									id="reason"
 									name="reason"

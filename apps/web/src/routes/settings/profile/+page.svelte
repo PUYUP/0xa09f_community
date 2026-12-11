@@ -7,6 +7,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import RequiredNote from '#lib/components/required-note.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -36,8 +37,9 @@
 	{/if}
 
 	<form method="POST" use:enhance={() => async ({ update }) => update({ reset: false })} class="space-y-6 rounded-lg border p-4 sm:p-6">
+		<RequiredNote />
 		<div class="space-y-2">
-			<Label for="display_name" class="text-base">Name</Label>
+			<Label for="display_name" class="text-base" optional>Name</Label>
 			<Input
 				id="display_name"
 				name="display_name"
@@ -55,7 +57,7 @@
 		</div>
 
 		<div class="space-y-2">
-			<Label for="handle" class="text-base">Handle</Label>
+			<Label for="handle" class="text-base" required>Handle</Label>
 			<div class="flex items-center">
 				<span class="border-input bg-muted text-muted-foreground flex h-11 items-center rounded-l-md border border-r-0 px-3 text-base" aria-hidden="true">@</span>
 				<Input
@@ -79,7 +81,7 @@
 		</div>
 
 		<div class="space-y-2">
-			<Label for="bio" class="text-base">About you</Label>
+			<Label for="bio" class="text-base" optional>About you</Label>
 			<Textarea
 				id="bio"
 				name="bio"
@@ -92,7 +94,7 @@
 				class="text-base"
 			/>
 			<p id="bio-help" class={['flex justify-between gap-4 text-base', errorFor('bio') ? 'text-destructive' : 'text-muted-foreground']}>
-				<span>{errorFor('bio') || 'Optional.'}</span>
+				<span>{errorFor('bio') || 'A line or two about your bench.'}</span>
 				<span class="tabular-nums">{bio.length}/{BIO_MAX}</span>
 			</p>
 		</div>

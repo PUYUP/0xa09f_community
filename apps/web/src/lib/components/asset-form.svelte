@@ -14,6 +14,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import RequiredNote from '#lib/components/required-note.svelte';
 	import { CONDITIONS, conditionOf, KINDS, STATUSES, type AssetKind } from '#lib/assets.js';
 	import type { Asset } from '#lib/server/api.js';
 
@@ -83,6 +84,7 @@
 </script>
 
 <form method="POST" action="?/save" use:enhance={() => async ({ update }) => update({ reset: false })} class="space-y-6">
+	<RequiredNote />
 	{#if error}
 		<Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
 	{/if}
@@ -105,21 +107,21 @@
 	{/if}
 
 	<div class="space-y-2">
-		<Label for="name" class="text-base">Name</Label>
+		<Label for="name" class="text-base" required>Name</Label>
 		<Input id="name" name="name" required maxlength={120} value={v('name')} placeholder={kind === 'part' ? 'Capacitor 47µF 400V' : kind === 'tool' ? 'Oscilloscope' : 'Valve radio'} class="h-11 text-base" />
 	</div>
 
 	<div class="grid gap-4 sm:grid-cols-3">
 		<div class="space-y-2">
-			<Label for="brand" class="text-base">Brand</Label>
+			<Label for="brand" class="text-base" optional>Brand</Label>
 			<Input id="brand" name="brand" maxlength={80} value={v('brand')} placeholder={kind === 'tool' ? 'Tektronix' : 'Grundig'} class="h-11 text-base" />
 		</div>
 		<div class="space-y-2">
-			<Label for="model" class="text-base">Model</Label>
+			<Label for="model" class="text-base" optional>Model</Label>
 			<Input id="model" name="model" maxlength={80} value={v('model')} placeholder={kind === 'tool' ? '465' : '5040 W/3D'} class="h-11 text-base" />
 		</div>
 		<div class="space-y-2">
-			<Label for="year" class="text-base">Year</Label>
+			<Label for="year" class="text-base" optional>Year</Label>
 			<Input id="year" name="year" type="number" min={1800} max={thisYear + 1} value={v('year')} placeholder="1957" class="h-11 text-base" />
 		</div>
 	</div>
@@ -147,14 +149,14 @@
 						<div class="grid gap-3 {units.length > 1 ? 'sm:grid-cols-2' : ''}">
 							{#if units.length > 1}
 								<div class="space-y-1.5">
-									<Label for={`new-unit-label-${u.key}`} class="text-sm">Which one? <span class="text-muted-foreground font-normal">(optional)</span></Label>
+									<Label for={`new-unit-label-${u.key}`} class="text-sm" optional>Which one?</Label>
 									<Input id={`new-unit-label-${u.key}`} name="unit_label" maxlength={60} bind:value={u.label} placeholder="Bench, Field bag, Shelf" class="h-10 text-base" />
 								</div>
 							{:else}
 								<input type="hidden" name="unit_label" value={u.label} />
 							{/if}
 							<div class="space-y-1.5">
-								<Label for={`new-unit-serial-${u.key}`} class="text-sm">Serial number</Label>
+								<Label for={`new-unit-serial-${u.key}`} class="text-sm" optional>Serial number</Label>
 								<Input id={`new-unit-serial-${u.key}`} name="unit_serial" maxlength={80} bind:value={u.serial} class="h-10 text-base" />
 							</div>
 						</div>
@@ -165,7 +167,7 @@
 							</select>
 						</div>
 						<div class="space-y-1.5">
-							<Label for={`new-unit-note-${u.key}`} class="text-sm">Note on its condition <span class="text-muted-foreground font-normal">(optional)</span></Label>
+							<Label for={`new-unit-note-${u.key}`} class="text-sm" optional>Note on its condition</Label>
 							<textarea
 								id={`new-unit-note-${u.key}`}
 								name="unit_note"
@@ -205,7 +207,7 @@
 	<div class="grid gap-4 sm:grid-cols-2">
 		{#if kind !== 'tool'}
 			<div class="space-y-2">
-				<Label for="serial" class="text-base">Serial number</Label>
+				<Label for="serial" class="text-base" optional>Serial number</Label>
 				<Input id="serial" name="serial" maxlength={80} value={v('serial')} class="h-11 text-base" />
 			</div>
 		{/if}
@@ -232,28 +234,28 @@
 		<fieldset id="owner" class="bg-muted/40 scroll-mt-24 space-y-4 rounded-lg border p-4">
 			<legend class="sr-only">Device owner</legend>
 			<div class="space-y-1">
-				<p class="flex items-center gap-2 text-base font-semibold" aria-hidden="true"><Icon.Person class="size-5" />Device owner <span class="text-muted-foreground font-normal">(optional)</span></p>
+				<p class="flex items-center gap-2 text-base font-semibold" aria-hidden="true"><Icon.Person class="size-5" />Device owner</p>
 				<p class="text-muted-foreground flex items-start gap-1.5 text-sm"><Icon.Private class="mt-0.5 size-4 shrink-0" aria-hidden="true" />Only people in this workshop can see this. Visitors never do.</p>
 			</div>
 			<div class="grid gap-4 sm:grid-cols-2">
 				<div class="space-y-2">
-					<Label for="owner_name" class="text-base">Name</Label>
+					<Label for="owner_name" class="text-base" optional>Name</Label>
 					<Input id="owner_name" name="owner_name" maxlength={120} autocomplete="off" value={ov('name')} placeholder="Who it belongs to" class="bg-background h-11 text-base" />
 				</div>
 				<div class="space-y-2">
-					<Label for="owner_contact" class="text-base">Contact</Label>
+					<Label for="owner_contact" class="text-base" optional>Contact</Label>
 					<Input id="owner_contact" name="owner_contact" maxlength={200} autocomplete="off" value={ov('contact')} placeholder="Phone or email" class="bg-background h-11 text-base" />
 				</div>
 			</div>
 			<div class="space-y-2">
-				<Label for="owner_address" class="text-base">Address</Label>
+				<Label for="owner_address" class="text-base" optional>Address</Label>
 				<Textarea id="owner_address" name="owner_address" rows={2} maxlength={500} autocomplete="off" value={ov('address')} placeholder="Where to return it" class="bg-background text-base" />
 			</div>
 		</fieldset>
 	{/if}
 
 	<div class="space-y-2">
-		<Label for="notes" class="text-base">Notes</Label>
+		<Label for="notes" class="text-base" optional>Notes</Label>
 		<Textarea id="notes" name="notes" rows={5} maxlength={5000} value={v('notes')} placeholder={kind === 'device' ? 'Its story, the fault, what you have tried…' : 'Anything worth knowing'} class="text-base" />
 	</div>
 

@@ -7,6 +7,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import RequiredNote from '#lib/components/required-note.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { VISIBILITY } from '#lib/workshop-roles.js';
 	import { pendingSubmit } from '#lib/forms.svelte.js';
@@ -34,19 +35,18 @@
 	<Card.Root>
 		<Card.Content>
 			<form method="POST" use:enhance={sending.submit} class="space-y-6">
+				<RequiredNote />
 				{#if form?.error}
 					<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>
 				{/if}
 
 				<div class="space-y-2">
-					<Label for="name" class="text-base">Name</Label>
+					<Label for="name" class="text-base" required>Name</Label>
 					<Input id="name" name="name" maxlength={80} required value={form?.name ?? ''} class="h-12 text-lg" />
 				</div>
 
 				<div class="space-y-2">
-					<Label for="description" class="text-base">
-						Description <span class="text-muted-foreground font-normal">(optional)</span>
-					</Label>
+					<Label for="description" class="text-base" optional>Description</Label>
 					<Textarea
 						id="description"
 						name="description"
