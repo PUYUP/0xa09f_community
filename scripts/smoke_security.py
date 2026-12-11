@@ -7,6 +7,7 @@ Security fixes from the audit stay fixed:
   - racing a removal against an ownership transfer never leaves a workshop
     without exactly one owner (roles are decided on locked rows)
   - one person can only send so many invitation emails an hour
+  - SQL injection payloads are data, never SQL; NUL characters get a 400
   python3 scripts/smoke_security.py
 """
 
@@ -88,6 +89,30 @@ for i, b in enumerate(members):
     if len(owners) != 1:
         broken.append((slug, results, roles))
 check("transfer racing a removal always leaves exactly one owner (6 races)", not broken, broken)
+
+# --- SQL injection ---------------------------------------------------------------------------
+import json as _json
+import urllib.parse as _up
+inj = Member("sqlicheck")
+st, w = inj.api("POST", "/v1/workshops", {"name": "Injection check", "description": "", "visibility": "public"})
+st, base = call("GET", API + "/v1/discover/workshops")
+bad = []
+for p in ["' OR '1'='1", "') OR ('1'='1", "1' AND pg_sleep(3)--", "' UNION SELECT NULL--", "'; DROP TABLE workshops;--"]:
+    st, r = call("GET", API + "/v1/discover/workshops?q=" + _up.quote(p, safe=""))
+    if st != 200 or r["total"] > base["total"]:
+        bad.append(("discover", p, st))
+    for path in ("/v1/profiles/", "/v1/workshops/"):
+        st, r = call("GET", API + path + _up.quote(p, safe=""))
+        if st != 404:
+            bad.append((path, p, st))
+check("SQL injection payloads in search, handles and slugs change nothing", not bad, bad)
+inj.api("PATCH", f"/v1/workshops/{w['slug']}", {"name": "x' OR '1'='1", "description": "'; DROP TABLE workshops;--", "visibility": "public"})
+st, r = call("GET", API + f"/v1/workshops/{w['slug']}")
+check("...and stored as plain text, never run", r.get("name") == "x' OR '1'='1" and r.get("description") == "'; DROP TABLE workshops;--", r)
+st, _ = call("GET", API + "/v1/profiles/x%00y")
+st2, r2 = inj.api("PATCH", f"/v1/workshops/{w['slug']}", {"name": "a\u0000b", "description": "", "visibility": "public"})
+st3, _, _ = anon.get("/u/x%00y")
+check("a NUL character is refused with 400 (API path, API field, web page), not a 500", (st, st2, st3) == (400, 400, 400), (st, st2, st3))
 
 # --- invitation rate limit ------------------------------------------------------------------
 spammer = Member("invitelimit")

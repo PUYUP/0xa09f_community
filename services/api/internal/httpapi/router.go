@@ -6,6 +6,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -39,7 +40,7 @@ func New(pool *pgxpool.Pool, verifier *authn.Verifier, jobsClient *jobs.Client, 
 
 func (s *Server) Router() *gin.Engine {
 	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery(), limitBody(maxRequestBody))
+	r.Use(gin.Logger(), gin.Recovery(), limitBody(maxRequestBody), refuseNUL())
 	r.HandleMethodNotAllowed = true
 	// No proxy is trusted for the client address: X-Forwarded-For from a
 	// client cannot spoof c.ClientIP() (today only used in logs).
@@ -113,6 +114,20 @@ func limitBody(n int64) gin.HandlerFunc {
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, n)
+		c.Next()
+	}
+}
+
+// refuseNUL answers 400 when the path or query string contains a NUL
+// character. PostgreSQL cannot store NUL in text, so such a value would only
+// end as a database error (500); it is never valid input here.
+func refuseNUL() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if strings.ContainsRune(c.Request.URL.Path, 0) || strings.Contains(c.Request.URL.RawQuery, "%00") ||
+			strings.ContainsRune(c.Request.URL.RawQuery, 0) {
+			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "message": "The address contains characters that are not allowed."})
+			return
+		}
 		c.Next()
 	}
 }

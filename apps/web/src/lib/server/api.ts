@@ -61,9 +61,9 @@ export async function tryApi<T>(
 	}
 }
 
-/** For load functions: API 404/403 become the matching error page. */
+/** For load functions: API 400/403/404 become the matching error page. */
 export function rethrowAsPageError(err: unknown): never {
-	if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+	if (err instanceof ApiError && (err.status === 404 || err.status === 403 || err.status === 400)) {
 		error(err.status, err.body?.message ?? 'Not found');
 	}
 	throw err;

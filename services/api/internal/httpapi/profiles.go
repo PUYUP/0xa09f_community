@@ -179,6 +179,8 @@ func (in *profileInput) clean() (field, msg string) {
 		return "handle", "A handle is 3 to 30 characters: lowercase letters, numbers and underscores."
 	case reservedHandles[in.Handle]:
 		return "handle", "That handle is reserved. Please choose another."
+	case strings.ContainsRune(in.Bio, 0):
+		return "bio", "Your bio contains characters that cannot be stored."
 	case len([]rune(in.Bio)) > 300:
 		return "bio", "Your bio can be at most 300 characters."
 	}

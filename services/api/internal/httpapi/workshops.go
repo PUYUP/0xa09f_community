@@ -119,6 +119,8 @@ func (in *workshopInput) clean() (msg string) {
 		in.Visibility = string(workshop.Private)
 	}
 	switch {
+	case strings.ContainsRune(in.Name, 0) || strings.ContainsRune(in.Description, 0):
+		return "The name or description contains characters that cannot be stored."
 	case in.Name == "":
 		return "Please give the workshop a name."
 	case len([]rune(in.Name)) > 80:

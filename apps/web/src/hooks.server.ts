@@ -14,6 +14,17 @@ if (!import.meta.env.DEV && (INTERNAL_SECRET === 'dev-internal-secret' || INTERN
 const REFRESH_MARGIN_SECONDS = 30;
 
 export const handle: Handle = async ({ event, resolve }) => {
+	// A NUL character is never valid in an address (and the database cannot
+	// store it): answer 400 straight away instead of failing further down.
+	if (/%00|\u0000/i.test(event.url.pathname + event.url.search)) {
+		return withSecurityHeaders(
+			new Response('Bad request: the address contains characters that are not allowed.', {
+				status: 400,
+				headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+			}),
+			event.url
+		);
+	}
 	event.locals.theme = readTheme(event.cookies);
 	const { access, refresh } = readTokens(event.cookies);
 
