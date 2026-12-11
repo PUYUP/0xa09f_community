@@ -65,6 +65,7 @@ smoke: ## End-to-end checks (needs auth, api, web and infra running)
 	$(PY) scripts/smoke_profiles.py
 	$(PY) scripts/smoke_discover.py
 	$(PY) scripts/smoke_search.py
+	$(PY) scripts/smoke_seo.py
 
 superuser: ## Create a Django Admin account
 	$(DJANGO) createsuperuser

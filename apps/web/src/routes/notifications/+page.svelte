@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
@@ -51,7 +52,7 @@
 	];
 </script>
 
-<svelte:head><title>Notifications · a09f</title></svelte:head>
+<Seo title="Notifications" description="Your notifications on a09f." noindex />
 
 <div class="space-y-6">
 	<div class="flex flex-wrap items-center justify-between gap-4">

@@ -18,6 +18,12 @@ export const variables = defineEnvVars({
 	INTERNAL_SECRET: {
 		description: 'Shared secret sent to the auth service as X-A09f-Internal'
 	},
+	SITE_URL: {
+		public: true,
+		schema: (value) => (value ? baseUrl(value) : ''),
+		description:
+			'Public address of the site, for canonical links, Open Graph and the sitemap (e.g. https://a09f.com). Empty: the address the request came in on.'
+	},
 	GOOGLE_CLIENT_ID: {
 		public: true,
 		schema: (value) => value ?? '',

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
 	import { enhance } from '$app/forms';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -16,7 +17,7 @@
 	const chosen = $derived(form?.visibility ?? 'private');
 </script>
 
-<svelte:head><title>New workshop · a09f</title></svelte:head>
+<Seo title="New workshop" description="Create a workshop on a09f." noindex />
 
 <div class="mx-auto max-w-2xl space-y-6">
 	<a href="/workshops" class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"

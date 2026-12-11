@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -15,7 +16,7 @@
 	const sending = pendingSubmit();
 </script>
 
-<svelte:head><title>Log in · a09f</title></svelte:head>
+<Seo title="Log in" description="Log in to a09f to keep your repair log books and workshops." noindex />
 
 <Card.Root class="mx-auto w-full max-w-md">
 	<Card.Header>

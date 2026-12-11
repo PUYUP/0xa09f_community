@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -21,7 +22,7 @@
 	const BIO_MAX = 300;
 </script>
 
-<svelte:head><title>Your profile · a09f</title></svelte:head>
+<Seo title="Your profile" description="Your name, handle and bio on a09f." noindex />
 
 <div class="max-w-2xl space-y-6">
 	<div class="space-y-2">

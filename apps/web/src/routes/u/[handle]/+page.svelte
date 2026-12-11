@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
+	import { page } from '$app/state';
+	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import WorkshopCard from '#lib/components/workshop-card.svelte';
@@ -17,9 +20,38 @@
 			.join('')
 	);
 	const joined = $derived(new Date(p.joined_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }));
+	const origin = $derived(siteOrigin(page.url.origin));
 </script>
 
-<svelte:head><title>{name} · a09f</title></svelte:head>
+<!-- A profile with only a random @handle on it is a thin page: kept out of results
+     (the sitemap leaves it out too, see services/api ListSitemapProfiles). -->
+<Seo
+	title={name}
+	description={p.bio ? summarize(p.bio) : `${name}${p.display_name ? ` (@${p.handle})` : ''} on a09f, the community for electronics hobbyists.`}
+	path={`/u/${p.handle}`}
+	type="profile"
+	noindex={!(p.display_name || p.bio || p.workshops.some((w) => w.visibility === 'public'))}
+	schema={[
+		{
+			'@type': 'ProfilePage',
+			url: `${origin}/u/${p.handle}`,
+			dateCreated: p.joined_at,
+			mainEntity: {
+				'@type': 'Person',
+				'@id': `${origin}/u/${p.handle}#person`,
+				name: p.display_name || `@${p.handle}`,
+				alternateName: `@${p.handle}`,
+				identifier: p.handle,
+				url: `${origin}/u/${p.handle}`,
+				...(p.bio ? { description: p.bio } : {})
+			}
+		},
+		breadcrumbs(origin, [
+			{ name: 'a09f', path: '/' },
+			{ name, path: `/u/${p.handle}` }
+		])
+	]}
+/>
 
 <div class="space-y-8">
 	<header class="space-y-4">

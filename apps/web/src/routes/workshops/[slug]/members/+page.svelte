@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
 	import { personName } from '#lib/people.js';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
@@ -29,7 +30,7 @@
 		'border-input bg-background h-11 rounded-md border px-3 text-base focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none';
 </script>
 
-<svelte:head><title>People · {w.name} · a09f</title></svelte:head>
+<Seo title={`People · ${w.name}`} description={`People of ${w.name} on a09f.`} noindex />
 
 <div class="space-y-8">
 	<section class="space-y-4" aria-label="Members">

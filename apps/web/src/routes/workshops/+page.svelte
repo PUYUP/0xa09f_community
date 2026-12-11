@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
 	import { personName } from '#lib/people.js';
 	import WorkshopCard from '#lib/components/workshop-card.svelte';
 	import WorkshopsHeader from '#lib/components/workshops-header.svelte';
@@ -16,7 +17,7 @@
 	const fmt = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 </script>
 
-<svelte:head><title>Workshops · a09f</title></svelte:head>
+<Seo title="My workshops" description="The workshops you are in on a09f." noindex />
 
 <div class="space-y-8">
 	<WorkshopsHeader signedIn />

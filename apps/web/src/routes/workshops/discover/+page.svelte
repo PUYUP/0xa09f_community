@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
+	import { page } from '$app/state';
+	import { breadcrumbs, siteOrigin } from '#lib/seo.js';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import WorkshopCard from '#lib/components/workshop-card.svelte';
@@ -15,9 +18,35 @@
 		const s = p.toString();
 		return s ? `/workshops/discover?${s}` : '/workshops/discover';
 	};
+	const origin = $derived(siteOrigin(page.url.origin));
 </script>
 
-<svelte:head><title>Discover workshops{data.page > 1 ? ` · page ${data.page}` : ''} · a09f</title></svelte:head>
+<!-- A search is a thin, endless variation of this page: kept out of results. -->
+<Seo
+	title={data.page > 1 ? `Discover workshops · page ${data.page}` : 'Discover workshops'}
+	description="Look around the workshops electronics hobbyists have opened to everyone: their benches, their projects and their repair log books."
+	path={data.page > 1 ? `/workshops/discover?page=${data.page}` : '/workshops/discover'}
+	noindex={Boolean(data.q)}
+	schema={[
+		{
+			'@type': 'CollectionPage',
+			name: 'Discover workshops',
+			url: `${origin}/workshops/discover`,
+			isPartOf: { '@id': `${origin}/#website` },
+			mainEntity: {
+				'@type': 'ItemList',
+				numberOfItems: data.total,
+				itemListElement: data.workshops.map((w, i) => ({
+					'@type': 'ListItem',
+					position: (data.page - 1) * data.per_page + i + 1,
+					url: `${origin}/workshops/${w.slug}`,
+					name: w.name
+				}))
+			}
+		},
+		breadcrumbs(origin, [{ name: 'a09f', path: '/' }, { name: 'Discover workshops', path: '/workshops/discover' }])
+	]}
+/>
 
 <div class="space-y-8">
 	<WorkshopsHeader signedIn={data.signedIn} />

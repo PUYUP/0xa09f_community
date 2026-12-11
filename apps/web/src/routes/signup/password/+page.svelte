@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -13,7 +14,7 @@
 	const sending = pendingSubmit();
 </script>
 
-<svelte:head><title>Choose a password · a09f</title></svelte:head>
+<Seo title="Choose a password" description="Choose a password for your a09f account." noindex />
 
 <Card.Root class="mx-auto w-full max-w-md">
 	<Card.Header>

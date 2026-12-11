@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
 	import LogoUploader from '#lib/components/logo-uploader.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
@@ -15,7 +16,7 @@
 	const w = $derived(data.workshop);
 </script>
 
-<svelte:head><title>Settings · {w.name} · a09f</title></svelte:head>
+<Seo title={`Settings · ${w.name}`} description={`Settings of ${w.name} on a09f.`} noindex />
 
 <div class="max-w-2xl space-y-8">
 	<Card.Root>

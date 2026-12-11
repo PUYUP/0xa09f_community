@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -9,7 +10,7 @@
 	let { data, form }: PageProps = $props();
 </script>
 
-<svelte:head><title>Email settings · a09f</title></svelte:head>
+<Seo title="Email settings" description="Choose which notifications a09f also sends by email." noindex />
 
 <div class="max-w-2xl space-y-6">
 	<a href="/notifications" class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />Notifications</a>

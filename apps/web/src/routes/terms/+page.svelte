@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
+	import { page } from '$app/state';
+	import { breadcrumbs, siteOrigin } from '#lib/seo.js';
 	import { TERMS_STATUS, TERMS_VERSION } from '#lib/terms.js';
 
 	const sections = [
@@ -12,12 +15,15 @@
 		{ id: 'ending', title: '8. Ending your account' },
 		{ id: 'changes', title: '9. Changes to these Terms' }
 	];
+	const origin = $derived(siteOrigin(page.url.origin));
 </script>
 
-<svelte:head>
-	<title>Terms · a09f</title>
-	<meta name="description" content="The rules for using a09f, including what happens to content when a workshop is deleted." />
-</svelte:head>
+<Seo
+	title="Terms"
+	description="The rules for using a09f, including what happens to content when a workshop is deleted."
+	type="article"
+	schema={[breadcrumbs(origin, [{ name: 'a09f', path: '/' }, { name: 'Terms', path: '/terms' }])]}
+/>
 
 <article class="mx-auto max-w-3xl space-y-8 text-lg leading-relaxed">
 	<header class="space-y-2">

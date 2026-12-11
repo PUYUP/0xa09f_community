@@ -607,6 +607,79 @@ func (q *Queries) ListMyWorkshops(ctx context.Context, arg ListMyWorkshopsParams
 	return items, nil
 }
 
+const listSitemapProfiles = `-- name: ListSitemapProfiles :many
+SELECT p.handle, p.updated_at FROM profiles p
+WHERE p.display_name <> '' OR p.bio <> ''
+   OR EXISTS (
+       SELECT 1 FROM workshop_members o JOIN workshops w ON w.id = o.workshop_id
+       WHERE o.user_id = p.user_id AND o.role = 'owner' AND w.visibility = 'public'
+   )
+ORDER BY p.updated_at DESC
+LIMIT 45000
+`
+
+type ListSitemapProfilesRow struct {
+	Handle    string    `json:"handle"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// Profiles with something on them: a name, a bio or a public workshop. The
+// rest (a random @handle and nothing else) are thin pages, marked noindex.
+func (q *Queries) ListSitemapProfiles(ctx context.Context) ([]ListSitemapProfilesRow, error) {
+	rows, err := q.db.Query(ctx, listSitemapProfiles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSitemapProfilesRow{}
+	for rows.Next() {
+		var i ListSitemapProfilesRow
+		if err := rows.Scan(&i.Handle, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSitemapWorkshops = `-- name: ListSitemapWorkshops :many
+
+SELECT slug, updated_at FROM workshops
+WHERE visibility = 'public'
+ORDER BY updated_at DESC
+LIMIT 45000
+`
+
+type ListSitemapWorkshopsRow struct {
+	Slug      string    `json:"slug"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ---- sitemap -------------------------------------------------------------------
+// Public workshops only: the pages search engines may index.
+func (q *Queries) ListSitemapWorkshops(ctx context.Context) ([]ListSitemapWorkshopsRow, error) {
+	rows, err := q.db.Query(ctx, listSitemapWorkshops)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSitemapWorkshopsRow{}
+	for rows.Next() {
+		var i ListSitemapWorkshopsRow
+		if err := rows.Scan(&i.Slug, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkshopInvitations = `-- name: ListWorkshopInvitations :many
 SELECT i.id, i.email, i.role, i.created_at, i.expires_at, p.handle AS invited_by_handle, p.display_name AS invited_by_name
 FROM workshop_invitations i

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
 	import { personName } from '#lib/people.js';
 	import InviteCard from '#lib/components/invite-card.svelte';
 	import { page } from '$app/state';
@@ -21,7 +22,7 @@
 	const fmt = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 </script>
 
-<svelte:head><title>Pending invitations · {w.name} · a09f</title></svelte:head>
+<Seo title={`Invitations · ${w.name}`} description={`Invitations of ${w.name} on a09f.`} noindex />
 
 <div class="space-y-8">
 	<InviteCard workshop={w} />

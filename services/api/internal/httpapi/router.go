@@ -50,6 +50,7 @@ func (s *Server) Router() *gin.Engine {
 	v1.GET("/workshops/:slug", s.getWorkshop)
 	v1.GET("/profiles/:handle", s.getPublicProfile)
 	v1.GET("/discover/workshops", s.discoverWorkshops)
+	v1.GET("/sitemap", s.sitemap)
 
 	authed := v1.Group("", authn.Required())
 	authed.GET("/me", s.getMe)

@@ -161,3 +161,24 @@ FROM workshops w
 WHERE (w.visibility = 'public' OR (w.visibility = 'members' AND sqlc.arg(signed_in)::boolean))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = sqlc.arg(viewer_id))
   AND (sqlc.arg(query)::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', sqlc.arg(query)::text));
+
+-- ---- sitemap -------------------------------------------------------------------
+
+-- name: ListSitemapWorkshops :many
+-- Public workshops only: the pages search engines may index.
+SELECT slug, updated_at FROM workshops
+WHERE visibility = 'public'
+ORDER BY updated_at DESC
+LIMIT 45000;
+
+-- name: ListSitemapProfiles :many
+-- Profiles with something on them: a name, a bio or a public workshop. The
+-- rest (a random @handle and nothing else) are thin pages, marked noindex.
+SELECT p.handle, p.updated_at FROM profiles p
+WHERE p.display_name <> '' OR p.bio <> ''
+   OR EXISTS (
+       SELECT 1 FROM workshop_members o JOIN workshops w ON w.id = o.workshop_id
+       WHERE o.user_id = p.user_id AND o.role = 'owner' AND w.visibility = 'public'
+   )
+ORDER BY p.updated_at DESC
+LIMIT 45000;

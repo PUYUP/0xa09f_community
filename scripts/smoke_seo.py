@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""
+SEO on every page: one title, description, canonical, robots, Open Graph,
+Twitter card and a valid JSON-LD graph; noindex where a page should stay out
+of search results; robots.txt and sitemap.xml; JSON-LD safe from injection.
+  python3 scripts/smoke_seo.py
+"""
+
+import html as htmllib
+import json
+import os
+import re
+import secrets
+import sys
+import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(__file__))
+from testkit import Browser, Member, check  # noqa: E402
+
+tag = secrets.token_hex(3)
+owner, other = Member("seoowner"), Member("seoother")
+owner.api("PATCH", "/v1/me", {"display_name": "Seo Owner", "handle": f"seo_{tag}", "bio": "Restores valve radios."})
+INJECT = '</script><script>alert(1)</script>'
+
+
+def make(name, visibility, description=""):
+    st, w = owner.api("POST", "/v1/workshops", {"name": name, "description": description, "visibility": visibility})
+    assert st == 201, (st, w)
+    return w["slug"]
+
+
+public = make(f"Seo Bench {tag}", "public", "Restoring a Grundig radio from 1957, one capacitor at a time.")
+private = make(f"Seo Private {tag}", "private")
+members = make(f"Seo Club {tag}", "members")
+evil = make(f"Evil {INJECT} {tag}"[:80], "public", f"Bio with {INJECT}")
+
+
+def head(page_html):
+    return page_html.split("</head>", 1)[0]
+
+
+def meta(h, attr, key):
+    return [htmllib.unescape(m) for m in re.findall(rf'<meta {attr}="{re.escape(key)}" content="([^"]*)"', h)]
+
+
+def seo(page_html, label):
+    """Check the shared tags; return (robots, canonical, graph)."""
+    h = head(page_html)
+    titles = re.findall(r"<title>(.*?)</title>", h, re.S)
+    canon = re.findall(r'<link rel="canonical" href="([^"]+)"', h)
+    robots = meta(h, "name", "robots")
+    scripts = re.findall(r'<script type="application/ld\+json">(.*?)</script>', h, re.S)
+    ok = (
+        len(titles) == 1 and titles[0].strip()
+        and len(meta(h, "name", "description")) == 1
+        and len(canon) == 1 and canon[0].startswith("http")
+        and len(robots) == 1
+        and len(meta(h, "property", "og:title")) == 1 and meta(h, "property", "og:image")[0].startswith("http")
+        and len(meta(h, "name", "twitter:card")) == 1
+        and len(scripts) == 1
+    )
+    graph = []
+    try:
+        data = json.loads(scripts[0]) if scripts else {}
+        graph = data.get("@graph", [])
+        ok = ok and data.get("@context") == "https://schema.org" and any(n.get("@type") == "Organization" and n.get("name") == "a09f" for n in graph)
+    except ValueError:
+        ok = False
+    check(f"{label}: title, description, canonical, robots, Open Graph, Twitter, JSON-LD", ok,
+          {"titles": len(titles), "canonical": canon, "robots": robots, "ld": len(scripts)})
+    return (robots[0] if robots else ""), (canon[0] if canon else ""), graph
+
+
+def types(graph):
+    return {n.get("@type") for n in graph}
+
+
+anon, ob, xb = Browser(), Browser(), Browser()
+ob.login(owner)
+xb.login(other)
+
+# --- public pages: indexed, with page-specific schema ---------------------------------
+st, _, h = anon.get("/")
+robots, canon, g = seo(h, "home")
+site = next((n for n in g if n.get("@type") == "WebSite"), {})
+check("home: indexed, WebSite with a search box for Discover", robots.startswith("index") and "discover?q={search_term_string}" in json.dumps(site), robots)
+
+st, _, h = anon.get("/workshops/discover")
+robots, canon, g = seo(h, "discover")
+check("discover: indexed, CollectionPage listing workshops, breadcrumbs", robots.startswith("index") and {"CollectionPage", "BreadcrumbList"} <= types(g), types(g))
+st, _, h = anon.get("/workshops/discover?page=2")
+robots, canon, g = seo(h, "discover page 2")
+check("discover page 2: its own canonical", canon.endswith("/workshops/discover?page=2"), canon)
+st, _, h = anon.get("/workshops/discover?q=radio")
+robots, canon, g = seo(h, "discover search")
+check("a search result page is noindex, canonical to Discover", robots.startswith("noindex") and canon.endswith("/workshops/discover"), (robots, canon))
+
+st, _, h = anon.get(f"/workshops/{public}")
+robots, canon, g = seo(h, "public workshop")
+ws = next((n for n in g if n.get("@type") == "Organization" and n.get("name", "").startswith("Seo Bench")), {})
+check("public workshop: indexed, described, Organization with founder, breadcrumbs",
+      robots.startswith("index") and "Grundig" in meta(head(h), "name", "description")[0]
+      and ws.get("founder", {}).get("url", "").endswith(f"/u/seo_{tag}") and "BreadcrumbList" in types(g), ws)
+check("public workshop: canonical ignores the query string", canon.endswith(f"/workshops/{public}"), canon)
+st, _, h = anon.get(f"/workshops/{public}?utm_source=x")
+check("...even when the link has tracking parameters", seo(h, "public workshop + utm")[1].endswith(f"/workshops/{public}"), st)
+
+st, _, h = anon.get(f"/u/seo_{tag}")
+robots, canon, g = seo(h, "profile")
+person = next((n.get("mainEntity", {}) for n in g if n.get("@type") == "ProfilePage"), {})
+check("profile with a name: indexed, ProfilePage → Person", robots.startswith("index") and person.get("name") == "Seo Owner" and person.get("alternateName") == f"@seo_{tag}", person)
+check("profile: no email anywhere in the page head", owner.email not in head(h), st)
+st, _, h = anon.get(f"/u/{other.handle}")
+robots, canon, g = seo(h, "thin profile")
+check("a profile with only a random @handle is noindex", robots.startswith("noindex"), robots)
+
+st, _, h = anon.get("/terms")
+robots, _, _ = seo(h, "terms")
+check("terms: indexed", robots.startswith("index"), robots)
+
+# --- pages that stay out of search results ------------------------------------------
+for path in ["/login", "/signup", "/reset-password", "/login/code"]:
+    st, _, h = anon.get(path)
+    robots, _, _ = seo(h, path)
+    check(f"{path}: noindex", robots.startswith("noindex"), robots)
+for path in ["/workshops", "/workshops/new", "/notifications", "/settings/profile", "/settings/notifications",
+             f"/workshops/{public}/members", f"/workshops/{public}/invitations", f"/workshops/{public}/settings"]:
+    st, _, h = ob.get(path)
+    robots, _, _ = seo(h, path)
+    check(f"{path} (signed in): noindex", st == 200 and robots.startswith("noindex"), (st, robots))
+st, _, h = ob.get(f"/workshops/{private}")
+check("private workshop (as its owner): noindex", seo(h, "private workshop")[0].startswith("noindex"), st)
+st, _, h = xb.get(f"/workshops/{members}")
+check("'a09f members' workshop: noindex", seo(h, "members workshop")[0].startswith("noindex"), st)
+st, _, h = anon.get(f"/workshops/no-such-{tag}")
+robots, _, _ = seo(h, "404 page")
+check("a missing page answers 404 and is noindex", st == 404 and robots.startswith("noindex"), (st, robots))
+
+# --- JSON-LD cannot be used to inject HTML ---------------------------------------------
+st, _, h = anon.get(f"/workshops/{evil}")
+scripts = re.findall(r'<script type="application/ld\+json">(.*?)</script>', head(h), re.S)
+check("a workshop named with </script> cannot break out of the JSON-LD", len(scripts) == 1 and "<script>alert(1)" not in head(h), len(scripts))
+names = [n.get("name", "") for n in json.loads(scripts[0])["@graph"]] if scripts else []
+check("...and the JSON-LD still holds the exact name", any(INJECT in n for n in names), names)
+
+# --- robots.txt and sitemap.xml ----------------------------------------------------------
+st, _, txt = anon.get("/robots.txt")
+check("robots.txt points to the sitemap and keeps private pages out", st == 200 and re.search(r"^Sitemap: https?://\S+/sitemap\.xml$", txt, re.M) and "Disallow: /settings/" in txt, txt[:200])
+st, _, x = anon.get("/sitemap.xml")
+locs = []
+try:
+    root = ET.fromstring(x)
+    locs = [e.text for e in root.iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
+except ET.ParseError as e:
+    print("sitemap parse error:", e)
+check("sitemap.xml is valid XML with the site's pages", st == 200 and any(l.endswith("/workshops/discover") for l in locs), len(locs))
+check("sitemap: public workshops and profiles with a name are in", any(l.endswith(f"/workshops/{public}") for l in locs) and any(l.endswith(f"/u/seo_{tag}") for l in locs), len(locs))
+check("sitemap: private, members-only workshops and thin profiles are not",
+      not any(l.endswith(f"/workshops/{private}") or l.endswith(f"/workshops/{members}") or l.endswith(f"/u/{other.handle}") for l in locs), len(locs))
+
+print("all seo checks passed")

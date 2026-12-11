@@ -2,6 +2,7 @@
   Forgot password: email -> code from email -> new password (logs in).
 -->
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -18,7 +19,7 @@
 	const sending = pendingSubmit();
 </script>
 
-<svelte:head><title>Reset your password · a09f</title></svelte:head>
+<Seo title="Reset your password" description="Reset the password of your a09f account with a code sent to your email." noindex />
 
 <Card.Root class="mx-auto w-full max-w-md">
 	<Card.Header>

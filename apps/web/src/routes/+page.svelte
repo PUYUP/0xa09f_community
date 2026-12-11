@@ -1,16 +1,36 @@
 <script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
+	import { page } from '$app/state';
+	import { SITE_DESCRIPTION, siteOrigin } from '#lib/seo.js';
 	import { personName } from '#lib/people.js';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+	const origin = $derived(siteOrigin(page.url.origin));
 </script>
 
-<svelte:head>
-	<title>a09f · Electronics repair &amp; restoration log books</title>
-	<meta name="description" content="Repair log books, teardown photos and a community for electronics hobbyists." />
-</svelte:head>
+<Seo
+	title="a09f · Electronics repair &amp; restoration log books"
+	description={SITE_DESCRIPTION}
+	schema={[
+		{
+			'@type': 'WebSite',
+			'@id': `${origin}/#website`,
+			name: 'a09f',
+			url: `${origin}/`,
+			description: SITE_DESCRIPTION,
+			publisher: { '@id': `${origin}/#organization` },
+			inLanguage: 'en',
+			potentialAction: {
+				'@type': 'SearchAction',
+				target: { '@type': 'EntryPoint', urlTemplate: `${origin}/workshops/discover?q={search_term_string}` },
+				'query-input': 'required name=search_term_string'
+			}
+		}
+	]}
+/>
 
 {#if data.me}
 	<section class="space-y-3">
