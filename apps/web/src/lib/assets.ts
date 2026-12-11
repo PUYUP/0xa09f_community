@@ -29,3 +29,17 @@ export const statusLabel = (s: string | undefined) => STATUSES.find((x) => x.val
 export function assetSubtitle(a: { brand: string; model: string; year: number | null }): string {
 	return [a.brand, a.model, a.year ? String(a.year) : ''].filter(Boolean).join(' · ');
 }
+
+/** The condition of one physical unit of a tool. */
+export type UnitCondition = 'working' | 'needs_calibration' | 'partly_working' | 'broken' | 'in_repair' | 'retired';
+
+export const CONDITIONS: { value: UnitCondition; label: string; dot: string }[] = [
+	{ value: 'working', label: 'Working', dot: 'bg-green-600' },
+	{ value: 'needs_calibration', label: 'Needs calibration', dot: 'bg-amber-500' },
+	{ value: 'partly_working', label: 'Partly working', dot: 'bg-amber-500' },
+	{ value: 'broken', label: 'Broken', dot: 'bg-red-600' },
+	{ value: 'in_repair', label: 'In repair', dot: 'bg-blue-600' },
+	{ value: 'retired', label: 'Retired', dot: 'bg-zinc-400' }
+];
+
+export const conditionOf = (c: string) => CONDITIONS.find((x) => x.value === c) ?? CONDITIONS[0];

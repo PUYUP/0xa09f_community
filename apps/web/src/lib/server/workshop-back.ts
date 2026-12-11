@@ -23,3 +23,4 @@ export function workshopBackLink(cookies: Cookies, isMember: boolean): { href: s
 	const path = last.split('?')[0];
 	return { href: path === list ? last : list, label };
 }
+

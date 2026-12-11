@@ -12,7 +12,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
-	import { KINDS, STATUSES, type AssetKind } from '#lib/assets.js';
+	import { CONDITIONS, KINDS, STATUSES, type AssetKind } from '#lib/assets.js';
 	import type { Asset } from '#lib/server/api.js';
 
 	let {
@@ -87,11 +87,32 @@
 		</div>
 	</div>
 
-	<div class="grid gap-4 sm:grid-cols-2">
-		<div class="space-y-2">
-			<Label for="serial" class="text-base">Serial number</Label>
-			<Input id="serial" name="serial" maxlength={80} value={v('serial')} class="h-11 text-base" />
+	{#if kind === 'tool' && !asset}
+		<!-- Several identical tools are one entry with several units; each unit
+		     gets its own serial number and condition on the item's page. -->
+		<div class="grid gap-4 sm:grid-cols-2">
+			<div class="space-y-2">
+				<Label for="units" class="text-base">How many units</Label>
+				<Input id="units" name="units" type="number" min={1} max={50} value={v('units', '1')} class="h-11 text-base" />
+			</div>
+			<div class="space-y-2">
+				<Label for="condition" class="text-base">Condition</Label>
+				<select id="condition" name="condition" class={selectClass}>
+					{#each CONDITIONS as c (c.value)}
+						<option value={c.value} selected={v('condition', 'working') === c.value}>{c.label}</option>
+					{/each}
+				</select>
+			</div>
 		</div>
+	{/if}
+
+	<div class="grid gap-4 sm:grid-cols-2">
+		{#if kind !== 'tool' || !asset}
+			<div class="space-y-2">
+				<Label for="serial" class="text-base">Serial number{#if kind === 'tool'} <span class="text-muted-foreground font-normal">(first unit)</span>{/if}</Label>
+				<Input id="serial" name="serial" maxlength={80} value={v('serial')} class="h-11 text-base" />
+			</div>
+		{/if}
 		{#if kind === 'device'}
 			<div class="space-y-2">
 				<Label for="status" class="text-base">Repair status</Label>

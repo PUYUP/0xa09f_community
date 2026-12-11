@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import { personName } from '#lib/people.js';
 	import InviteCard from '#lib/components/invite-card.svelte';
@@ -50,9 +51,18 @@
 							<form method="POST" action="?/revoke" use:enhance>
 								<input type="hidden" name="id" value={inv.id} />
 								<input type="hidden" name="email" value={inv.email} />
-								<Button type="submit" variant="ghost" class="text-destructive h-11 text-base">
+								<ConfirmSubmit
+									title={`Cancel the invitation to ${inv.email}?`}
+									description="The invitation link stops working. You can invite them again later."
+									confirmLabel="Cancel invitation"
+									confirmIcon={Icon.Revoke}
+									cancelLabel="Keep it"
+									destructive
+									variant="ghost"
+									class="text-destructive h-11 text-base"
+								>
 									<Icon.Revoke data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel invitation
-								</Button>
+								</ConfirmSubmit>
 							</form>
 						{/if}
 					</li>

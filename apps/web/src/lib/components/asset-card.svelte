@@ -34,6 +34,11 @@
 			<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
 			{#if a.kind === 'device' && a.status}
 				<Badge variant={a.status === 'done' ? 'default' : 'secondary'}>{statusLabel(a.status)}</Badge>
+			{:else if a.kind === 'tool' && a.unit_count}
+				<Badge variant="secondary">{a.unit_count} {a.unit_count === 1 ? 'unit' : 'units'}</Badge>
+				{#if a.units_needing_attention}
+					<Badge variant="outline" class="border-amber-500/60"><span class="size-2 rounded-full bg-amber-500" aria-hidden="true"></span>{a.units_needing_attention} {a.units_needing_attention === 1 ? 'needs' : 'need'} attention</Badge>
+				{/if}
 			{:else if a.kind === 'part' && a.quantity !== undefined}
 				<Badge variant={a.quantity === 0 ? 'destructive' : 'secondary'}>{a.quantity === 0 ? 'Out of stock' : `${a.quantity} in stock`}</Badge>
 			{/if}

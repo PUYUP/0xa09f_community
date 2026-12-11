@@ -5,6 +5,8 @@
 	import AssetCard from '#lib/components/asset-card.svelte';
 	import { KINDS } from '#lib/assets.js';
 	import { compactCount } from '#lib/format.js';
+	import { page } from '$app/state';
+	import { rememberInventoryList } from '#lib/inventory-back.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -23,6 +25,8 @@
 		const s = p.toString();
 		return s ? `${base}?${s}` : base;
 	};
+	// Remember where the list is (kind, page) for the items' back link.
+	$effect(() => rememberInventoryList(w.slug, page.url.pathname + page.url.search));
 	const addHref = $derived(`${base}/new${data.kind ? `?kind=${data.kind}` : ''}`);
 </script>
 

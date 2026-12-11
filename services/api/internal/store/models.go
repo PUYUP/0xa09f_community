@@ -40,6 +40,18 @@ type AssetPhoto struct {
 	CreatedAt time.Time   `json:"created_at"`
 }
 
+type AssetUnit struct {
+	ID            int64     `json:"id"`
+	AssetID       int64     `json:"asset_id"`
+	Label         string    `json:"label"`
+	Serial        string    `json:"serial"`
+	Condition     string    `json:"condition"`
+	ConditionNote string    `json:"condition_note"`
+	Position      int32     `json:"position"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
 type Notification struct {
 	ID              int64              `json:"id"`
 	RecipientID     int64              `json:"recipient_id"`

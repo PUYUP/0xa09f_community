@@ -6,6 +6,7 @@ export function assetBody(data: FormData) {
 	const text = (k: string) => String(data.get(k) ?? '').trim();
 	const year = text('year');
 	const quantity = text('quantity');
+	const units = text('units');
 	return {
 		kind: text('kind'),
 		name: text('name'),
@@ -15,6 +16,8 @@ export function assetBody(data: FormData) {
 		serial: text('serial'),
 		notes: text('notes'),
 		status: text('status') || undefined,
-		quantity: quantity ? Number(quantity) : undefined
+		quantity: quantity ? Number(quantity) : undefined,
+		units: units ? Number(units) : undefined,
+		condition: text('condition') || undefined
 	};
 }

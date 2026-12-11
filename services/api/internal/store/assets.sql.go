@@ -55,6 +55,44 @@ func (q *Queries) AddAssetPhoto(ctx context.Context, arg AddAssetPhotoParams) (A
 	return i, err
 }
 
+const addAssetUnit = `-- name: AddAssetUnit :one
+INSERT INTO asset_units (asset_id, label, serial, condition, condition_note, position)
+VALUES ($1, $2, $3, $4, $5,
+        (SELECT coalesce(max(q.position), 0) + 1 FROM asset_units q WHERE q.asset_id = $1))
+RETURNING id, asset_id, label, serial, condition, condition_note, position, created_at, updated_at
+`
+
+type AddAssetUnitParams struct {
+	AssetID       int64  `json:"asset_id"`
+	Label         string `json:"label"`
+	Serial        string `json:"serial"`
+	Condition     string `json:"condition"`
+	ConditionNote string `json:"condition_note"`
+}
+
+func (q *Queries) AddAssetUnit(ctx context.Context, arg AddAssetUnitParams) (AssetUnit, error) {
+	row := q.db.QueryRow(ctx, addAssetUnit,
+		arg.AssetID,
+		arg.Label,
+		arg.Serial,
+		arg.Condition,
+		arg.ConditionNote,
+	)
+	var i AssetUnit
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.Label,
+		&i.Serial,
+		&i.Condition,
+		&i.ConditionNote,
+		&i.Position,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const addStockMovement = `-- name: AddStockMovement :one
 
 INSERT INTO stock_movements (asset_id, delta, reason, created_by)
@@ -114,6 +152,17 @@ SELECT count(*)::int FROM asset_photos WHERE asset_id = $1
 
 func (q *Queries) CountAssetPhotos(ctx context.Context, assetID int64) (int32, error) {
 	row := q.db.QueryRow(ctx, countAssetPhotos, assetID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countAssetUnits = `-- name: CountAssetUnits :one
+SELECT count(*)::int FROM asset_units WHERE asset_id = $1
+`
+
+func (q *Queries) CountAssetUnits(ctx context.Context, assetID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countAssetUnits, assetID)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -240,6 +289,23 @@ func (q *Queries) DeleteAssetPhoto(ctx context.Context, arg DeleteAssetPhotoPara
 	return i, err
 }
 
+const deleteAssetUnit = `-- name: DeleteAssetUnit :execrows
+DELETE FROM asset_units WHERE id = $1 AND asset_id = $2
+`
+
+type DeleteAssetUnitParams struct {
+	ID      int64 `json:"id"`
+	AssetID int64 `json:"asset_id"`
+}
+
+func (q *Queries) DeleteAssetUnit(ctx context.Context, arg DeleteAssetUnitParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAssetUnit, arg.ID, arg.AssetID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAsset = `-- name: GetAsset :one
 SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at FROM assets WHERE id = $1
 `
@@ -359,6 +425,42 @@ func (q *Queries) ListAssetPhotos(ctx context.Context, assetID int64) ([]AssetPh
 	return items, nil
 }
 
+const listAssetUnits = `-- name: ListAssetUnits :many
+
+SELECT id, asset_id, label, serial, condition, condition_note, position, created_at, updated_at FROM asset_units WHERE asset_id = $1 ORDER BY position, id
+`
+
+// ---- tool units ------------------------------------------------------------------
+func (q *Queries) ListAssetUnits(ctx context.Context, assetID int64) ([]AssetUnit, error) {
+	rows, err := q.db.Query(ctx, listAssetUnits, assetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AssetUnit{}
+	for rows.Next() {
+		var i AssetUnit
+		if err := rows.Scan(
+			&i.ID,
+			&i.AssetID,
+			&i.Label,
+			&i.Serial,
+			&i.Condition,
+			&i.ConditionNote,
+			&i.Position,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSitemapAssets = `-- name: ListSitemapAssets :many
 SELECT a.id, a.updated_at, w.slug AS workshop_slug
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
@@ -443,7 +545,10 @@ func (q *Queries) ListStockMovements(ctx context.Context, assetID int64) ([]List
 const listWorkshopAssets = `-- name: ListWorkshopAssets :many
 SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at,
        coalesce((SELECT p.thumb_key FROM asset_photos p WHERE p.asset_id = a.id ORDER BY p.position, p.id LIMIT 1), '')::text AS cover_thumb_key,
-       (SELECT count(*) FROM asset_photos p WHERE p.asset_id = a.id)::int AS photo_count
+       (SELECT count(*) FROM asset_photos p WHERE p.asset_id = a.id)::int AS photo_count,
+       (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
+       (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id
+          AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention
 FROM assets a
 WHERE a.workshop_id = $1
   AND ($2::text = '' OR a.kind = $2::text)
@@ -461,22 +566,24 @@ type ListWorkshopAssetsParams struct {
 }
 
 type ListWorkshopAssetsRow struct {
-	ID            int64       `json:"id"`
-	WorkshopID    pgtype.Int8 `json:"workshop_id"`
-	Kind          string      `json:"kind"`
-	Name          string      `json:"name"`
-	Brand         string      `json:"brand"`
-	Model         string      `json:"model"`
-	Year          pgtype.Int4 `json:"year"`
-	Serial        string      `json:"serial"`
-	Notes         string      `json:"notes"`
-	Status        pgtype.Text `json:"status"`
-	Quantity      pgtype.Int4 `json:"quantity"`
-	CreatedBy     pgtype.Int8 `json:"created_by"`
-	CreatedAt     time.Time   `json:"created_at"`
-	UpdatedAt     time.Time   `json:"updated_at"`
-	CoverThumbKey string      `json:"cover_thumb_key"`
-	PhotoCount    int32       `json:"photo_count"`
+	ID                    int64       `json:"id"`
+	WorkshopID            pgtype.Int8 `json:"workshop_id"`
+	Kind                  string      `json:"kind"`
+	Name                  string      `json:"name"`
+	Brand                 string      `json:"brand"`
+	Model                 string      `json:"model"`
+	Year                  pgtype.Int4 `json:"year"`
+	Serial                string      `json:"serial"`
+	Notes                 string      `json:"notes"`
+	Status                pgtype.Text `json:"status"`
+	Quantity              pgtype.Int4 `json:"quantity"`
+	CreatedBy             pgtype.Int8 `json:"created_by"`
+	CreatedAt             time.Time   `json:"created_at"`
+	UpdatedAt             time.Time   `json:"updated_at"`
+	CoverThumbKey         string      `json:"cover_thumb_key"`
+	PhotoCount            int32       `json:"photo_count"`
+	UnitCount             int32       `json:"unit_count"`
+	UnitsNeedingAttention int32       `json:"units_needing_attention"`
 }
 
 // One page of a workshop's inventory. kind ” means every kind the viewer
@@ -513,6 +620,8 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 			&i.UpdatedAt,
 			&i.CoverThumbKey,
 			&i.PhotoCount,
+			&i.UnitCount,
+			&i.UnitsNeedingAttention,
 		); err != nil {
 			return nil, err
 		}
@@ -612,6 +721,46 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Asset
 		&i.Status,
 		&i.Quantity,
 		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateAssetUnit = `-- name: UpdateAssetUnit :one
+UPDATE asset_units SET label = $1, serial = $2, condition = $3,
+       condition_note = $4, updated_at = now()
+WHERE id = $5 AND asset_id = $6
+RETURNING id, asset_id, label, serial, condition, condition_note, position, created_at, updated_at
+`
+
+type UpdateAssetUnitParams struct {
+	Label         string `json:"label"`
+	Serial        string `json:"serial"`
+	Condition     string `json:"condition"`
+	ConditionNote string `json:"condition_note"`
+	ID            int64  `json:"id"`
+	AssetID       int64  `json:"asset_id"`
+}
+
+func (q *Queries) UpdateAssetUnit(ctx context.Context, arg UpdateAssetUnitParams) (AssetUnit, error) {
+	row := q.db.QueryRow(ctx, updateAssetUnit,
+		arg.Label,
+		arg.Serial,
+		arg.Condition,
+		arg.ConditionNote,
+		arg.ID,
+		arg.AssetID,
+	)
+	var i AssetUnit
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.Label,
+		&i.Serial,
+		&i.Condition,
+		&i.ConditionNote,
+		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

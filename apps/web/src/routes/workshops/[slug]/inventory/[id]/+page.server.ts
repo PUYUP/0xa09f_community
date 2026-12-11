@@ -23,6 +23,28 @@ export const actions: Actions = {
 		return { stockSaved: true };
 	},
 
+	// Tools: their physical units.
+	addUnit: async ({ request, locals, params }) => {
+		const body = unitBody(await request.formData());
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/units`, { method: 'POST', body }));
+		if (!r.ok) return fail(r.status, { unitError: r.message, unitId: 0 });
+		return { unitSaved: 'added' };
+	},
+
+	updateUnit: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		const id = Number(data.get('unit_id'));
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/units/${id}`, { method: 'PATCH', body: unitBody(data) }));
+		if (!r.ok) return fail(r.status, { unitError: r.message, unitId: id });
+		return { unitSaved: id };
+	},
+
+	deleteUnit: async ({ request, locals, params }) => {
+		const id = Number((await request.formData()).get('unit_id'));
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/units/${id}`, { method: 'DELETE' }));
+		if (!r.ok) return fail(r.status, { unitError: r.message, unitId: id });
+	},
+
 	delete: async ({ locals, params, cookies }) => {
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}`, { method: 'DELETE' }));
 		if (!r.ok) return fail(r.status, { error: r.message });
@@ -30,3 +52,8 @@ export const actions: Actions = {
 		redirect(303, `/workshops/${params.slug}/inventory`);
 	}
 };
+
+function unitBody(data: FormData) {
+	const text = (k: string) => String(data.get(k) ?? '').trim();
+	return { label: text('label'), serial: text('serial'), condition: text('condition'), condition_note: text('condition_note') };
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import LogoUploader from '#lib/components/logo-uploader.svelte';
 	import WorkshopLogo from '#lib/components/workshop-logo.svelte';
@@ -97,7 +98,18 @@
 						<Label for="confirm_name" class="text-base">Type <strong>{w.name}</strong> to confirm</Label>
 						<Input id="confirm_name" name="confirm_name" autocomplete="off" required class="h-12 text-lg" />
 					</div>
-					<Button type="submit" variant="destructive" size="lg" class="h-12 text-base"><Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Delete this workshop</Button>
+					<!-- Typing the name, then a last warning (every removal asks first). -->
+					<ConfirmSubmit
+						title={`Delete ${w.name}?`}
+						description="The workshop, its member list and its invitations are removed for everyone, and members are notified. Content made in it stays on a09f. This cannot be undone."
+						confirmLabel="Delete workshop"
+						confirmIcon={Icon.Delete}
+						destructive
+						variant="destructive"
+						class="h-12 text-base"
+					>
+						<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Delete this workshop
+					</ConfirmSubmit>
 				</form>
 			</Card.Content>
 		</Card.Root>

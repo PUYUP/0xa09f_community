@@ -37,6 +37,13 @@ const (
 var assetKinds = map[string]bool{"device": true, "tool": true, "part": true}
 var deviceStatuses = map[string]bool{"received": true, "diagnosing": true, "in_repair": true, "testing": true, "done": true}
 
+// The condition of one physical unit of a tool.
+var unitConditions = map[string]bool{
+	"working": true, "needs_calibration": true, "partly_working": true, "broken": true, "in_repair": true, "retired": true,
+}
+
+const maxUnitsPerTool = 50
+
 // ---- input -------------------------------------------------------------------------
 
 type assetInput struct {
@@ -49,6 +56,9 @@ type assetInput struct {
 	Notes    string  `json:"notes"`
 	Status   *string `json:"status"`
 	Quantity *int32  `json:"quantity"`
+	// Tools, when adding: how many identical units, and their condition.
+	Units     *int32 `json:"units"`
+	Condition string `json:"condition"`
 }
 
 // clean tidies the input for an asset of the given kind and returns a
@@ -89,6 +99,23 @@ func (in *assetInput) clean(kind string) string {
 		}
 	} else {
 		in.Status = nil
+	}
+	if kind == "tool" {
+		if in.Units == nil || *in.Units == 0 {
+			one := int32(1)
+			in.Units = &one
+		}
+		if *in.Units < 1 || *in.Units > maxUnitsPerTool {
+			return fmt.Sprintf("A tool can have 1 to %d units.", maxUnitsPerTool)
+		}
+		if in.Condition == "" {
+			in.Condition = "working"
+		}
+		if !unitConditions[in.Condition] {
+			return "Choose a condition."
+		}
+	} else {
+		in.Units = nil
 	}
 	if kind == "part" {
 		if in.Quantity == nil {
@@ -140,6 +167,18 @@ func cleanCaption(s string) (string, string) {
 	return s, ""
 }
 
+type unitResponse struct {
+	ID            int64  `json:"id"`
+	Label         string `json:"label"`
+	Serial        string `json:"serial"`
+	Condition     string `json:"condition"`
+	ConditionNote string `json:"condition_note"`
+}
+
+func toUnitResponse(u store.AssetUnit) unitResponse {
+	return unitResponse{ID: u.ID, Label: u.Label, Serial: u.Serial, Condition: u.Condition, ConditionNote: u.ConditionNote}
+}
+
 type stockMovementResponse struct {
 	Delta     int32     `json:"delta"`
 	Reason    string    `json:"reason"`
@@ -148,25 +187,30 @@ type stockMovementResponse struct {
 }
 
 type assetResponse struct {
-	ID            int64     `json:"id"`
-	Kind          string    `json:"kind"`
-	Name          string    `json:"name"`
-	Brand         string    `json:"brand"`
-	Model         string    `json:"model"`
-	Year          *int32    `json:"year"`
-	Serial        string    `json:"serial"`
-	Notes         string    `json:"notes"`
-	Status        *string   `json:"status,omitempty"`
-	Quantity      *int32    `json:"quantity,omitempty"`
-	CoverThumbURL *string   `json:"cover_thumb_url"`
-	PhotoCount    int32     `json:"photo_count"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID            int64   `json:"id"`
+	Kind          string  `json:"kind"`
+	Name          string  `json:"name"`
+	Brand         string  `json:"brand"`
+	Model         string  `json:"model"`
+	Year          *int32  `json:"year"`
+	Serial        string  `json:"serial"`
+	Notes         string  `json:"notes"`
+	Status        *string `json:"status,omitempty"`
+	Quantity      *int32  `json:"quantity,omitempty"`
+	CoverThumbURL *string `json:"cover_thumb_url"`
+	// Tools: how many physical units, and how many need attention
+	// (needs calibration, partly working, broken or in repair).
+	UnitCount             *int32    `json:"unit_count,omitempty"`
+	UnitsNeedingAttention *int32    `json:"units_needing_attention,omitempty"`
+	PhotoCount            int32     `json:"photo_count"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
 
 	// Detail only.
 	Workshop  *assetWorkshop          `json:"workshop,omitempty"`
 	Photos    []assetPhotoResponse    `json:"photos,omitempty"`
 	Stock     []stockMovementResponse `json:"stock,omitempty"`
+	Units     []unitResponse          `json:"units,omitempty"`
 	CanEdit   bool                    `json:"can_edit"`
 	CanDelete bool                    `json:"can_delete"`
 }
@@ -326,6 +370,10 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		})
 		resp.PhotoCount = r.PhotoCount
+		if r.Kind == "tool" {
+			n, bad := r.UnitCount, r.UnitsNeedingAttention
+			resp.UnitCount, resp.UnitsNeedingAttention = &n, &bad
+		}
 		if r.CoverThumbKey != "" {
 			u := s.store.URL(r.CoverThumbKey)
 			resp.CoverThumbURL = &u
@@ -359,12 +407,32 @@ func (s *Server) createAsset(c *gin.Context) {
 		var err error
 		a, err = q.CreateAsset(ctx, store.CreateAssetParams{
 			WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Name: in.Name,
-			Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year), Serial: in.Serial, Notes: in.Notes,
+			Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year), Serial: assetSerial(in), Notes: in.Notes,
 			Status: optText(in.Status), Quantity: optInt4(in.Quantity),
 			CreatedBy: pgtype.Int8{Int64: wc.user.UserID, Valid: true},
 		})
-		if err != nil || in.Kind != "part" || *in.Quantity == 0 {
+		if err != nil {
 			return err
+		}
+		if in.Kind == "tool" { // its physical units; the serial belongs to the first
+			for i := int32(1); i <= *in.Units; i++ {
+				label, serial := "", ""
+				if *in.Units > 1 {
+					label = fmt.Sprintf("Unit %d", i)
+				}
+				if i == 1 {
+					serial = in.Serial
+				}
+				if _, err := q.AddAssetUnit(ctx, store.AddAssetUnitParams{
+					AssetID: a.ID, Label: label, Serial: serial, Condition: in.Condition,
+				}); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if in.Kind != "part" || *in.Quantity == 0 {
+			return nil
 		}
 		// The opening stock is the first movement of the part's history.
 		_, err = q.AddStockMovement(ctx, store.AddStockMovementParams{
@@ -379,6 +447,10 @@ func (s *Server) createAsset(c *gin.Context) {
 	}
 	resp := s.toAssetResponse(a)
 	resp.CanEdit, resp.CanDelete = true, true
+	if in.Kind == "tool" {
+		n, zero := *in.Units, int32(0)
+		resp.UnitCount, resp.UnitsNeedingAttention = &n, &zero
+	}
 	c.JSON(http.StatusCreated, resp)
 }
 
@@ -412,6 +484,23 @@ func (s *Server) getAsset(c *gin.Context) {
 	if len(photos) > 0 {
 		u := resp.Photos[0].ThumbURL
 		resp.CoverThumbURL = &u
+	}
+	if ac.a.Kind == "tool" {
+		units, err := s.q.ListAssetUnits(ctx, ac.a.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.Units = make([]unitResponse, 0, len(units))
+		var bad int32
+		for _, u := range units {
+			resp.Units = append(resp.Units, toUnitResponse(u))
+			if needsAttention(u.Condition) {
+				bad++
+			}
+		}
+		n := int32(len(units))
+		resp.UnitCount, resp.UnitsNeedingAttention = &n, &bad
 	}
 	if ac.a.Kind == "part" {
 		moves, err := s.q.ListStockMovements(ctx, ac.a.ID)
@@ -457,9 +546,10 @@ func (s *Server) updateAsset(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
+	in.Kind = a.Kind
 	updated, err := s.q.UpdateAsset(c.Request.Context(), store.UpdateAssetParams{
 		ID: a.ID, Name: in.Name, Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year),
-		Serial: in.Serial, Notes: in.Notes, Status: optText(in.Status),
+		Serial: assetSerial(in), Notes: in.Notes, Status: optText(in.Status),
 	})
 	if err != nil {
 		internalError(c, err)
@@ -766,6 +856,200 @@ func (s *Server) makeAssetPhotoCover(c *gin.Context) {
 		return
 	}
 	if err := s.q.MoveAssetPhotoFirst(c.Request.Context(), store.MoveAssetPhotoFirstParams{ID: pid, AssetID: ac.a.ID}); err != nil {
+		internalError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// ---- tool units -------------------------------------------------------------------------
+
+// assetSerial is the serial kept on the asset itself: tools keep theirs on
+// each unit instead.
+func assetSerial(in assetInput) string {
+	if in.Kind == "tool" {
+		return ""
+	}
+	return in.Serial
+}
+
+func needsAttention(condition string) bool {
+	switch condition {
+	case "needs_calibration", "partly_working", "broken", "in_repair":
+		return true
+	}
+	return false
+}
+
+type unitInput struct {
+	Label         string `json:"label"`
+	Serial        string `json:"serial"`
+	Condition     string `json:"condition"`
+	ConditionNote string `json:"condition_note"`
+}
+
+func (in *unitInput) clean() string {
+	in.Label = strings.TrimSpace(in.Label)
+	in.Serial = strings.TrimSpace(in.Serial)
+	in.ConditionNote = strings.TrimSpace(in.ConditionNote)
+	if in.Condition == "" {
+		in.Condition = "working"
+	}
+	switch {
+	case strings.ContainsRune(in.Label+in.Serial+in.ConditionNote, 0):
+		return "The text contains characters that cannot be stored."
+	case len([]rune(in.Label)) > 60:
+		return "A unit's name can be at most 60 characters."
+	case len([]rune(in.Serial)) > 80:
+		return "A serial number can be at most 80 characters."
+	case len([]rune(in.ConditionNote)) > 500:
+		return "The note on its condition can be at most 500 characters."
+	case !unitConditions[in.Condition]:
+		return "Choose a condition."
+	}
+	return ""
+}
+
+// loadTool is loadAsset for the unit endpoints: an editable tool.
+func (s *Server) loadTool(c *gin.Context) (assetCtx, bool) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return ac, false
+	}
+	if ac.a.Kind != "tool" {
+		apiError(c, http.StatusBadRequest, "not_a_tool", "Only tools have units.")
+		return ac, false
+	}
+	return ac, true
+}
+
+func unitIDParam(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("unit_id"), 10, 64)
+	if err != nil || id <= 0 {
+		apiError(c, http.StatusNotFound, "not_found", "Unit not found.")
+		return 0, false
+	}
+	return id, true
+}
+
+// POST /v1/assets/:id/units {label, serial, condition, condition_note}
+func (s *Server) addAssetUnit(c *gin.Context) {
+	ac, ok := s.loadTool(c)
+	if !ok {
+		return
+	}
+	var in unitInput
+	if c.ShouldBindJSON(&in) != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	if msg := in.clean(); msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid", msg)
+		return
+	}
+	ctx := c.Request.Context()
+	var u store.AssetUnit
+	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		if _, err := q.GetAssetForUpdate(ctx, ac.a.ID); err != nil { // serialise the count check
+			return err
+		}
+		n, err := q.CountAssetUnits(ctx, ac.a.ID)
+		if err != nil {
+			return err
+		}
+		if n >= maxUnitsPerTool {
+			apiError(c, http.StatusBadRequest, "too_many_units", fmt.Sprintf("A tool can have at most %d units.", maxUnitsPerTool))
+			return errHandled{}
+		}
+		if u, err = q.AddAssetUnit(ctx, store.AddAssetUnitParams{
+			AssetID: ac.a.ID, Label: in.Label, Serial: in.Serial, Condition: in.Condition, ConditionNote: in.ConditionNote,
+		}); err != nil {
+			return err
+		}
+		return q.TouchAsset(ctx, ac.a.ID)
+	})
+	if _, handled := err.(errHandled); handled {
+		return
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, toUnitResponse(u))
+}
+
+// PATCH /v1/assets/:id/units/:unit_id (all fields are sent)
+func (s *Server) updateAssetUnit(c *gin.Context) {
+	ac, ok := s.loadTool(c)
+	if !ok {
+		return
+	}
+	uid, ok := unitIDParam(c)
+	if !ok {
+		return
+	}
+	var in unitInput
+	if c.ShouldBindJSON(&in) != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	if msg := in.clean(); msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid", msg)
+		return
+	}
+	ctx := c.Request.Context()
+	u, err := s.q.UpdateAssetUnit(ctx, store.UpdateAssetUnitParams{
+		ID: uid, AssetID: ac.a.ID, Label: in.Label, Serial: in.Serial, Condition: in.Condition, ConditionNote: in.ConditionNote,
+	})
+	if isNotFound(err) {
+		apiError(c, http.StatusNotFound, "not_found", "Unit not found.")
+		return
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	_ = s.q.TouchAsset(ctx, ac.a.ID)
+	c.JSON(http.StatusOK, toUnitResponse(u))
+}
+
+// DELETE /v1/assets/:id/units/:unit_id (a tool keeps at least one unit)
+func (s *Server) deleteAssetUnit(c *gin.Context) {
+	ac, ok := s.loadTool(c)
+	if !ok {
+		return
+	}
+	uid, ok := unitIDParam(c)
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
+	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		if _, err := q.GetAssetForUpdate(ctx, ac.a.ID); err != nil {
+			return err
+		}
+		n, err := q.CountAssetUnits(ctx, ac.a.ID)
+		if err != nil {
+			return err
+		}
+		if n <= 1 {
+			apiError(c, http.StatusBadRequest, "last_unit", "A tool has at least one unit. Remove the tool itself instead.")
+			return errHandled{}
+		}
+		deleted, err := q.DeleteAssetUnit(ctx, store.DeleteAssetUnitParams{ID: uid, AssetID: ac.a.ID})
+		if err != nil {
+			return err
+		}
+		if deleted == 0 {
+			apiError(c, http.StatusNotFound, "not_found", "Unit not found.")
+			return errHandled{}
+		}
+		return q.TouchAsset(ctx, ac.a.ID)
+	})
+	if _, handled := err.(errHandled); handled {
+		return
+	}
+	if err != nil {
 		internalError(c, err)
 		return
 	}

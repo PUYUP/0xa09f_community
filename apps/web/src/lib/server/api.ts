@@ -173,6 +173,15 @@ export type PublicProfile = {
 /** One photo of an asset; the caption is optional and also the alt text. */
 export type AssetPhoto = { id: number; url: string; thumb_url: string; width: number; height: number; caption: string };
 
+/** One physical unit of a tool: its own serial number and condition. */
+export type AssetUnit = {
+	id: number;
+	label: string;
+	serial: string;
+	condition: import('#lib/assets.js').UnitCondition;
+	condition_note: string;
+};
+
 export type StockMovement = { delta: number; reason: string; created_at: string; by: string };
 
 /** A workshop inventory entry: a device, a tool or a part. */
@@ -191,6 +200,10 @@ export type Asset = {
 	quantity?: number;
 	cover_thumb_url: string | null;
 	photo_count: number;
+	/** tools only */
+	unit_count?: number;
+	units_needing_attention?: number;
+	units?: AssetUnit[];
 	created_at: string;
 	updated_at: string;
 	workshop?: { slug: string; name: string; visibility: Visibility };

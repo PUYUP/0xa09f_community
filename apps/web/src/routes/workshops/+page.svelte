@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import { personName } from '#lib/people.js';
 	import WorkshopCard from '#lib/components/workshop-card.svelte';
@@ -49,7 +50,18 @@
 							</form>
 							<form method="POST" action="?/decline" use:enhance>
 								<input type="hidden" name="id" value={inv.id} />
-								<Button type="submit" size="lg" variant="outline" class="h-11 text-base"><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Decline</Button>
+								<ConfirmSubmit
+									title={`Decline the invitation to ${inv.workshop_name}?`}
+									description="The invitation is removed. To join later, you would need a new invitation."
+									confirmLabel="Decline"
+									confirmIcon={Icon.Cancel}
+									cancelLabel="Keep it"
+									destructive
+									variant="outline"
+									class="h-11 text-base"
+								>
+									<Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Decline
+								</ConfirmSubmit>
 							</form>
 						</div>
 					</Card.Content>
