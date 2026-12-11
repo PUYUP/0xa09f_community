@@ -40,6 +40,7 @@
 		"wrangler": "^4.162.0"
 	},
 	"dependencies": {
+		"photoswipe": "^5.4.4",
 		"sortablejs": "^1.15.7"
 	}
 }

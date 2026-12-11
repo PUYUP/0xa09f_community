@@ -9,6 +9,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
+	import PhotoGallery from '#lib/components/photo-gallery.svelte';
 	import { assetSubtitle, CONDITIONS, conditionOf, kindOf, statusLabel, STATUSES } from '#lib/assets.js';
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
 	import { inventoryListAddress } from '#lib/inventory-back.js';
@@ -136,28 +137,9 @@
 
 	{#if form?.error}<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>{/if}
 
-	<!-- Photos, each with its optional caption ("Rear panel: ..."). -->
+	<!-- Photos, each with its optional caption ("Rear panel: ..."); a tap opens the lightbox. -->
 	{#if photos.length}
-		<section aria-label="Photos" class="space-y-4">
-			<figure class="space-y-2">
-				<a href={photos[0].url} target="_blank" rel="noopener" class="bg-muted block overflow-hidden rounded-xl">
-					<img src={photos[0].url} alt={photos[0].caption || a.name} width={photos[0].width} height={photos[0].height} class="max-h-[70vh] w-full object-contain" />
-				</a>
-				{#if photos[0].caption}<figcaption class="text-muted-foreground text-base">{photos[0].caption}</figcaption>{/if}
-			</figure>
-			{#if photos.length > 1}
-				<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-					{#each photos.slice(1) as p (p.id)}
-						<figure class="space-y-1.5">
-							<a href={p.url} target="_blank" rel="noopener" class="bg-muted block overflow-hidden rounded-lg">
-								<img src={p.thumb_url} alt={p.caption || `${a.name}, photo`} loading="lazy" class="aspect-[4/3] w-full object-cover" />
-							</a>
-							{#if p.caption}<figcaption class="text-muted-foreground text-sm">{p.caption}</figcaption>{/if}
-						</figure>
-					{/each}
-				</div>
-			{/if}
-		</section>
+		<PhotoGallery {photos} name={a.name} />
 	{:else if a.can_edit}
 		<a href={`${base}/${a.id}/edit#photos`} class="text-muted-foreground hover:bg-muted flex items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-base">
 			<Icon.AddPhotos class="size-6" aria-hidden="true" /> Add photos

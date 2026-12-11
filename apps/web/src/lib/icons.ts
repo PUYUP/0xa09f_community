@@ -64,6 +64,8 @@ export { default as Edit } from '@lucide/svelte/icons/pencil';
 export { default as AddPhotos } from '@lucide/svelte/icons/image-plus';
 export { default as Cover } from '@lucide/svelte/icons/star';
 export { default as Reorder } from '@lucide/svelte/icons/grip-vertical';
+export { default as Enlarge } from '@lucide/svelte/icons/maximize-2';
+export { default as Gallery } from '@lucide/svelte/icons/images';
 export { default as StockOut } from '@lucide/svelte/icons/minus';
 export { default as History } from '@lucide/svelte/icons/history';
 export { default as Feed } from '@lucide/svelte/icons/activity';
