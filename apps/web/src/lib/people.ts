@@ -6,9 +6,6 @@ export function personName(p: { display_name?: string; handle?: string }): strin
 	return p.display_name || (p.handle ? '@' + p.handle : 'Someone');
 }
 
-/** The random handle every member starts with (services/api randomHandle). */
-export const isStarterHandle = (handle: string) => /^user_[a-z0-9]{8}$/.test(handle);
-
 /**
  * "Marco Reps · @marcoreps" under a workshop's name. Names can repeat, a
  * handle cannot, so the handle is added whenever a name is shown.

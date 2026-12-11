@@ -18,8 +18,12 @@ marco, other = Member("pmarco"), Member("pother")
 tag = secrets.token_hex(3)
 handle = "marco_" + tag
 
-# --- every member starts with a random handle --------------------------------------
+# --- every member starts with a random handle and a random workshop name ---------------
 check("a new member gets a random handle", re.fullmatch(r"user_[a-z0-9]{8}", marco.handle) is not None and marco.handle != other.handle, marco.handle)
+check("...with nothing from their email in it", marco.email.split("@")[0].split("-")[0] not in marco.handle, marco.handle)
+st, ws = marco.api("GET", "/v1/workshops")
+first = ws["workshops"][0]["name"] if ws.get("workshops") else ""
+check("their first workshop has a random name (e.g. Jupiter 293 Workshops)", re.fullmatch(r"[A-Z][a-z]+ [1-9]\d{2} Workshops", first) is not None, first)
 st, r = marco.api("PATCH", "/v1/me", {"display_name": "", "handle": "", "bio": ""})
 check("the handle cannot be removed", st == 400 and r.get("field") == "handle", (st, r))
 
@@ -30,7 +34,7 @@ ob.login(other)
 st, _, html = nb.get("/workshops")
 check("a new member is invited to choose a name and handle", "Choose your name and handle" in html and "@" + marco.handle in html, st)
 st, _, html = nb.get("/settings/profile")
-check("...but not on the profile page itself", "Choose your name and handle" not in html and "picked this one at random" in html, st)
+check("...but not on the profile page itself", "Choose your name and handle" not in html, st)
 st, loc, _ = ob.post("/profile-nudge?/later", back="/workshops?x=1")
 check("'Not now' goes back to the same page", st == 303 and loc.endswith("/workshops?x=1"), (st, loc))
 st, _, html = ob.get("/workshops")

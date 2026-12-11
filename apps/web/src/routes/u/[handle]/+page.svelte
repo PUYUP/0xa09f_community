@@ -23,7 +23,7 @@
 	const origin = $derived(siteOrigin(page.url.origin));
 </script>
 
-<!-- A profile with only a random @handle on it is a thin page: kept out of results
+<!-- A profile with only a @handle on it is a thin page: kept out of results
      (the sitemap leaves it out too, see services/api ListSitemapProfiles). -->
 <Seo
 	title={name}

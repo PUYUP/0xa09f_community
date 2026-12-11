@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"math/rand/v2"
 	"net/http"
 	"regexp"
 	"strings"
@@ -69,26 +68,19 @@ func (s *Server) ensureProfile() gin.HandlerFunc {
 
 // upsertProfile retries when the random handle of a new member is taken
 // (about one in a trillion per existing member, but cheap to handle).
+// upsertProfile retries when the random handle of a new member is taken
+// (about one in a trillion per existing member, but cheap to handle).
 func (s *Server) upsertProfile(ctx context.Context, p authn.Principal) error {
 	var err error
 	for range 3 {
-		if err = s.upsertProfileOnce(ctx, p); !isUniqueViolation(err) {
+		if err = s.upsertProfileOnce(ctx, p, randomHandle()); !isUniqueViolation(err) {
 			return err
 		}
 	}
 	return err
 }
 
-// randomHandle is a new member's starting handle, e.g. "user_k7q3m9x2".
-func randomHandle() string {
-	b := make([]byte, 8)
-	for i := range b {
-		b[i] = slugAlphabet[rand.IntN(len(slugAlphabet))]
-	}
-	return "user_" + string(b)
-}
-
-func (s *Server) upsertProfileOnce(ctx context.Context, p authn.Principal) error {
+func (s *Server) upsertProfileOnce(ctx context.Context, p authn.Principal, handle string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -96,12 +88,13 @@ func (s *Server) upsertProfileOnce(ctx context.Context, p authn.Principal) error
 	defer tx.Rollback(ctx)
 	q := s.q.WithTx(tx)
 
-	inserted, err := q.EnsureProfile(ctx, store.EnsureProfileParams{UserID: p.UserID, Email: strings.ToLower(p.Email), Handle: randomHandle()})
+	inserted, err := q.EnsureProfile(ctx, store.EnsureProfileParams{UserID: p.UserID, Email: strings.ToLower(p.Email), Handle: handle})
 	if err != nil {
 		return err
 	}
 	if inserted {
-		if _, err := createWorkshop(ctx, q, p.UserID, "My workshop", "", workshop.Private); err != nil {
+		// Their first workshop, with a random name ("Jupiter 293 Workshops").
+		if _, err := createWorkshop(ctx, q, p.UserID, randomWorkshopName(), "", workshop.Private); err != nil {
 			return err
 		}
 	}

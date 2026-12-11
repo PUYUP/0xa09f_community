@@ -7,7 +7,6 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
-	import { isStarterHandle } from '#lib/people.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -75,10 +74,7 @@
 				/>
 			</div>
 			<p id="handle-help" class={['text-base', errorFor('handle') ? 'text-destructive' : 'text-muted-foreground']}>
-				{errorFor('handle') ||
-					(isStarterHandle(data.profile.handle) && !form
-						? 'We picked this one at random when you signed up. Choose your own: 3 to 30 lowercase letters, numbers or underscores.'
-						: '3 to 30 lowercase letters, numbers or underscores. It is the address of your profile page.')}
+				{errorFor('handle') || '3 to 30 lowercase letters, numbers or underscores. It is the address of your profile page.'}
 			</p>
 		</div>
 

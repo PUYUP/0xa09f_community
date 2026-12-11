@@ -168,7 +168,7 @@
 		</div>
 	{/if}
 
-	<!-- New members start with a random @handle: invite them to choose a name. -->
+	<!-- Members without a name are shown as their @handle: invite them to choose one. -->
 	{#if data.me && data.profileNudge && !nudgeHidden && !page.url.pathname.startsWith('/settings/profile')}
 		<aside class="mx-auto mt-4 w-full max-w-5xl px-4" aria-labelledby="nudge-title">
 			<div class="bg-muted/60 flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">

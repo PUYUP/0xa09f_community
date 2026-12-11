@@ -87,8 +87,8 @@ def unique_email(prefix):
 class Member:
     """A signed-up member with a password, holding a fresh access token."""
 
-    def __init__(self, prefix, password="workbench123"):
-        self.email = unique_email(prefix)
+    def __init__(self, prefix, password="workbench123", email=None):
+        self.email = email or unique_email(prefix)
         self.password = password
         n = len(mails_to(self.email))
         st, r = call("POST", ALLAUTH + "/auth/signup", {"email": self.email}, internal())

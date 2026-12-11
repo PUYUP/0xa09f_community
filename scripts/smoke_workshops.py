@@ -6,6 +6,7 @@ Five members: owner, admin, member, viewer, outsider.
 """
 
 import json
+import re
 import os
 import sys
 
@@ -19,7 +20,7 @@ print("members created")
 st, r = owner.api("GET", "/v1/workshops")
 check("a new member already has a personal workshop",
       st == 200 and len(r["workshops"]) == 1 and r["workshops"][0]["my_role"] == "owner"
-      and r["workshops"][0]["name"] == "My workshop", (st, r))
+      and re.fullmatch(r"[A-Z][a-z]+ [1-9]\d{2} Workshops", r["workshops"][0]["name"]) is not None, (st, r))
 
 st, r = owner.api("POST", "/v1/workshops", {"name": "  ", "description": ""})
 check("a workshop needs a name", st == 400, (st, r))

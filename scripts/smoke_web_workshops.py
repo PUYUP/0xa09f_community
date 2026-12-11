@@ -31,7 +31,7 @@ o.login(owner)
 i.login(invitee)
 
 st, _, html = o.get("/workshops")
-check("workshops page lists the personal workshop", st == 200 and "My workshop" in html, st)
+check("workshops page lists the personal workshop (random name)", st == 200 and re.search(r"[A-Z][a-z]+ [1-9]\d{2} Workshops", html) is not None, st)
 
 st, loc, _ = anon.get("/workshops/new")
 check("/workshops/new asks signed-out visitors to log in", st == 303 and loc.endswith("/login"), (st, loc))
