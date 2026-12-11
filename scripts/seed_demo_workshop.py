@@ -6,7 +6,14 @@ electronics bench, about a year of activity. Development databases only.
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --remove
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --owners
+    uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --log
+    uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --parts-used
+    uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --documents
 
+- the parts' uses linked to the devices they went into;
+- document links (search pages for manuals and datasheets, never made-up files);
+- a logbook per device (one dated entry per repair step up to its status,
+  plus notes) and maintenance notes on some tools;
 - 32 devices (being repaired or restored, with a status and notes); about
   two in three belong to someone else (owner, address, contact: invented,
   with reserved example phone numbers and example.org addresses), the rest
@@ -25,6 +32,7 @@ so --remove deletes exactly what this script added and nothing on screen says
 import argparse
 import os
 import random
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -147,6 +155,33 @@ OWNERS = [
     ("Grace Liu", "+44 7700 900690", "60 Signal Street\nCambridge CB1 2LG\nUnited Kingdom"),
 ]
 
+# Logbook: each demo device walks through the repair statuses up to its own,
+# one dated entry per step (plus a few notes along the way); some tools get
+# maintenance notes.
+LOG_STEPS = {
+    "received": ["Came in today. {fault}", "Arrived well packed. Reported fault: {fault}", "Unpacked and photographed. {fault}"],
+    "diagnosing": ["On the variac with a lamp limiter: draws {w} W at 230 V, no smoke.",
+                   "Main supply rail measures {v} V, should be about {v2} V.",
+                   "ESR meter on the main filter caps: all three well out of spec.",
+                   "Found a dry joint on the output stage, and a cracked resistor near the rectifier."],
+    "in_repair": ["Recapped the power supply.", "Replaced the rectifier and two coupling capacitors.",
+                  "Cleaned the band switch and the volume pot with contact cleaner.", "Restrung the dial cord.",
+                  "Reflowed the joints on the tuner board.", "New mains cable with strain relief; fuse holder fitted."],
+    "testing": ["Soak test: four hours on, no drift.", "Ran it on the bench for an evening; no faults.",
+                "Listening test at full volume: clean, no hum.", "Checked the bias after an hour warm; within spec."],
+    "done": ["Finished. Ready for collection.", "Handed back; the owner was delighted.", "Done and back on the shelf."],
+}
+LOG_NOTES = ["Ordered parts; waiting for the delivery.", "Took photos of the wiring before removing anything.",
+             "Schematic found; matches the chassis apart from a later revision of the power supply.",
+             "Measured all resistors in circuit; two drifted high, noted for replacement."]
+TOOL_LOG = ["Calibrated against the reference; within spec.", "Replaced the fuse; tested fine afterwards.",
+            "Cleaned the switches and the front panel.", "New tip fitted.", "Firmware updated to the latest release.",
+            "Checked the probes; one ground lead replaced."]
+# Only for valve gear (before about 1968) and radios.
+VALVE_DIAGNOSING = ["Valve tester: the {valve} is weak, the rest test fine.", "HT rail measures {v} V, should be about {v2} V."]
+RADIO_TESTING = ["Aligned the IF at 455 kHz and 10.7 MHz. Good on all bands."]
+STATUS_ORDER = ["received", "diagnosing", "in_repair", "testing", "done"]
+
 TOOL_UNITS = {
     "87V": [("Bench", "working", ""), ("Field bag", "working", "Kept in the tool bag for house calls.")],
     "17B+": [("", "partly_working", "Continuity beeper dead; everything else fine.")],
@@ -207,12 +242,135 @@ def seed_owners(db, asset_ids) -> int:
     return given
 
 
+def seed_log(db, asset_ids, owner, now, rng) -> int:
+    """(Re)write the logbook of the demo devices and tools among asset_ids."""
+    db.execute("DELETE FROM asset_log_entries WHERE asset_id = ANY(%s)", [asset_ids])
+    rows = db.execute("""SELECT id, kind, status, notes, owner_name, created_at, updated_at, coalesce(year, 0), name FROM assets
+                         WHERE id = ANY(%s) AND kind IN ('device', 'tool') ORDER BY id""", [asset_ids]).fetchall()
+    total = 0
+
+    def add(asset_id, at, body, status=None):
+        nonlocal total
+        db.execute("""INSERT INTO asset_log_entries (asset_id, body, status, created_by, created_at, updated_at)
+                      VALUES (%s,%s,%s,%s,%s,%s)""", [asset_id, body, status, owner, at.replace(microsecond=MARK_US), at])
+        total += 1
+
+    latest = now - timedelta(minutes=30)  # never in the future
+    for asset_id, kind, status, notes, owner_name, created, updated, year, name in rows:
+        if kind == "tool":
+            for _ in range(rng.choice([0, 0, 1, 2])):
+                add(asset_id, min(created + (now - created) * rng.uniform(0.1, 0.95), latest), rng.choice(TOOL_LOG))
+            continue
+        steps = STATUS_ORDER[: STATUS_ORDER.index(status) + 1]
+        # The last entry is the item's last change (its updated_at).
+        end = min(max(updated, created + timedelta(hours=len(steps))), latest)
+        pool = {k: list(v) for k, v in LOG_STEPS.items()}
+        if 0 < year < 1968:
+            pool["diagnosing"] += VALVE_DIAGNOSING
+        if "radio" in name.lower() or "receiver" in (notes or "").lower() or "tuner" in name.lower():
+            pool["testing"] += RADIO_TESTING
+        fault = (notes.split("\n")[0].split(". ")[0].rstrip(".") + ".") if notes else "No sound."
+        notes_left = rng.sample(LOG_NOTES, len(LOG_NOTES))  # each note once per item
+        last = len(steps) - 1
+        times = [created + timedelta(minutes=20)] + [created + (end - created) * (i / max(last, 1)) for i in range(1, len(steps))]
+        if last == 0:
+            times = [end]
+        # An open job may have notes after its current step; the last of them is then the last change.
+        tail = min(rng.choice([0, 1, 1, 2]), len(notes_left)) if status != "done" and last > 0 else 0
+        tail_notes = [notes_left.pop() for _ in range(tail)]
+        if tail:
+            times[last] = times[last - 1] + (end - times[last - 1]) * 0.5
+        for i, step in enumerate(steps):
+            text = rng.choice(pool[step])
+            if step == "done":
+                text = "Done and back on the shelf." if not owner_name else rng.choice(["Finished. Ready for collection.", "Handed back; the owner was delighted."])
+            add(asset_id, times[i], text.format(fault=fault, w=rng.choice([38, 45, 62, 80]), v=rng.choice([180, 205, 310]),
+                                                v2=rng.choice([250, 280, 350]), valve=rng.choice(["EL84", "ECC83", "EZ80", "ECH81", "6V6"])), step)
+            if i < last and step in ("diagnosing", "in_repair"):  # notes while working on it
+                for _ in range(min(rng.choice([0, 1, 1, 2]), len(notes_left))):
+                    add(asset_id, times[i] + (times[i + 1] - times[i]) * rng.uniform(0.2, 0.8), notes_left.pop())
+        for k in range(tail):  # after the current step, the last one at `end`
+            add(asset_id, end if k == tail - 1 else times[last] + (end - times[last]) * rng.uniform(0.2, 0.8), tail_notes[k])
+    return total
+
+
+def seed_parts_used(db, asset_ids, rng) -> int:
+    """Link the demo parts' uses ("Two for the Telefunken Opus 7") to that device. A use from
+    before the device came in goes to a device that was in the workshop by then (reason rewritten)."""
+    devices = db.execute("SELECT id, name, created_at FROM assets WHERE id = ANY(%s) AND kind = 'device' ORDER BY length(name) DESC",
+                         [asset_ids]).fetchall()
+    moves = db.execute("""SELECT id, reason, created_at, -delta FROM stock_movements
+                          WHERE asset_id = ANY(%s) AND delta < 0""", [asset_ids]).fetchall()
+    linked = 0
+    for move_id, reason, at, qty in moves:
+        if reason.startswith("Two for the ") and qty != 2:  # the words must match the number
+            reason = "Used in the " + reason.removeprefix("Two for the ")
+        # "Klipsch Heresy (speaker pair)" is "Klipsch Heresy" in the reasons.
+        named = next((d for d in devices if d[1].split(" (")[0] in reason), None)
+        if not named:
+            db.execute("UPDATE stock_movements SET device_id = NULL, reason = %s WHERE id = %s", [reason, move_id])
+            continue
+        device_id, name, came_in = named
+        name = name.split(" (")[0]
+        if came_in > at:
+            earlier = [d for d in devices if d[2] <= at]
+            if not earlier:
+                db.execute("UPDATE stock_movements SET device_id = NULL, reason = 'Used on the bench' WHERE id = %s", [move_id])
+                continue
+            device_id, new_name, _ = rng.choice(earlier)
+            reason = reason.replace(name, new_name)
+        db.execute("UPDATE stock_movements SET device_id = %s, reason = %s WHERE id = %s", [device_id, reason, move_id])
+        linked += 1
+    return linked
+
+
+# Datasheets for the demo parts that have a type number (EM84, AC128, 1N4148,
+# NE5532): letters and digits mixed, not a value like 100V.
+TYPE_NUMBER = re.compile(r"\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{2,}\b")
+
+
+def type_number(name: str) -> str:
+    for tok in TYPE_NUMBER.findall(name):
+        if not re.fullmatch(r"\d+[VWAF]", tok):
+            return tok
+    return ""
+
+
+def seed_documents(db, asset_ids, owner, rng) -> int:
+    """(Re)set links to documents on the demo items: search pages that always work
+    (no invented addresses, no stand-in PDFs)."""
+    from urllib.parse import quote_plus
+    db.execute("DELETE FROM asset_documents WHERE asset_id = ANY(%s)", [asset_ids])
+    rows = db.execute("SELECT id, kind, name, brand, model, created_at FROM assets WHERE id = ANY(%s) ORDER BY id", [asset_ids]).fetchall()
+    total = 0
+    for asset_id, kind, name, brand, model, created in rows:
+        links = []
+        if kind == "device" and rng.random() < 0.7:
+            links.append(("Service manual (Internet Archive search)",
+                          f"https://archive.org/search?query={quote_plus(f'{brand} {model} service manual')}"))
+        elif kind == "tool" and rng.random() < 0.5:
+            links.append(("User manual (Internet Archive search)",
+                          f"https://archive.org/search?query={quote_plus(f'{brand} {model} manual')}"))
+        elif kind == "part" and type_number(name) and "socket" not in name.lower():
+            links.append((f"{type_number(name)} datasheet (alldatasheet.com search)",
+                          f"https://www.alldatasheet.com/view.jsp?Searchword={quote_plus(type_number(name))}"))
+        for title, url in links:
+            at = created + timedelta(hours=rng.uniform(1, 72))
+            db.execute("""INSERT INTO asset_documents (asset_id, title, url, created_by, created_at)
+                          VALUES (%s,%s,%s,%s,%s)""", [asset_id, title, url, owner, at.replace(microsecond=MARK_US)])
+            total += 1
+    return total
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("slug")
     ap.add_argument("--remove", action="store_true", help="delete the demo data this script added")
     ap.add_argument("--units", action="store_true", help="(re)set the units of the demo tools only")
     ap.add_argument("--owners", action="store_true", help="(re)set the owners of the demo devices only")
+    ap.add_argument("--log", action="store_true", help="(re)write the logbooks of the demo devices and tools only")
+    ap.add_argument("--parts-used", action="store_true", help="link the demo parts' uses to their devices only")
+    ap.add_argument("--documents", action="store_true", help="(re)set the document links of the demo items only")
     args = ap.parse_args()
 
     with psycopg.connect(database_url(), options="-c search_path=app") as db:
@@ -238,6 +396,19 @@ def main():
         if args.units:
             n = seed_units(db, existing)
             print(f"Set {n} units on the demo tools of {args.slug}.")
+            return
+        if args.documents:
+            n = seed_documents(db, existing, owner, random.Random(f"a09f-docs-{args.slug}"))
+            print(f"Added {n} document links to the demo items of {args.slug}.")
+            return
+        if args.parts_used:
+            n = seed_parts_used(db, existing, random.Random(f"a09f-parts-{args.slug}"))
+            print(f"Linked {n} uses of demo parts to their devices in {args.slug}.")
+            return
+        if args.log:
+            now = db.execute("SELECT now()").fetchone()[0]
+            n = seed_log(db, existing, owner, now, random.Random(f"a09f-log-{args.slug}"))
+            print(f"Wrote {n} logbook entries on the demo items of {args.slug}.")
             return
         if args.owners:
             n = seed_owners(db, existing)
@@ -289,6 +460,7 @@ def main():
 
         seed_units(db, [r[0] for r in db.execute("SELECT id FROM assets WHERE workshop_id = %s AND kind = 'tool'", [workshop_id]).fetchall()])
         seed_owners(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
+        seed_log(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()], owner, now, rng)
 
         movements = 0
         out_of_stock = 0
@@ -323,6 +495,8 @@ def main():
         statuses = {}
         for d in DEVICES:
             statuses[d[4]] = statuses.get(d[4], 0) + 1
+        seed_parts_used(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()], rng)
+        seed_documents(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()], owner, rng)
         print(f"Seeded {args.slug}: {len(DEVICES)} devices {statuses}, {len(TOOLS)} tools, "
               f"{len(PARTS)} parts ({out_of_stock} out of stock, {movements} stock movements).")
 

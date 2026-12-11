@@ -215,10 +215,29 @@ func toUnitResponse(u store.AssetUnit) unitResponse {
 }
 
 type stockMovementResponse struct {
-	Delta     int32     `json:"delta"`
+	Delta      int32     `json:"delta"`
+	Reason     string    `json:"reason"`
+	CreatedAt  time.Time `json:"created_at"`
+	By         string    `json:"by"`
+	DeviceID   *int64    `json:"device_id,omitempty"` // used for this device
+	DeviceName string    `json:"device_name,omitempty"`
+}
+
+// partUsedResponse is one use of parts for a device, on the device's page.
+type partUsedResponse struct {
+	PartID    int64     `json:"part_id"`
+	PartName  string    `json:"part_name"`
+	Quantity  int32     `json:"quantity"`
 	Reason    string    `json:"reason"`
 	CreatedAt time.Time `json:"created_at"`
 	By        string    `json:"by"`
+}
+
+// deviceChoice is a device to pick when using parts.
+type deviceChoice struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
 }
 
 type assetResponse struct {
@@ -246,6 +265,13 @@ type assetResponse struct {
 	Photos   []assetPhotoResponse    `json:"photos,omitempty"`
 	Stock    []stockMovementResponse `json:"stock,omitempty"`
 	Units    []unitResponse          `json:"units,omitempty"`
+	Log      []logEntryResponse      `json:"log,omitempty"` // devices and tools
+	// Devices, members only: the parts used on it.
+	PartsUsed []partUsedResponse `json:"parts_used,omitempty"`
+	// Parts, for those who may use them: the devices to pick from.
+	DeviceChoices []deviceChoice `json:"device_choices,omitempty"`
+	// The workshop's people only: manuals, schematics, datasheets.
+	Documents *[]documentResponse `json:"documents,omitempty"` // present (maybe empty) for them
 	// Devices, and only for the workshop's own people: whose it is.
 	Owner     *deviceOwner `json:"owner,omitempty"`
 	CanEdit   bool         `json:"can_edit"`
@@ -362,8 +388,28 @@ func requireAssetEdit(c *gin.Context, ac assetCtx) bool {
 // ---- workshop inventory --------------------------------------------------------------
 
 type assetListQuery struct {
-	Kind string `form:"kind"`
-	Page int32  `form:"page" binding:"omitempty,min=1,max=10000"`
+	Kind      string `form:"kind"`
+	Page      int32  `form:"page" binding:"omitempty,min=1,max=10000"`
+	Q         string `form:"q"`         // search words
+	Status    string `form:"status"`    // devices: one repair status
+	Attention bool   `form:"attention"` // tools: only those with a unit needing attention
+}
+
+// searchWords splits a search into at most 8 words, each escaped for LIKE.
+func searchWords(q string) []string {
+	words := strings.Fields(q)
+	if len(words) > 8 {
+		words = words[:8]
+	}
+	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	out := make([]string, 0, len(words))
+	for _, w := range words {
+		if r := []rune(w); len(r) > 40 {
+			w = string(r[:40])
+		}
+		out = append(out, esc.Replace(w))
+	}
+	return out
 }
 
 // GET /v1/workshops/:slug/assets?kind=device&page=2
@@ -373,7 +419,8 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 		return
 	}
 	var in assetListQuery
-	if err := c.ShouldBindQuery(&in); err != nil || (in.Kind != "" && !assetKinds[in.Kind]) {
+	if err := c.ShouldBindQuery(&in); err != nil || (in.Kind != "" && !assetKinds[in.Kind]) ||
+		(in.Status != "" && !deviceStatuses[in.Status]) || len([]rune(in.Q)) > 200 || strings.ContainsRune(in.Q, 0) {
 		apiError(c, http.StatusBadRequest, "invalid", "Unknown kind or page.")
 		return
 	}
@@ -386,13 +433,15 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	counts, err := s.q.CountWorkshopAssets(ctx, store.CountWorkshopAssetsParams{WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, IncludeParts: members})
+	words := searchWords(in.Q)
+	counts, err := s.q.CountWorkshopAssets(ctx, store.CountWorkshopAssetsParams{WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, IncludeParts: members, Words: words})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
 	rows, err := s.q.ListWorkshopAssets(ctx, store.ListWorkshopAssetsParams{
 		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, IncludeParts: members,
+		Words: words, Status: in.Status, Attention: in.Attention,
 		MaxRows: assetsPerPage, SkipRows: (in.Page - 1) * assetsPerPage,
 	})
 	if err != nil {
@@ -408,6 +457,12 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 		byKind[k.Kind] = k.N
 		if in.Kind == "" || in.Kind == k.Kind {
 			total += k.N
+		}
+	}
+	if in.Status != "" || in.Attention { // narrower than a kind: the list counts itself
+		total = 0
+		if len(rows) > 0 {
+			total = rows[0].TotalRows
 		}
 	}
 	out := make([]assetResponse, 0, len(rows))
@@ -537,6 +592,33 @@ func (s *Server) getAsset(c *gin.Context) {
 	resp := s.toAssetResponse(ac.a)
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
 	ac.withOwner(&resp, ac.a)
+	if ac.a.Kind == "device" && ac.role.Valid() { // parts are members only, so is what went in
+		used, err := s.q.ListPartsUsedOnDevice(c.Request.Context(), pgtype.Int8{Int64: ac.a.ID, Valid: true})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		for _, u := range used {
+			resp.PartsUsed = append(resp.PartsUsed, partUsedResponse{PartID: u.PartID, PartName: u.PartName, Quantity: u.Quantity,
+				Reason: u.Reason, CreatedAt: u.CreatedAt, By: byLabel(u.ByName, u.ByHandle)})
+		}
+	}
+	if ac.canSeeDocuments() {
+		docs, err := s.assetDocuments(c, ac)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.Documents = &docs
+	}
+	if hasLogbook(ac.a.Kind) {
+		log, err := s.assetLog(c, ac)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.Log = log
+	}
 	if ac.w != nil {
 		resp.Workshop = &assetWorkshop{Slug: ac.w.Slug, Name: ac.w.Name, Visibility: ac.w.Visibility}
 	}
@@ -586,7 +668,23 @@ func (s *Server) getAsset(c *gin.Context) {
 			if by == "" && m.ByHandle != "" {
 				by = "@" + m.ByHandle
 			}
-			resp.Stock = append(resp.Stock, stockMovementResponse{Delta: m.Delta, Reason: m.Reason, CreatedAt: m.CreatedAt, By: by})
+			sm := stockMovementResponse{Delta: m.Delta, Reason: m.Reason, CreatedAt: m.CreatedAt, By: by}
+			if m.DeviceID.Valid {
+				id := m.DeviceID.Int64
+				sm.DeviceID, sm.DeviceName = &id, m.DeviceName
+			}
+			resp.Stock = append(resp.Stock, sm)
+		}
+		if ac.canEdit && ac.w != nil {
+			devices, err := s.q.ListDeviceChoices(ctx, pgtype.Int8{Int64: ac.w.ID, Valid: true})
+			if err != nil {
+				internalError(c, err)
+				return
+			}
+			resp.DeviceChoices = make([]deviceChoice, 0, len(devices))
+			for _, d := range devices {
+				resp.DeviceChoices = append(resp.DeviceChoices, deviceChoice{ID: d.ID, Name: d.Name, Status: d.Status.String})
+			}
 		}
 	}
 	c.JSON(http.StatusOK, resp)
@@ -602,10 +700,12 @@ func (s *Server) updateAsset(c *gin.Context) {
 	in := assetInput{Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial, Notes: a.Notes,
 		Owner: deviceOwner{Name: a.OwnerName, Address: a.OwnerAddress, Contact: a.OwnerContact}}
 	if a.Year.Valid {
-		in.Year = &a.Year.Int32
+		y := a.Year.Int32
+		in.Year = &y
 	}
 	if a.Status.Valid {
-		in.Status = &a.Status.String
+		st := a.Status.String // a copy: decoding must not overwrite the old status
+		in.Status = &st
 	}
 	if err := c.ShouldBindJSON(&in); err != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -629,6 +729,15 @@ func (s *Server) updateAsset(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	if a.Kind == "device" && updated.Status.Valid && (!a.Status.Valid || a.Status.String != updated.Status.String) {
+		// The logbook records every status change, also those made here.
+		if _, err := s.q.AddAssetLogEntry(c.Request.Context(), store.AddAssetLogEntryParams{
+			AssetID: a.ID, Status: updated.Status, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
+		}); err != nil {
+			internalError(c, err)
+			return
+		}
+	}
 	resp := s.toAssetResponse(updated)
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
 	ac.withOwner(&resp, updated)
@@ -651,6 +760,11 @@ func (s *Server) deleteAsset(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	docKeys, err := s.q.ListAllAssetDocumentKeys(ctx, ac.a.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	if err := s.q.DeleteAsset(ctx, ac.a.ID); err != nil {
 		internalError(c, err)
 		return
@@ -658,6 +772,9 @@ func (s *Server) deleteAsset(c *gin.Context) {
 	for _, k := range keys {
 		s.deleteQuietly(k.Key)
 		s.deleteQuietly(k.ThumbKey)
+	}
+	for _, k := range docKeys {
+		s.deleteQuietly(k)
 	}
 	c.Status(http.StatusNoContent)
 }
@@ -675,8 +792,9 @@ func (s *Server) addStock(c *gin.Context) {
 		return
 	}
 	var in struct {
-		Delta  int32  `json:"delta"`
-		Reason string `json:"reason"`
+		Delta    int32  `json:"delta"`
+		Reason   string `json:"reason"`
+		DeviceID *int64 `json:"device_id"` // using parts: for this device (optional)
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -692,6 +810,23 @@ func (s *Server) addStock(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	var device pgtype.Int8
+	if in.DeviceID != nil && *in.DeviceID != 0 {
+		if in.Delta > 0 || ac.w == nil {
+			apiError(c, http.StatusBadRequest, "invalid", "Only parts taken out can go to a device.")
+			return
+		}
+		d, err := s.q.GetWorkshopDevice(ctx, store.GetWorkshopDeviceParams{ID: *in.DeviceID, WorkshopID: pgtype.Int8{Int64: ac.w.ID, Valid: true}})
+		if isNotFound(err) {
+			apiError(c, http.StatusBadRequest, "unknown_device", "Choose one of this workshop's devices.")
+			return
+		}
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		device = pgtype.Int8{Int64: d.ID, Valid: true}
+	}
 	var quantity int32
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		a, err := q.GetAssetForUpdate(ctx, ac.a.ID) // one change at a time per part
@@ -708,9 +843,14 @@ func (s *Server) addStock(c *gin.Context) {
 			return errHandled{}
 		}
 		if _, err := q.AddStockMovement(ctx, store.AddStockMovementParams{
-			AssetID: a.ID, Delta: in.Delta, Reason: in.Reason, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
+			AssetID: a.ID, Delta: in.Delta, Reason: in.Reason, DeviceID: device, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
 		}); err != nil {
 			return err
+		}
+		if device.Valid { // the device was worked on just now
+			if err := q.TouchAsset(ctx, device.Int64); err != nil {
+				return err
+			}
 		}
 		quantity, err = q.ApplyStockDelta(ctx, store.ApplyStockDeltaParams{ID: a.ID, Delta: in.Delta})
 		return err

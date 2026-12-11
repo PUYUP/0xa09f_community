@@ -10,9 +10,12 @@
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import PhotoGallery from '#lib/components/photo-gallery.svelte';
+	import AssetLogbook from '#lib/components/asset-logbook.svelte';
+	import AssetDocuments from '#lib/components/asset-documents.svelte';
 	import { assetSubtitle, CONDITIONS, conditionOf, kindOf, statusLabel, STATUSES } from '#lib/assets.js';
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
 	import { inventoryListAddress } from '#lib/inventory-back.js';
+	import { compactCount } from '#lib/format.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -60,7 +63,7 @@
 	const step = $derived(STATUSES.findIndex((s) => s.value === a.status));
 	// Anything for the wide left column? Otherwise the facts and stock stand alone.
 	const hasMain = $derived(
-		photos.length > 0 || a.can_edit || !!a.notes || (a.kind === 'device' && step >= 0) || (a.kind === 'tool' && !!a.units?.length)
+		photos.length > 0 || a.can_edit || !!a.notes || (a.log?.length ?? 0) > 0 || (a.kind === 'tool' && !!a.units?.length)
 	);
 	/** A phone number or an email address as a link (call / write); anything else stays text. */
 	function contactHref(c: string): string {
@@ -69,6 +72,20 @@
 		if (/^\+?[\d\s().-]{6,20}$/.test(t) && (t.match(/\d/g)?.length ?? 0) >= 6) return `tel:${t.replace(/[^\d+]/g, '')}`;
 		return '';
 	}
+	// The page's tabs: Overview for everyone; Parts used (devices) and Details
+	// (owner, documents, removing) for the workshop's people, who get those from the API.
+	const member = $derived(a.documents !== undefined);
+	const partsTotal = $derived((a.parts_used ?? []).reduce((n, u) => n + u.quantity, 0));
+	const tabs = $derived([
+		{ value: 'overview', label: 'Overview', icon: Icon.Overview, count: 0 },
+		...(member && a.kind === 'device' ? [{ value: 'parts', label: 'Parts used', icon: Icon.Part, count: partsTotal }] : []),
+		...(member || a.can_delete ? [{ value: 'details', label: 'Details', icon: Icon.Details, count: a.documents?.length ?? 0 }] : [])
+	]);
+	const tab = $derived(tabs.some((t) => t.value === page.url.searchParams.get('tab')) ? page.url.searchParams.get('tab') : 'overview');
+	// Repair progress: Received is the first fifth, Done the whole bar; and
+	// since when the device has its status (the logbook's last change to it).
+	const progress = $derived(step >= 0 ? Math.round(((step + 1) / STATUSES.length) * 100) : 0);
+	const statusSince = $derived(a.log?.find((e) => e.status === a.status)?.created_at);
 	const facts = $derived(
 		[
 			['Brand', a.brand],
@@ -136,9 +153,10 @@
 <article class="space-y-6">
 	<a href={backHref || `${base}#asset-${a.id}`} class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />Inventory</a>
 
-	<header class="flex flex-wrap items-start justify-between gap-4">
-		<div class="min-w-0 space-y-2">
-			<h2 class="text-2xl font-bold sm:text-3xl">{a.name}</h2>
+	<!-- The name may wrap; the actions stay on the right (stacked, one width, on phones). -->
+	<header class="flex items-start justify-between gap-3 sm:gap-4">
+		<div class="min-w-0 flex-1 space-y-2">
+			<h2 class="text-2xl font-bold break-words sm:text-3xl">{a.name}</h2>
 			{#if assetSubtitle(a)}<p class="text-muted-foreground text-base sm:text-lg">{assetSubtitle(a)}</p>{/if}
 			<div class="flex flex-wrap gap-2">
 				<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
@@ -148,249 +166,360 @@
 			</div>
 		</div>
 		{#if a.can_edit}
-			<Button href={`${base}/${a.id}/edit`} variant="outline" class="h-11 text-base"><Icon.Edit data-icon="inline-start" class="size-5" aria-hidden="true" /> Edit</Button>
+			<div class="grid shrink-0 gap-2 sm:flex">
+				<Button href={`${base}/${a.id}/edit`} variant="outline" class="h-10 justify-start px-3 text-sm sm:order-last sm:h-11 sm:px-4 sm:text-base"><Icon.Edit data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Edit</Button>
+				<Button href={`${base}/${a.id}/label`} variant="outline" class="h-10 justify-start px-3 text-sm sm:h-11 sm:px-4 sm:text-base"><Icon.Label data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Print label</Button>
+			</div>
 		{/if}
 	</header>
 
 	{#if form?.error}<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>{/if}
 
-	<!-- Photos and the story on the left, the facts and stock beside them on the
-	     right (below on phones). With nothing for the left, one column.
-	     min-w-0: a long one-line stock reason (truncated) must not widen the page. -->
-	<div class="grid gap-6 {hasMain ? 'lg:grid-cols-[2fr_1fr]' : ''}">
-		{#if hasMain}
-		<div class="min-w-0 space-y-6">
-			<!-- Photos, each with its optional caption ("Rear panel: ..."); a tap opens the lightbox. -->
-			{#if photos.length}
-				<PhotoGallery {photos} name={a.name} />
-			{:else if a.can_edit}
-				<a href={`${base}/${a.id}/edit#photos`} class="text-muted-foreground hover:bg-muted flex min-h-48 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-base">
-					<Icon.AddPhotos class="size-8" aria-hidden="true" /> Add photos
+	<!-- Tabs: the item at a glance, and the rarely needed parts for the
+	     workshop's people (links: no JavaScript needed, Back works; switching
+	     keeps the scroll position instead of jumping to the top). -->
+	{#if tabs.length > 1}
+		<nav class="grid gap-1 sm:flex sm:flex-wrap sm:gap-2 {tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}" aria-label="Item sections">
+			{#each tabs as t (t.value)}
+				{@const active = tab === t.value}
+				<a
+					href={t.value === 'overview' ? `${base}/${a.id}` : `${base}/${a.id}?tab=${t.value}`}
+					aria-current={active ? 'page' : undefined}
+					data-sveltekit-reset="false"
+					class="flex min-w-0 flex-col items-center gap-0.5 rounded-lg border px-0.5 py-2 text-center text-sm leading-tight font-medium sm:h-10 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3.5 sm:py-0 {active
+						? 'bg-primary text-primary-foreground border-primary'
+						: 'hover:bg-muted'}"
+				>
+					<t.icon class="size-5 sm:size-4" aria-hidden="true" />
+					<span>{t.label}{#if t.count}{' '}<span class="font-normal {active ? 'opacity-80' : 'text-muted-foreground'}">{compactCount(t.count)}</span>{/if}</span>
 				</a>
-			{/if}
-			{#if a.kind === 'device' && step >= 0}
-				<section class="space-y-2" aria-labelledby="status-title">
-					<h3 id="status-title" class="text-lg font-semibold">Repair status</h3>
-					<ol class="flex flex-wrap gap-2">
-						{#each STATUSES as s, i (s.value)}
-							<li class="rounded-full border px-3 py-1 text-sm {i < step ? 'text-muted-foreground' : i === step ? 'bg-primary text-primary-foreground border-primary font-medium' : 'text-muted-foreground border-dashed'}" aria-current={i === step ? 'step' : undefined}>
-								{s.label}
-							</li>
-						{/each}
-					</ol>
-				</section>
-			{/if}
-			{#if a.notes}
-				<section class="space-y-2" aria-labelledby="notes-title">
-					<h3 id="notes-title" class="text-lg font-semibold">Notes</h3>
-					<p class="text-base whitespace-pre-line sm:text-lg">{a.notes}</p>
-				</section>
-			{/if}
-			{#if a.kind === 'tool' && a.units}
-				<!-- One entry, several physical units: each with its own serial and condition. -->
-				<section class="space-y-3" aria-labelledby="units-title">
-					<h3 id="units-title" class="text-lg font-semibold">
-						Units <span class="text-muted-foreground font-normal">{a.units.length}</span>
-					</h3>
-					{#if form?.unitError}<Alert variant="destructive"><AlertDescription>{form.unitError}</AlertDescription></Alert>{/if}
-					<ul class="divide-y rounded-lg border">
-						{#each a.units as u, i (u.id)}
-							{@const c = conditionOf(u.condition)}
-							<li class="p-3">
-								{#snippet summary()}
-									<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-										<span class="text-base font-medium">{u.label || `Unit ${i + 1}`}</span>
-										<span class="inline-flex items-center gap-1.5 text-sm"><span class="size-2.5 rounded-full {c.dot}" aria-hidden="true"></span>{c.label}</span>
-										{#if u.serial}<span class="text-muted-foreground text-sm">S/N {u.serial}</span>{/if}
-									</span>
-								{/snippet}
-								{#if a.can_edit}
-									<details class="group" open={form?.unitId === u.id && !!form?.unitError}>
-										<summary class="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
-											{@render summary()}
-											<span class="text-muted-foreground inline-flex items-center gap-1 text-sm"><Icon.Edit class="size-4" aria-hidden="true" />Edit</span>
-										</summary>
-										<form id={`unit-${u.id}`} method="POST" action="?/updateUnit" use:enhance={() => async ({ update }) => update({ reset: false })} class="mt-3 space-y-3">
-											<input type="hidden" name="unit_id" value={u.id} />
-											{@render unitFields(u.id, u, (a.units?.length ?? 0) > 1)}
-										</form>
-										<!-- [Remove]            [Cancel] [Save]: one row, outside both forms
-										     (forms cannot nest); Save and Cancel belong to the edit form. -->
-										<div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-											{#if a.units.length > 1}
-												<form method="POST" action="?/deleteUnit" use:enhance>
-													<input type="hidden" name="unit_id" value={u.id} />
-													<ConfirmSubmit title={`Remove ${u.label || `unit ${i + 1}`}?`} description="This unit is removed from the tool. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-10 text-base">
-														<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Remove
-													</ConfirmSubmit>
-												</form>
-											{:else}
-												<span></span>
-											{/if}
-											<div class="flex gap-2">
-												<Button type="button" form={`unit-${u.id}`} variant="ghost" class="h-10 text-base" onclick={cancelUnit}><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
-												<Button type="submit" form={`unit-${u.id}`} class="h-10 text-base"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> Save</Button>
+			{/each}
+		</nav>
+	{/if}
+
+	{#if tab === 'overview'}
+		<!-- Photos and the story on the left, the facts and stock beside them on the
+		     right (below on phones). With nothing for the left, one column.
+		     min-w-0: a long one-line stock reason (truncated) must not widen the page. -->
+		<div class="grid gap-6 {hasMain ? 'lg:grid-cols-[2fr_1fr]' : ''}">
+			{#if hasMain}
+			<div class="min-w-0 space-y-6">
+				<!-- Photos, each with its optional caption ("Rear panel: ..."); a tap opens the lightbox. -->
+				{#if photos.length}
+					<PhotoGallery {photos} name={a.name} />
+				{:else if a.can_edit}
+					<a href={`${base}/${a.id}/edit#photos`} class="text-muted-foreground hover:bg-muted flex min-h-48 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-base">
+						<Icon.AddPhotos class="size-8" aria-hidden="true" /> Add photos
+					</a>
+				{/if}
+				{#if a.notes}
+					<section class="space-y-2" aria-labelledby="notes-title">
+						<h3 id="notes-title" class="text-lg font-semibold">Notes</h3>
+						<p class="text-base whitespace-pre-line sm:text-lg">{a.notes}</p>
+					</section>
+				{/if}
+				{#if a.kind === 'tool' && a.units}
+					<!-- One entry, several physical units: each with its own serial and condition. -->
+					<section class="space-y-3" aria-labelledby="units-title">
+						<h3 id="units-title" class="text-lg font-semibold">
+							Units <span class="text-muted-foreground font-normal">{a.units.length}</span>
+						</h3>
+						{#if form?.unitError}<Alert variant="destructive"><AlertDescription>{form.unitError}</AlertDescription></Alert>{/if}
+						<ul class="divide-y rounded-lg border">
+							{#each a.units as u, i (u.id)}
+								{@const c = conditionOf(u.condition)}
+								<li class="p-3">
+									{#snippet summary()}
+										<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+											<span class="text-base font-medium">{u.label || `Unit ${i + 1}`}</span>
+											<span class="inline-flex items-center gap-1.5 text-sm"><span class="size-2.5 rounded-full {c.dot}" aria-hidden="true"></span>{c.label}</span>
+											{#if u.serial}<span class="text-muted-foreground text-sm">S/N {u.serial}</span>{/if}
+										</span>
+									{/snippet}
+									{#if a.can_edit}
+										<details class="group" open={form?.unitId === u.id && !!form?.unitError}>
+											<summary class="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+												{@render summary()}
+												<span class="text-muted-foreground inline-flex items-center gap-1 text-sm"><Icon.Edit class="size-4" aria-hidden="true" />Edit</span>
+											</summary>
+											<form id={`unit-${u.id}`} method="POST" action="?/updateUnit" use:enhance={() => async ({ update }) => update({ reset: false })} class="mt-3 space-y-3">
+												<input type="hidden" name="unit_id" value={u.id} />
+												{@render unitFields(u.id, u, (a.units?.length ?? 0) > 1)}
+											</form>
+											<!-- [Remove]            [Cancel] [Save]: one row, outside both forms
+											     (forms cannot nest); Save and Cancel belong to the edit form. -->
+											<div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+												{#if a.units.length > 1}
+													<form method="POST" action="?/deleteUnit" use:enhance>
+														<input type="hidden" name="unit_id" value={u.id} />
+														<ConfirmSubmit title={`Remove ${u.label || `unit ${i + 1}`}?`} description="This unit is removed from the tool. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-10 text-base">
+															<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Remove
+														</ConfirmSubmit>
+													</form>
+												{:else}
+													<span></span>
+												{/if}
+												<div class="flex gap-2">
+													<Button type="button" form={`unit-${u.id}`} variant="ghost" class="h-10 text-base" onclick={cancelUnit}><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
+													<Button type="submit" form={`unit-${u.id}`} class="h-10 text-base"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> Save</Button>
+												</div>
 											</div>
-										</div>
-									</details>
-								{:else}
-									<div class="flex items-center gap-2">{@render summary()}</div>
-								{/if}
-								{#if u.condition_note}<p class="text-muted-foreground mt-1.5 text-sm">{u.condition_note}</p>{/if}
-							</li>
-						{/each}
-					</ul>
-					{#if a.can_edit}
-						<details class="rounded-lg border border-dashed p-3" open={form?.unitId === 0 && !!form?.unitError}>
-							<summary class="flex cursor-pointer list-none items-center gap-2 text-base font-medium [&::-webkit-details-marker]:hidden">
-								<Icon.Create class="size-5" aria-hidden="true" /> Add a unit
-							</summary>
-							<form method="POST" action="?/addUnit" use:enhance class="mt-3 space-y-3">
-								{@render unitFields(0, undefined, true)}
-								<div class="flex justify-end gap-2">
-									<Button type="button" variant="ghost" class="h-10 text-base" onclick={cancelUnit}><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
-									<Button type="submit" class="h-10 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add unit</Button>
-								</div>
-							</form>
-						</details>
-					{/if}
-				</section>
-			{/if}
-		</div>
-		{/if}
-
-		<aside class="min-w-0 space-y-6 {hasMain ? '' : 'max-w-xl'}">
-			{#if facts.length}
-				<dl class="divide-y rounded-lg border">
-					{#each facts as [label, value] (label)}
-						<div class="flex justify-between gap-4 p-3 text-base"><dt class="text-muted-foreground">{label}</dt><dd class="text-right font-medium">{value}</dd></div>
-					{/each}
-				</dl>
-			{/if}
-
-			<!-- Whose device it is: only the workshop's people get this from the API. -->
-			{#if a.owner}
-				{@const o = a.owner}
-				<section class="space-y-3 rounded-lg border p-4" aria-labelledby="owner-title">
-					<div class="space-y-1">
-						<h3 id="owner-title" class="flex items-center gap-2 text-lg font-semibold"><Icon.Person class="size-5" aria-hidden="true" />Device owner</h3>
-						<p class="text-muted-foreground flex items-center gap-1.5 text-sm"><Icon.Private class="size-4 shrink-0" aria-hidden="true" />Only people in this workshop see this.</p>
-					</div>
-					{#if o.name || o.contact || o.address}
-						<dl class="space-y-2 text-base">
-							{#if o.name}<div><dt class="sr-only">Name</dt><dd class="font-medium break-words">{o.name}</dd></div>{/if}
-							{#if o.contact}
-								{@const href = contactHref(o.contact)}
-								<div class="flex items-start gap-2">
-									<dt><Icon.Contact class="text-muted-foreground mt-1 size-4" aria-hidden="true" /><span class="sr-only">Contact</span></dt>
-									<dd class="min-w-0 break-words">{#if href}<a {href} class="underline">{o.contact}</a>{:else}{o.contact}{/if}</dd>
-								</div>
-							{/if}
-							{#if o.address}
-								<div class="flex items-start gap-2">
-									<dt><Icon.Address class="text-muted-foreground mt-1 size-4" aria-hidden="true" /><span class="sr-only">Address</span></dt>
-									<dd class="min-w-0 break-words whitespace-pre-line">{o.address}</dd>
-								</div>
-							{/if}
-						</dl>
-					{:else}
-						<p class="text-muted-foreground text-base">Not recorded yet.</p>
-					{/if}
-					{#if a.can_edit && !(o.name || o.contact || o.address)}
-						<Button href={`${base}/${a.id}/edit#owner`} variant="outline" class="h-10 w-full text-base"><Icon.Edit data-icon="inline-start" class="size-4" aria-hidden="true" /> Add owner</Button>
-					{/if}
-				</section>
-			{/if}
-
-			{#if a.kind === 'part'}
-				<section class="space-y-3 rounded-lg border p-4" aria-labelledby="stock-title">
-					<h3 id="stock-title" class="text-lg font-semibold">Stock: {a.quantity}</h3>
-					{#if a.can_edit}
-						<!-- How many: a number between a red minus and a green plus, in one
-						     box; typing works too (and without JavaScript). Then why, and
-						     Add or Use. -->
-						<form method="POST" action="?/stock" use:enhance={stockSubmit} class="space-y-3">
-							{#if form?.stockError}<Alert variant="destructive"><AlertDescription>{form.stockError}</AlertDescription></Alert>{/if}
-							<div class="space-y-1.5">
-								<Label for="amount" class="text-sm">How many</Label>
-								<div class="border-input focus-within:ring-ring/50 flex h-14 items-center gap-2 rounded-full border px-2 focus-within:ring-3">
-									<button
-										type="button"
-										aria-label="Decrease"
-										onclick={() => (amount = Math.max(1, amount - 1))}
-										disabled={amount <= 1}
-										class="bg-badge flex size-10 shrink-0 items-center justify-center rounded-full text-white transition-opacity hover:opacity-90 disabled:opacity-40"
-									>
-										<Icon.StockOut class="size-5" aria-hidden="true" />
-									</button>
-									<input
-										id="amount"
-										name="amount"
-										type="number"
-										inputmode="numeric"
-										min="1"
-										max="1000000"
-										required
-										bind:value={amount}
-										class="min-w-0 flex-1 [appearance:textfield] bg-transparent text-center text-xl font-semibold tabular-nums outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-									/>
-									<button
-										type="button"
-										aria-label="Increase"
-										onclick={() => (amount = Math.min(1_000_000, (Number(amount) || 0) + 1))}
-										class="flex size-10 shrink-0 items-center justify-center rounded-full bg-green-700 text-white transition-opacity hover:opacity-90"
-									>
-										<Icon.Create class="size-5" aria-hidden="true" />
-									</button>
-								</div>
-							</div>
-							<div class="space-y-1.5">
-								<Label for="reason" class="text-sm" optional>Why</Label>
-								<textarea
-									id="reason"
-									name="reason"
-									rows="1"
-									maxlength="200"
-									placeholder="Used in the Grundig"
-									oninput={(e) => grow(e.currentTarget)}
-									class="border-input focus-visible:ring-ring/50 w-full resize-none overflow-hidden rounded-md border bg-transparent px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none"
-								></textarea>
-							</div>
-							<div class="grid grid-cols-2 gap-2">
-								<Button type="submit" name="direction" value="in" variant="outline" class="h-11 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add</Button>
-								<Button type="submit" name="direction" value="out" variant="outline" class="h-11 text-base"><Icon.StockOut data-icon="inline-start" class="size-5" aria-hidden="true" /> Use</Button>
-							</div>
-						</form>
-					{/if}
-					{#if a.stock?.length}
-						<h4 class="text-muted-foreground flex items-center gap-1.5 text-sm font-medium"><Icon.History class="size-4" aria-hidden="true" /> History</h4>
-						<ul class="divide-y text-sm">
-							{#each a.stock as m, i (i)}
-								<li class="flex items-baseline justify-between gap-3 py-2">
-									<span class="min-w-0"><span class="block truncate">{m.reason || (m.delta > 0 ? 'Added' : 'Used')}</span><span class="text-muted-foreground text-xs">{fmt(m.created_at)}{m.by ? ` · ${m.by}` : ''}</span></span>
-									<span class="shrink-0 font-semibold tabular-nums {m.delta > 0 ? 'text-green-700 dark:text-green-400' : ''}">{m.delta > 0 ? `+${m.delta}` : m.delta}</span>
+										</details>
+									{:else}
+										<div class="flex items-center gap-2">{@render summary()}</div>
+									{/if}
+									{#if u.condition_note}<p class="text-muted-foreground mt-1.5 text-sm">{u.condition_note}</p>{/if}
 								</li>
 							{/each}
 						</ul>
-					{/if}
-				</section>
+						{#if a.can_edit}
+							<details class="rounded-lg border border-dashed p-3" open={form?.unitId === 0 && !!form?.unitError}>
+								<summary class="flex cursor-pointer list-none items-center gap-2 text-base font-medium [&::-webkit-details-marker]:hidden">
+									<Icon.Create class="size-5" aria-hidden="true" /> Add a unit
+								</summary>
+								<form method="POST" action="?/addUnit" use:enhance class="mt-3 space-y-3">
+									{@render unitFields(0, undefined, true)}
+									<div class="flex justify-end gap-2">
+										<Button type="button" variant="ghost" class="h-10 text-base" onclick={cancelUnit}><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
+										<Button type="submit" class="h-10 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add unit</Button>
+									</div>
+								</form>
+							</details>
+						{/if}
+					</section>
+				{/if}
+				{#if (a.kind === 'device' || a.kind === 'tool') && (a.can_edit || a.log?.length)}
+					<AssetLogbook asset={a} {form} />
+				{/if}
+			</div>
 			{/if}
 
-			{#if a.can_delete}
-				<form method="POST" action="?/delete" use:enhance>
-					<ConfirmSubmit
-						title={`Remove ${a.name}?`}
-						description="It and its photos are removed from the inventory for everyone. This cannot be undone."
-						confirmLabel="Remove"
-						confirmIcon={Icon.Delete}
-						destructive
-						variant="ghost"
-						class="text-destructive h-11 w-full text-base"
-					>
-						<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Remove from inventory
-					</ConfirmSubmit>
-				</form>
+			<aside class="min-w-0 space-y-6 {hasMain ? '' : 'max-w-xl'}">
+				<!-- Repair status as a progress: a bar, then the steps on a line that
+				     fills up to where the device is now, with since when. -->
+				{#if a.kind === 'device' && step >= 0}
+					{@const last = STATUSES.length - 1}
+					{@const done = step === last}
+					<section class="space-y-4 rounded-lg border p-4" aria-labelledby="status-title">
+						<div class="flex items-baseline justify-between gap-3">
+							<h3 id="status-title" class="text-lg font-semibold">Repair status</h3>
+							<span class="text-muted-foreground text-sm">Step {step + 1} of {STATUSES.length}</span>
+						</div>
+						<div class="bg-muted h-2.5 overflow-hidden rounded-full" role="progressbar" aria-label="Repair progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+							<div class="h-full rounded-full transition-[width] duration-500 {done ? 'bg-green-600' : 'bg-primary'}" style:width={`${progress}%`}></div>
+						</div>
+						<ol>
+							{#each STATUSES as st, i (st.value)}
+								{@const past = i < step || done}
+								<li class="relative flex gap-3 pb-4 last:pb-0" aria-current={i === step ? 'step' : undefined}>
+									{#if i < last}
+										<span class="absolute top-7 bottom-1 left-[13px] w-0.5 rounded-full {i < step ? (done ? 'bg-green-600' : 'bg-primary') : 'bg-border'}" aria-hidden="true"></span>
+									{/if}
+									<span
+										class="relative grid size-7 shrink-0 place-items-center rounded-full border-2 {past
+											? done
+												? 'border-green-600 bg-green-600 text-white'
+												: 'border-primary bg-primary text-primary-foreground'
+											: i === step
+												? 'border-primary bg-background ring-primary/20 ring-4'
+												: 'border-border bg-background'}"
+										aria-hidden="true"
+									>
+										{#if past}<Icon.Selected class="size-4" />{:else if i === step}<span class="bg-primary size-2.5 animate-pulse rounded-full"></span>{/if}
+									</span>
+									<span class="min-w-0 pt-0.5">
+										<span class="block text-base leading-tight {i === step ? 'font-semibold' : past ? '' : 'text-muted-foreground'}">{st.label}</span>
+										{#if i === step}
+											<span class="block text-sm {done ? 'text-green-700 dark:text-green-400' : 'text-primary'}">
+												{done ? 'Finished' : 'Now'}{#if statusSince}{' '}· since {fmt(statusSince)}{/if}
+											</span>
+										{/if}
+									</span>
+								</li>
+							{/each}
+						</ol>
+					</section>
+				{/if}
+				{#if facts.length}
+					<dl class="divide-y rounded-lg border">
+						{#each facts as [label, value] (label)}
+							<div class="flex justify-between gap-4 p-3 text-base"><dt class="text-muted-foreground">{label}</dt><dd class="text-right font-medium">{value}</dd></div>
+						{/each}
+					</dl>
+				{/if}
+
+				{#if a.kind === 'part'}
+					<section class="space-y-3 rounded-lg border p-4" aria-labelledby="stock-title">
+						<h3 id="stock-title" class="text-lg font-semibold">Stock: {a.quantity}</h3>
+						{#if a.can_edit}
+							<!-- How many: a number between a red minus and a green plus, in one
+							     box; typing works too (and without JavaScript). Then why, and
+							     Add or Use. -->
+							<form method="POST" action="?/stock" use:enhance={stockSubmit} class="space-y-3">
+								{#if form?.stockError}<Alert variant="destructive"><AlertDescription>{form.stockError}</AlertDescription></Alert>{/if}
+								<div class="space-y-1.5">
+									<Label for="amount" class="text-sm">How many</Label>
+									<div class="border-input focus-within:ring-ring/50 flex h-14 items-center gap-2 rounded-full border px-2 focus-within:ring-3">
+										<button
+											type="button"
+											aria-label="Decrease"
+											onclick={() => (amount = Math.max(1, amount - 1))}
+											disabled={amount <= 1}
+											class="bg-badge flex size-10 shrink-0 items-center justify-center rounded-full text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+										>
+											<Icon.StockOut class="size-5" aria-hidden="true" />
+										</button>
+										<input
+											id="amount"
+											name="amount"
+											type="number"
+											inputmode="numeric"
+											min="1"
+											max="1000000"
+											required
+											bind:value={amount}
+											class="min-w-0 flex-1 [appearance:textfield] bg-transparent text-center text-xl font-semibold tabular-nums outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+										/>
+										<button
+											type="button"
+											aria-label="Increase"
+											onclick={() => (amount = Math.min(1_000_000, (Number(amount) || 0) + 1))}
+											class="flex size-10 shrink-0 items-center justify-center rounded-full bg-green-700 text-white transition-opacity hover:opacity-90"
+										>
+											<Icon.Create class="size-5" aria-hidden="true" />
+										</button>
+									</div>
+								</div>
+								<div class="space-y-1.5">
+									<Label for="reason" class="text-sm" optional>Why</Label>
+									<textarea
+										id="reason"
+										name="reason"
+										rows="1"
+										maxlength="200"
+										placeholder="Used in the Grundig"
+										oninput={(e) => grow(e.currentTarget)}
+										class="border-input focus-visible:ring-ring/50 w-full resize-none overflow-hidden rounded-md border bg-transparent px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none"
+									></textarea>
+								</div>
+								{#if a.device_choices?.length}
+									<!-- Using parts: say which device they went into (shown on its page). -->
+									<div class="space-y-1.5">
+										<Label for="device_id" class="text-sm" optional>Used for</Label>
+										<select id="device_id" name="device_id" class="border-input bg-background h-11 w-full rounded-md border px-3 text-base">
+											<option value="">No particular device</option>
+											{#each a.device_choices as d (d.id)}<option value={d.id}>{d.name}{d.status === 'done' ? ' (done)' : ''}</option>{/each}
+										</select>
+										<p class="text-muted-foreground text-xs">Only when you use parts.</p>
+									</div>
+								{/if}
+								<div class="grid grid-cols-2 gap-2">
+									<Button type="submit" name="direction" value="in" variant="outline" class="h-11 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add</Button>
+									<Button type="submit" name="direction" value="out" variant="outline" class="h-11 text-base"><Icon.StockOut data-icon="inline-start" class="size-5" aria-hidden="true" /> Use</Button>
+								</div>
+							</form>
+						{/if}
+						{#if a.stock?.length}
+							<h4 class="text-muted-foreground flex items-center gap-1.5 text-sm font-medium"><Icon.History class="size-4" aria-hidden="true" /> History</h4>
+							<ul class="divide-y text-sm">
+								{#each a.stock as m, i (i)}
+									<li class="flex items-baseline justify-between gap-3 py-2">
+										<span class="min-w-0"
+											><span class="block truncate">{m.reason || (m.delta > 0 ? 'Added' : 'Used')}</span>{#if m.device_id}<a href={`${base}/${m.device_id}`} class="flex items-center gap-1 truncate text-xs underline"
+													><Icon.Device class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{m.device_name}</span></a
+												>{/if}<span class="text-muted-foreground text-xs">{fmt(m.created_at)}{m.by ? ` · ${m.by}` : ''}</span></span
+										>
+										<span class="shrink-0 font-semibold tabular-nums {m.delta > 0 ? 'text-green-700 dark:text-green-400' : ''}">{m.delta > 0 ? `+${m.delta}` : m.delta}</span>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</section>
+				{/if}
+
+			</aside>
+		</div>
+	{:else if tab === 'parts'}
+		<!-- Parts that went into this device (members only: parts are). Wide, so the reasons show in full. -->
+		<!-- The tab already says "Parts used" and how many: no heading of its own. -->
+		<section aria-label="Parts used">
+			{#if a.parts_used?.length}
+				<ul class="divide-y rounded-lg border">
+					{#each a.parts_used as u, i (i)}
+						<li class="flex items-start justify-between gap-4 p-3">
+							<span class="min-w-0 space-y-0.5">
+								<a href={`${base}/${u.part_id}`} class="block text-base break-words underline">{u.part_name}</a>
+								{#if u.reason}<span class="block text-sm break-words">{u.reason}</span>{/if}
+								<span class="text-muted-foreground block text-sm">{fmt(u.created_at)}{u.by ? ` · ${u.by}` : ''}</span>
+							</span>
+							<span class="shrink-0 text-lg font-semibold tabular-nums">{u.quantity}×</span>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
+					<Icon.Part class="mx-auto size-10" aria-hidden="true" />
+					<p>No parts used yet. When you use parts from stock, choose this device under “Used for”.</p>
+				</div>
 			{/if}
-		</aside>
-	</div>
+		</section>
+	{:else if tab === 'details'}
+		<!-- Rarely needed: whose device it is, its documents, removing it. -->
+		<div class="grid items-start gap-6 lg:grid-cols-2">
+		<!-- Whose device it is: only the workshop's people get this from the API. -->
+		{#if a.owner}
+			{@const o = a.owner}
+			<section class="space-y-3 rounded-lg border p-4" aria-labelledby="owner-title">
+				<div class="space-y-1">
+					<h3 id="owner-title" class="flex items-center gap-2 text-lg font-semibold"><Icon.Person class="size-5" aria-hidden="true" />Device owner</h3>
+					<p class="text-muted-foreground flex items-center gap-1.5 text-sm"><Icon.Private class="size-4 shrink-0" aria-hidden="true" />Only people in this workshop see this.</p>
+				</div>
+				{#if o.name || o.contact || o.address}
+					<dl class="space-y-2 text-base">
+						{#if o.name}<div><dt class="sr-only">Name</dt><dd class="font-medium break-words">{o.name}</dd></div>{/if}
+						{#if o.contact}
+							{@const href = contactHref(o.contact)}
+							<div class="flex items-start gap-2">
+								<dt><Icon.Contact class="text-muted-foreground mt-1 size-4" aria-hidden="true" /><span class="sr-only">Contact</span></dt>
+								<dd class="min-w-0 break-words">{#if href}<a {href} class="underline">{o.contact}</a>{:else}{o.contact}{/if}</dd>
+							</div>
+						{/if}
+						{#if o.address}
+							<div class="flex items-start gap-2">
+								<dt><Icon.Address class="text-muted-foreground mt-1 size-4" aria-hidden="true" /><span class="sr-only">Address</span></dt>
+								<dd class="min-w-0 break-words whitespace-pre-line">{o.address}</dd>
+							</div>
+						{/if}
+					</dl>
+				{:else}
+					<p class="text-muted-foreground text-base">Not recorded yet.</p>
+				{/if}
+				{#if a.can_edit && !(o.name || o.contact || o.address)}
+					<Button href={`${base}/${a.id}/edit#owner`} variant="outline" class="h-10 w-full text-base"><Icon.Edit data-icon="inline-start" class="size-4" aria-hidden="true" /> Add owner</Button>
+				{/if}
+			</section>
+		{/if}
+
+		<!-- Manuals, schematics, datasheets: the API sends them to the workshop's people only. -->
+		{#if a.documents}
+			<AssetDocuments asset={a} slug={w.slug} {form} />
+		{/if}
+
+		</div>
+		{#if a.can_delete}
+			<form method="POST" action="?/delete" use:enhance>
+				<ConfirmSubmit
+					title={`Remove ${a.name}?`}
+					description="It and its photos are removed from the inventory for everyone. This cannot be undone."
+					confirmLabel="Remove"
+					confirmIcon={Icon.Delete}
+					destructive
+					variant="ghost"
+					class="text-destructive h-11 w-full justify-center text-base sm:w-auto sm:justify-start sm:px-0"
+				>
+					<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Remove from inventory
+				</ConfirmSubmit>
+			</form>
+		{/if}
+	{/if}
 </article>

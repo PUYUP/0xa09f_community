@@ -4,7 +4,7 @@
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
 	import { ownerLabel } from '#lib/people.js';
 	import * as Icon from '#lib/icons.js';
-	import { kindOf } from '#lib/assets.js';
+	import { kindOf, statusLabel } from '#lib/assets.js';
 	import { timeAgo } from '#lib/format.js';
 	import type { PageProps } from './$types';
 
@@ -12,6 +12,21 @@
 	const w = $derived(data.workshop);
 	const origin = $derived(siteOrigin(page.url.origin));
 	const base = $derived(`/workshops/${w.slug}`);
+
+	// One timeline: logbook entries, and items added or changed. A change that
+	// is just a logbook entry (it touches the item too) shows once, as the entry.
+	type Row =
+		| { type: 'log'; at: string; key: string; e: (typeof data.log)[number] }
+		| { type: 'asset'; at: string; key: string; a: (typeof data.recent.assets)[number] };
+	const rows = $derived.by(() => {
+		const logged = data.log.map((e): Row => ({ type: 'log', at: e.created_at, key: `log-${e.id}`, e }));
+		const near = (id: number, at: string) =>
+			data.log.some((e) => e.asset_id === id && Math.abs(new Date(e.created_at).getTime() - new Date(at).getTime()) < 120_000);
+		const changed = data.recent.assets
+			.filter((a) => !near(a.id, a.updated_at))
+			.map((a): Row => ({ type: 'asset', at: a.updated_at, key: `asset-${a.id}`, a }));
+		return [...logged, ...changed].sort((x, y) => y.at.localeCompare(x.at)).slice(0, 15);
+	});
 </script>
 
 <!-- Only public workshops are indexed; "a09f members" and private ones are not for search results. -->
@@ -44,30 +59,43 @@
 	]}
 />
 
-<!-- Feed: what happened in the workshop. For now the inventory's latest
-     changes; the activity log (added, edited, photos, stock, log books, people
-     joining) will fill it. Adding things happens in their own section. -->
+<!-- Feed: what happened in the workshop: logbook entries and the inventory's
+     latest changes, newest first. Adding things happens in their own section. -->
 <section class="space-y-4" aria-labelledby="feed-title">
 	<h2 id="feed-title" class="text-xl font-semibold sm:text-2xl">Recent activity</h2>
-	{#if data.recent.assets.length}
+	{#if rows.length}
 		<ol class="divide-y rounded-lg border">
-			{#each data.recent.assets.slice(0, 12) as a (a.id)}
-				{@const kind = kindOf(a.kind)}
-				{@const isNew = Math.abs(new Date(a.updated_at).getTime() - new Date(a.created_at).getTime()) < 60_000}
+			{#each rows as r (r.key)}
+				{@const kind = kindOf(r.type === 'log' ? r.e.asset_kind : r.a.kind)}
+				{@const thumb = r.type === 'log' ? r.e.cover_thumb_url : r.a.cover_thumb_url}
 				<li>
-					<a href={`${base}/inventory/${a.id}`} class="hover:bg-muted flex items-center gap-4 p-3">
-						<span class="bg-muted text-muted-foreground flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg">
-							{#if a.cover_thumb_url}
-								<img src={a.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />
+					<a href={`${base}/inventory/${r.type === 'log' ? r.e.asset_id : r.a.id}${r.type === 'log' ? '#log-title' : ''}`} class="hover:bg-muted flex items-center gap-4 p-3">
+						<span class="bg-muted text-muted-foreground relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg">
+							{#if thumb}
+								<img src={thumb} alt="" loading="lazy" class="size-full object-cover" />
 							{:else}
 								<kind.icon class="size-7" aria-hidden="true" />
 							{/if}
+							{#if r.type === 'log'}
+								<span class="bg-primary text-primary-foreground absolute right-0.5 bottom-0.5 grid size-6 place-items-center rounded-md" aria-hidden="true"><Icon.Logbook class="size-3.5" /></span>
+							{/if}
 						</span>
 						<span class="min-w-0 flex-1">
-							<span class="block truncate text-base font-medium">{a.name}</span>
-							<span class="text-muted-foreground block text-sm">
-								{kind.label} {isNew ? 'added to' : 'updated in'} the inventory · <time datetime={a.updated_at}>{timeAgo(a.updated_at)}</time>
-							</span>
+							{#if r.type === 'log'}
+								{@const e = r.e}
+								<span class="block truncate text-base font-medium">{e.asset_name}</span>
+								{#if e.body}<span class="line-clamp-2 text-sm">{e.body}</span>{/if}
+								<span class="text-muted-foreground block text-sm">
+									{#if e.status}Status set to {statusLabel(e.status)}{:else}Logbook entry{/if}{#if e.by}{' '}by {e.by}{/if} · <time datetime={e.created_at}>{timeAgo(e.created_at)}</time>
+								</span>
+							{:else}
+								{@const a = r.a}
+								{@const isNew = Math.abs(new Date(a.updated_at).getTime() - new Date(a.created_at).getTime()) < 60_000}
+								<span class="block truncate text-base font-medium">{a.name}</span>
+								<span class="text-muted-foreground block text-sm">
+									{kind.label} {isNew ? 'added to' : 'updated in'} the inventory · <time datetime={a.updated_at}>{timeAgo(a.updated_at)}</time>
+								</span>
+							{/if}
 						</span>
 						<Icon.Next class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
 					</a>

@@ -26,24 +26,42 @@ DELETE FROM assets WHERE id = $1;
 -- name: ListWorkshopAssets :many
 -- One page of a workshop's inventory. kind '' means every kind the viewer
 -- may see; parts are left out unless include_parts (members only).
+-- words: search words (LIKE-escaped), each must appear in the name, brand,
+-- model or serial, or in a tool unit's name or serial. status filters
+-- devices, attention keeps tools with a unit needing attention.
 SELECT a.*,
        coalesce((SELECT p.thumb_key FROM asset_photos p WHERE p.asset_id = a.id ORDER BY p.position, p.id LIMIT 1), '')::text AS cover_thumb_key,
        (SELECT count(*) FROM asset_photos p WHERE p.asset_id = a.id)::int AS photo_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id
-          AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention
+          AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention,
+       count(*) OVER ()::int AS total_rows
 FROM assets a
 WHERE a.workshop_id = @workshop_id
   AND (@kind::text = '' OR a.kind = @kind::text)
   AND (a.kind <> 'part' OR @include_parts::boolean)
+  AND NOT EXISTS (
+      SELECT 1 FROM unnest(@words::text[]) w
+      WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial,
+                      (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
+            NOT ILIKE '%' || w || '%' ESCAPE '\')
+  AND (@status::text = '' OR a.status = @status::text)
+  AND (NOT @attention::boolean OR EXISTS (
+      SELECT 1 FROM asset_units u WHERE u.asset_id = a.id
+        AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair')))
 ORDER BY a.updated_at DESC, a.id DESC
 LIMIT @max_rows OFFSET @skip_rows;
 
 -- name: CountWorkshopAssets :many
--- How many of each kind, for the filter tabs.
-SELECT kind, count(*)::int AS n FROM assets
-WHERE workshop_id = @workshop_id AND (kind <> 'part' OR @include_parts::boolean)
-GROUP BY kind;
+-- How many of each kind (matching the search words), for the filter tabs.
+SELECT a.kind, count(*)::int AS n FROM assets a
+WHERE a.workshop_id = @workshop_id AND (a.kind <> 'part' OR @include_parts::boolean)
+  AND NOT EXISTS (
+      SELECT 1 FROM unnest(@words::text[]) w
+      WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial,
+                      (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
+            NOT ILIKE '%' || w || '%' ESCAPE '\')
+GROUP BY a.kind;
 
 -- ---- photos --------------------------------------------------------------------
 
@@ -86,8 +104,8 @@ UPDATE assets SET updated_at = now() WHERE id = $1;
 -- ---- stock ---------------------------------------------------------------------
 
 -- name: AddStockMovement :one
-INSERT INTO stock_movements (asset_id, delta, reason, created_by)
-VALUES (@asset_id, @delta, @reason, @created_by)
+INSERT INTO stock_movements (asset_id, delta, reason, device_id, created_by)
+VALUES (@asset_id, @delta, @reason, sqlc.narg(device_id), @created_by)
 RETURNING *;
 
 -- name: ApplyStockDelta :one
@@ -97,9 +115,11 @@ WHERE id = @id AND kind = 'part'
 RETURNING quantity::int;
 
 -- name: ListStockMovements :many
-SELECT m.id, m.delta, m.reason, m.created_at,
+SELECT m.id, m.delta, m.reason, m.created_at, m.device_id,
+       coalesce(d.name, '')::text AS device_name,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM stock_movements m
+LEFT JOIN assets d ON d.id = m.device_id
 LEFT JOIN profiles p ON p.user_id = m.created_by
 WHERE m.asset_id = $1
 ORDER BY m.created_at DESC, m.id DESC
@@ -135,3 +155,88 @@ DELETE FROM asset_units WHERE id = @id AND asset_id = @asset_id;
 
 -- name: CountAssetUnits :one
 SELECT count(*)::int FROM asset_units WHERE asset_id = $1;
+
+-- ---- logbook ---------------------------------------------------------------------
+
+-- name: ListAssetLog :many
+SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
+       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
+FROM asset_log_entries e
+LEFT JOIN profiles p ON p.user_id = e.created_by
+WHERE e.asset_id = $1
+ORDER BY e.created_at DESC, e.id DESC
+LIMIT 200;
+
+-- name: AddAssetLogEntry :one
+INSERT INTO asset_log_entries (asset_id, body, status, created_by)
+VALUES (@asset_id, @body, sqlc.narg(status), @created_by)
+RETURNING *;
+
+-- name: GetAssetLogEntry :one
+SELECT * FROM asset_log_entries WHERE id = @id AND asset_id = @asset_id;
+
+-- name: UpdateAssetLogEntry :one
+UPDATE asset_log_entries SET body = @body, updated_at = now()
+WHERE id = @id AND asset_id = @asset_id
+RETURNING *;
+
+-- name: DeleteAssetLogEntry :execrows
+DELETE FROM asset_log_entries WHERE id = @id AND asset_id = @asset_id;
+
+-- name: SetAssetStatus :exec
+UPDATE assets SET status = @status, updated_at = now() WHERE id = @id AND kind = 'device';
+
+-- name: ListWorkshopLog :many
+-- The latest logbook entries of a workshop's devices and tools, for its feed.
+SELECT e.id, e.body, e.status, e.created_at,
+       a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name,
+       coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key,
+       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
+FROM asset_log_entries e
+JOIN assets a ON a.id = e.asset_id
+LEFT JOIN profiles p ON p.user_id = e.created_by
+WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool')
+ORDER BY e.created_at DESC, e.id DESC
+LIMIT @max_rows;
+
+-- ---- parts used on devices ------------------------------------------------------------
+
+-- name: ListPartsUsedOnDevice :many
+SELECT m.id, -m.delta AS quantity, m.reason, m.created_at, m.asset_id AS part_id, a.name AS part_name,
+       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
+FROM stock_movements m
+JOIN assets a ON a.id = m.asset_id
+LEFT JOIN profiles p ON p.user_id = m.created_by
+WHERE m.device_id = $1
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT 200;
+
+-- name: ListDeviceChoices :many
+-- The workshop's devices to pick from when using parts: open jobs first.
+SELECT id, name, status FROM assets
+WHERE workshop_id = @workshop_id AND kind = 'device'
+ORDER BY (status = 'done'), updated_at DESC, id DESC
+LIMIT 500;
+
+-- name: GetWorkshopDevice :one
+SELECT id, name FROM assets WHERE id = @id AND workshop_id = @workshop_id AND kind = 'device';
+
+-- ---- documents ----------------------------------------------------------------------
+
+-- name: ListAssetDocuments :many
+SELECT * FROM asset_documents WHERE asset_id = $1 ORDER BY created_at, id;
+
+-- name: CountAssetDocuments :one
+SELECT count(*)::int FROM asset_documents WHERE asset_id = $1;
+
+-- name: AddAssetDocument :one
+INSERT INTO asset_documents (asset_id, title, url, file_key, file_size, created_by)
+VALUES (@asset_id, @title, sqlc.narg(url), sqlc.narg(file_key), sqlc.narg(file_size), @created_by)
+RETURNING *;
+
+-- name: DeleteAssetDocument :one
+DELETE FROM asset_documents WHERE id = @id AND asset_id = @asset_id RETURNING file_key;
+
+-- name: ListAllAssetDocumentKeys :many
+-- Files to remove after an asset is deleted.
+SELECT file_key::text FROM asset_documents WHERE asset_id = $1 AND file_key IS NOT NULL;

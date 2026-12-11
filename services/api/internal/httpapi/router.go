@@ -57,6 +57,7 @@ func (s *Server) Router() *gin.Engine {
 	v1.GET("/sitemap", s.sitemap)
 	v1.GET("/workshops/:slug/assets", s.listWorkshopAssets)
 	v1.GET("/assets/:id", s.getAsset)
+	v1.GET("/workshops/:slug/log", s.listWorkshopLog)
 
 	authed := v1.Group("", authn.Required())
 	authed.GET("/me", s.getMe)
@@ -84,6 +85,12 @@ func (s *Server) Router() *gin.Engine {
 	authed.DELETE("/assets/:id/photos/:photo_id", s.deleteAssetPhoto)
 	authed.POST("/assets/:id/photos/:photo_id/cover", s.makeAssetPhotoCover)
 	authed.PUT("/assets/:id/photos/order", s.setAssetPhotoOrder)
+	authed.POST("/assets/:id/log", s.addAssetLogEntry)
+	authed.POST("/assets/:id/documents/upload", s.presignAssetDocument)
+	authed.POST("/assets/:id/documents", s.addAssetDocument)
+	authed.DELETE("/assets/:id/documents/:doc_id", s.deleteAssetDocument)
+	authed.PATCH("/assets/:id/log/:entry_id", s.updateAssetLogEntry)
+	authed.DELETE("/assets/:id/log/:entry_id", s.deleteAssetLogEntry)
 
 	authed.GET("/workshops/:slug/members", s.listMembers)
 	authed.PATCH("/workshops/:slug/members/:user_id", s.changeMemberRole)

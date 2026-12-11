@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"strings"
 	"time"
 
@@ -132,6 +133,41 @@ func (s *Store) Put(ctx context.Context, key, contentType string, data []byte) e
 		Body:         bytes.NewReader(data),
 		ContentType:  &contentType,
 		CacheControl: aws.String("public, max-age=31536000, immutable"),
+	})
+	return err
+}
+
+// Size is an object's length in bytes.
+func (s *Store) Size(ctx context.Context, key string) (int64, error) {
+	out, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: &s.cfg.Bucket, Key: &key})
+	if err != nil {
+		return 0, err
+	}
+	return aws.ToInt64(out.ContentLength), nil
+}
+
+// Peek reads the first n bytes of an object (to check what it really is).
+func (s *Store) Peek(ctx context.Context, key string, n int64) ([]byte, error) {
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: &s.cfg.Bucket, Key: &key, Range: aws.String(fmt.Sprintf("bytes=0-%d", n-1))})
+	if err != nil {
+		return nil, err
+	}
+	defer out.Body.Close()
+	return io.ReadAll(io.LimitReader(out.Body, n))
+}
+
+// Copy makes a final, publicly readable file at dst from the object at src
+// (an upload), with the given content type. Keys are never reused, so it can
+// be cached forever.
+func (s *Store) Copy(ctx context.Context, src, dst, contentType string) error {
+	source := s.cfg.Bucket + "/" + (&url.URL{Path: src}).EscapedPath()
+	_, err := s.client.CopyObject(ctx, &s3.CopyObjectInput{
+		Bucket:            &s.cfg.Bucket,
+		Key:               &dst,
+		CopySource:        &source,
+		ContentType:       &contentType,
+		CacheControl:      aws.String("public, max-age=31536000, immutable"),
+		MetadataDirective: types.MetadataDirectiveReplace,
 	})
 	return err
 }

@@ -88,7 +88,7 @@
 <!-- Sticky footer: the page is a full-height column and <main> takes the
      spare space, so the footer sits at the bottom even on short pages. -->
 <div class="flex min-h-svh flex-col">
-	<header class="border-b">
+	<header class="border-b print:hidden">
 		<div class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
 			<a href="/" class="flex shrink-0 items-center" aria-label="a09f home">
 				<img src={logo} alt="" width="44" height="44" class="size-11 shrink-0" />
@@ -160,7 +160,7 @@
 		<div
 			role="status"
 			data-flash
-			class="mx-auto mt-4 max-w-5xl rounded-lg border px-4 py-3 text-base font-medium {data.flash.type === 'error'
+			class="mx-auto mt-4 max-w-5xl rounded-lg border px-4 py-3 text-base font-medium print:hidden {data.flash.type === 'error'
 				? 'border-destructive/40 bg-destructive/10 text-destructive'
 				: 'border-green-600/30 bg-green-50 text-green-800 dark:bg-green-950 dark:text-green-200'}"
 		>
@@ -170,7 +170,7 @@
 
 	<!-- Members without a name are shown as their @handle: invite them to choose one. -->
 	{#if data.me && data.profileNudge && !nudgeHidden && !page.url.pathname.startsWith('/settings/profile')}
-		<aside class="mx-auto mt-4 w-full max-w-5xl px-4" aria-labelledby="nudge-title">
+		<aside class="mx-auto mt-4 w-full max-w-5xl px-4 print:hidden" aria-labelledby="nudge-title">
 			<div class="bg-muted/60 flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
 				<div class="space-y-1">
 					<p id="nudge-title" class="text-base font-semibold sm:text-lg">Choose your name and handle</p>
@@ -200,11 +200,11 @@
 		</aside>
 	{/if}
 
-	<main class="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
+	<main class="mx-auto w-full max-w-5xl flex-1 px-4 py-8 print:max-w-none print:p-0">
 		{@render children()}
 	</main>
 
-	<footer class="text-muted-foreground mx-auto mt-12 w-full max-w-5xl border-t px-4 py-6 text-base">
+	<footer class="text-muted-foreground mx-auto mt-12 w-full max-w-5xl border-t px-4 py-6 text-base print:hidden">
 		<div class="flex flex-wrap items-center justify-between gap-4">
 			<nav class="flex flex-wrap gap-x-6 gap-y-2" aria-label="Site">
 				<span>© a09f</span>

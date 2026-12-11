@@ -182,11 +182,51 @@ export type AssetUnit = {
 	condition_note: string;
 };
 
-export type StockMovement = { delta: number; reason: string; created_at: string; by: string };
+export type StockMovement = {
+	delta: number;
+	reason: string;
+	created_at: string;
+	by: string;
+	/** parts used for this device */
+	device_id?: number;
+	device_name?: string;
+};
 
-/** A workshop inventory entry: a device, a tool or a part. */
+/** Parts used on a device (members only). */
+export type PartUsed = { part_id: number; part_name: string; quantity: number; reason: string; created_at: string; by: string };
+
+/** A device to pick when using parts. */
+export type DeviceChoice = { id: number; name: string; status: string };
+
+export type LogEntry = {
+	id: number;
+	body: string;
+	/** the new repair status, when the entry changed it */
+	status?: string;
+	created_at: string;
+	updated_at: string;
+	by: string;
+	can_edit: boolean;
+};
+
+export type WorkshopLogEntry = {
+	id: number;
+	body: string;
+	status?: string;
+	created_at: string;
+	by: string;
+	asset_id: number;
+	asset_kind: string;
+	asset_name: string;
+	cover_thumb_url: string | null;
+};
+
+/** A manual, schematic or datasheet: an uploaded PDF or a link (members only). */
+export type AssetDocument = { id: number; title: string; url: string; is_file: boolean; size?: number; created_at: string };
+
 export type DeviceOwner = { name: string; address: string; contact: string };
 
+/** A workshop inventory entry: a device, a tool or a part. */
 export type Asset = {
 	id: number;
 	kind: import('#lib/assets.js').AssetKind;
@@ -208,6 +248,14 @@ export type Asset = {
 	units?: AssetUnit[];
 	/** devices, and only for the workshop's own people: whose it is */
 	owner?: DeviceOwner;
+	/** devices and tools: the logbook, newest first */
+	log?: LogEntry[];
+	/** devices, members only: the parts used on it */
+	parts_used?: PartUsed[];
+	/** parts, for those who may use them: devices to pick */
+	device_choices?: DeviceChoice[];
+	/** the workshop's people only */
+	documents?: AssetDocument[];
 	created_at: string;
 	updated_at: string;
 	workshop?: { slug: string; name: string; visibility: Visibility };

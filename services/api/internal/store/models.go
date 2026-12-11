@@ -30,6 +30,27 @@ type Asset struct {
 	OwnerContact string      `json:"owner_contact"`
 }
 
+type AssetDocument struct {
+	ID        int64       `json:"id"`
+	AssetID   int64       `json:"asset_id"`
+	Title     string      `json:"title"`
+	Url       pgtype.Text `json:"url"`
+	FileKey   pgtype.Text `json:"file_key"`
+	FileSize  pgtype.Int8 `json:"file_size"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
+type AssetLogEntry struct {
+	ID        int64       `json:"id"`
+	AssetID   int64       `json:"asset_id"`
+	Body      string      `json:"body"`
+	Status    pgtype.Text `json:"status"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
+}
+
 type AssetPhoto struct {
 	ID        int64       `json:"id"`
 	AssetID   int64       `json:"asset_id"`
@@ -92,6 +113,7 @@ type StockMovement struct {
 	Reason    string      `json:"reason"`
 	CreatedBy pgtype.Int8 `json:"created_by"`
 	CreatedAt time.Time   `json:"created_at"`
+	DeviceID  pgtype.Int8 `json:"device_id"`
 }
 
 type Workshop struct {

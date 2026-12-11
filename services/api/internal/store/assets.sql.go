@@ -12,6 +12,77 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addAssetDocument = `-- name: AddAssetDocument :one
+INSERT INTO asset_documents (asset_id, title, url, file_key, file_size, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, asset_id, title, url, file_key, file_size, created_by, created_at
+`
+
+type AddAssetDocumentParams struct {
+	AssetID   int64       `json:"asset_id"`
+	Title     string      `json:"title"`
+	Url       pgtype.Text `json:"url"`
+	FileKey   pgtype.Text `json:"file_key"`
+	FileSize  pgtype.Int8 `json:"file_size"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+}
+
+func (q *Queries) AddAssetDocument(ctx context.Context, arg AddAssetDocumentParams) (AssetDocument, error) {
+	row := q.db.QueryRow(ctx, addAssetDocument,
+		arg.AssetID,
+		arg.Title,
+		arg.Url,
+		arg.FileKey,
+		arg.FileSize,
+		arg.CreatedBy,
+	)
+	var i AssetDocument
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.Title,
+		&i.Url,
+		&i.FileKey,
+		&i.FileSize,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const addAssetLogEntry = `-- name: AddAssetLogEntry :one
+INSERT INTO asset_log_entries (asset_id, body, status, created_by)
+VALUES ($1, $2, $3, $4)
+RETURNING id, asset_id, body, status, created_by, created_at, updated_at
+`
+
+type AddAssetLogEntryParams struct {
+	AssetID   int64       `json:"asset_id"`
+	Body      string      `json:"body"`
+	Status    pgtype.Text `json:"status"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+}
+
+func (q *Queries) AddAssetLogEntry(ctx context.Context, arg AddAssetLogEntryParams) (AssetLogEntry, error) {
+	row := q.db.QueryRow(ctx, addAssetLogEntry,
+		arg.AssetID,
+		arg.Body,
+		arg.Status,
+		arg.CreatedBy,
+	)
+	var i AssetLogEntry
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.Body,
+		&i.Status,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const addAssetPhoto = `-- name: AddAssetPhoto :one
 INSERT INTO asset_photos (asset_id, key, thumb_key, width, height, caption, position, created_by)
 VALUES ($1, $2, $3, $4, $5, $6,
@@ -95,15 +166,16 @@ func (q *Queries) AddAssetUnit(ctx context.Context, arg AddAssetUnitParams) (Ass
 
 const addStockMovement = `-- name: AddStockMovement :one
 
-INSERT INTO stock_movements (asset_id, delta, reason, created_by)
-VALUES ($1, $2, $3, $4)
-RETURNING id, asset_id, delta, reason, created_by, created_at
+INSERT INTO stock_movements (asset_id, delta, reason, device_id, created_by)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, asset_id, delta, reason, created_by, created_at, device_id
 `
 
 type AddStockMovementParams struct {
 	AssetID   int64       `json:"asset_id"`
 	Delta     int32       `json:"delta"`
 	Reason    string      `json:"reason"`
+	DeviceID  pgtype.Int8 `json:"device_id"`
 	CreatedBy pgtype.Int8 `json:"created_by"`
 }
 
@@ -113,6 +185,7 @@ func (q *Queries) AddStockMovement(ctx context.Context, arg AddStockMovementPara
 		arg.AssetID,
 		arg.Delta,
 		arg.Reason,
+		arg.DeviceID,
 		arg.CreatedBy,
 	)
 	var i StockMovement
@@ -123,6 +196,7 @@ func (q *Queries) AddStockMovement(ctx context.Context, arg AddStockMovementPara
 		&i.Reason,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.DeviceID,
 	)
 	return i, err
 }
@@ -144,6 +218,17 @@ func (q *Queries) ApplyStockDelta(ctx context.Context, arg ApplyStockDeltaParams
 	var quantity int32
 	err := row.Scan(&quantity)
 	return quantity, err
+}
+
+const countAssetDocuments = `-- name: CountAssetDocuments :one
+SELECT count(*)::int FROM asset_documents WHERE asset_id = $1
+`
+
+func (q *Queries) CountAssetDocuments(ctx context.Context, assetID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countAssetDocuments, assetID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const countAssetPhotos = `-- name: CountAssetPhotos :one
@@ -169,14 +254,20 @@ func (q *Queries) CountAssetUnits(ctx context.Context, assetID int64) (int32, er
 }
 
 const countWorkshopAssets = `-- name: CountWorkshopAssets :many
-SELECT kind, count(*)::int AS n FROM assets
-WHERE workshop_id = $1 AND (kind <> 'part' OR $2::boolean)
-GROUP BY kind
+SELECT a.kind, count(*)::int AS n FROM assets a
+WHERE a.workshop_id = $1 AND (a.kind <> 'part' OR $2::boolean)
+  AND NOT EXISTS (
+      SELECT 1 FROM unnest($3::text[]) w
+      WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial,
+                      (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
+            NOT ILIKE '%' || w || '%' ESCAPE '\')
+GROUP BY a.kind
 `
 
 type CountWorkshopAssetsParams struct {
 	WorkshopID   pgtype.Int8 `json:"workshop_id"`
 	IncludeParts bool        `json:"include_parts"`
+	Words        []string    `json:"words"`
 }
 
 type CountWorkshopAssetsRow struct {
@@ -184,9 +275,9 @@ type CountWorkshopAssetsRow struct {
 	N    int32  `json:"n"`
 }
 
-// How many of each kind, for the filter tabs.
+// How many of each kind (matching the search words), for the filter tabs.
 func (q *Queries) CountWorkshopAssets(ctx context.Context, arg CountWorkshopAssetsParams) ([]CountWorkshopAssetsRow, error) {
-	rows, err := q.db.Query(ctx, countWorkshopAssets, arg.WorkshopID, arg.IncludeParts)
+	rows, err := q.db.Query(ctx, countWorkshopAssets, arg.WorkshopID, arg.IncludeParts, arg.Words)
 	if err != nil {
 		return nil, err
 	}
@@ -277,6 +368,39 @@ DELETE FROM assets WHERE id = $1
 func (q *Queries) DeleteAsset(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, deleteAsset, id)
 	return err
+}
+
+const deleteAssetDocument = `-- name: DeleteAssetDocument :one
+DELETE FROM asset_documents WHERE id = $1 AND asset_id = $2 RETURNING file_key
+`
+
+type DeleteAssetDocumentParams struct {
+	ID      int64 `json:"id"`
+	AssetID int64 `json:"asset_id"`
+}
+
+func (q *Queries) DeleteAssetDocument(ctx context.Context, arg DeleteAssetDocumentParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, deleteAssetDocument, arg.ID, arg.AssetID)
+	var file_key pgtype.Text
+	err := row.Scan(&file_key)
+	return file_key, err
+}
+
+const deleteAssetLogEntry = `-- name: DeleteAssetLogEntry :execrows
+DELETE FROM asset_log_entries WHERE id = $1 AND asset_id = $2
+`
+
+type DeleteAssetLogEntryParams struct {
+	ID      int64 `json:"id"`
+	AssetID int64 `json:"asset_id"`
+}
+
+func (q *Queries) DeleteAssetLogEntry(ctx context.Context, arg DeleteAssetLogEntryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAssetLogEntry, arg.ID, arg.AssetID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteAssetPhoto = `-- name: DeleteAssetPhoto :one
@@ -375,6 +499,76 @@ func (q *Queries) GetAssetForUpdate(ctx context.Context, id int64) (Asset, error
 	return i, err
 }
 
+const getAssetLogEntry = `-- name: GetAssetLogEntry :one
+SELECT id, asset_id, body, status, created_by, created_at, updated_at FROM asset_log_entries WHERE id = $1 AND asset_id = $2
+`
+
+type GetAssetLogEntryParams struct {
+	ID      int64 `json:"id"`
+	AssetID int64 `json:"asset_id"`
+}
+
+func (q *Queries) GetAssetLogEntry(ctx context.Context, arg GetAssetLogEntryParams) (AssetLogEntry, error) {
+	row := q.db.QueryRow(ctx, getAssetLogEntry, arg.ID, arg.AssetID)
+	var i AssetLogEntry
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.Body,
+		&i.Status,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getWorkshopDevice = `-- name: GetWorkshopDevice :one
+SELECT id, name FROM assets WHERE id = $1 AND workshop_id = $2 AND kind = 'device'
+`
+
+type GetWorkshopDeviceParams struct {
+	ID         int64       `json:"id"`
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+}
+
+type GetWorkshopDeviceRow struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+func (q *Queries) GetWorkshopDevice(ctx context.Context, arg GetWorkshopDeviceParams) (GetWorkshopDeviceRow, error) {
+	row := q.db.QueryRow(ctx, getWorkshopDevice, arg.ID, arg.WorkshopID)
+	var i GetWorkshopDeviceRow
+	err := row.Scan(&i.ID, &i.Name)
+	return i, err
+}
+
+const listAllAssetDocumentKeys = `-- name: ListAllAssetDocumentKeys :many
+SELECT file_key::text FROM asset_documents WHERE asset_id = $1 AND file_key IS NOT NULL
+`
+
+// Files to remove after an asset is deleted.
+func (q *Queries) ListAllAssetDocumentKeys(ctx context.Context, assetID int64) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAllAssetDocumentKeys, assetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var file_key string
+		if err := rows.Scan(&file_key); err != nil {
+			return nil, err
+		}
+		items = append(items, file_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAllAssetPhotoKeys = `-- name: ListAllAssetPhotoKeys :many
 SELECT key, thumb_key FROM asset_photos WHERE asset_id = $1
 `
@@ -395,6 +589,93 @@ func (q *Queries) ListAllAssetPhotoKeys(ctx context.Context, assetID int64) ([]L
 	for rows.Next() {
 		var i ListAllAssetPhotoKeysRow
 		if err := rows.Scan(&i.Key, &i.ThumbKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAssetDocuments = `-- name: ListAssetDocuments :many
+
+SELECT id, asset_id, title, url, file_key, file_size, created_by, created_at FROM asset_documents WHERE asset_id = $1 ORDER BY created_at, id
+`
+
+// ---- documents ----------------------------------------------------------------------
+func (q *Queries) ListAssetDocuments(ctx context.Context, assetID int64) ([]AssetDocument, error) {
+	rows, err := q.db.Query(ctx, listAssetDocuments, assetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AssetDocument{}
+	for rows.Next() {
+		var i AssetDocument
+		if err := rows.Scan(
+			&i.ID,
+			&i.AssetID,
+			&i.Title,
+			&i.Url,
+			&i.FileKey,
+			&i.FileSize,
+			&i.CreatedBy,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAssetLog = `-- name: ListAssetLog :many
+
+SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
+       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
+FROM asset_log_entries e
+LEFT JOIN profiles p ON p.user_id = e.created_by
+WHERE e.asset_id = $1
+ORDER BY e.created_at DESC, e.id DESC
+LIMIT 200
+`
+
+type ListAssetLogRow struct {
+	ID        int64       `json:"id"`
+	Body      string      `json:"body"`
+	Status    pgtype.Text `json:"status"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
+	ByName    string      `json:"by_name"`
+	ByHandle  string      `json:"by_handle"`
+}
+
+// ---- logbook ---------------------------------------------------------------------
+func (q *Queries) ListAssetLog(ctx context.Context, assetID int64) ([]ListAssetLogRow, error) {
+	rows, err := q.db.Query(ctx, listAssetLog, assetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAssetLogRow{}
+	for rows.Next() {
+		var i ListAssetLogRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Body,
+			&i.Status,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ByName,
+			&i.ByHandle,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -478,6 +759,93 @@ func (q *Queries) ListAssetUnits(ctx context.Context, assetID int64) ([]AssetUni
 	return items, nil
 }
 
+const listDeviceChoices = `-- name: ListDeviceChoices :many
+SELECT id, name, status FROM assets
+WHERE workshop_id = $1 AND kind = 'device'
+ORDER BY (status = 'done'), updated_at DESC, id DESC
+LIMIT 500
+`
+
+type ListDeviceChoicesRow struct {
+	ID     int64       `json:"id"`
+	Name   string      `json:"name"`
+	Status pgtype.Text `json:"status"`
+}
+
+// The workshop's devices to pick from when using parts: open jobs first.
+func (q *Queries) ListDeviceChoices(ctx context.Context, workshopID pgtype.Int8) ([]ListDeviceChoicesRow, error) {
+	rows, err := q.db.Query(ctx, listDeviceChoices, workshopID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeviceChoicesRow{}
+	for rows.Next() {
+		var i ListDeviceChoicesRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPartsUsedOnDevice = `-- name: ListPartsUsedOnDevice :many
+
+SELECT m.id, -m.delta AS quantity, m.reason, m.created_at, m.asset_id AS part_id, a.name AS part_name,
+       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
+FROM stock_movements m
+JOIN assets a ON a.id = m.asset_id
+LEFT JOIN profiles p ON p.user_id = m.created_by
+WHERE m.device_id = $1
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT 200
+`
+
+type ListPartsUsedOnDeviceRow struct {
+	ID        int64     `json:"id"`
+	Quantity  int32     `json:"quantity"`
+	Reason    string    `json:"reason"`
+	CreatedAt time.Time `json:"created_at"`
+	PartID    int64     `json:"part_id"`
+	PartName  string    `json:"part_name"`
+	ByName    string    `json:"by_name"`
+	ByHandle  string    `json:"by_handle"`
+}
+
+// ---- parts used on devices ------------------------------------------------------------
+func (q *Queries) ListPartsUsedOnDevice(ctx context.Context, deviceID pgtype.Int8) ([]ListPartsUsedOnDeviceRow, error) {
+	rows, err := q.db.Query(ctx, listPartsUsedOnDevice, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPartsUsedOnDeviceRow{}
+	for rows.Next() {
+		var i ListPartsUsedOnDeviceRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Quantity,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.PartID,
+			&i.PartName,
+			&i.ByName,
+			&i.ByHandle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSitemapAssets = `-- name: ListSitemapAssets :many
 SELECT a.id, a.updated_at, w.slug AS workshop_slug
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
@@ -514,9 +882,11 @@ func (q *Queries) ListSitemapAssets(ctx context.Context) ([]ListSitemapAssetsRow
 }
 
 const listStockMovements = `-- name: ListStockMovements :many
-SELECT m.id, m.delta, m.reason, m.created_at,
+SELECT m.id, m.delta, m.reason, m.created_at, m.device_id,
+       coalesce(d.name, '')::text AS device_name,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM stock_movements m
+LEFT JOIN assets d ON d.id = m.device_id
 LEFT JOIN profiles p ON p.user_id = m.created_by
 WHERE m.asset_id = $1
 ORDER BY m.created_at DESC, m.id DESC
@@ -524,12 +894,14 @@ LIMIT 50
 `
 
 type ListStockMovementsRow struct {
-	ID        int64     `json:"id"`
-	Delta     int32     `json:"delta"`
-	Reason    string    `json:"reason"`
-	CreatedAt time.Time `json:"created_at"`
-	ByName    string    `json:"by_name"`
-	ByHandle  string    `json:"by_handle"`
+	ID         int64       `json:"id"`
+	Delta      int32       `json:"delta"`
+	Reason     string      `json:"reason"`
+	CreatedAt  time.Time   `json:"created_at"`
+	DeviceID   pgtype.Int8 `json:"device_id"`
+	DeviceName string      `json:"device_name"`
+	ByName     string      `json:"by_name"`
+	ByHandle   string      `json:"by_handle"`
 }
 
 func (q *Queries) ListStockMovements(ctx context.Context, assetID int64) ([]ListStockMovementsRow, error) {
@@ -546,6 +918,8 @@ func (q *Queries) ListStockMovements(ctx context.Context, assetID int64) ([]List
 			&i.Delta,
 			&i.Reason,
 			&i.CreatedAt,
+			&i.DeviceID,
+			&i.DeviceName,
 			&i.ByName,
 			&i.ByHandle,
 		); err != nil {
@@ -565,19 +939,32 @@ SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, 
        (SELECT count(*) FROM asset_photos p WHERE p.asset_id = a.id)::int AS photo_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id
-          AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention
+          AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention,
+       count(*) OVER ()::int AS total_rows
 FROM assets a
 WHERE a.workshop_id = $1
   AND ($2::text = '' OR a.kind = $2::text)
   AND (a.kind <> 'part' OR $3::boolean)
+  AND NOT EXISTS (
+      SELECT 1 FROM unnest($4::text[]) w
+      WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial,
+                      (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
+            NOT ILIKE '%' || w || '%' ESCAPE '\')
+  AND ($5::text = '' OR a.status = $5::text)
+  AND (NOT $6::boolean OR EXISTS (
+      SELECT 1 FROM asset_units u WHERE u.asset_id = a.id
+        AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair')))
 ORDER BY a.updated_at DESC, a.id DESC
-LIMIT $5 OFFSET $4
+LIMIT $8 OFFSET $7
 `
 
 type ListWorkshopAssetsParams struct {
 	WorkshopID   pgtype.Int8 `json:"workshop_id"`
 	Kind         string      `json:"kind"`
 	IncludeParts bool        `json:"include_parts"`
+	Words        []string    `json:"words"`
+	Status       string      `json:"status"`
+	Attention    bool        `json:"attention"`
 	SkipRows     int32       `json:"skip_rows"`
 	MaxRows      int32       `json:"max_rows"`
 }
@@ -604,15 +991,22 @@ type ListWorkshopAssetsRow struct {
 	PhotoCount            int32       `json:"photo_count"`
 	UnitCount             int32       `json:"unit_count"`
 	UnitsNeedingAttention int32       `json:"units_needing_attention"`
+	TotalRows             int32       `json:"total_rows"`
 }
 
 // One page of a workshop's inventory. kind ” means every kind the viewer
 // may see; parts are left out unless include_parts (members only).
+// words: search words (LIKE-escaped), each must appear in the name, brand,
+// model or serial, or in a tool unit's name or serial. status filters
+// devices, attention keeps tools with a unit needing attention.
 func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssetsParams) ([]ListWorkshopAssetsRow, error) {
 	rows, err := q.db.Query(ctx, listWorkshopAssets,
 		arg.WorkshopID,
 		arg.Kind,
 		arg.IncludeParts,
+		arg.Words,
+		arg.Status,
+		arg.Attention,
 		arg.SkipRows,
 		arg.MaxRows,
 	)
@@ -645,6 +1039,70 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 			&i.PhotoCount,
 			&i.UnitCount,
 			&i.UnitsNeedingAttention,
+			&i.TotalRows,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkshopLog = `-- name: ListWorkshopLog :many
+SELECT e.id, e.body, e.status, e.created_at,
+       a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name,
+       coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key,
+       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
+FROM asset_log_entries e
+JOIN assets a ON a.id = e.asset_id
+LEFT JOIN profiles p ON p.user_id = e.created_by
+WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool')
+ORDER BY e.created_at DESC, e.id DESC
+LIMIT $2
+`
+
+type ListWorkshopLogParams struct {
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	MaxRows    int32       `json:"max_rows"`
+}
+
+type ListWorkshopLogRow struct {
+	ID            int64       `json:"id"`
+	Body          string      `json:"body"`
+	Status        pgtype.Text `json:"status"`
+	CreatedAt     time.Time   `json:"created_at"`
+	AssetID       int64       `json:"asset_id"`
+	AssetKind     string      `json:"asset_kind"`
+	AssetName     string      `json:"asset_name"`
+	CoverThumbKey string      `json:"cover_thumb_key"`
+	ByName        string      `json:"by_name"`
+	ByHandle      string      `json:"by_handle"`
+}
+
+// The latest logbook entries of a workshop's devices and tools, for its feed.
+func (q *Queries) ListWorkshopLog(ctx context.Context, arg ListWorkshopLogParams) ([]ListWorkshopLogRow, error) {
+	rows, err := q.db.Query(ctx, listWorkshopLog, arg.WorkshopID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkshopLogRow{}
+	for rows.Next() {
+		var i ListWorkshopLogRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Body,
+			&i.Status,
+			&i.CreatedAt,
+			&i.AssetID,
+			&i.AssetKind,
+			&i.AssetName,
+			&i.CoverThumbKey,
+			&i.ByName,
+			&i.ByHandle,
 		); err != nil {
 			return nil, err
 		}
@@ -704,6 +1162,20 @@ type SetAssetPhotoOrderParams struct {
 // Put the photos in the given order: the first id becomes the cover.
 func (q *Queries) SetAssetPhotoOrder(ctx context.Context, arg SetAssetPhotoOrderParams) error {
 	_, err := q.db.Exec(ctx, setAssetPhotoOrder, arg.AssetID, arg.Ids)
+	return err
+}
+
+const setAssetStatus = `-- name: SetAssetStatus :exec
+UPDATE assets SET status = $1, updated_at = now() WHERE id = $2 AND kind = 'device'
+`
+
+type SetAssetStatusParams struct {
+	Status pgtype.Text `json:"status"`
+	ID     int64       `json:"id"`
+}
+
+func (q *Queries) SetAssetStatus(ctx context.Context, arg SetAssetStatusParams) error {
+	_, err := q.db.Exec(ctx, setAssetStatus, arg.Status, arg.ID)
 	return err
 }
 
@@ -773,6 +1245,33 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Asset
 		&i.OwnerName,
 		&i.OwnerAddress,
 		&i.OwnerContact,
+	)
+	return i, err
+}
+
+const updateAssetLogEntry = `-- name: UpdateAssetLogEntry :one
+UPDATE asset_log_entries SET body = $1, updated_at = now()
+WHERE id = $2 AND asset_id = $3
+RETURNING id, asset_id, body, status, created_by, created_at, updated_at
+`
+
+type UpdateAssetLogEntryParams struct {
+	Body    string `json:"body"`
+	ID      int64  `json:"id"`
+	AssetID int64  `json:"asset_id"`
+}
+
+func (q *Queries) UpdateAssetLogEntry(ctx context.Context, arg UpdateAssetLogEntryParams) (AssetLogEntry, error) {
+	row := q.db.QueryRow(ctx, updateAssetLogEntry, arg.Body, arg.ID, arg.AssetID)
+	var i AssetLogEntry
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.Body,
+		&i.Status,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
