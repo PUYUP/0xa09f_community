@@ -25,13 +25,13 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	if (before) qs.set('before', before);
 	const [log, bench] = await Promise.all([
 		api<LogbookPage>(locals, `${workshopApi(params.slug)}/logbook?${qs}`),
-		api<AssetList>(locals, `${workshopApi(params.slug)}/assets?kind=device&open=true`)
+		api<AssetList>(locals, `${workshopApi(params.slug)}/assets?open=true`) // devices not done, projects not working
 	]);
 	let target: Asset | null = null;
 	const forId = idParam(url, 'for');
 	if (forId && log.can_write) {
 		const r = await tryApi(() => api<Asset>(locals, `/v1/assets/${forId}`));
-		if (r.ok && r.value.workshop?.slug === params.slug && r.value.can_edit && (r.value.kind === 'device' || r.value.kind === 'tool')) target = r.value;
+		if (r.ok && r.value.workshop?.slug === params.slug && r.value.can_edit && r.value.kind !== 'part') target = r.value;
 	}
 	return { log, bench: bench.assets, benchTotal: bench.total, target, open, photos, before };
 };

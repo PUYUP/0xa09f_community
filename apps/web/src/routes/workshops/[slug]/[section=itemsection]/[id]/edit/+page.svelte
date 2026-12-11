@@ -2,13 +2,14 @@
 	import Seo from '#lib/components/seo.svelte';
 	import AssetForm from '#lib/components/asset-form.svelte';
 	import AssetPhotos from '#lib/components/asset-photos.svelte';
+	import { itemHref } from '#lib/assets.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const w = $derived(data.workshop);
 	const a = $derived(data.asset);
-	const back = $derived(`/workshops/${w.slug}/inventory/${a.id}`);
+	const back = $derived(itemHref(w.slug, a.kind, a.id));
 </script>
 
 <Seo title={`Edit ${a.name} · ${w.name}`} description={`Edit ${a.name}.`} noindex />

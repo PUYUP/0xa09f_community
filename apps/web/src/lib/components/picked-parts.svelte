@@ -9,7 +9,8 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PickedPart } from '#lib/components/parts-picker.svelte';
 
-	let { picked = $bindable([]) }: { picked: PickedPart[] } = $props();
+	// using: parts taken from stock now (the logbook); otherwise only listed (a BOM).
+	let { picked = $bindable([]), using = true }: { picked: PickedPart[]; using?: boolean } = $props();
 
 	// Removing a picked part asks first, like every removal.
 	let removing = $state<PickedPart | null>(null);
@@ -28,13 +29,15 @@
 					<input type="hidden" name="part_qty" value={p.qty} />
 					<div class="min-w-0 space-y-0.5">
 						<p class="text-base font-medium break-words">{p.name}</p>
-						{#if p.qty > p.stock}
-								<span class="block text-sm text-amber-700 dark:text-amber-400">
-									{p.stock > 0 ? `Only ${p.stock} in stock` : 'None in stock'}: the stock will show {p.stock - p.qty}.
-								</span>
-							{:else}
-								<span class="text-muted-foreground block text-sm">{p.stock - p.qty} left in stock after this</span>
-							{/if}
+						{#if !using}
+							<span class="text-muted-foreground block text-sm">{p.stock} in stock</span>
+						{:else if p.qty > p.stock}
+							<span class="block text-sm text-amber-700 dark:text-amber-400">
+								{p.stock > 0 ? `Only ${p.stock} in stock` : 'None in stock'}: the stock will show {p.stock - p.qty}.
+							</span>
+						{:else}
+							<span class="text-muted-foreground block text-sm">{p.stock - p.qty} left in stock after this</span>
+						{/if}
 					</div>
 					<div class="flex shrink-0 flex-col items-end gap-1">
 						<div class="border-input flex h-10 shrink-0 items-center rounded-full border px-1">

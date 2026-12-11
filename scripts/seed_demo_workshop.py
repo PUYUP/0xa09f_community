@@ -10,10 +10,14 @@ electronics bench, about a year of activity. Development databases only.
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --parts-used
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --documents
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --tools-used
+    uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --projects
 
 - the parts' uses linked to the devices they went into (and to the logbook
   entry nearest in time, which then lists them);
 - document links (search pages for manuals and datasheets, never made-up files);
+- maker parts and six Arduino-style projects (build status, logbooks with
+  wiring and serial output as code, parts and tools used, bills of materials
+  that leave something on the shopping list);
 - the tools used in logbook entries, by what each entry says (a scope for a
   soak test, the valve tester for valves...);
 - a logbook per device (one dated entry per repair step up to its status,
@@ -411,6 +415,97 @@ def seed_tools_used(db, asset_ids) -> int:
     return total
 
 
+# Maker parts (for the projects), with their starting stock.
+MAKER_PARTS = [
+    ("ESP32 DevKit v1", 3), ("Arduino Nano (ATmega328P)", 4), ("ESP8266 D1 mini", 2), ("BME280 sensor module", 0),
+    ("DHT22 sensor", 2), ("SSD1306 OLED 0.96in (I2C)", 2), ("Relay module 5 V, 1 channel", 3), ("Capacitive soil moisture sensor", 1),
+    ("Mini water pump 5 V", 0), ("WS2812B LED strip, 60/m (1 m)", 1), ("DS3231 RTC module", 1), ("INA219 current sensor", 1),
+    ("TP4056 Li-ion charger module", 2), ("Breadboard 830 points", 3), ("Jumper wires, 40 pcs", 5), ("Reed switch", 4),
+]
+
+# Projects: name, status, notes, logbook [(days after start, status or None, text, parts [(name, n)], tools [model])], BOM [(part, n)].
+PROJECTS = [
+    ("Weather station", "building", "ESP32 with a BME280 and an OLED, on a Li-ion cell. Posts to the home server every 10 minutes.",
+     [(0, "idea", "Started from the old DHT22 sketch. Want pressure too, so a BME280.", [], []),
+      (6, "waiting_parts", "Ordered the BME280; the one in the drawer was a BMP280 (no humidity).", [], []),
+      (19, "breadboard", "Wiring on the breadboard:\n```\nBME280  SDA -> GPIO21  SCL -> GPIO22\nOLED    SDA -> GPIO21  SCL -> GPIO22 (0x3C)\n```", [("ESP32 DevKit v1", 1), ("SSD1306 OLED 0.96in (I2C)", 1), ("Breadboard 830 points", 1)], ["87V"]),
+      (24, None, "First readings over serial:\n```\nT=23.4C  H=48%  P=1012.6hPa\n```\nHumidity is 5% high next to the reference: check `bme.setSampling()`.", [], ["DS1054Z"]),
+      (33, "building", "Moving to perfboard. Charger module in; the cell lasts about 9 days so far.", [("TP4056 Li-ion charger module", 1)], ["FX-888D"])],
+     [("ESP32 DevKit v1", 1), ("BME280 sensor module", 1), ("SSD1306 OLED 0.96in (I2C)", 1), ("TP4056 Li-ion charger module", 1), ("Jumper wires, 40 pcs", 1)]),
+    ("Plant watering timer", "waiting_parts", "Arduino Nano, a capacitive soil sensor and a relay for a small pump. Waters when the soil reads dry.",
+     [(0, "idea", "For the balcony tomatoes. Capacitive sensor, the resistive ones corrode.", [], []),
+      (3, "breadboard", "Sensor reads about 520 dry, 260 in water. Threshold at 430 for now.", [("Arduino Nano (ATmega328P)", 1), ("Capacitive soil moisture sensor", 1)], ["87V"]),
+      (8, "waiting_parts", "Two more sensors and the pumps on order: one per pot.", [], [])],
+     [("Arduino Nano (ATmega328P)", 1), ("Capacitive soil moisture sensor", 3), ("Relay module 5 V, 1 channel", 1), ("Mini water pump 5 V", 2)]),
+    ("LED matrix clock", "testing", "WS2812B strip folded into a 5 x 12 grid, a DS3231 for the time, a Nano driving it.",
+     [(0, "breadboard", "FastLED test pattern runs; 60 LEDs at full white draw 3.1 A, so brightness capped at 40%.", [("Arduino Nano (ATmega328P)", 1), ("WS2812B LED strip, 60/m (1 m)", 1)], ["DP832"]),
+      (9, "building", "RTC added. Pins:\n```\nD6   LED data (330 ohm in series)\nA4   DS3231 SDA\nA5   DS3231 SCL\n```", [("DS3231 RTC module", 1)], ["FX-888D"]),
+      (21, "testing", "Running on the shelf for a week: 2 s fast after 7 days. Good enough.", [], [])],
+     [("Arduino Nano (ATmega328P)", 1), ("WS2812B LED strip, 60/m (1 m)", 1), ("DS3231 RTC module", 1)]),
+    ("Bench power meter", "breadboard", "INA219 between the bench supply and the circuit, readings on an OLED: volts, amps, mWh.",
+     [(0, "idea", "To see what the Arduino projects really draw.", [], []),
+      (5, "breadboard", "Works up to 3.2 A with the 0.1 ohm shunt. Calibrated against the Fluke: within 1%.", [("INA219 current sensor", 1), ("Arduino Nano (ATmega328P)", 1)], ["87V", "DP832"])],
+     [("INA219 current sensor", 1), ("Arduino Nano (ATmega328P)", 1), ("SSD1306 OLED 0.96in (I2C)", 1)]),
+    ("Garage door sensor", "idea", "A D1 mini and a reed switch: tells the phone whether the garage door is open.",
+     [(0, "idea", "Reed switch on the door frame, magnet on the door. MQTT to the home server.", [], [])],
+     [("ESP8266 D1 mini", 1), ("Reed switch", 1)]),
+    ("Transistor tester kit", "working", "The common ATmega328 component tester kit, built for the bench.",
+     [(0, "building", "Kit soldered in an evening. Check the electrolytic orientation twice: the silkscreen is wrong.", [], ["FX-888D"]),
+      (2, "working", "Self-test passed; reads a BC547 as NPN, hFE 290. Into a 3D-printed case.", [], [])],
+     []),
+]
+
+
+def seed_projects(db, workshop_id, owner, rng) -> int:
+    """Add the demo maker parts and projects (with logbooks, parts and tools used, and BOMs), once."""
+    now = db.execute("SELECT now()").fetchone()[0]
+    marked = lambda t: t.replace(microsecond=MARK_US)
+    demo_ids = lambda kind: {name: aid for aid, name in db.execute(
+        """SELECT id, name FROM assets WHERE workshop_id = %s AND kind = %s
+           AND (extract(microseconds FROM created_at)::bigint %% 1000000) = %s""", [workshop_id, kind, MARK_US]).fetchall()}
+    if demo_ids("project"):
+        return 0
+    parts = demo_ids("part")
+    for name, qty in MAKER_PARTS:
+        if name in parts:
+            continue
+        created = now - timedelta(days=rng.uniform(150, 200))
+        pid = db.execute("""INSERT INTO assets (workshop_id, kind, name, quantity, created_by, created_at, updated_at)
+                            VALUES (%s,'part',%s,%s,%s,%s,%s) RETURNING id""", [workshop_id, name, qty, owner, marked(created), created]).fetchone()[0]
+        if qty:
+            db.execute("INSERT INTO stock_movements (asset_id, delta, reason, created_by, created_at) VALUES (%s,%s,'Starting stock',%s,%s)",
+                       [pid, qty, owner, created])
+        parts[name] = pid
+    tools = {model: tid for tid, model in db.execute(
+        "SELECT id, model FROM assets WHERE workshop_id = %s AND kind = 'tool' AND model <> ''", [workshop_id]).fetchall()}
+    made = 0
+    for name, status, notes, log, bom in PROJECTS:
+        span = log[-1][0] if log else 0
+        start = now - timedelta(days=span + rng.uniform(3, 40))
+        pid = db.execute("""INSERT INTO assets (workshop_id, kind, name, notes, status, created_by, created_at, updated_at)
+                            VALUES (%s,'project',%s,%s,%s,%s,%s,%s) RETURNING id""",
+                         [workshop_id, name, notes, status, owner, marked(start), start]).fetchone()[0]
+        last = start
+        for day, st, text, used, tool_models in log:
+            at = min(start + timedelta(days=day, hours=rng.uniform(18, 23)), now - timedelta(hours=1))
+            eid = db.execute("""INSERT INTO asset_log_entries (asset_id, body, status, created_by, created_at, updated_at)
+                                VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""", [pid, text, st, owner, marked(at), at]).fetchone()[0]
+            for part_name, n in used:
+                db.execute("""INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, created_by, created_at)
+                              VALUES (%s,%s,%s,%s,%s,%s,%s)""", [parts[part_name], -n, text.split("\n")[0][:200], pid, eid, owner, at])
+                db.execute("UPDATE assets SET quantity = quantity - %s WHERE id = %s", [n, parts[part_name]])
+            for m in tool_models:
+                if m in tools:
+                    db.execute("INSERT INTO asset_log_tools (entry_id, asset_id, tool_id, created_at) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+                               [eid, pid, tools[m], at])
+            last = at
+        for part_name, n in bom:
+            db.execute("INSERT INTO asset_bom (asset_id, part_id, quantity, created_at) VALUES (%s,%s,%s,%s)", [pid, parts[part_name], n, start])
+        db.execute("UPDATE assets SET updated_at = %s WHERE id = %s", [last, pid])
+        made += 1
+    return made
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("slug")
@@ -421,6 +516,7 @@ def main():
     ap.add_argument("--parts-used", action="store_true", help="link the demo parts' uses to their devices only")
     ap.add_argument("--documents", action="store_true", help="(re)set the document links of the demo items only")
     ap.add_argument("--tools-used", action="store_true", help="(re)set the tools used in the demo logbook only")
+    ap.add_argument("--projects", action="store_true", help="add the demo maker parts and projects only (once)")
     args = ap.parse_args()
 
     with psycopg.connect(database_url(), options="-c search_path=app") as db:
@@ -450,6 +546,10 @@ def main():
         if args.units:
             n = seed_units(db, existing)
             print(f"Set {n} units on the demo tools of {args.slug}.")
+            return
+        if args.projects:
+            n = seed_projects(db, workshop_id, owner, random.Random(f"a09f-projects-{args.slug}"))
+            print(f"Added {n} demo projects to {args.slug}." if n else f"{args.slug} already has its demo projects.")
             return
         if args.tools_used:
             n = seed_tools_used(db, existing)
@@ -556,6 +656,7 @@ def main():
         seed_parts_used(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()], rng)
         seed_documents(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()], owner, rng)
         seed_tools_used(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
+        seed_projects(db, workshop_id, owner, rng)
         print(f"Seeded {args.slug}: {len(DEVICES)} devices {statuses}, {len(TOOLS)} tools, "
               f"{len(PARTS)} parts ({out_of_stock} out of stock, {movements} stock movements).")
 

@@ -350,6 +350,17 @@ func (q *Queries) CountAssetUnits(ctx context.Context, assetID int64) (int32, er
 	return column_1, err
 }
 
+const countBOM = `-- name: CountBOM :one
+SELECT count(*)::int FROM asset_bom WHERE asset_id = $1
+`
+
+func (q *Queries) CountBOM(ctx context.Context, assetID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countBOM, assetID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countLogEntryPhotos = `-- name: CountLogEntryPhotos :one
 SELECT count(*)::int FROM asset_log_photos WHERE entry_id = $1
 `
@@ -451,8 +462,8 @@ func (q *Queries) CountWorkshopAssets(ctx context.Context, arg CountWorkshopAsse
 
 const countWorkshopLog = `-- name: CountWorkshopLog :one
 SELECT count(*)::int FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
-WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool')
-  AND (NOT $2::boolean OR (a.kind = 'device' AND a.status <> 'done'))
+WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool', 'project')
+  AND (NOT $2::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT $3::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
 `
 
@@ -614,6 +625,23 @@ func (q *Queries) DeleteAssetUnit(ctx context.Context, arg DeleteAssetUnitParams
 	return result.RowsAffected(), nil
 }
 
+const deleteBOMLine = `-- name: DeleteBOMLine :execrows
+DELETE FROM asset_bom WHERE id = $1 AND asset_id = $2
+`
+
+type DeleteBOMLineParams struct {
+	ID      int64 `json:"id"`
+	AssetID int64 `json:"asset_id"`
+}
+
+func (q *Queries) DeleteBOMLine(ctx context.Context, arg DeleteBOMLineParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteBOMLine, arg.ID, arg.AssetID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteLogEntryPhoto = `-- name: DeleteLogEntryPhoto :one
 DELETE FROM asset_log_photos WHERE id = $1 AND entry_id = $2 RETURNING key, thumb_key
 `
@@ -730,7 +758,7 @@ const getWorkshopDevice = `-- name: GetWorkshopDevice :one
 
 
 
-SELECT id, name FROM assets WHERE id = $1 AND workshop_id = $2 AND kind = 'device'
+SELECT id, name FROM assets WHERE id = $1 AND workshop_id = $2 AND kind IN ('device', 'project', 'tool')
 `
 
 type GetWorkshopDeviceParams struct {
@@ -1118,6 +1146,54 @@ func (q *Queries) ListAssetUnits(ctx context.Context, assetID int64) ([]AssetUni
 	return items, nil
 }
 
+const listBOM = `-- name: ListBOM :many
+
+SELECT b.id, b.part_id, a.name AS part_name, b.quantity AS needed,
+       coalesce((SELECT sum(-m.delta) FROM stock_movements m WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0)::int AS used,
+       coalesce(a.quantity, 0)::int AS stock
+FROM asset_bom b JOIN assets a ON a.id = b.part_id
+WHERE b.asset_id = $1
+ORDER BY a.name, b.id
+`
+
+type ListBOMRow struct {
+	ID       int64  `json:"id"`
+	PartID   int64  `json:"part_id"`
+	PartName string `json:"part_name"`
+	Needed   int32  `json:"needed"`
+	Used     int32  `json:"used"`
+	Stock    int32  `json:"stock"`
+}
+
+// ---- bill of materials (projects) --------------------------------------------------------
+// A project's parts: how many it needs, how many went into it so far and the stock.
+func (q *Queries) ListBOM(ctx context.Context, assetID int64) ([]ListBOMRow, error) {
+	rows, err := q.db.Query(ctx, listBOM, assetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBOMRow{}
+	for rows.Next() {
+		var i ListBOMRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PartID,
+			&i.PartName,
+			&i.Needed,
+			&i.Used,
+			&i.Stock,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLogEntryMovements = `-- name: ListLogEntryMovements :many
 SELECT id, asset_id, (-delta)::int AS quantity FROM stock_movements WHERE log_entry_id = $1 ORDER BY id
 `
@@ -1385,7 +1461,7 @@ func (q *Queries) ListPartsUsedPage(ctx context.Context, arg ListPartsUsedPagePa
 }
 
 const listSitemapAssets = `-- name: ListSitemapAssets :many
-SELECT a.id, a.updated_at, w.slug AS workshop_slug
+SELECT a.id, a.kind, a.updated_at, w.slug AS workshop_slug
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE w.visibility = 'public' AND a.kind <> 'part'
 ORDER BY a.id
@@ -1399,6 +1475,7 @@ type ListSitemapAssetsParams struct {
 
 type ListSitemapAssetsRow struct {
 	ID           int64     `json:"id"`
+	Kind         string    `json:"kind"`
 	UpdatedAt    time.Time `json:"updated_at"`
 	WorkshopSlug string    `json:"workshop_slug"`
 }
@@ -1413,7 +1490,12 @@ func (q *Queries) ListSitemapAssets(ctx context.Context, arg ListSitemapAssetsPa
 	items := []ListSitemapAssetsRow{}
 	for rows.Next() {
 		var i ListSitemapAssetsRow
-		if err := rows.Scan(&i.ID, &i.UpdatedAt, &i.WorkshopSlug); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.UpdatedAt,
+			&i.WorkshopSlug,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1553,31 +1635,33 @@ SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, 
 FROM assets a
 WHERE a.workshop_id = $1
   AND ($2::text = '' OR a.kind = $2::text)
-  AND (a.kind <> 'part' OR $3::boolean)
+  AND (NOT $3::boolean OR a.kind IN ('tool', 'part'))
+  AND (a.kind <> 'part' OR $4::boolean)
   AND NOT EXISTS (
-      SELECT 1 FROM unnest($4::text[]) w
+      SELECT 1 FROM unnest($5::text[]) w
       WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial,
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
-  AND ($5::text = '' OR a.status = $5::text)
-  AND (NOT $6::boolean OR (a.kind = 'device' AND a.status <> 'done'))
-  AND (NOT $7::boolean OR EXISTS (
+  AND ($6::text = '' OR a.status = $6::text)
+  AND (NOT $7::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
+  AND (NOT $8::boolean OR EXISTS (
       SELECT 1 FROM asset_units u WHERE u.asset_id = a.id
         AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair')))
 ORDER BY a.updated_at DESC, a.id DESC
-LIMIT $9 OFFSET $8
+LIMIT $10 OFFSET $9
 `
 
 type ListWorkshopAssetsParams struct {
-	WorkshopID   pgtype.Int8 `json:"workshop_id"`
-	Kind         string      `json:"kind"`
-	IncludeParts bool        `json:"include_parts"`
-	Words        []string    `json:"words"`
-	Status       string      `json:"status"`
-	OpenOnly     bool        `json:"open_only"`
-	Attention    bool        `json:"attention"`
-	SkipRows     int32       `json:"skip_rows"`
-	MaxRows      int32       `json:"max_rows"`
+	WorkshopID    pgtype.Int8 `json:"workshop_id"`
+	Kind          string      `json:"kind"`
+	InventoryOnly bool        `json:"inventory_only"`
+	IncludeParts  bool        `json:"include_parts"`
+	Words         []string    `json:"words"`
+	Status        string      `json:"status"`
+	OpenOnly      bool        `json:"open_only"`
+	Attention     bool        `json:"attention"`
+	SkipRows      int32       `json:"skip_rows"`
+	MaxRows       int32       `json:"max_rows"`
 }
 
 type ListWorkshopAssetsRow struct {
@@ -1614,6 +1698,7 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 	rows, err := q.db.Query(ctx, listWorkshopAssets,
 		arg.WorkshopID,
 		arg.Kind,
+		arg.InventoryOnly,
 		arg.IncludeParts,
 		arg.Words,
 		arg.Status,
@@ -1671,7 +1756,7 @@ SELECT e.id, e.body, e.status, e.created_at,
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
-WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool')
+WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool', 'project')
 ORDER BY e.created_at DESC, e.id DESC
 LIMIT $2
 `
@@ -1735,8 +1820,8 @@ SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
-WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool')
-  AND (NOT $2::boolean OR (a.kind = 'device' AND a.status <> 'done'))
+WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool', 'project')
+  AND (NOT $2::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT $3::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
   AND ($4::bigint = 0 OR (e.created_at, e.id) < (
       SELECT b.created_at, b.id FROM asset_log_entries b JOIN assets ba ON ba.id = b.asset_id
@@ -1882,7 +1967,7 @@ func (q *Queries) SetAssetPhotoOrder(ctx context.Context, arg SetAssetPhotoOrder
 }
 
 const setAssetStatus = `-- name: SetAssetStatus :exec
-UPDATE assets SET status = $1, updated_at = now() WHERE id = $2 AND kind = 'device'
+UPDATE assets SET status = $1, updated_at = now() WHERE id = $2 AND kind IN ('device', 'project')
 `
 
 type SetAssetStatusParams struct {
@@ -1893,6 +1978,44 @@ type SetAssetStatusParams struct {
 func (q *Queries) SetAssetStatus(ctx context.Context, arg SetAssetStatusParams) error {
 	_, err := q.db.Exec(ctx, setAssetStatus, arg.Status, arg.ID)
 	return err
+}
+
+const setBOMLine = `-- name: SetBOMLine :one
+INSERT INTO asset_bom (asset_id, part_id, quantity) VALUES ($1, $2, $3)
+ON CONFLICT (asset_id, part_id) DO UPDATE SET quantity = EXCLUDED.quantity
+RETURNING id
+`
+
+type SetBOMLineParams struct {
+	AssetID  int64 `json:"asset_id"`
+	PartID   int64 `json:"part_id"`
+	Quantity int32 `json:"quantity"`
+}
+
+// Add a part to a project's BOM, or set how many it needs.
+func (q *Queries) SetBOMLine(ctx context.Context, arg SetBOMLineParams) (int64, error) {
+	row := q.db.QueryRow(ctx, setBOMLine, arg.AssetID, arg.PartID, arg.Quantity)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const setBOMQuantity = `-- name: SetBOMQuantity :execrows
+UPDATE asset_bom SET quantity = $1 WHERE id = $2 AND asset_id = $3
+`
+
+type SetBOMQuantityParams struct {
+	Quantity int32 `json:"quantity"`
+	ID       int64 `json:"id"`
+	AssetID  int64 `json:"asset_id"`
+}
+
+func (q *Queries) SetBOMQuantity(ctx context.Context, arg SetBOMQuantityParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setBOMQuantity, arg.Quantity, arg.ID, arg.AssetID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setLogEntryStatus = `-- name: SetLogEntryStatus :exec
@@ -1940,6 +2063,63 @@ type SetStockMovementDeltaParams struct {
 func (q *Queries) SetStockMovementDelta(ctx context.Context, arg SetStockMovementDeltaParams) error {
 	_, err := q.db.Exec(ctx, setStockMovementDelta, arg.Delta, arg.ID)
 	return err
+}
+
+const shoppingList = `-- name: ShoppingList :many
+WITH still AS (
+    SELECT b.part_id, b.asset_id,
+           greatest(b.quantity - coalesce((SELECT sum(-m.delta) FROM stock_movements m
+                                           WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0), 0) AS short
+    FROM asset_bom b JOIN assets p ON p.id = b.asset_id
+    WHERE p.workshop_id = $1 AND p.kind = 'project' AND p.status <> 'working'
+)
+SELECT a.id AS part_id, a.name AS part_name, coalesce(a.quantity, 0)::int AS stock,
+       sum(s.short)::int AS needed, (sum(s.short) - greatest(coalesce(a.quantity, 0), 0))::int AS to_buy,
+       string_agg(DISTINCT pr.name, ', ' ORDER BY pr.name) AS projects
+FROM still s JOIN assets a ON a.id = s.part_id JOIN assets pr ON pr.id = s.asset_id
+WHERE s.short > 0
+GROUP BY a.id, a.name, a.quantity
+HAVING sum(s.short) > greatest(coalesce(a.quantity, 0), 0)
+ORDER BY a.name
+`
+
+type ShoppingListRow struct {
+	PartID   int64  `json:"part_id"`
+	PartName string `json:"part_name"`
+	Stock    int32  `json:"stock"`
+	Needed   int32  `json:"needed"`
+	ToBuy    int32  `json:"to_buy"`
+	Projects []byte `json:"projects"`
+}
+
+// What to buy for the workshop's open projects (not working yet): per part,
+// what they still need (needed minus already used, per project) against the
+// stock; only parts that fall short.
+func (q *Queries) ShoppingList(ctx context.Context, workshopID pgtype.Int8) ([]ShoppingListRow, error) {
+	rows, err := q.db.Query(ctx, shoppingList, workshopID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ShoppingListRow{}
+	for rows.Next() {
+		var i ShoppingListRow
+		if err := rows.Scan(
+			&i.PartID,
+			&i.PartName,
+			&i.Stock,
+			&i.Needed,
+			&i.ToBuy,
+			&i.Projects,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const touchAsset = `-- name: TouchAsset :exec

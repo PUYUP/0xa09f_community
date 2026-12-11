@@ -1,12 +1,12 @@
 <!--
   A description cut to a few lines with "Show more" (like a video's
-  description), its web addresses as links. The whole text is always in the
+  description), its web addresses as links and its code blocks in monospace. The whole text is always in the
   page (search engines read it); without JavaScript it shows in full.
 -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import * as Icon from '#lib/icons.js';
-	import LinkedText from '#lib/components/linked-text.svelte';
+	import RichText from '#lib/components/rich-text.svelte';
 
 	let { text, lines = 3, class: className = '' }: { text: string; lines?: number; class?: string } = $props();
 	let box: HTMLElement | undefined = $state();
@@ -29,16 +29,16 @@
 </script>
 
 <div class={className}>
-	<p
+	<div
 		bind:this={box}
-		class="text-base break-words whitespace-pre-line"
+		class="text-base break-words"
 		style:display={ready && !open ? '-webkit-box' : undefined}
 		style:-webkit-line-clamp={ready && !open ? lines : undefined}
 		style:-webkit-box-orient={ready && !open ? 'vertical' : undefined}
 		style:overflow={ready && !open ? 'hidden' : undefined}
 	>
-		<LinkedText {text} />
-	</p>
+		<RichText {text} />
+	</div>
 	{#if long || open}
 		<button type="button" class="text-foreground mt-1 inline-flex items-center gap-1 text-sm font-semibold hover:underline" aria-expanded={open} onclick={() => (open = !open)}>
 			{#if open}<Icon.ExpandUp class="size-4" aria-hidden="true" />Show less{:else}<Icon.Expand class="size-4" aria-hidden="true" />Show more{/if}

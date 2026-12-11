@@ -8,7 +8,7 @@
 	const w = $derived(data.workshop);
 </script>
 
-<Seo title={`Add to inventory · ${w.name}`} description="Add a device, a tool or a part." noindex />
+<Seo title={`Add to inventory · ${w.name}`} description="Add a tool or a part." noindex />
 
 <div class="max-w-3xl space-y-4">
 	<h2 class="text-xl font-semibold sm:text-2xl">Add to inventory</h2>
@@ -16,6 +16,7 @@
 		<Card.Content>
 			<AssetForm
 				kind={data.kind}
+				kinds={['tool', 'part']}
 				error={form?.error ?? ''}
 				values={form?.values}
 				submitLabel="Add"

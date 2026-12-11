@@ -71,12 +71,12 @@
 	<Dialog.Content showCloseButton={false} class="flex max-h-[85svh] flex-col gap-3 p-4 sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title class="text-xl">Used for</Dialog.Title>
-			<Dialog.Description class="text-base">Which device did these parts go into? It is shown on the device's page.</Dialog.Description>
+			<Dialog.Description class="text-base">Which device or project did these parts go into? It is shown on its page.</Dialog.Description>
 		</Dialog.Header>
 		<div class="relative">
 			<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
 			<label for={`${id}-search`} class="sr-only">Search devices</label>
-			<Input id={`${id}-search`} type="search" bind:value={q} oninput={typed} placeholder="Search devices: Grundig, 5040…" autocomplete="off" class="h-11 pl-10 text-base" />
+			<Input id={`${id}-search`} type="search" bind:value={q} oninput={typed} placeholder="Search: Grundig, weather station…" autocomplete="off" class="h-11 pl-10 text-base" />
 		</div>
 		<div class="min-h-40 flex-1 overflow-y-auto rounded-lg border" aria-busy={loading}>
 			<ul class="divide-y">
@@ -89,7 +89,7 @@
 				{#if failed}
 					<li class="text-destructive p-4 text-base">{failed}</li>
 				{:else if !found.length && !loading}
-					<li class="text-muted-foreground p-4 text-base">{q.trim() ? 'No devices match.' : 'This workshop has no devices yet.'}</li>
+					<li class="text-muted-foreground p-4 text-base">{q.trim() ? 'Nothing matches.' : 'This workshop has no devices or projects yet.'}</li>
 				{/if}
 				{#each found as d (d.id)}
 					<li>

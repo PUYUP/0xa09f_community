@@ -6,7 +6,7 @@
 	import EntryTargetPicker from '#lib/components/entry-target-picker.svelte';
 	import ShowOlder from '#lib/components/show-older.svelte';
 	import { Paged } from '#lib/paged.svelte.js';
-	import { kindOf, statusLabel } from '#lib/assets.js';
+	import { itemHref, kindOf, statusLabel } from '#lib/assets.js';
 	import { compactCount } from '#lib/format.js';
 	import type { WorkshopLogbookEntry } from '#lib/server/api.js';
 	import type { PageProps } from './$types';
@@ -62,16 +62,16 @@
 		</section>
 	{/if}
 
-	<!-- On the bench: the devices not done yet, latest worked on first, each one tap from a new entry. -->
+	<!-- On the bench: devices not done and projects not working yet, latest worked on first, each one tap from a new entry. -->
 	{#if data.bench.length}
 		<section class="space-y-2" aria-labelledby="bench-title">
 			<h3 id="bench-title" class="text-muted-foreground text-sm font-medium">On the bench <span class="font-normal">{data.benchTotal}</span></h3>
 			<ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
 				{#each data.bench.slice(0, BENCH_SHOWN) as d (d.id)}
 					<li class="flex items-center gap-3 rounded-lg border p-2">
-						<a href={`/workshops/${w.slug}/inventory/${d.id}`} class="flex min-w-0 flex-1 items-center gap-3">
+						<a href={itemHref(w.slug, d.kind, d.id)} class="flex min-w-0 flex-1 items-center gap-3">
 							<span class="bg-muted text-muted-foreground flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md border">
-								{#if d.cover_thumb_url}<img src={d.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />{:else}<Icon.Device class="size-5" aria-hidden="true" />{/if}
+								{#if d.cover_thumb_url}<img src={d.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />{:else}{@const K = kindOf(d.kind).icon}<K class="size-5" aria-hidden="true" />{/if}
 							</span>
 							<span class="min-w-0">
 								<span class="block truncate text-sm font-medium">{d.name}</span>

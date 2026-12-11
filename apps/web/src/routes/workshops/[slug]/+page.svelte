@@ -4,7 +4,7 @@
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
 	import { ownerLabel } from '#lib/people.js';
 	import * as Icon from '#lib/icons.js';
-	import { kindOf, statusLabel } from '#lib/assets.js';
+	import { itemHref, kindOf, statusLabel } from '#lib/assets.js';
 	import { timeAgo } from '#lib/format.js';
 	import type { PageProps } from './$types';
 
@@ -69,7 +69,7 @@
 				{@const kind = kindOf(r.type === 'log' ? r.e.asset_kind : r.a.kind)}
 				{@const thumb = r.type === 'log' ? r.e.cover_thumb_url : r.a.cover_thumb_url}
 				<li>
-					<a href={`${base}/inventory/${r.type === 'log' ? r.e.asset_id : r.a.id}${r.type === 'log' ? '#log-title' : ''}`} class="hover:bg-muted flex items-center gap-4 p-3">
+					<a href={`${r.type === 'log' ? itemHref(w.slug, r.e.asset_kind, r.e.asset_id) : itemHref(w.slug, r.a.kind, r.a.id)}${r.type === 'log' ? '#log-title' : ''}`} class="hover:bg-muted flex items-center gap-4 p-3">
 						<span class="bg-muted text-muted-foreground relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg">
 							{#if thumb}
 								<img src={thumb} alt="" loading="lazy" class="size-full object-cover" />

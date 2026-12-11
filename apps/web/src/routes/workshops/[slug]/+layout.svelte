@@ -18,6 +18,10 @@
 		[
 			{ href: base, label: 'Feed', icon: Icon.Feed, show: true },
 			{ href: `${base}/logbook`, label: 'Logbook', icon: Icon.Logbook, show: true },
+			// The work: devices being repaired and things being built (updated often)...
+			{ href: `${base}/repairs`, label: 'Repairs', icon: Icon.Device, show: true },
+			{ href: `${base}/projects`, label: 'Projects', icon: Icon.Project, show: true },
+			// ...and what it uses: tools and parts.
 			{ href: `${base}/inventory`, label: 'Inventory', icon: Icon.Inventory, show: true },
 			{ href: `${base}/members`, label: 'People', icon: Icon.People, count: w.member_count, show: !!w.my_role },
 			{

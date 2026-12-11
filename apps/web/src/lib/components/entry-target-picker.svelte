@@ -35,9 +35,9 @@
 		try {
 			const get = async (what: 'devices' | 'tools', kind: string) => {
 				const res = await fetch(`/workshops/${slug}/inventory/${what}?q=${encodeURIComponent(term)}`);
-				const data = (await res.json()) as Record<string, { id: number; name: string; status?: string }[]> & { message?: string };
-				if (!res.ok) throw new Error(data.message as unknown as string ?? 'That did not load.');
-				return (data[what] ?? []).map((x) => ({ ...x, kind }));
+				const data = (await res.json()) as Record<string, { id: number; name: string; status?: string; kind?: string }[]> & { message?: string };
+				if (!res.ok) throw new Error((data.message as unknown as string) ?? 'That did not load.');
+				return (data[what] ?? []).map((x) => ({ ...x, kind: x.kind ?? kind })); // devices come with projects
 			};
 			const [devices, tools] = await Promise.all([get('devices', 'device'), get('tools', 'tool')]);
 			if (mine === latest) found = [...devices, ...tools];
@@ -81,12 +81,12 @@
 	<Dialog.Content showCloseButton={false} class="flex max-h-[85svh] flex-col gap-3 p-4 sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title class="text-xl">What is the entry about?</Dialog.Title>
-			<Dialog.Description class="text-base">Choose a device on the bench, or search for any device or tool.</Dialog.Description>
+			<Dialog.Description class="text-base">Choose something on the bench, or search for any device, project or tool.</Dialog.Description>
 		</Dialog.Header>
 		<div class="relative">
 			<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
 			<label for="entry-target-search" class="sr-only">Search devices and tools</label>
-			<Input id="entry-target-search" type="search" bind:value={q} oninput={typed} placeholder="Search: Grundig, Fluke, 5040…" autocomplete="off" class="h-11 pl-10 text-base" />
+			<Input id="entry-target-search" type="search" bind:value={q} oninput={typed} placeholder="Search: Grundig, weather station, Fluke…" autocomplete="off" class="h-11 pl-10 text-base" />
 		</div>
 		<div class="min-h-40 flex-1 overflow-y-auto rounded-lg border" aria-busy={loading}>
 			{#if q.trim()}

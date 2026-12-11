@@ -30,6 +30,14 @@ type Asset struct {
 	OwnerContact string      `json:"owner_contact"`
 }
 
+type AssetBom struct {
+	ID        int64     `json:"id"`
+	AssetID   int64     `json:"asset_id"`
+	PartID    int64     `json:"part_id"`
+	Quantity  int32     `json:"quantity"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type AssetDocument struct {
 	ID        int64       `json:"id"`
 	AssetID   int64       `json:"asset_id"`

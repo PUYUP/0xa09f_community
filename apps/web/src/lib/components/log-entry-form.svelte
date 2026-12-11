@@ -15,7 +15,7 @@
 	import ToolsPicker, { type PickedTool } from '#lib/components/tools-picker.svelte';
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
-	import { kindOf, STATUSES } from '#lib/assets.js';
+	import { kindOf, statusesFor, statusTitle } from '#lib/assets.js';
 
 	type Item = { id: number; kind: string; status?: string; workshop?: { slug: string } };
 	let {
@@ -39,6 +39,7 @@
 	let adding = $state(false); // saving can take a few seconds (photos are processed then)
 	const uploading = (list: LogUpload[]) => list.some((u) => !u.key && !u.error);
 	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
+	const statuses = $derived(statusesFor(a.kind)); // devices: repair, projects: build
 	function grow(el: HTMLTextAreaElement) {
 		el.style.height = 'auto';
 		el.style.height = `${el.scrollHeight}px`;
@@ -74,7 +75,7 @@
 			name="body"
 			rows="2"
 			maxlength="5000"
-			placeholder={a.kind === 'device' ? 'Replaced C12 and C13. Hum gone, FM still weak.' : 'Calibrated against the reference. Within spec.'}
+			placeholder={{ device: 'Replaced C12 and C13. Hum gone, FM still weak.', project: 'Wired the DHT22 to D2: reads 23.5 °C. Next: the OLED.', tool: 'Calibrated against the reference. Within spec.' }[a.kind] ?? ''}
 			oninput={(ev) => grow(ev.currentTarget)}
 			class={textareaClass}
 		></textarea>
@@ -82,18 +83,18 @@
 	<!-- Parts used and the repair status side by side (half each); the
 	     picked parts below, full width. -->
 	<!-- Devices: half each; tools have no status, so the parts take the whole row. -->
-<div class="grid items-end gap-3 {a.kind === 'device' ? 'grid-cols-2' : 'grid-cols-1'}">
+<div class="grid items-end gap-3 {statuses.length ? 'grid-cols-2' : 'grid-cols-1'}">
 		{#if a.workshop}
 			<div class="min-w-0 space-y-1.5">
 				<Label for="parts-select" class="block text-base leading-snug" optional>Parts used</Label>
 				<PartsPicker slug={a.workshop.slug} bind:picked />
 			</div>
 		{/if}
-		{#if a.kind === 'device'}
+		{#if statuses.length}
 			<div class="min-w-0 space-y-1.5">
-				<Label for="log-status" class="block text-base leading-snug">Repair status</Label>
+				<Label for="log-status" class="block text-base leading-snug">{statusTitle(a.kind)}</Label>
 				<select id="log-status" name="status" class="border-input bg-background h-11 w-full rounded-md border px-3 text-base">
-					{#each STATUSES as st (st.value)}<option value={st.value} selected={a.status === st.value}>{st.label}</option>{/each}
+					{#each statuses as st (st.value)}<option value={st.value} selected={a.status === st.value}>{st.label}</option>{/each}
 				</select>
 			</div>
 		{/if}

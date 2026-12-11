@@ -7,14 +7,14 @@
 <script lang="ts">
 	import * as Icon from '#lib/icons.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import LinkedText from '#lib/components/linked-text.svelte';
+	import RichText from '#lib/components/rich-text.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
-	import { kindOf, statusLabel } from '#lib/assets.js';
+	import { itemHref, kindOf, statusLabel } from '#lib/assets.js';
 	import type { WorkshopLogbookEntry } from '#lib/server/api.js';
 
 	let { entry: e, slug }: { entry: WorkshopLogbookEntry; slug: string } = $props();
 	const kind = $derived(kindOf(e.asset_kind));
-	const item = $derived(`/workshops/${slug}/inventory/${e.asset_id}`);
+	const item = $derived(itemHref(slug, e.asset_kind, e.asset_id));
 	const when = (iso: string) =>
 		new Date(iso).toLocaleString('en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 </script>
@@ -33,7 +33,7 @@
 		</a>
 	</header>
 	{#if e.status}<Badge variant="secondary">Status: {statusLabel(e.status)}</Badge>{/if}
-	{#if e.body}<p class="text-base break-words whitespace-pre-line"><LinkedText text={e.body} /></p>{/if}
+	{#if e.body}<div class="text-base break-words"><RichText text={e.body} /></div>{/if}
 	{#if e.parts?.length || e.tools?.length}
 		<div class="grid gap-2 sm:grid-cols-2">
 			{#if e.parts?.length}

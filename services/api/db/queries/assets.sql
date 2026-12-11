@@ -39,6 +39,7 @@ SELECT a.*,
 FROM assets a
 WHERE a.workshop_id = @workshop_id
   AND (@kind::text = '' OR a.kind = @kind::text)
+  AND (NOT @inventory_only::boolean OR a.kind IN ('tool', 'part'))
   AND (a.kind <> 'part' OR @include_parts::boolean)
   AND NOT EXISTS (
       SELECT 1 FROM unnest(@words::text[]) w
@@ -46,7 +47,7 @@ WHERE a.workshop_id = @workshop_id
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
   AND (@status::text = '' OR a.status = @status::text)
-  AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done'))
+  AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT @attention::boolean OR EXISTS (
       SELECT 1 FROM asset_units u WHERE u.asset_id = a.id
         AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair')))
@@ -118,7 +119,7 @@ RETURNING quantity::int;
 
 -- name: ListSitemapAssets :many
 -- Devices and tools of public workshops (parts are members only).
-SELECT a.id, a.updated_at, w.slug AS workshop_slug
+SELECT a.id, a.kind, a.updated_at, w.slug AS workshop_slug
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE w.visibility = 'public' AND a.kind <> 'part'
 ORDER BY a.id
@@ -171,7 +172,7 @@ RETURNING *;
 DELETE FROM asset_log_entries WHERE id = @id AND asset_id = @asset_id;
 
 -- name: SetAssetStatus :exec
-UPDATE assets SET status = @status, updated_at = now() WHERE id = @id AND kind = 'device';
+UPDATE assets SET status = @status, updated_at = now() WHERE id = @id AND kind IN ('device', 'project');
 
 -- name: ListWorkshopLog :many
 -- The latest logbook entries of a workshop's devices and tools, for its feed.
@@ -182,7 +183,7 @@ SELECT e.id, e.body, e.status, e.created_at,
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
-WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool')
+WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
 ORDER BY e.created_at DESC, e.id DESC
 LIMIT @max_rows;
 
@@ -191,7 +192,7 @@ LIMIT @max_rows;
 
 
 -- name: GetWorkshopDevice :one
-SELECT id, name FROM assets WHERE id = @id AND workshop_id = @workshop_id AND kind = 'device';
+SELECT id, name FROM assets WHERE id = @id AND workshop_id = @workshop_id AND kind IN ('device', 'project', 'tool');
 
 -- ---- documents ----------------------------------------------------------------------
 
@@ -388,8 +389,8 @@ SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
-WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool')
-  AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done'))
+WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
+  AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
   AND (@before::bigint = 0 OR (e.created_at, e.id) < (
       SELECT b.created_at, b.id FROM asset_log_entries b JOIN assets ba ON ba.id = b.asset_id
@@ -399,6 +400,52 @@ LIMIT @max_rows;
 
 -- name: CountWorkshopLog :one
 SELECT count(*)::int FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
-WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool')
-  AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done'))
+WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
+  AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id));
+
+-- ---- bill of materials (projects) --------------------------------------------------------
+
+-- name: ListBOM :many
+-- A project's parts: how many it needs, how many went into it so far and the stock.
+SELECT b.id, b.part_id, a.name AS part_name, b.quantity AS needed,
+       coalesce((SELECT sum(-m.delta) FROM stock_movements m WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0)::int AS used,
+       coalesce(a.quantity, 0)::int AS stock
+FROM asset_bom b JOIN assets a ON a.id = b.part_id
+WHERE b.asset_id = $1
+ORDER BY a.name, b.id;
+
+-- name: SetBOMLine :one
+-- Add a part to a project's BOM, or set how many it needs.
+INSERT INTO asset_bom (asset_id, part_id, quantity) VALUES (@asset_id, @part_id, @quantity)
+ON CONFLICT (asset_id, part_id) DO UPDATE SET quantity = EXCLUDED.quantity
+RETURNING id;
+
+-- name: SetBOMQuantity :execrows
+UPDATE asset_bom SET quantity = @quantity WHERE id = @id AND asset_id = @asset_id;
+
+-- name: DeleteBOMLine :execrows
+DELETE FROM asset_bom WHERE id = @id AND asset_id = @asset_id;
+
+-- name: CountBOM :one
+SELECT count(*)::int FROM asset_bom WHERE asset_id = $1;
+
+-- name: ShoppingList :many
+-- What to buy for the workshop's open projects (not working yet): per part,
+-- what they still need (needed minus already used, per project) against the
+-- stock; only parts that fall short.
+WITH still AS (
+    SELECT b.part_id, b.asset_id,
+           greatest(b.quantity - coalesce((SELECT sum(-m.delta) FROM stock_movements m
+                                           WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0), 0) AS short
+    FROM asset_bom b JOIN assets p ON p.id = b.asset_id
+    WHERE p.workshop_id = @workshop_id AND p.kind = 'project' AND p.status <> 'working'
+)
+SELECT a.id AS part_id, a.name AS part_name, coalesce(a.quantity, 0)::int AS stock,
+       sum(s.short)::int AS needed, (sum(s.short) - greatest(coalesce(a.quantity, 0), 0))::int AS to_buy,
+       string_agg(DISTINCT pr.name, ', ' ORDER BY pr.name) AS projects
+FROM still s JOIN assets a ON a.id = s.part_id JOIN assets pr ON pr.id = s.asset_id
+WHERE s.short > 0
+GROUP BY a.id, a.name, a.quantity
+HAVING sum(s.short) > greatest(coalesce(a.quantity, 0), 0)
+ORDER BY a.name;

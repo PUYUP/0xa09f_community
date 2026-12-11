@@ -91,7 +91,7 @@ func (s *Server) sitemapFile(c *gin.Context) {
 			return
 		}
 		for _, a := range rows {
-			out = append(out, sitemapEntry{Path: fmt.Sprintf("/workshops/%s/inventory/%d", a.WorkshopSlug, a.ID), UpdatedAt: a.UpdatedAt})
+			out = append(out, sitemapEntry{Path: fmt.Sprintf("/workshops/%s/%s/%d", a.WorkshopSlug, itemSection(a.Kind), a.ID), UpdatedAt: a.UpdatedAt})
 		}
 	default:
 		apiError(c, http.StatusNotFound, "not_found", "Not found.")
@@ -102,4 +102,16 @@ func (s *Server) sitemapFile(c *gin.Context) {
 	}
 	c.Header("Cache-Control", "public, max-age=3600")
 	c.JSON(http.StatusOK, gin.H{"pages": out})
+}
+
+// itemSection is where an item's page lives: repairs (devices), projects,
+// or the inventory (tools and parts).
+func itemSection(kind string) string {
+	switch kind {
+	case "device":
+		return "repairs"
+	case "project":
+		return "projects"
+	}
+	return "inventory"
 }

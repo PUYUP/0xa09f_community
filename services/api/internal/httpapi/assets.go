@@ -34,8 +34,26 @@ const (
 	maxStockQuantity  = 1_000_000
 )
 
-var assetKinds = map[string]bool{"device": true, "tool": true, "part": true}
+var assetKinds = map[string]bool{"device": true, "tool": true, "part": true, "project": true}
 var deviceStatuses = map[string]bool{"received": true, "diagnosing": true, "in_repair": true, "testing": true, "done": true}
+
+// projectStatuses: a build, from the idea to working ("waiting_parts" can
+// come at any time, the parts often take a while).
+var projectStatuses = map[string]bool{"idea": true, "waiting_parts": true, "breadboard": true, "building": true, "testing": true, "working": true}
+
+// statusesFor is the statuses an item of this kind can have (none: no status).
+func statusesFor(kind string) map[string]bool {
+	switch kind {
+	case "device":
+		return deviceStatuses
+	case "project":
+		return projectStatuses
+	}
+	return nil
+}
+
+// hasStatus: devices (repair) and projects (build).
+func hasStatus(kind string) bool { return kind == "device" || kind == "project" }
 
 // The condition of one physical unit of a tool.
 var unitConditions = map[string]bool{
@@ -104,14 +122,18 @@ func (in *assetInput) clean(kind string) string {
 		return fmt.Sprintf("The year must be between 1800 and %d.", time.Now().Year()+1)
 	}
 	// Fields of one kind only.
-	if kind == "device" {
+	if hasStatus(kind) {
 		if in.Status == nil || *in.Status == "" {
-			s := "received"
-			in.Status = &s
+			first := map[string]string{"device": "received", "project": "idea"}[kind]
+			in.Status = &first
 		}
-		if !deviceStatuses[*in.Status] {
-			return "Choose a repair status."
+		if !statusesFor(kind)[*in.Status] {
+			return "Choose a status."
 		}
+	} else {
+		in.Status = nil
+	}
+	if kind == "device" {
 		switch {
 		case len([]rune(in.Owner.Name)) > 120:
 			return "The owner's name can be at most 120 characters."
@@ -121,7 +143,6 @@ func (in *assetInput) clean(kind string) string {
 			return "The owner's contact can be at most 200 characters."
 		}
 	} else {
-		in.Status = nil
 		in.Owner = deviceOwner{}
 	}
 	if kind == "tool" && len(in.UnitList) > 0 {
@@ -277,6 +298,8 @@ type assetResponse struct {
 	UsedIn        []toolUse `json:"used_in,omitempty"`
 	UsedInTotal   *int32    `json:"used_in_total,omitempty"`
 	UsedInHasMore bool      `json:"used_in_has_more,omitempty"`
+	// Projects, members only: the bill of materials.
+	BOM *[]bomLine `json:"bom,omitempty"`
 	// Devices, members only: the parts used on it.
 	PartsUsed []partUsedResponse `json:"parts_used,omitempty"`
 	// The workshop's people only: manuals, schematics, datasheets.
@@ -403,6 +426,7 @@ type assetListQuery struct {
 	Status    string `form:"status"`    // devices: one repair status
 	Attention bool   `form:"attention"` // tools: only those with a unit needing attention
 	Open      bool   `form:"open"`      // devices not done yet (on the bench)
+	Scope     string `form:"scope"`     // "inventory": tools and parts only (the Inventory page)
 }
 
 // searchWords splits a search into at most 8 words, each escaped for LIKE.
@@ -430,7 +454,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	}
 	var in assetListQuery
 	if err := c.ShouldBindQuery(&in); err != nil || (in.Kind != "" && !assetKinds[in.Kind]) ||
-		(in.Status != "" && !deviceStatuses[in.Status]) || len([]rune(in.Q)) > 200 || strings.ContainsRune(in.Q, 0) {
+		(in.Status != "" && !deviceStatuses[in.Status] && !projectStatuses[in.Status]) || len([]rune(in.Q)) > 200 || strings.ContainsRune(in.Q, 0) {
 		apiError(c, http.StatusBadRequest, "invalid", "Unknown kind or page.")
 		return
 	}
@@ -451,7 +475,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	}
 	rows, err := s.q.ListWorkshopAssets(ctx, store.ListWorkshopAssetsParams{
 		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, IncludeParts: members,
-		Words: words, Status: in.Status, Attention: in.Attention, OpenOnly: in.Open,
+		Words: words, Status: in.Status, Attention: in.Attention, OpenOnly: in.Open, InventoryOnly: in.Scope == "inventory",
 		MaxRows: assetsPerPage, SkipRows: (in.Page - 1) * assetsPerPage,
 	})
 	if err != nil {
@@ -602,7 +626,15 @@ func (s *Server) getAsset(c *gin.Context) {
 	resp := s.toAssetResponse(ac.a)
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
 	ac.withOwner(&resp, ac.a)
-	if (ac.a.Kind == "device" || ac.a.Kind == "tool") && ac.role.Valid() { // parts are members only, so is what went in
+	if ac.a.Kind == "project" && ac.role.Valid() { // the BOM lists parts: members only
+		lines, err := s.bom(c, ac.a.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.BOM = &lines
+	}
+	if hasLogbook(ac.a.Kind) && ac.role.Valid() { // parts are members only, so is what went in
 		used, more, err := s.partsUsedPage(c, ac, 0, partsUsedPageSize)
 		if err != nil {
 			internalError(c, err)
@@ -751,7 +783,7 @@ func (s *Server) updateAsset(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	if a.Kind == "device" && updated.Status.Valid && (!a.Status.Valid || a.Status.String != updated.Status.String) {
+	if hasStatus(a.Kind) && updated.Status.Valid && (!a.Status.Valid || a.Status.String != updated.Status.String) {
 		// The logbook records every status change, also those made here.
 		if _, err := s.q.AddAssetLogEntry(c.Request.Context(), store.AddAssetLogEntryParams{
 			AssetID: a.ID, Status: updated.Status, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},

@@ -146,7 +146,7 @@ const (
 	maxPartsPerUse   = 10000
 )
 
-func hasLogbook(kind string) bool { return kind == "device" || kind == "tool" }
+func hasLogbook(kind string) bool { return kind == "device" || kind == "tool" || kind == "project" }
 
 func byLabel(name, handle string) string {
 	if name == "" && handle != "" {
@@ -265,7 +265,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		return
 	}
 	if !hasLogbook(ac.a.Kind) {
-		apiError(c, http.StatusBadRequest, "no_logbook", "Only devices and tools have a logbook.")
+		apiError(c, http.StatusBadRequest, "no_logbook", "Parts have no logbook.")
 		return
 	}
 	var in struct {
@@ -287,8 +287,8 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 	}
 	// A status that is not a change is no change.
 	var status pgtype.Text
-	if in.Status != "" && (ac.a.Kind != "device" || !deviceStatuses[in.Status]) {
-		apiError(c, http.StatusBadRequest, "invalid", "Choose a repair status.")
+	if in.Status != "" && !statusesFor(ac.a.Kind)[in.Status] {
+		apiError(c, http.StatusBadRequest, "invalid", "Choose a status.")
 		return
 	}
 	if in.Status != "" && (!ac.a.Status.Valid || ac.a.Status.String != in.Status) {
@@ -508,10 +508,10 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		switch {
 		case *in.Status == "":
 			status = pgtype.Text{}
-		case ac.a.Kind == "device" && deviceStatuses[*in.Status]:
+		case statusesFor(ac.a.Kind)[*in.Status]:
 			status = pgtype.Text{String: *in.Status, Valid: true}
 		default:
-			apiError(c, http.StatusBadRequest, "invalid", "Choose a repair status.")
+			apiError(c, http.StatusBadRequest, "invalid", "Choose a status.")
 			return
 		}
 	}
@@ -777,7 +777,7 @@ func (s *Server) presignLogPhoto(c *gin.Context) {
 		return
 	}
 	if !hasLogbook(ac.a.Kind) {
-		apiError(c, http.StatusBadRequest, "no_logbook", "Only devices and tools have a logbook.")
+		apiError(c, http.StatusBadRequest, "no_logbook", "Parts have no logbook.")
 		return
 	}
 	var in struct {

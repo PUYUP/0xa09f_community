@@ -1,24 +1,16 @@
-import { fail, redirect } from '@sveltejs/kit';
-import { api, tryApi, workshopApi, type Asset } from '#lib/server/api.js';
-import { assetBody } from '#lib/server/asset-form.js';
-import { flash } from '#lib/server/flash.js';
-import type { AssetKind } from '#lib/assets.js';
+import { redirect } from '@sveltejs/kit';
+import { mayAdd, saveNewItem } from '#lib/server/new-item.js';
 import type { Actions, PageServerLoad } from './$types';
 
+// Adding to the inventory: a tool or a part (repairs and projects have their own pages).
 export const load: PageServerLoad = async ({ parent, url, params }) => {
 	const { workshop } = await parent();
-	if (!workshop.permissions.includes('edit_content')) redirect(303, `/workshops/${params.slug}/inventory`);
+	mayAdd(workshop, `/workshops/${params.slug}/inventory`);
+	// An old link for a device or project goes to its own page.
 	const k = url.searchParams.get('kind');
-	const kind: AssetKind = k === 'tool' || k === 'part' ? k : 'device';
-	return { kind };
+	if (k === 'device') redirect(303, `/workshops/${params.slug}/repairs/new`);
+	if (k === 'project') redirect(303, `/workshops/${params.slug}/projects/new`);
+	return { kind: k === 'part' ? ('part' as const) : ('tool' as const) };
 };
 
-export const actions: Actions = {
-	save: async ({ request, locals, params, cookies }) => {
-		const body = assetBody(await request.formData());
-		const r = await tryApi(() => api<Asset>(locals, `${workshopApi(params.slug)}/assets`, { method: 'POST', body }));
-		if (!r.ok) return fail(r.status, { error: r.message, values: body });
-		flash(cookies, `${r.value.name} added. Add photos to show it.`);
-		redirect(303, `/workshops/${params.slug}/inventory/${r.value.id}/edit`);
-	}
-};
+export const actions: Actions = { save: (event) => saveNewItem(event) };

@@ -8,7 +8,7 @@
 	import AssetLabel from '#lib/components/asset-label.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { assetSubtitle } from '#lib/assets.js';
+	import { assetSubtitle, itemHref } from '#lib/assets.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -19,7 +19,7 @@
 <Seo title={`Label: ${a.name} · ${w.name}`} description={`Print a label for ${a.name}.`} noindex />
 
 <div class="space-y-6 print:hidden">
-	<a href={`/workshops/${w.slug}/inventory/${a.id}`} class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />{a.name}</a>
+	<a href={itemHref(w.slug, a.kind, a.id)} class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />{a.name}</a>
 	<div class="space-y-2">
 		<h1 class="flex items-center gap-2 text-2xl font-bold sm:text-3xl"><Icon.Label class="size-7" aria-hidden="true" />Print a label</h1>
 		<p class="text-muted-foreground max-w-prose text-base">

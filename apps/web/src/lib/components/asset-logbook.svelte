@@ -20,11 +20,11 @@
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
-	import LinkedText from '#lib/components/linked-text.svelte';
+	import RichText from '#lib/components/rich-text.svelte';
 	import LogEntryForm from '#lib/components/log-entry-form.svelte';
 	import { loadMore } from '#lib/load-more.js';
 	import { untrack } from 'svelte';
-	import { kindOf, statusLabel, STATUSES } from '#lib/assets.js';
+	import { itemHref, kindOf, statusLabel, statusesFor, statusTitle } from '#lib/assets.js';
 	import type { Asset, LogEntry } from '#lib/server/api.js';
 
 	let {
@@ -143,7 +143,7 @@
 		{#if e.status}
 			<Badge variant="secondary" class="mt-1 group-has-[details[open]]/entry:hidden">Status: {statusLabel(e.status)}</Badge>
 		{/if}
-		{#if e.body}<p class="mt-1 text-base break-words whitespace-pre-line group-has-[details[open]]/entry:hidden"><LinkedText text={e.body} /></p>{/if}
+		{#if e.body}<div class="mt-1 text-base break-words group-has-[details[open]]/entry:hidden"><RichText text={e.body} /></div>{/if}
 		{#if e.parts?.length}
 			<!-- Parts used: one per line, how many in a column of its own. -->
 			<div class="bg-muted/40 mt-2 max-w-md rounded-md border px-3 py-2 group-has-[details[open]]/entry:hidden">
@@ -212,19 +212,19 @@
 					<!-- As when writing: Parts used and the status side by side, the picked parts below.
 					     The device's status follows the latest entry that has one. -->
 					<!-- Devices: half each; tools have no status, so the parts take the whole row. -->
-<div class="grid items-end gap-3 {a.kind === 'device' ? 'grid-cols-2' : 'grid-cols-1'}">
+<div class="grid items-end gap-3 {statusesFor(a.kind).length ? 'grid-cols-2' : 'grid-cols-1'}">
 						{#if a.workshop && editPicked[e.id]}
 							<div class="min-w-0 space-y-1.5">
 								<Label for={`parts-select-${e.id}`} class="block text-sm leading-snug" optional>Parts used</Label>
 								<PartsPicker slug={a.workshop.slug} bind:picked={editPicked[e.id]} buttonId={`parts-select-${e.id}`} />
 							</div>
 						{/if}
-						{#if a.kind === 'device'}
+						{#if statusesFor(a.kind).length}
 							<div class="min-w-0 space-y-1.5">
-								<Label for={`log-status-${e.id}`} class="block text-sm leading-snug">Repair status</Label>
+								<Label for={`log-status-${e.id}`} class="block text-sm leading-snug">{statusTitle(a.kind)}</Label>
 								<select id={`log-status-${e.id}`} name="status" data-saved={e.status ?? ''} class="border-input bg-background h-11 w-full rounded-md border px-3 text-base">
 									<option value="" selected={!e.status}>No status change</option>
-									{#each STATUSES as st (st.value)}<option value={st.value} selected={e.status === st.value}>{st.label}</option>{/each}
+									{#each statusesFor(a.kind) as st (st.value)}<option value={st.value} selected={e.status === st.value}>{st.label}</option>{/each}
 								</select>
 							</div>
 						{/if}
@@ -299,7 +299,7 @@
 		<!-- A link to an older page (or "Show older" without JavaScript) shows it on its own. -->
 		<p class="bg-muted/60 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border p-3 text-base">
 			<span>You are looking at older entries.</span>
-			<a href={`/workshops/${a.workshop?.slug}/inventory/${a.id}`} class="inline-flex items-center gap-1.5 underline"><Icon.Back class="size-4" aria-hidden="true" />Newest entries</a>
+			<a href={itemHref(a.workshop?.slug ?? '', a.kind, a.id)} class="inline-flex items-center gap-1.5 underline"><Icon.Back class="size-4" aria-hidden="true" />Newest entries</a>
 		</p>
 	{/if}
 	{#if entries.length}

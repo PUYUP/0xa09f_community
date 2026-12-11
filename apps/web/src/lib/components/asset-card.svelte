@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { assetSubtitle, kindOf, statusLabel } from '#lib/assets.js';
+	import { assetSubtitle, isFinished, kindOf, statusLabel } from '#lib/assets.js';
 	import type { Asset } from '#lib/server/api.js';
 
 	let { asset: a, href, id }: { asset: Asset; href: string; /** anchor for coming back to this card */ id?: string } = $props();
@@ -32,8 +32,8 @@
 		</div>
 		<div class="mt-auto flex flex-wrap items-center gap-2 text-sm">
 			<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
-			{#if a.kind === 'device' && a.status}
-				<Badge variant={a.status === 'done' ? 'default' : 'secondary'}>{statusLabel(a.status)}</Badge>
+			{#if (a.kind === 'device' || a.kind === 'project') && a.status}
+				<Badge variant={isFinished(a.status) ? 'default' : 'secondary'}>{statusLabel(a.status)}</Badge>
 			{:else if a.kind === 'tool' && a.unit_count}
 				<Badge variant="secondary">{a.unit_count} {a.unit_count === 1 ? 'unit' : 'units'}</Badge>
 				{#if a.units_needing_attention}

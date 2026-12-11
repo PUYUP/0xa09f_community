@@ -15,7 +15,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import RequiredNote from '#lib/components/required-note.svelte';
-	import { CONDITIONS, conditionOf, KINDS, STATUSES, type AssetKind } from '#lib/assets.js';
+	import { CONDITIONS, conditionOf, KINDS, statusesFor, statusTitle, type AssetKind } from '#lib/assets.js';
 	import type { Asset } from '#lib/server/api.js';
 
 	let {
@@ -25,7 +25,8 @@
 		values,
 		submitLabel,
 		cancelHref,
-		canAddParts = true
+		canAddParts = true,
+		kinds = ['device', 'project', 'tool', 'part']
 	}: {
 		/** editing this asset; absent when adding */
 		asset?: Asset;
@@ -36,6 +37,8 @@
 		submitLabel: string;
 		cancelHref: string;
 		canAddParts?: boolean;
+		/** the kinds this page adds (one: no choice shown) */
+		kinds?: AssetKind[];
 	} = $props();
 
 	const v = (k: string, fallback: unknown = '') => String(values?.[k] ?? (asset as Record<string, unknown> | undefined)?.[k] ?? fallback ?? '');
@@ -45,6 +48,7 @@
 		return typed?.[k] ?? asset?.owner?.[k] ?? '';
 	};
 	let kind = $state<AssetKind>('device');
+	const choices = $derived(KINDS.filter((k) => kinds.includes(k.value) && (k.value !== 'part' || canAddParts)));
 
 	// Adding a tool: its physical units, at least one. Each row is the same
 	// fields as on the tool's page; the count follows from the rows.
@@ -89,11 +93,13 @@
 		<Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
 	{/if}
 
-	{#if !asset}
+	{#if !asset && choices.length === 1}
+		<input type="hidden" name="kind" value={choices[0].value} />
+	{:else if !asset}
 		<fieldset class="space-y-3">
 			<legend class="text-base font-medium">What is it?</legend>
-			<div class="grid gap-3 sm:grid-cols-3">
-				{#each KINDS.filter((k) => k.value !== 'part' || canAddParts) as k (k.value)}
+			<div class="grid gap-3 sm:grid-cols-2">
+				{#each choices as k (k.value)}
 					<label class="has-checked:border-primary has-checked:bg-primary/5 flex cursor-pointer items-start gap-3 rounded-lg border p-3">
 						<input type="radio" name="kind" value={k.value} bind:group={kind} class="mt-1 size-5 shrink-0" />
 						<span>
@@ -108,9 +114,11 @@
 
 	<div class="space-y-2">
 		<Label for="name" class="text-base" required>Name</Label>
-		<Input id="name" name="name" required maxlength={120} value={v('name')} placeholder={kind === 'part' ? 'Capacitor 47µF 400V' : kind === 'tool' ? 'Oscilloscope' : 'Valve radio'} class="h-11 text-base" />
+		<Input id="name" name="name" required maxlength={120} value={v('name')} placeholder={{ part: 'Capacitor 47µF 400V', tool: 'Oscilloscope', project: 'Weather station', device: 'Valve radio' }[kind]} class="h-11 text-base" />
 	</div>
 
+	<!-- Brand, model and year: things made by someone (not a project of your own). -->
+	{#if kind !== 'project'}
 	<div class="grid gap-4 sm:grid-cols-3">
 		<div class="space-y-2">
 			<Label for="brand" class="text-base" optional>Brand</Label>
@@ -125,6 +133,7 @@
 			<Input id="year" name="year" type="number" min={1800} max={thisYear + 1} value={v('year')} placeholder="1957" class="h-11 text-base" />
 		</div>
 	</div>
+	{/if}
 
 	{#if kind === 'tool' && !asset}
 		<!-- One row per physical unit (two identical scopes = two units), each
@@ -205,18 +214,18 @@
 	{/if}
 
 	<div class="grid gap-4 sm:grid-cols-2">
-		{#if kind !== 'tool'}
+		{#if kind !== 'tool' && kind !== 'project'}
 			<div class="space-y-2">
 				<Label for="serial" class="text-base" optional>Serial number</Label>
 				<Input id="serial" name="serial" maxlength={80} value={v('serial')} class="h-11 text-base" />
 			</div>
 		{/if}
-		{#if kind === 'device'}
+		{#if statusesFor(kind).length}
 			<div class="space-y-2">
-				<Label for="status" class="text-base">Repair status</Label>
+				<Label for="status" class="text-base">{statusTitle(kind)}</Label>
 				<select id="status" name="status" class={selectClass}>
-					{#each STATUSES as s (s.value)}
-						<option value={s.value} selected={v('status', 'received') === s.value}>{s.label}</option>
+					{#each statusesFor(kind) as s (s.value)}
+						<option value={s.value} selected={v('status', statusesFor(kind)[0].value) === s.value}>{s.label}</option>
 					{/each}
 				</select>
 			</div>
@@ -256,7 +265,7 @@
 
 	<div class="space-y-2">
 		<Label for="notes" class="text-base" optional>Notes</Label>
-		<Textarea id="notes" name="notes" rows={5} maxlength={5000} value={v('notes')} placeholder={kind === 'device' ? 'Its story, the fault, what you have tried…' : 'Anything worth knowing'} class="text-base" />
+		<Textarea id="notes" name="notes" rows={5} maxlength={5000} value={v('notes')} placeholder={kind === 'device' ? 'Its story, the fault, what you have tried…' : kind === 'project' ? 'What it does, the board, the pins, a link to the code…' : 'Anything worth knowing'} class="text-base" />
 	</div>
 
 	<div class="flex flex-col gap-3 sm:flex-row">

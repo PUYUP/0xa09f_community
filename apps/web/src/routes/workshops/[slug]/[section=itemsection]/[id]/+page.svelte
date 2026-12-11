@@ -16,9 +16,10 @@
 	import ExpandableText from '#lib/components/expandable-text.svelte';
 	import DevicePicker from '#lib/components/device-picker.svelte';
 	import ShowOlder from '#lib/components/show-older.svelte';
+	import AssetBom from '#lib/components/asset-bom.svelte';
 	import { Paged } from '#lib/paged.svelte.js';
 	import { loadMore, type ListName } from '#lib/load-more.js';
-	import { assetSubtitle, CONDITIONS, conditionOf, kindOf, statusLabel, STATUSES } from '#lib/assets.js';
+	import { assetSubtitle, CONDITIONS, conditionOf, isFinished, itemHref, kindOf, SECTION_LABEL, sectionOf, statusLabel, statusesFor, statusTitle } from '#lib/assets.js';
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
 	import { inventoryListAddress } from '#lib/inventory-back.js';
 	import { compactCount } from '#lib/format.js';
@@ -30,15 +31,19 @@
 	const a = $derived(data.asset);
 	const kind = $derived(kindOf(a.kind));
 	const photos = $derived(a.photos ?? []);
-	const base = $derived(`/workshops/${w.slug}/inventory`);
+	// The item's section (devices: Repairs, projects: Projects, tools and parts:
+	// Inventory): its list and its own address.
+	const home = $derived(`/workshops/${w.slug}/${sectionOf(a.kind)}`);
+	const self = $derived(`${home}/${a.id}`);
+	const base = $derived(`/workshops/${w.slug}/inventory`); // tools and parts
 	// Back to the list as it was left (kind, page); its first page without JavaScript.
 	let backHref = $state('');
 	$effect(() => {
 		// ...and straight to this item's card there (scrolled into view, highlighted).
-		backHref = `${inventoryListAddress(w.slug, base)}#asset-${a.id}`;
+		backHref = `${inventoryListAddress(w.slug, home)}#asset-${a.id}`;
 	});
 	const origin = $derived(siteOrigin(page.url.origin));
-	const url = $derived(`${origin}${base}/${a.id}`);
+	const url = $derived(`${origin}${self}`);
 	// Stock form: the amount between the - and + buttons, and a reason box that
 	// grows with what is typed. After a change, back to 1 and an empty reason.
 	let amount = $state(1);
@@ -69,7 +74,9 @@
 		if (details) details.open = false;
 	}
 	const fmt = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-	const step = $derived(STATUSES.findIndex((s) => s.value === a.status));
+	// The status steps of this kind (devices: repair, projects: build).
+	const STEPS = $derived(statusesFor(a.kind));
+	const step = $derived(STEPS.findIndex((s) => s.value === a.status));
 	/** A phone number or an email address as a link (call / write); anything else stays text. */
 	function contactHref(c: string): string {
 		const t = c.trim();
@@ -90,7 +97,7 @@
 	const logPhotos = $derived(
 		logPhotoPages.items.map((p) => {
 			const shown = (a.log ?? []).some((e) => e.id === p.entry_id);
-			return { ...p, link: { href: `${base}/${a.id}${shown ? '' : `?log_from=${p.entry_id}`}#log-entry-${p.entry_id}`, label: `Entry of ${fmt(p.entry_created_at)}` } };
+			return { ...p, link: { href: `${self}${shown ? '' : `?log_from=${p.entry_id}`}#log-entry-${p.entry_id}`, label: `Entry of ${fmt(p.entry_created_at)}` } };
 		})
 	);
 	const photoCount = $derived(photos.length + (a.log_photo_total ?? 0));
@@ -104,6 +111,7 @@
 			? [{ value: 'stock', label: 'Stock', icon: Icon.Part, count: 0 }]
 			: [{ value: 'logbook', label: 'Logbook', icon: Icon.Logbook, count: a.log_total ?? 0 }]),
 		...(a.kind === 'tool' ? [{ value: 'used', label: 'Used in', icon: Icon.History, count: a.used_in_total ?? 0 }] : []),
+		...(a.kind === 'project' && a.bom ? [{ value: 'bom', label: 'BOM', icon: Icon.BOM, count: a.bom.length }] : []),
 		{ value: 'photos', label: 'Photos', icon: Icon.Gallery, count: photoCount },
 		...(member && a.kind !== 'part' ? [{ value: 'parts', label: 'Parts used', icon: Icon.Part, count: partsTotal }] : []),
 		...(member || a.can_delete ? [{ value: 'details', label: 'Details', icon: Icon.Details, count: a.documents?.length ?? 0 }] : [])
@@ -111,7 +119,7 @@
 	const tab = $derived(tabs.find((t) => t.value === page.url.searchParams.get('tab'))?.value ?? tabs[0].value);
 	// Repair progress: Received is the first fifth, Done the whole bar; and
 	// since when the device has its status (the logbook's last change to it).
-	const progress = $derived(step >= 0 ? Math.round(((step + 1) / STATUSES.length) * 100) : 0);
+	const progress = $derived(step >= 0 ? Math.round(((step + 1) / STEPS.length) * 100) : 0);
 	const statusSince = $derived(a.log?.find((e) => e.status === a.status)?.created_at);
 	// Header grid columns (see the header): the cover only on phones, the actions only for editors.
 	const headerCols = $derived(
@@ -139,7 +147,7 @@
 <Seo
 	title={`${a.name} · ${w.name}`}
 	description={a.notes ? summarize(a.notes) : `${a.name}${assetSubtitle(a) ? ` (${assetSubtitle(a)})` : ''}, in the inventory of ${w.name} on a09f.`}
-	path={`${base}/${a.id}`}
+	path={`${self}`}
 	noindex={w.visibility !== 'public' || a.kind === 'part'}
 	image={photos[0]?.url}
 	imageAlt={photos[0]?.caption || a.name}
@@ -160,8 +168,8 @@
 		breadcrumbs(origin, [
 			{ name: 'a09f', path: '/' },
 			{ name: w.name, path: `/workshops/${w.slug}` },
-			{ name: 'Inventory', path: base },
-			{ name: a.name, path: `${base}/${a.id}` }
+			{ name: SECTION_LABEL[sectionOf(a.kind)], path: home },
+			{ name: a.name, path: `${self}` }
 		])
 	]}
 />
@@ -190,14 +198,14 @@
 {/snippet}
 
 <article class="space-y-6">
-	<a href={backHref || `${base}#asset-${a.id}`} class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />Inventory</a>
+	<a href={backHref || `${home}#asset-${a.id}`} class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />{SECTION_LABEL[sectionOf(a.kind)]}</a>
 
 	<!-- Phones: [cover][name][actions] in the first row; brand/model and the badges
 	     below, from the left edge (under the cover too), the actions alongside.
 	     Wider screens show the cover on the right, so: [name][actions]. -->
 	<header class="grid items-start gap-x-3 gap-y-2 sm:gap-x-4 {headerCols}">
 		{#if photos[0]}
-			<a href={`${base}/${a.id}?tab=photos`} data-sveltekit-reset="false" class="bg-muted col-start-1 row-start-1 size-16 shrink-0 overflow-hidden rounded-lg border lg:hidden" aria-label={`Photos of ${a.name}`}>
+			<a href={`${self}?tab=photos`} data-sveltekit-reset="false" class="bg-muted col-start-1 row-start-1 size-16 shrink-0 overflow-hidden rounded-lg border lg:hidden" aria-label={`Photos of ${a.name}`}>
 				<img src={photos[0].thumb_url} alt="" class="size-full object-cover" />
 			</a>
 		{/if}
@@ -205,14 +213,14 @@
 		{#if assetSubtitle(a)}<p class="text-muted-foreground row-start-2 text-base sm:text-lg {textSpan}">{assetSubtitle(a)}</p>{/if}
 		<div class="row-start-3 flex flex-wrap gap-2 {textSpan}">
 				<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
-				{#if a.kind === 'device' && a.status}<Badge variant={a.status === 'done' ? 'default' : 'secondary'}>{statusLabel(a.status)}</Badge>{/if}
+				{#if STEPS.length && a.status}<Badge variant={isFinished(a.status) ? 'default' : 'secondary'}>{statusLabel(a.status)}</Badge>{/if}
 				{#if a.kind === 'tool' && a.unit_count}<Badge variant="secondary">{a.unit_count} {a.unit_count === 1 ? 'unit' : 'units'}</Badge>{/if}
 				{#if a.kind === 'part' && a.quantity !== undefined}<Badge variant={a.quantity <= 0 ? 'destructive' : 'secondary'}>{a.quantity === 0 ? 'Out of stock' : a.quantity < 0 ? `${a.quantity} in stock: recount` : `${a.quantity} in stock`}</Badge>{/if}
 			</div>
 		{#if a.can_edit}
 			<div class="row-span-3 row-start-1 grid shrink-0 gap-2 sm:flex {photos[0] ? 'col-start-3 lg:col-start-2' : 'col-start-2'}">
-				<Button href={`${base}/${a.id}/edit`} variant="outline" class="h-10 justify-start px-3 text-sm sm:order-last sm:h-11 sm:px-4 sm:text-base"><Icon.Edit data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Edit</Button>
-				<Button href={`${base}/${a.id}/label`} variant="outline" class="h-10 justify-start px-3 text-sm sm:h-11 sm:px-4 sm:text-base"><Icon.Label data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Print label</Button>
+				<Button href={`${self}/edit`} variant="outline" class="h-10 justify-start px-3 text-sm sm:order-last sm:h-11 sm:px-4 sm:text-base"><Icon.Edit data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Edit</Button>
+				<Button href={`${self}/label`} variant="outline" class="h-10 justify-start px-3 text-sm sm:h-11 sm:px-4 sm:text-base"><Icon.Label data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Print label</Button>
 			</div>
 		{/if}
 	</header>
@@ -221,14 +229,14 @@
 	{#if a.notes}<ExpandableText text={a.notes} class="max-w-prose" />{/if}
 
 	<!-- Phones: the repair progress in one line (the full steps are on the right on wider screens). -->
-	{#if a.kind === 'device' && step >= 0}
+	{#if STEPS.length && step >= 0}
 		<div class="space-y-1.5 rounded-lg border p-3 lg:hidden">
 			<div class="flex items-baseline justify-between gap-3 text-sm">
 				<span class="font-semibold">{statusLabel(a.status)}{#if statusSince}{' '}<span class="text-muted-foreground font-normal">· since {fmt(statusSince)}</span>{/if}</span>
-				<span class="text-muted-foreground">Step {step + 1} of {STATUSES.length}</span>
+				<span class="text-muted-foreground">Step {step + 1} of {STEPS.length}</span>
 			</div>
-			<div class="bg-muted h-2 overflow-hidden rounded-full" role="progressbar" aria-label="Repair progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-				<div class="h-full rounded-full {step === STATUSES.length - 1 ? 'bg-green-600' : 'bg-primary'}" style:width={`${progress}%`}></div>
+			<div class="bg-muted h-2 overflow-hidden rounded-full" role="progressbar" aria-label={a.kind === 'project' ? 'Build progress' : 'Repair progress'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+				<div class="h-full rounded-full {step === STEPS.length - 1 ? 'bg-green-600' : 'bg-primary'}" style:width={`${progress}%`}></div>
 			</div>
 		</div>
 	{/if}
@@ -243,7 +251,7 @@
 			{#each tabs as t (t.value)}
 				{@const active = tab === t.value}
 				<a
-					href={t.value === tabs[0].value ? `${base}/${a.id}` : `${base}/${a.id}?tab=${t.value}`}
+					href={t.value === tabs[0].value ? `${self}` : `${self}?tab=${t.value}`}
 					aria-current={active ? 'page' : undefined}
 					data-sveltekit-reset="false"
 					class="relative flex min-w-0 flex-col items-center gap-0.5 rounded-lg border px-0.5 py-2 text-center text-sm leading-tight font-medium sm:h-10 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3.5 sm:py-0 {active
@@ -265,7 +273,7 @@
 	<!-- Logbook / Stock and Photos: the tab on the left, the item at a glance
 	     on the right (cover, repair status, facts; below the tab on phones).
 	     min-w-0: long one-line texts (truncated) must not widen the page. -->
-	{#if tab === 'logbook' || tab === 'photos' || tab === 'stock' || tab === 'used'}
+	{#if tab === 'logbook' || tab === 'photos' || tab === 'stock' || tab === 'used' || tab === 'bom'}
 		<!-- The Photos tab is the photos alone, full width; the others have the item at a glance beside them. -->
 		<div class="grid gap-6 {tab === 'photos' ? '' : 'lg:grid-cols-[2fr_1fr]'}">
 			<div class="min-w-0 space-y-6">
@@ -348,15 +356,17 @@
 							<p>No logbook entries yet.</p>
 						</div>
 					{/if}
+				{:else if tab === 'bom'}
+					<AssetBom asset={a} {form} />
 				{:else if tab === 'used'}
 					<!-- A tool's jobs: the logbook entries (of devices and other tools) it was used in. -->
 					<section aria-label="Used in">
-						{#if data.older.used}<p class="text-muted-foreground mb-3 text-sm">Older jobs. <a href={`${base}/${a.id}?tab=used`} class="underline">Back to the newest</a></p>{/if}
+						{#if data.older.used}<p class="text-muted-foreground mb-3 text-sm">Older jobs. <a href={`${self}?tab=used`} class="underline">Back to the newest</a></p>{/if}
 						{#if usedPages.items.length}
 							<ul class="divide-y rounded-lg border">
 								{#each usedPages.items as u (u.id)}
 									<li class="p-3">
-										<a href={`${base}/${u.asset_id}?log_from=${u.entry_id}#log-entry-${u.entry_id}`} class="block space-y-0.5 hover:underline">
+										<a href={`${itemHref(w.slug, u.asset_kind, u.asset_id)}?log_from=${u.entry_id}#log-entry-${u.entry_id}`} class="block space-y-0.5 hover:underline">
 											<span class="flex items-center gap-2 text-base font-medium">{#if u.asset_kind === 'tool'}<Icon.Tool class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />{:else}<Icon.Device class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />{/if}<span class="break-words">{u.asset_name}</span></span>
 											{#if u.excerpt}<span class="block text-sm break-words">{u.excerpt}</span>{/if}
 											<span class="text-muted-foreground block text-sm">{fmt(u.entry_created_at)}</span>
@@ -379,7 +389,7 @@
 					{#if photos.length}
 						<PhotoGallery {photos} name={a.name} title="Of the item" />
 					{:else if a.can_edit}
-						<a href={`${base}/${a.id}/edit#photos`} class="text-muted-foreground hover:bg-muted flex min-h-48 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-base">
+						<a href={`${self}/edit#photos`} class="text-muted-foreground hover:bg-muted flex min-h-48 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-base">
 							<Icon.AddPhotos class="size-8" aria-hidden="true" /> Add photos
 						</a>
 					{:else}
@@ -390,7 +400,7 @@
 							<h3 id="from-log-title" class="flex items-center gap-2 text-lg font-semibold">
 								<Icon.Logbook class="text-muted-foreground size-5" aria-hidden="true" />From the logbook <span class="text-muted-foreground font-normal">{a.log_photo_total ?? logPhotos.length}</span>
 							</h3>
-							{#if data.older.photos}<p class="text-muted-foreground text-sm">Older photos. <a href={`${base}/${a.id}?tab=photos`} class="underline">Back to the newest</a></p>{/if}
+							{#if data.older.photos}<p class="text-muted-foreground text-sm">Older photos. <a href={`${self}?tab=photos`} class="underline">Back to the newest</a></p>{/if}
 							<EntryPhotos photos={logPhotos} label="from the logbook" wide />
 							{#if logPhotoPages.hasMore}
 								<ShowOlder href={`?tab=photos&photos_before=${logPhotoPages.lastId}`} label="Show more photos" loading={logPhotoPages.loading} error={logPhotoPages.error} onclick={logPhotoPages.next} />
@@ -474,7 +484,7 @@
 						{/if}
 						{#if stockPages.items.length}
 							<h4 class="text-muted-foreground flex items-center gap-1.5 text-sm font-medium"><Icon.History class="size-4" aria-hidden="true" /> History <span class="font-normal">{a.stock_total ?? ''}</span></h4>
-							{#if data.older.stock}<p class="text-muted-foreground text-sm">Older changes. <a href={`${base}/${a.id}`} class="underline">Back to the newest</a></p>{/if}
+							{#if data.older.stock}<p class="text-muted-foreground text-sm">Older changes. <a href={`${self}`} class="underline">Back to the newest</a></p>{/if}
 							<ul class="divide-y text-sm">
 								{#each stockPages.items as m (m.id)}
 									<li class="flex items-baseline justify-between gap-3 py-2">
@@ -500,26 +510,26 @@
 			<aside class="min-w-0 space-y-6">
 				<!-- The cover, opening the Photos tab (on phones it sits by the name). -->
 				{#if photos[0]}
-					<a href={`${base}/${a.id}?tab=photos`} data-sveltekit-reset="false" class="group bg-muted relative hidden overflow-hidden rounded-lg border lg:block" aria-label={`Photos of ${a.name}`}>
+					<a href={`${self}?tab=photos`} data-sveltekit-reset="false" class="group bg-muted relative hidden overflow-hidden rounded-lg border lg:block" aria-label={`Photos of ${a.name}`}>
 						<img src={photos[0].thumb_url} alt={photos[0].caption || a.name} class="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
 						<span class="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white"><Icon.Gallery class="size-3.5" aria-hidden="true" />{photoCount} {photoCount === 1 ? 'photo' : 'photos'}</span>
 					</a>
 				{/if}
 				<!-- Repair status as a progress: a bar, then the steps on a line that
 				     fills up to where the device is now, with since when. -->
-				{#if a.kind === 'device' && step >= 0}
-					{@const last = STATUSES.length - 1}
+				{#if STEPS.length && step >= 0}
+					{@const last = STEPS.length - 1}
 					{@const done = step === last}
 					<section class="hidden space-y-4 rounded-lg border p-4 lg:block" aria-labelledby="status-title">
 						<div class="flex items-baseline justify-between gap-3">
-							<h3 id="status-title" class="text-lg font-semibold">Repair status</h3>
-							<span class="text-muted-foreground text-sm">Step {step + 1} of {STATUSES.length}</span>
+							<h3 id="status-title" class="text-lg font-semibold">{statusTitle(a.kind)}</h3>
+							<span class="text-muted-foreground text-sm">Step {step + 1} of {STEPS.length}</span>
 						</div>
-						<div class="bg-muted h-2.5 overflow-hidden rounded-full" role="progressbar" aria-label="Repair progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+						<div class="bg-muted h-2.5 overflow-hidden rounded-full" role="progressbar" aria-label={a.kind === 'project' ? 'Build progress' : 'Repair progress'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
 							<div class="h-full rounded-full transition-[width] duration-500 {done ? 'bg-green-600' : 'bg-primary'}" style:width={`${progress}%`}></div>
 						</div>
 						<ol>
-							{#each STATUSES as st, i (st.value)}
+							{#each STEPS as st, i (st.value)}
 								{@const past = i < step || done}
 								<li class="relative flex gap-3 pb-4 last:pb-0" aria-current={i === step ? 'step' : undefined}>
 									{#if i < last}
@@ -565,7 +575,7 @@
 		<!-- Parts that went into this device (members only: parts are). Wide, so the reasons show in full. -->
 		<!-- The tab already says "Parts used" and how many: no heading of its own. -->
 		<section aria-label="Parts used">
-			{#if data.older.parts}<p class="text-muted-foreground mb-3 text-sm">Older uses. <a href={`${base}/${a.id}?tab=parts`} class="underline">Back to the newest</a></p>{/if}
+			{#if data.older.parts}<p class="text-muted-foreground mb-3 text-sm">Older uses. <a href={`${self}?tab=parts`} class="underline">Back to the newest</a></p>{/if}
 			{#if partsPages.items.length}
 				<ul class="divide-y rounded-lg border">
 					{#each partsPages.items as u (u.id)}
@@ -585,7 +595,7 @@
 			{:else}
 				<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
 					<Icon.Part class="mx-auto size-10" aria-hidden="true" />
-					<p>No parts used yet. Add them to a logbook entry with “Use parts”{#if a.kind === 'device'}, or choose this device under “Used for” on a part's page{/if}.</p>
+					<p>No parts used yet. Add them to a logbook entry with “Use parts”{#if a.kind !== 'tool'}, or choose this {kind.label.toLowerCase()} under “Used for” on a part's page{/if}.</p>
 				</div>
 			{/if}
 		</section>
@@ -621,7 +631,7 @@
 					<p class="text-muted-foreground text-base">Not recorded yet.</p>
 				{/if}
 				{#if a.can_edit && !(o.name || o.contact || o.address)}
-					<Button href={`${base}/${a.id}/edit#owner`} variant="outline" class="h-10 w-full text-base"><Icon.Edit data-icon="inline-start" class="size-4" aria-hidden="true" /> Add owner</Button>
+					<Button href={`${self}/edit#owner`} variant="outline" class="h-10 w-full text-base"><Icon.Edit data-icon="inline-start" class="size-4" aria-hidden="true" /> Add owner</Button>
 				{/if}
 			</section>
 		{/if}

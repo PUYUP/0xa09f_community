@@ -3,6 +3,7 @@ import { api, tryApi, type LogEntry, type LogPhoto, type PartUsed, type StockMov
 import { loadAsset } from '#lib/server/asset-load.js';
 import { flash } from '#lib/server/flash.js';
 import { logEntryBody } from '#lib/server/log-form.js';
+import { inSection } from '#lib/server/item-section.js';
 import type { Actions, PageServerLoad } from './$types';
 
 // The detail has the first page of each long list. A link to an older page
@@ -11,6 +12,7 @@ import type { Actions, PageServerLoad } from './$types';
 // entry) gets that page instead, and says so (`older`).
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const asset = await loadAsset(locals, params.slug, params.id);
+	inSection(url, params.slug, params.section, asset.kind, asset.id);
 	const older = { log: false, photos: false, stock: false, parts: false, used: false };
 	const idParam = (k: string) => {
 		const v = url.searchParams.get(k) ?? '';
@@ -85,6 +87,50 @@ export const actions: Actions = {
 		const id = Number((await request.formData()).get('unit_id'));
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/units/${id}`, { method: 'DELETE' }));
 		if (!r.ok) return fail(r.status, { unitError: r.message, unitId: id });
+	},
+
+	// Projects: the bill of materials.
+	addBom: async ({ request, locals, params, cookies }) => {
+		const data = await request.formData();
+		const qty = data.getAll('part_qty').map(Number);
+		const lines = data
+			.getAll('part_id')
+			.map((id, i) => ({ part_id: Number(id), quantity: qty[i] }))
+			.filter((p) => Number.isInteger(p.part_id) && p.part_id > 0);
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/bom`, { method: 'POST', body: { lines } }));
+		if (!r.ok) return fail(r.status, { bomError: r.message });
+		flash(cookies, lines.length === 1 ? 'Added to the bill of materials.' : `${lines.length} parts added to the bill of materials.`);
+	},
+
+	setBom: async ({ request, locals, params, cookies }) => {
+		const data = await request.formData();
+		const id = Number(data.get('line_id'));
+		// The stepper's - / + buttons send step (-1 / 1) without JavaScript.
+		const quantity = Math.max(1, Math.trunc(Number(data.get('quantity'))) + (Number(data.get('step')) || 0));
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/bom/${id}`, { method: 'PATCH', body: { quantity } }));
+		if (!r.ok) return fail(r.status, { bomError: r.message, bomLine: id });
+		flash(cookies, 'Saved.');
+	},
+
+	// From the BOM: a part's stock, in a dialog (Add or Take out).
+	partStock: async ({ request, locals, cookies }) => {
+		const data = await request.formData();
+		const part = Number(data.get('part_id'));
+		const amount = Number(data.get('amount'));
+		const sign = data.get('direction') === 'out' ? -1 : 1;
+		const reason = String(data.get('reason') ?? '').trim().slice(0, 200);
+		if (!Number.isInteger(part) || part <= 0) return fail(400, { stockError: 'Choose a part.' });
+		if (!Number.isInteger(amount) || amount <= 0) return fail(400, { stockError: 'Enter how many, a whole number above 0.' });
+		const r = await tryApi(() => api<{ quantity: number }>(locals, `/v1/assets/${part}/stock`, { method: 'POST', body: { delta: sign * amount, reason } }));
+		if (!r.ok) return fail(r.status, { stockError: r.message });
+		flash(cookies, `${sign > 0 ? 'Added' : 'Took out'} ${amount}. ${r.value.quantity} in stock now.`);
+	},
+
+	deleteBom: async ({ request, locals, params, cookies }) => {
+		const id = Number((await request.formData()).get('line_id'));
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/bom/${id}`, { method: 'DELETE' }));
+		if (!r.ok) return fail(r.status, { bomError: r.message });
+		flash(cookies, 'Removed from the bill of materials.');
 	},
 
 	// Documents: a link (uploads go through ./documents).
@@ -164,8 +210,9 @@ export const actions: Actions = {
 	delete: async ({ locals, params, cookies }) => {
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}`, { method: 'DELETE' }));
 		if (!r.ok) return fail(r.status, { error: r.message });
-		flash(cookies, 'Removed from the inventory.');
-		redirect(303, `/workshops/${params.slug}/inventory`);
+		// Back to the list it was in (the section of the address).
+		flash(cookies, params.section === 'inventory' ? 'Removed from the inventory.' : 'Removed.');
+		redirect(303, `/workshops/${params.slug}/${params.section}`);
 	}
 };
 

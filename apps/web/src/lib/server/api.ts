@@ -260,6 +260,12 @@ export type WorkshopLogbookEntry = LogEntry & {
 	cover_thumb_url: string | null;
 };
 
+/** One part of a project's bill of materials (members only). */
+export type BomLine = { id: number; part_id: number; part_name: string; needed: number; used: number; stock: number; missing: number };
+
+/** A part the open projects still need beyond the stock. */
+export type ShoppingItem = { part_id: number; part_name: string; stock: number; needed: number; to_buy: number; projects: string };
+
 export type DeviceOwner = { name: string; address: string; contact: string };
 
 /** A workshop inventory entry: a device, a tool or a part. */
@@ -303,6 +309,8 @@ export type Asset = {
 	used_in?: ToolUse[];
 	used_in_total?: number;
 	used_in_has_more?: boolean;
+	/** projects, members only: the bill of materials */
+	bom?: BomLine[];
 	/** the workshop's people only */
 	documents?: AssetDocument[];
 	created_at: string;

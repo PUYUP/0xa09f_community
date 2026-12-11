@@ -4,17 +4,20 @@
  */
 import * as Icon from '#lib/icons.js';
 
-export type AssetKind = 'device' | 'tool' | 'part';
+export type AssetKind = 'device' | 'project' | 'tool' | 'part';
 export type DeviceStatus = 'received' | 'diagnosing' | 'in_repair' | 'testing' | 'done';
+export type ProjectStatus = 'idea' | 'waiting_parts' | 'breadboard' | 'building' | 'testing' | 'working';
 
 export const KINDS: { value: AssetKind; label: string; plural: string; hint: string; icon: typeof Icon.Device }[] = [
 	{ value: 'device', label: 'Device', plural: 'Devices', hint: 'Something you are repairing or restoring', icon: Icon.Device },
+	{ value: 'project', label: 'Project', plural: 'Projects', hint: 'Something you are building: an Arduino gadget, a kit', icon: Icon.Project },
 	{ value: 'tool', label: 'Tool', plural: 'Tools', hint: 'Instruments and tools of the workshop', icon: Icon.Tool },
 	{ value: 'part', label: 'Part', plural: 'Parts', hint: 'Components in stock (only members see these)', icon: Icon.Part }
 ];
 
 export const kindOf = (k: string) => KINDS.find((x) => x.value === k) ?? KINDS[0];
 
+/** A device's repair. */
 export const STATUSES: { value: DeviceStatus; label: string }[] = [
 	{ value: 'received', label: 'Received' },
 	{ value: 'diagnosing', label: 'Diagnosing' },
@@ -23,7 +26,27 @@ export const STATUSES: { value: DeviceStatus; label: string }[] = [
 	{ value: 'done', label: 'Done' }
 ];
 
-export const statusLabel = (s: string | undefined) => STATUSES.find((x) => x.value === s)?.label ?? '';
+/** A project's build ("Waiting for parts" can come at any time: parts often take a while). */
+export const PROJECT_STATUSES: { value: ProjectStatus; label: string }[] = [
+	{ value: 'idea', label: 'Idea' },
+	{ value: 'waiting_parts', label: 'Waiting for parts' },
+	{ value: 'breadboard', label: 'Breadboard' },
+	{ value: 'building', label: 'Building' },
+	{ value: 'testing', label: 'Testing' },
+	{ value: 'working', label: 'Working' }
+];
+
+/** The statuses of a kind (devices: repair, projects: build; others none). */
+export const statusesFor = (kind: string): { value: string; label: string }[] =>
+	kind === 'device' ? STATUSES : kind === 'project' ? PROJECT_STATUSES : [];
+
+/** "Repair status" or "Build status". */
+export const statusTitle = (kind: string) => (kind === 'project' ? 'Build status' : 'Repair status');
+
+/** The last status: done (repaired) or working (built). */
+export const isFinished = (status: string | undefined) => status === 'done' || status === 'working';
+
+export const statusLabel = (s: string | undefined) => [...STATUSES, ...PROJECT_STATUSES].find((x) => x.value === s)?.label ?? '';
 
 /** "Grundig · 5040 W/3D · 1957" */
 export function assetSubtitle(a: { brand: string; model: string; year: number | null }): string {
@@ -43,3 +66,10 @@ export const CONDITIONS: { value: UnitCondition; label: string; dot: string }[] 
 ];
 
 export const conditionOf = (c: string) => CONDITIONS.find((x) => x.value === c) ?? CONDITIONS[0];
+
+/** Where an item's page lives: devices under Repairs, projects under Projects, tools and parts in the Inventory. */
+export type Section = 'repairs' | 'projects' | 'inventory';
+export const sectionOf = (kind: string): Section => (kind === 'device' ? 'repairs' : kind === 'project' ? 'projects' : 'inventory');
+export const SECTION_LABEL: Record<Section, string> = { repairs: 'Repairs', projects: 'Projects', inventory: 'Inventory' };
+/** The address of an item's page. */
+export const itemHref = (slug: string, kind: string, id: number | string) => `/workshops/${slug}/${sectionOf(kind)}/${id}`;

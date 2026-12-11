@@ -130,7 +130,7 @@ func (s *Server) listAssetLog(c *gin.Context) {
 		return
 	}
 	if !hasLogbook(ac.a.Kind) {
-		apiError(c, http.StatusBadRequest, "no_logbook", "Only devices and tools have a logbook.")
+		apiError(c, http.StatusBadRequest, "no_logbook", "Parts have no logbook.")
 		return
 	}
 	entries, more, err := s.logPage(c, ac, q.Before, q.From, q.size(logPageSize))
