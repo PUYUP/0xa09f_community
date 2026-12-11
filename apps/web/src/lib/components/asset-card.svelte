@@ -7,15 +7,15 @@
 	import { assetSubtitle, kindOf, statusLabel } from '#lib/assets.js';
 	import type { Asset } from '#lib/server/api.js';
 
-	let { asset: a, href }: { asset: Asset; href: string } = $props();
+	let { asset: a, href, id }: { asset: Asset; href: string; /** anchor for coming back to this card */ id?: string } = $props();
 	const kind = $derived(kindOf(a.kind));
 	const subtitle = $derived(assetSubtitle(a));
 </script>
 
-<a {href} class="hover:border-primary/50 bg-card flex h-full flex-col overflow-hidden rounded-xl border transition-colors focus-visible:outline-2">
-	<div class="bg-muted relative aspect-[4/3] w-full">
+<a {href} {id} class="asset-card hover:border-primary/50 bg-card flex h-full scroll-mt-24 flex-col overflow-hidden rounded-xl border transition-colors focus-visible:outline-2">
+	<div class="bg-muted relative aspect-[4/3] w-full shrink-0 overflow-hidden">
 		{#if a.cover_thumb_url}
-			<img src={a.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />
+			<img src={a.cover_thumb_url} alt="" loading="lazy" class="absolute inset-0 size-full object-cover" />
 		{:else}
 			<div class="text-muted-foreground flex size-full items-center justify-center">
 				<kind.icon class="size-12" aria-hidden="true" />

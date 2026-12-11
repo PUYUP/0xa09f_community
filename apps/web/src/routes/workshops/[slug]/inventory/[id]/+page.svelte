@@ -23,7 +23,8 @@
 	// Back to the list as it was left (kind, page); its first page without JavaScript.
 	let backHref = $state('');
 	$effect(() => {
-		backHref = inventoryListAddress(w.slug, base);
+		// ...and straight to this item's card there (scrolled into view, highlighted).
+		backHref = `${inventoryListAddress(w.slug, base)}#asset-${a.id}`;
 	});
 	const origin = $derived(siteOrigin(page.url.origin));
 	const url = $derived(`${origin}${base}/${a.id}`);
@@ -115,7 +116,7 @@
 {/snippet}
 
 <article class="space-y-6">
-	<a href={backHref || base} class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />Inventory</a>
+	<a href={backHref || `${base}#asset-${a.id}`} class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />Inventory</a>
 
 	<header class="flex flex-wrap items-start justify-between gap-4">
 		<div class="min-w-0 space-y-2">

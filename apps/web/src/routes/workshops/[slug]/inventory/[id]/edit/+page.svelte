@@ -2,6 +2,7 @@
 	import Seo from '#lib/components/seo.svelte';
 	import AssetForm from '#lib/components/asset-form.svelte';
 	import AssetPhotos from '#lib/components/asset-photos.svelte';
+	import * as Card from '#lib/components/ui/card/index.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -13,9 +14,13 @@
 <Seo title={`Edit ${a.name} · ${w.name}`} description={`Edit ${a.name}.`} noindex />
 
 <div class="max-w-3xl space-y-10">
-	<section class="space-y-6" aria-labelledby="details-title">
+	<section class="space-y-4" aria-labelledby="details-title">
 		<h2 id="details-title" class="text-xl font-semibold sm:text-2xl">Edit {a.name}</h2>
-		<AssetForm asset={a} error={form?.error ?? ''} values={form?.values} submitLabel="Save" cancelHref={back} />
+		<Card.Root>
+			<Card.Content>
+				<AssetForm asset={a} error={form?.error ?? ''} values={form?.values} submitLabel="Save" cancelHref={back} />
+			</Card.Content>
+		</Card.Root>
 	</section>
 
 	<section id="photos" class="space-y-4" aria-labelledby="photos-title">
@@ -25,6 +30,10 @@
 				The first photo is the cover. Add a caption to say what a photo shows, for example the ports on the rear panel.
 			</p>
 		</div>
-		<AssetPhotos asset={a} slug={w.slug} {form} />
+		<Card.Root>
+			<Card.Content>
+				<AssetPhotos asset={a} slug={w.slug} {form} />
+			</Card.Content>
+		</Card.Root>
 	</section>
 </div>

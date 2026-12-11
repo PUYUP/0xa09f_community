@@ -25,6 +25,18 @@
 		const s = p.toString();
 		return s ? `${base}?${s}` : base;
 	};
+	// Back from an item (#asset-<id>): make its card glow (the browser has
+	// already scrolled to it).
+	$effect(() => {
+		const id = page.url.hash.slice(1);
+		const card = id.startsWith('asset-') ? document.getElementById(id) : null;
+		if (!card) return;
+		card.classList.remove('is-found');
+		void card.offsetWidth; // restart the animation
+		card.classList.add('is-found');
+		const t = setTimeout(() => card.classList.remove('is-found'), 1700);
+		return () => clearTimeout(t);
+	});
 	// Remember where the list is (kind, page) for the items' back link.
 	$effect(() => rememberInventoryList(w.slug, page.url.pathname + page.url.search));
 	const addHref = $derived(`${base}/new${data.kind ? `?kind=${data.kind}` : ''}`);
@@ -72,7 +84,7 @@
 	{:else}
 		<section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Inventory">
 			{#each data.list.assets as a (a.id)}
-				<AssetCard asset={a} href={`${base}/${a.id}`} />
+				<AssetCard asset={a} href={`${base}/${a.id}`} id={`asset-${a.id}`} />
 			{/each}
 		</section>
 		{#if data.pages > 1}

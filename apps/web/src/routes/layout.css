@@ -187,6 +187,24 @@
 		flex-shrink: 0;
 		white-space: nowrap;
 	}
+	/* Coming back from an item ("<- Inventory" links to #asset-<id>): its card
+	   is scrolled into view and glows for a moment so the eye finds it.
+	   :target covers full page loads; .is-found (set by the list page) covers
+	   SvelteKit's in-app navigation, which does not update :target. */
+	.asset-card:target,
+	.asset-card.is-found {
+		animation: card-found 1.6s ease-out;
+	}
+	@keyframes card-found {
+		0%,
+		40% {
+			box-shadow: 0 0 0 3px var(--color-primary);
+		}
+		100% {
+			box-shadow: 0 0 0 3px transparent;
+		}
+	}
+
 	/* More tabs off-screen (set by scrollTabs in src/lib/tabs.ts): fade that
 	   side, so it is clear the row scrolls. */
 	.tabs-row[data-more-right] {
