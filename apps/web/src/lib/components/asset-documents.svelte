@@ -110,7 +110,8 @@
 						<a href={d.url} target="_blank" rel="noopener noreferrer nofollow" class="text-base break-words underline">
 							{d.title}<Icon.External class="ml-1 inline size-3.5 align-baseline" aria-hidden="true" /><span class="sr-only">(opens in a new tab)</span>
 						</a>
-						<div class="flex min-h-8 items-center justify-between gap-2">
+						<!-- Kind and size on the left, a small Remove on the right. -->
+						<div class="flex min-w-0 items-center justify-between gap-3">
 							<span class="text-muted-foreground min-w-0 truncate text-xs">{d.is_file ? `PDF · ${size(d.size)}` : host(d.url)}</span>
 							{#if a.can_edit}
 								<form method="POST" action="?tab=details&/deleteDocument" use:enhance class="shrink-0">
@@ -122,9 +123,9 @@
 										confirmIcon={Icon.Delete}
 										destructive
 										variant="ghost"
-										class="text-destructive -mr-2 h-8 px-2 text-sm"
+										class="text-destructive h-auto gap-1 px-0 py-0.5 text-xs hover:bg-transparent hover:underline"
 									>
-										<Icon.Delete data-icon="inline-start" class="size-4" aria-hidden="true" /> Remove
+										<Icon.Delete class="size-3.5" aria-hidden="true" /> Remove
 									</ConfirmSubmit>
 								</form>
 							{/if}

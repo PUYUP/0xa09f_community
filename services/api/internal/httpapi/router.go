@@ -86,6 +86,8 @@ func (s *Server) Router() *gin.Engine {
 	authed.POST("/assets/:id/photos/:photo_id/cover", s.makeAssetPhotoCover)
 	authed.PUT("/assets/:id/photos/order", s.setAssetPhotoOrder)
 	authed.POST("/assets/:id/log", s.addAssetLogEntry)
+	authed.POST("/assets/:id/log/photos/upload", s.presignLogPhoto)
+	authed.DELETE("/assets/:id/log/:entry_id/photos/:photo_id", s.deleteLogPhoto)
 	authed.POST("/assets/:id/documents/upload", s.presignAssetDocument)
 	authed.POST("/assets/:id/documents", s.addAssetDocument)
 	authed.DELETE("/assets/:id/documents/:doc_id", s.deleteAssetDocument)

@@ -78,7 +78,7 @@
 	const partsTotal = $derived((a.parts_used ?? []).reduce((n, u) => n + u.quantity, 0));
 	const tabs = $derived([
 		{ value: 'overview', label: 'Overview', icon: Icon.Overview, count: 0 },
-		...(member && a.kind === 'device' ? [{ value: 'parts', label: 'Parts used', icon: Icon.Part, count: partsTotal }] : []),
+		...(member && (a.kind === 'device' || a.kind === 'tool') ? [{ value: 'parts', label: 'Parts used', icon: Icon.Part, count: partsTotal }] : []),
 		...(member || a.can_delete ? [{ value: 'details', label: 'Details', icon: Icon.Details, count: a.documents?.length ?? 0 }] : [])
 	]);
 	const tab = $derived(tabs.some((t) => t.value === page.url.searchParams.get('tab')) ? page.url.searchParams.get('tab') : 'overview');
@@ -162,7 +162,7 @@
 				<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
 				{#if a.kind === 'device' && a.status}<Badge variant={a.status === 'done' ? 'default' : 'secondary'}>{statusLabel(a.status)}</Badge>{/if}
 				{#if a.kind === 'tool' && a.unit_count}<Badge variant="secondary">{a.unit_count} {a.unit_count === 1 ? 'unit' : 'units'}</Badge>{/if}
-				{#if a.kind === 'part' && a.quantity !== undefined}<Badge variant={a.quantity === 0 ? 'destructive' : 'secondary'}>{a.quantity === 0 ? 'Out of stock' : `${a.quantity} in stock`}</Badge>{/if}
+				{#if a.kind === 'part' && a.quantity !== undefined}<Badge variant={a.quantity <= 0 ? 'destructive' : 'secondary'}>{a.quantity === 0 ? 'Out of stock' : a.quantity < 0 ? `${a.quantity} in stock: recount` : `${a.quantity} in stock`}</Badge>{/if}
 			</div>
 		</div>
 		{#if a.can_edit}
@@ -350,7 +350,13 @@
 
 				{#if a.kind === 'part'}
 					<section class="space-y-3 rounded-lg border p-4" aria-labelledby="stock-title">
-						<h3 id="stock-title" class="text-lg font-semibold">Stock: {a.quantity}</h3>
+						<h3 id="stock-title" class="text-lg font-semibold {(a.quantity ?? 0) < 0 ? 'text-destructive' : ''}">Stock: {a.quantity}</h3>
+						{#if (a.quantity ?? 0) < 0}
+							<!-- Parts were used from the logbook beyond what the stock said. -->
+							<p class="rounded-md border border-amber-500/40 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+								More were used than the stock said. Count what is in the drawer and add the difference with <strong>Add</strong>.
+							</p>
+						{/if}
 						{#if a.can_edit}
 							<!-- How many: a number between a red minus and a green plus, in one
 							     box; typing works too (and without JavaScript). Then why, and
@@ -459,7 +465,7 @@
 			{:else}
 				<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
 					<Icon.Part class="mx-auto size-10" aria-hidden="true" />
-					<p>No parts used yet. When you use parts from stock, choose this device under “Used for”.</p>
+					<p>No parts used yet. Add them to a logbook entry with “Use parts”{#if a.kind === 'device'}, or choose this device under “Used for” on a part's page{/if}.</p>
 				</div>
 			{/if}
 		</section>

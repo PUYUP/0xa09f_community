@@ -51,6 +51,19 @@ type AssetLogEntry struct {
 	UpdatedAt time.Time   `json:"updated_at"`
 }
 
+type AssetLogPhoto struct {
+	ID        int64       `json:"id"`
+	EntryID   int64       `json:"entry_id"`
+	AssetID   int64       `json:"asset_id"`
+	Key       string      `json:"key"`
+	ThumbKey  string      `json:"thumb_key"`
+	Width     int32       `json:"width"`
+	Height    int32       `json:"height"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+	Caption   string      `json:"caption"`
+}
+
 type AssetPhoto struct {
 	ID        int64       `json:"id"`
 	AssetID   int64       `json:"asset_id"`
@@ -107,13 +120,14 @@ type Profile struct {
 }
 
 type StockMovement struct {
-	ID        int64       `json:"id"`
-	AssetID   int64       `json:"asset_id"`
-	Delta     int32       `json:"delta"`
-	Reason    string      `json:"reason"`
-	CreatedBy pgtype.Int8 `json:"created_by"`
-	CreatedAt time.Time   `json:"created_at"`
-	DeviceID  pgtype.Int8 `json:"device_id"`
+	ID         int64       `json:"id"`
+	AssetID    int64       `json:"asset_id"`
+	Delta      int32       `json:"delta"`
+	Reason     string      `json:"reason"`
+	CreatedBy  pgtype.Int8 `json:"created_by"`
+	CreatedAt  time.Time   `json:"created_at"`
+	DeviceID   pgtype.Int8 `json:"device_id"`
+	LogEntryID pgtype.Int8 `json:"log_entry_id"`
 }
 
 type Workshop struct {

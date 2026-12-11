@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -11,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"a09f/api/internal/imaging"
 	"a09f/api/internal/store"
 	"a09f/api/internal/workshop"
 )
@@ -30,7 +33,62 @@ type logEntryResponse struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	By        string    `json:"by"`
 	CanEdit   bool      `json:"can_edit"`
+	// Parts used in it (members only: parts are).
+	Parts []logPart `json:"parts,omitempty"`
+	// Photos of what was found or done.
+	Photos []logPhoto `json:"photos,omitempty"`
 }
+
+type logPart struct {
+	PartID   int64  `json:"part_id"`
+	PartName string `json:"part_name"`
+	Quantity int32  `json:"quantity"`
+	Stock    int32  `json:"stock"` // the part's stock now (to edit the entry)
+}
+
+type partLine struct {
+	PartID   int64 `json:"part_id"`
+	Quantity int32 `json:"quantity"`
+}
+
+// partLines checks the parts of an entry (repeats add up, at most 20) and
+// returns them in order with how many of each; on a problem it answers.
+func partLines(c *gin.Context, lines []partLine) ([]int64, map[int64]int32, bool) {
+	var ids []int64
+	qty := map[int64]int32{}
+	for _, p := range lines {
+		if p.PartID <= 0 || p.Quantity < 1 || p.Quantity > maxPartsPerUse {
+			apiError(c, http.StatusBadRequest, "invalid", "Each part needs a number from 1 to 10000.")
+			return nil, nil, false
+		}
+		if _, seen := qty[p.PartID]; !seen {
+			ids = append(ids, p.PartID)
+		}
+		qty[p.PartID] += p.Quantity
+	}
+	if len(ids) > maxPartsPerEntry {
+		apiError(c, http.StatusBadRequest, "invalid", "An entry can list at most 20 parts.")
+		return nil, nil, false
+	}
+	return ids, qty, true
+}
+
+// stockReason: a part's history says where it went, the entry's first line.
+func stockReason(body string) string {
+	reason := strings.TrimSpace(strings.SplitN(body, "\n", 2)[0])
+	if reason == "" {
+		reason = "Logbook entry"
+	}
+	if r := []rune(reason); len(r) > 200 {
+		reason = string(r[:199]) + "…"
+	}
+	return reason
+}
+
+const (
+	maxPartsPerEntry = 20
+	maxPartsPerUse   = 10000
+)
 
 func hasLogbook(kind string) bool { return kind == "device" || kind == "tool" }
 
@@ -69,6 +127,7 @@ func (s *Server) assetLog(c *gin.Context, ac assetCtx) ([]logEntryResponse, erro
 		return nil, err
 	}
 	out := make([]logEntryResponse, 0, len(rows))
+	ids := make([]int64, 0, len(rows))
 	for _, r := range rows {
 		e := logEntryResponse{ID: r.ID, Body: r.Body, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 			By: byLabel(r.ByName, r.ByHandle), CanEdit: ac.canManageEntry(r.CreatedBy)}
@@ -76,6 +135,37 @@ func (s *Server) assetLog(c *gin.Context, ac assetCtx) ([]logEntryResponse, erro
 			e.Status = &r.Status.String
 		}
 		out = append(out, e)
+		ids = append(ids, r.ID)
+	}
+	if len(ids) > 0 {
+		photos, err := s.q.ListLogEntryPhotos(c.Request.Context(), ids)
+		if err != nil {
+			return nil, err
+		}
+		at := make(map[int64]int, len(out))
+		for i, e := range out {
+			at[e.ID] = i
+		}
+		for _, p := range photos {
+			if i, ok := at[p.EntryID]; ok {
+				out[i].Photos = append(out[i].Photos, s.toLogPhoto(p))
+			}
+		}
+	}
+	if ac.role.Valid() && len(ids) > 0 { // parts are members only
+		parts, err := s.q.ListLogEntryParts(c.Request.Context(), ids)
+		if err != nil {
+			return nil, err
+		}
+		at := make(map[int64]int, len(out))
+		for i, e := range out {
+			at[e.ID] = i
+		}
+		for _, p := range parts {
+			if i, ok := at[p.LogEntryID]; ok {
+				out[i].Parts = append(out[i].Parts, logPart{PartID: p.PartID, PartName: p.PartName, Quantity: p.Quantity, Stock: p.Stock})
+			}
+		}
 	}
 	return out, nil
 }
@@ -100,8 +190,11 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		return
 	}
 	var in struct {
-		Body   string `json:"body"`
-		Status string `json:"status"`
+		Body          string     `json:"body"`
+		Status        string     `json:"status"`
+		Parts         []partLine `json:"parts"`          // parts used, taken from stock (even below zero)
+		PhotoKeys     []string   `json:"photo_keys"`     // uploaded photos (tmp/log-photo/<id>/...)
+		PhotoCaptions []string   `json:"photo_captions"` // their captions, in the same order (optional)
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -121,12 +214,35 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 	if in.Status != "" && (!ac.a.Status.Valid || ac.a.Status.String != in.Status) {
 		status = pgtype.Text{String: in.Status, Valid: true}
 	}
-	if body == "" && !status.Valid {
-		apiError(c, http.StatusBadRequest, "empty", "Write what you did or found, or change the status.")
+	partIDs, partQty, ok := partLines(c, in.Parts)
+	if !ok {
 		return
 	}
+	if len(partIDs) > 0 && ac.w == nil {
+		apiError(c, http.StatusBadRequest, "invalid", "This item no longer belongs to a workshop with parts.")
+		return
+	}
+	if len(in.PhotoKeys) > maxPhotosPerEntry {
+		apiError(c, http.StatusBadRequest, "too_many_photos", fmt.Sprintf("An entry can have at most %d photos.", maxPhotosPerEntry))
+		return
+	}
+	if body == "" && !status.Valid && len(partIDs) == 0 && len(in.PhotoKeys) == 0 {
+		apiError(c, http.StatusBadRequest, "empty", "Write what you did or found, change the status, or add parts or photos.")
+		return
+	}
+	captions, msg := photoCaptions(in.PhotoCaptions, len(in.PhotoKeys))
+	if msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid_caption", msg)
+		return
+	}
+	photos, ok := s.storeLogPhotos(c, ac.a.ID, in.PhotoKeys)
+	if !ok {
+		return
+	}
+	reason := stockReason(body)
 	ctx := c.Request.Context()
 	var e store.AssetLogEntry
+	var resp logEntryResponse
 	err := s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
 		var err error
 		if status.Valid {
@@ -136,16 +252,62 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		} else if err = q.TouchAsset(ctx, ac.a.ID); err != nil {
 			return err
 		}
-		e, err = q.AddAssetLogEntry(ctx, store.AddAssetLogEntryParams{
-			AssetID: ac.a.ID, Body: body, Status: status, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
-		})
-		return err
+		me := pgtype.Int8{Int64: ac.user.UserID, Valid: true}
+		e, err = q.AddAssetLogEntry(ctx, store.AddAssetLogEntryParams{AssetID: ac.a.ID, Body: body, Status: status, CreatedBy: me})
+		if err != nil {
+			return err
+		}
+		for _, id := range partIDs {
+			part, err := q.GetWorkshopPartForUpdate(ctx, store.GetWorkshopPartForUpdateParams{ID: id, WorkshopID: pgtype.Int8{Int64: ac.w.ID, Valid: true}})
+			if isNotFound(err) {
+				apiError(c, http.StatusBadRequest, "unknown_part", "Choose parts of this workshop.")
+				return errHandled{}
+			}
+			if err != nil {
+				return err
+			}
+			n := partQty[id]
+			if int64(part.Quantity.Int32)-int64(n) < -maxStockQuantity {
+				apiError(c, http.StatusBadRequest, "invalid", "That is more than the stock can record.")
+				return errHandled{}
+			}
+			if _, err := q.AddStockMovement(ctx, store.AddStockMovementParams{
+				AssetID: id, Delta: -n, Reason: reason, DeviceID: pgtype.Int8{Int64: ac.a.ID, Valid: true},
+				LogEntryID: pgtype.Int8{Int64: e.ID, Valid: true}, CreatedBy: me,
+			}); err != nil {
+				return err
+			}
+			if _, err := q.ApplyStockDelta(ctx, store.ApplyStockDeltaParams{ID: id, Delta: -n}); err != nil {
+				return err
+			}
+			resp.Parts = append(resp.Parts, logPart{PartID: id, PartName: part.Name, Quantity: n, Stock: part.Quantity.Int32 - n})
+		}
+		for i, p := range photos {
+			added, err := q.AddLogEntryPhoto(ctx, store.AddLogEntryPhotoParams{
+				EntryID: e.ID, AssetID: ac.a.ID, Key: p.key, ThumbKey: p.thumb, Width: p.width, Height: p.height,
+				Caption: captions[i], CreatedBy: me,
+			})
+			if err != nil {
+				return err
+			}
+			resp.Photos = append(resp.Photos, s.toLogPhoto(added))
+		}
+		return nil
 	})
+	if err != nil { // the entry was not saved: neither are its photos
+		for _, p := range photos {
+			s.deleteQuietly(p.key)
+			s.deleteQuietly(p.thumb)
+		}
+	}
+	if _, handled := err.(errHandled); handled {
+		return
+	}
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	resp := logEntryResponse{ID: e.ID, Body: e.Body, CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt, CanEdit: true}
+	resp.ID, resp.Body, resp.CreatedAt, resp.UpdatedAt, resp.CanEdit = e.ID, e.Body, e.CreatedAt, e.UpdatedAt, true
 	if e.Status.Valid {
 		resp.Status = &e.Status.String
 	}
@@ -185,22 +347,136 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		return
 	}
 	var in struct {
-		Body string `json:"body"`
+		Body          string   `json:"body"`
+		PhotoKeys     []string `json:"photo_keys"`     // photos to add
+		PhotoCaptions []string `json:"photo_captions"` // their captions, in the same order
+		Captions      []struct {
+			ID      int64  `json:"id"`
+			Caption string `json:"caption"`
+		} `json:"captions"` // new captions for photos already in the entry
+		// The parts the entry used, all of them (absent: unchanged). The
+		// stock follows: more taken, or put back.
+		Parts *[]partLine `json:"parts"`
+		// Devices: the repair status the entry records ("" none; absent:
+		// unchanged). The device's status follows the latest entry that has one.
+		Status *string `json:"status"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
 		return
 	}
+	ctx := c.Request.Context()
+	have, err := s.q.CountLogEntryPhotos(ctx, e.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	current, err := s.q.ListLogEntryMovements(ctx, pgtype.Int8{Int64: e.ID, Valid: true})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	partsAfter := len(current)
+	var partIDs []int64
+	var partQty map[int64]int32
+	if in.Parts != nil {
+		if partIDs, partQty, ok = partLines(c, *in.Parts); !ok {
+			return
+		}
+		if len(partIDs) > 0 && ac.w == nil {
+			apiError(c, http.StatusBadRequest, "invalid", "This item no longer belongs to a workshop with parts.")
+			return
+		}
+		partsAfter = len(partIDs)
+	}
+	status := e.Status
+	if in.Status != nil {
+		switch {
+		case *in.Status == "":
+			status = pgtype.Text{}
+		case ac.a.Kind == "device" && deviceStatuses[*in.Status]:
+			status = pgtype.Text{String: *in.Status, Valid: true}
+		default:
+			apiError(c, http.StatusBadRequest, "invalid", "Choose a repair status.")
+			return
+		}
+	}
 	body, msg := cleanLogBody(in.Body)
-	if msg == "" && body == "" && !e.Status.Valid {
+	switch {
+	case msg != "":
+	case int(have)+len(in.PhotoKeys) > maxPhotosPerEntry:
+		msg = fmt.Sprintf("An entry can have at most %d photos.", maxPhotosPerEntry)
+	case body == "" && !status.Valid && have == 0 && len(in.PhotoKeys) == 0 && partsAfter == 0:
 		msg = "Write what you did or found."
 	}
 	if msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
-	u, err := s.q.UpdateAssetLogEntry(c.Request.Context(), store.UpdateAssetLogEntryParams{ID: e.ID, AssetID: ac.a.ID, Body: body})
+	captions, msg := photoCaptions(in.PhotoCaptions, len(in.PhotoKeys))
+	for i := range in.Captions {
+		if msg == "" {
+			in.Captions[i].Caption, msg = cleanCaption(in.Captions[i].Caption)
+		}
+	}
+	if msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid_caption", msg)
+		return
+	}
+	photos, ok := s.storeLogPhotos(c, ac.a.ID, in.PhotoKeys)
+	if !ok {
+		return
+	}
+	var u store.AssetLogEntry
+	err = s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
+		var err error
+		if u, err = q.UpdateAssetLogEntry(ctx, store.UpdateAssetLogEntryParams{ID: e.ID, AssetID: ac.a.ID, Body: body}); err != nil {
+			return err
+		}
+		if in.Parts != nil {
+			if err := s.setEntryParts(ctx, c, q, ac, e.ID, body, current, partIDs, partQty); err != nil {
+				return err
+			}
+		}
+		if status != e.Status {
+			if err := q.SetLogEntryStatus(ctx, store.SetLogEntryStatusParams{ID: e.ID, AssetID: ac.a.ID, Status: status}); err != nil {
+				return err
+			}
+			// The device is at the status of the latest entry that has one.
+			latest, err := q.LatestLogStatus(ctx, ac.a.ID)
+			if err != nil && !isNotFound(err) {
+				return err
+			}
+			if err == nil && (!ac.a.Status.Valid || ac.a.Status.String != latest) {
+				if err := q.SetAssetStatus(ctx, store.SetAssetStatusParams{ID: ac.a.ID, Status: pgtype.Text{String: latest, Valid: true}}); err != nil {
+					return err
+				}
+			}
+			u.Status = status
+		}
+		for _, cp := range in.Captions { // photos of other entries are simply not matched
+			if _, err := q.SetLogPhotoCaption(ctx, store.SetLogPhotoCaptionParams{ID: cp.ID, EntryID: e.ID, Caption: cp.Caption}); err != nil {
+				return err
+			}
+		}
+		for i, p := range photos {
+			if _, err := q.AddLogEntryPhoto(ctx, store.AddLogEntryPhotoParams{
+				EntryID: e.ID, AssetID: ac.a.ID, Key: p.key, ThumbKey: p.thumb, Width: p.width, Height: p.height,
+				Caption: captions[i], CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
+		for _, p := range photos {
+			s.deleteQuietly(p.key)
+			s.deleteQuietly(p.thumb)
+		}
+		if _, handled := err.(errHandled); handled {
+			return
+		}
 		internalError(c, err)
 		return
 	}
@@ -217,9 +493,18 @@ func (s *Server) deleteAssetLogEntry(c *gin.Context) {
 	if !ok {
 		return
 	}
+	keys, err := s.q.ListLogPhotoKeysOfEntry(c.Request.Context(), e.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	if _, err := s.q.DeleteAssetLogEntry(c.Request.Context(), store.DeleteAssetLogEntryParams{ID: e.ID, AssetID: ac.a.ID}); err != nil {
 		internalError(c, err)
 		return
+	}
+	for _, k := range keys {
+		s.deleteQuietly(k.Key)
+		s.deleteQuietly(k.ThumbKey)
 	}
 	c.Status(http.StatusNoContent)
 }
@@ -264,4 +549,240 @@ func (s *Server) listWorkshopLog(c *gin.Context) {
 		out = append(out, e)
 	}
 	c.JSON(http.StatusOK, gin.H{"entries": out})
+}
+
+// ---- logbook photos -------------------------------------------------------------------
+//
+// Photos in an entry ("the burnt resistor"): uploaded first (presign -> PUT
+// to a temporary key), then sent with the entry, which processes them like
+// item photos (resized, all metadata such as GPS removed). At most 6.
+
+const maxPhotosPerEntry = 6
+
+type logPhoto struct {
+	ID       int64  `json:"id"`
+	URL      string `json:"url"`
+	ThumbURL string `json:"thumb_url"`
+	Width    int32  `json:"width"`
+	Height   int32  `json:"height"`
+	Caption  string `json:"caption"` // optional; also the alt text
+}
+
+// photoCaptions tidies the captions sent with new photos (one per key, or
+// none); the message is for the first problem.
+func photoCaptions(captions []string, n int) ([]string, string) {
+	out := make([]string, n)
+	if len(captions) > n {
+		return nil, "Each caption belongs to one photo."
+	}
+	for i, c := range captions {
+		clean, msg := cleanCaption(c)
+		if msg != "" {
+			return nil, msg
+		}
+		out[i] = clean
+	}
+	return out, ""
+}
+
+func tmpLogPhotoPrefix(assetID int64) string { return fmt.Sprintf("tmp/log-photo/%d/", assetID) }
+
+type storedPhoto struct {
+	key, thumb    string
+	width, height int32
+}
+
+// storeLogPhotos processes uploaded photos into final files. On a problem
+// with the photos themselves it answers the request and returns ok=false;
+// nothing is left behind either way.
+func (s *Server) storeLogPhotos(c *gin.Context, assetID int64, keys []string) ([]storedPhoto, bool) {
+	ctx := c.Request.Context()
+	var done []storedPhoto
+	undo := func() {
+		for _, p := range done {
+			s.deleteQuietly(p.key)
+			s.deleteQuietly(p.thumb)
+		}
+	}
+	for _, k := range keys {
+		if !strings.HasPrefix(k, tmpLogPhotoPrefix(assetID)) || strings.Contains(k, "..") || len(k) > 200 {
+			undo()
+			apiError(c, http.StatusBadRequest, "invalid_key", "Upload the photos first.")
+			return nil, false
+		}
+	}
+	for _, k := range keys {
+		raw, err := s.store.Get(ctx, k, imaging.MaxPhotoBytes)
+		s.deleteQuietly(k)
+		if err != nil {
+			undo()
+			apiError(c, http.StatusBadRequest, "upload_missing", "A photo did not arrive. Please add it again.")
+			return nil, false
+		}
+		photo, err := imaging.ProcessPhoto(raw)
+		if err != nil {
+			undo()
+			if errors.Is(err, imaging.ErrNotAnImage) || errors.Is(err, imaging.ErrTooLarge) || errors.Is(err, imaging.ErrPhotoTooSmall) {
+				apiError(c, http.StatusBadRequest, "invalid_image", capitalize(err.Error())+".")
+			} else {
+				internalError(c, err)
+			}
+			return nil, false
+		}
+		base := fmt.Sprintf("logs/%d/%s", assetID, randomHex(8))
+		p := storedPhoto{key: base + ".jpg", thumb: base + "-thumb.jpg", width: int32(photo.Width), height: int32(photo.Height)}
+		if err := s.store.Put(ctx, p.key, "image/jpeg", photo.Large); err != nil {
+			undo()
+			internalError(c, err)
+			return nil, false
+		}
+		if err := s.store.Put(ctx, p.thumb, "image/jpeg", photo.Thumb); err != nil {
+			s.deleteQuietly(p.key)
+			undo()
+			internalError(c, err)
+			return nil, false
+		}
+		done = append(done, p)
+	}
+	return done, true
+}
+
+func (s *Server) toLogPhoto(p store.AssetLogPhoto) logPhoto {
+	return logPhoto{ID: p.ID, URL: s.store.URL(p.Key), ThumbURL: s.store.URL(p.ThumbKey), Width: p.Width, Height: p.Height, Caption: p.Caption}
+}
+
+// POST /v1/assets/:id/log/photos/upload {content_type, size} -> a presigned PUT
+func (s *Server) presignLogPhoto(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return
+	}
+	if !hasLogbook(ac.a.Kind) {
+		apiError(c, http.StatusBadRequest, "no_logbook", "Only devices and tools have a logbook.")
+		return
+	}
+	var in struct {
+		ContentType string `json:"content_type"`
+		Size        int64  `json:"size"`
+	}
+	if c.ShouldBindJSON(&in) != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	if !logoTypes[in.ContentType] {
+		apiError(c, http.StatusBadRequest, "invalid_type", "Choose a PNG, JPEG or WebP photo.")
+		return
+	}
+	if in.Size <= 0 || in.Size > imaging.MaxPhotoBytes {
+		apiError(c, http.StatusBadRequest, "too_large", "A photo can be at most 15 MB.")
+		return
+	}
+	up, err := s.store.PresignPut(c.Request.Context(), tmpLogPhotoPrefix(ac.a.ID)+randomHex(16), in.ContentType, in.Size)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, up)
+}
+
+// DELETE /v1/assets/:id/log/:entry_id/photos/:photo_id (its author or an admin)
+func (s *Server) deleteLogPhoto(c *gin.Context) {
+	_, e, ok := s.loadLogEntry(c)
+	if !ok {
+		return
+	}
+	pid, ok := photoIDParam(c)
+	if !ok {
+		return
+	}
+	keys, err := s.q.DeleteLogEntryPhoto(c.Request.Context(), store.DeleteLogEntryPhotoParams{ID: pid, EntryID: e.ID})
+	if isNotFound(err) {
+		apiError(c, http.StatusNotFound, "not_found", "Photo not found.")
+		return
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	s.deleteQuietly(keys.Key)
+	s.deleteQuietly(keys.ThumbKey)
+	c.Status(http.StatusNoContent)
+}
+
+// setEntryParts makes an entry's parts what was sent: each part's movement
+// is changed in place (so the history stays one line per part) and the
+// stock follows the difference; parts taken off go back to stock.
+func (s *Server) setEntryParts(ctx context.Context, c *gin.Context, q *store.Queries, ac assetCtx, entryID int64, body string,
+	current []store.ListLogEntryMovementsRow, ids []int64, want map[int64]int32) error {
+	had := map[int64][]store.ListLogEntryMovementsRow{}
+	var order []int64
+	for _, m := range current {
+		if _, seen := had[m.AssetID]; !seen {
+			order = append(order, m.AssetID)
+		}
+		had[m.AssetID] = append(had[m.AssetID], m)
+	}
+	for _, id := range ids {
+		if _, seen := had[id]; !seen {
+			order = append(order, id)
+		}
+	}
+	me := pgtype.Int8{Int64: ac.user.UserID, Valid: true}
+	for _, id := range order {
+		var old int32
+		for _, m := range had[id] {
+			old += m.Quantity
+		}
+		n := want[id]
+		if n == old {
+			continue
+		}
+		var workshopID int64
+		if ac.w != nil {
+			workshopID = ac.w.ID
+		}
+		part, err := q.GetWorkshopPartForUpdate(ctx, store.GetWorkshopPartForUpdateParams{ID: id, WorkshopID: pgtype.Int8{Int64: workshopID, Valid: true}})
+		if isNotFound(err) {
+			apiError(c, http.StatusBadRequest, "unknown_part", "Choose parts of this workshop.")
+			return errHandled{}
+		}
+		if err != nil {
+			return err
+		}
+		if int64(part.Quantity.Int32)-int64(n-old) < -maxStockQuantity || int64(part.Quantity.Int32)-int64(n-old) > maxStockQuantity {
+			apiError(c, http.StatusBadRequest, "invalid", "That is more than the stock can record.")
+			return errHandled{}
+		}
+		switch {
+		case n == 0: // taken off the entry
+			for _, m := range had[id] {
+				if err := q.DeleteStockMovement(ctx, m.ID); err != nil {
+					return err
+				}
+			}
+		case len(had[id]) == 0: // newly added
+			if _, err := q.AddStockMovement(ctx, store.AddStockMovementParams{
+				AssetID: id, Delta: -n, Reason: stockReason(body), DeviceID: pgtype.Int8{Int64: ac.a.ID, Valid: true},
+				LogEntryID: pgtype.Int8{Int64: entryID, Valid: true}, CreatedBy: me,
+			}); err != nil {
+				return err
+			}
+		default: // a different number: the first line says it, any others go
+			if err := q.SetStockMovementDelta(ctx, store.SetStockMovementDeltaParams{ID: had[id][0].ID, Delta: -n}); err != nil {
+				return err
+			}
+			for _, m := range had[id][1:] {
+				if err := q.DeleteStockMovement(ctx, m.ID); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := q.ApplyStockDelta(ctx, store.ApplyStockDeltaParams{ID: id, Delta: old - n}); err != nil {
+			return err
+		}
+		if err := q.TouchAsset(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }

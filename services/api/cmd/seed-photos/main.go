@@ -3,6 +3,12 @@
 //
 //	API_DEBUG=true go run ./cmd/seed-photos -manifest photos/manifest.json
 //	API_DEBUG=true go run ./cmd/seed-photos -remove -workshop 0xa09f-lab-hsyx
+//	API_DEBUG=true go run ./cmd/seed-photos -log-manifest logphotos/manifest.json -workshop 0xa09f-lab-hsyx
+//	API_DEBUG=true go run ./cmd/seed-photos -remove-log -workshop 0xa09f-lab-hsyx
+//
+// The logbook manifest lists {match, file, caption}: the photo goes to demo
+// logbook entries whose text contains `match` (a few per photo, each entry at
+// most one demo photo), as if taken just after the entry was written.
 //
 // The manifest lists {asset_id, file, caption}; files sit next to it. Each
 // photo goes through the same processing as an upload (format check,
@@ -19,6 +25,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"a09f/api/internal/config"
 	"a09f/api/internal/db"
@@ -34,10 +41,21 @@ type entry struct {
 	Caption string `json:"caption"`
 }
 
+type logPhotoEntry struct {
+	Match   string `json:"match"`
+	File    string `json:"file"`
+	Caption string `json:"caption"`
+}
+
+// entriesPerPhoto: how many matching logbook entries one photo goes to.
+const entriesPerPhoto = 2
+
 func main() {
 	manifest := flag.String("manifest", "", "manifest.json to add photos from")
 	remove := flag.Bool("remove", false, "remove the photos of the demo assets instead")
-	workshop := flag.String("workshop", "", "workshop slug (with -remove)")
+	workshop := flag.String("workshop", "", "workshop slug (with -remove, -log-manifest, -remove-log)")
+	logManifest := flag.String("log-manifest", "", "manifest.json of logbook photos to add")
+	removeLog := flag.Bool("remove-log", false, "remove the photos of the demo logbook entries instead")
 	flag.Parse()
 
 	cfg, err := config.Load()
@@ -54,6 +72,101 @@ func main() {
 	}
 	defer pool.Close()
 	media := storage.New(cfg.S3)
+
+	if *removeLog {
+		rows, err := pool.Query(ctx, `
+			SELECT p.id, p.key, p.thumb_key FROM asset_log_photos p
+			JOIN assets a ON a.id = p.asset_id JOIN workshops w ON w.id = a.workshop_id
+			WHERE w.slug = $1 AND (extract(microseconds FROM a.created_at)::bigint % 1000000) = $2`, *workshop, demoMark)
+		if err != nil {
+			log.Fatal(err)
+		}
+		n := 0
+		for rows.Next() {
+			var id int64
+			var key, thumb string
+			if err := rows.Scan(&id, &key, &thumb); err != nil {
+				log.Fatal(err)
+			}
+			_ = media.Delete(ctx, key)
+			_ = media.Delete(ctx, thumb)
+			n++
+		}
+		rows.Close()
+		if _, err := pool.Exec(ctx, `
+			DELETE FROM asset_log_photos p USING assets a, workshops w
+			WHERE a.id = p.asset_id AND w.id = a.workshop_id AND w.slug = $1
+			  AND (extract(microseconds FROM a.created_at)::bigint % 1000000) = $2`, *workshop, demoMark); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("Removed %d demo logbook photos (and their files) from %s.\n", n, *workshop)
+		return
+	}
+
+	if *logManifest != "" {
+		raw, err := os.ReadFile(*logManifest)
+		if err != nil {
+			log.Fatal(err)
+		}
+		var photos []logPhotoEntry
+		if err := json.Unmarshal(raw, &photos); err != nil {
+			log.Fatal(err)
+		}
+		dir := filepath.Dir(*logManifest)
+		added := 0
+		for i, ph := range photos {
+			data, err := os.ReadFile(filepath.Join(dir, filepath.Base(ph.File)))
+			if err != nil {
+				log.Fatal(err)
+			}
+			photo, err := imaging.ProcessPhoto(data)
+			if err != nil {
+				log.Printf("%s: %v, skipped", ph.File, err)
+				continue
+			}
+			// Demo entries matching the text that have no photo yet, spread over the year.
+			rows, err := pool.Query(ctx, `
+				SELECT e.id, e.asset_id FROM asset_log_entries e
+				JOIN assets a ON a.id = e.asset_id JOIN workshops w ON w.id = a.workshop_id
+				WHERE w.slug = $1 AND (extract(microseconds FROM a.created_at)::bigint % 1000000) = $2
+				  AND e.body LIKE '%' || $3 || '%'
+				  AND NOT EXISTS (SELECT 1 FROM asset_log_photos p WHERE p.entry_id = e.id)
+				ORDER BY md5(e.id::text || $4::text) LIMIT $5`, *workshop, demoMark, ph.Match, fmt.Sprint(i), entriesPerPhoto)
+			if err != nil {
+				log.Fatal(err)
+			}
+			type target struct{ entry, asset int64 }
+			var targets []target
+			for rows.Next() {
+				var t target
+				if err := rows.Scan(&t.entry, &t.asset); err != nil {
+					log.Fatal(err)
+				}
+				targets = append(targets, t)
+			}
+			rows.Close()
+			for _, t := range targets {
+				base := fmt.Sprintf("logs/%d/demo-%d-%s", t.asset, t.entry, strings.TrimSuffix(filepath.Base(ph.File), filepath.Ext(ph.File)))
+				key, thumb := base+".jpg", base+"-thumb.jpg"
+				if err := media.Put(ctx, key, "image/jpeg", photo.Large); err != nil {
+					log.Fatal(err)
+				}
+				if err := media.Put(ctx, thumb, "image/jpeg", photo.Thumb); err != nil {
+					log.Fatal(err)
+				}
+				if _, err := pool.Exec(ctx, `
+					INSERT INTO asset_log_photos (entry_id, asset_id, key, thumb_key, width, height, caption, created_by, created_at)
+					SELECT e.id, e.asset_id, $2, $3, $4, $5, $6, e.created_by, e.created_at + interval '5 minutes'
+					FROM asset_log_entries e WHERE e.id = $1`,
+					t.entry, key, thumb, photo.Width, photo.Height, ph.Caption); err != nil {
+					log.Fatal(err)
+				}
+				added++
+			}
+		}
+		fmt.Printf("Added %d photos to demo logbook entries of %s.\n", added, *workshop)
+		return
+	}
 
 	if *remove {
 		rows, err := pool.Query(ctx, `

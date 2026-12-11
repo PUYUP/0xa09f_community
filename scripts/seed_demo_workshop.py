@@ -10,7 +10,8 @@ electronics bench, about a year of activity. Development databases only.
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --parts-used
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --documents
 
-- the parts' uses linked to the devices they went into;
+- the parts' uses linked to the devices they went into (and to the logbook
+  entry nearest in time, which then lists them);
 - document links (search pages for manuals and datasheets, never made-up files);
 - a logbook per device (one dated entry per repair step up to its status,
   plus notes) and maintenance notes on some tools;
@@ -18,6 +19,8 @@ electronics bench, about a year of activity. Development databases only.
   two in three belong to someone else (owner, address, contact: invented,
   with reserved example phone numbers and example.org addresses), the rest
   are the workshop's own collection;
+- photos on some logbook entries come separately too (seed-photos
+  -log-manifest) and are removed before --log or --remove;
   22 tools and instruments, 68 parts with a consistent stock history;
 - dates spread over the last 11 months (the workshop's creation date is moved
   back to the start, so the history makes sense);
@@ -319,7 +322,12 @@ def seed_parts_used(db, asset_ids, rng) -> int:
                 continue
             device_id, new_name, _ = rng.choice(earlier)
             reason = reason.replace(name, new_name)
-        db.execute("UPDATE stock_movements SET device_id = %s, reason = %s WHERE id = %s", [device_id, reason, move_id])
+        # The logbook entry of that device closest in time (within two weeks) lists the parts.
+        entry = db.execute("""SELECT id FROM asset_log_entries WHERE asset_id = %s
+                              AND abs(extract(epoch FROM created_at - %s)) < 14 * 86400
+                              ORDER BY abs(extract(epoch FROM created_at - %s)) LIMIT 1""", [device_id, at, at]).fetchone()
+        db.execute("UPDATE stock_movements SET device_id = %s, reason = %s, log_entry_id = %s WHERE id = %s",
+                   [device_id, reason, entry[0] if entry else None, move_id])
         linked += 1
     return linked
 
@@ -385,6 +393,10 @@ def main():
         demo = """SELECT id FROM assets WHERE workshop_id = %(w)s
                   AND (extract(microseconds FROM created_at)::bigint %% 1000000) = %(mark)s"""
         existing = [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()]
+        log_photos = db.execute("SELECT count(*) FROM asset_log_photos WHERE asset_id = ANY(%s)", [existing]).fetchone()[0]
+        if log_photos and (args.remove or args.log):
+            sys.exit(f"The demo logbook has {log_photos} photos. Remove them first, with their files:\n"
+                     f"  cd services/api && API_DEBUG=true go run ./cmd/seed-photos -remove-log -workshop {args.slug}")
         if args.remove:
             photos = db.execute("SELECT count(*) FROM asset_photos WHERE asset_id = ANY(%s)", [existing]).fetchone()[0]
             if photos:

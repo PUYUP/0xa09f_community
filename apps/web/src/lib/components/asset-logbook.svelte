@@ -11,14 +11,38 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
+	import PartsPicker, { type PickedPart } from '#lib/components/parts-picker.svelte';
+	import PickedParts from '#lib/components/picked-parts.svelte';
+	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
+	import EntryPhotos from '#lib/components/entry-photos.svelte';
 	import { kindOf, statusLabel, STATUSES } from '#lib/assets.js';
 	import type { Asset, LogEntry } from '#lib/server/api.js';
 
 	let { asset: a, form }: { asset: Asset; form: Record<string, unknown> | null } = $props();
 
 	const entries = $derived(a.log ?? []);
+	let picked = $state<PickedPart[]>([]); // parts used in the entry being written
+	let newUploads = $state<LogUpload[]>([]); // its photos
+	// Photos being added to entries that are being edited, per entry.
+	let editUploads = $state<Record<number, LogUpload[]>>({});
+	// Parts of entries being edited, per entry: start from what the entry
+	// used; `stock` is the stock before the entry took them.
+	let editPicked = $state<Record<number, PickedPart[]>>({});
+	const partsOf = (e: LogEntry): PickedPart[] =>
+		(e.parts ?? []).map((p) => ({ id: p.part_id, name: p.part_name, stock: p.stock + p.quantity, qty: p.quantity }));
+	$effect.pre(() => {
+		for (const e of entries) {
+			if (!(e.id in editUploads)) editUploads[e.id] = [];
+			if (!(e.id in editPicked)) editPicked[e.id] = partsOf(e);
+		}
+	});
+	const uploading = (list: LogUpload[] | undefined) => (list ?? []).some((u) => !u.key && !u.error);
+	// Saving can take a few seconds (photos are processed then): say so.
+	let adding = $state(false);
+	let savingEntry = $state<number | null>(null);
 	const SHOWN = 10; // older entries fold away
 	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
 	const when = (iso: string) =>
@@ -45,7 +69,14 @@
 	function cancelEdit(e: MouseEvent) {
 		const formEl = (e.currentTarget as HTMLButtonElement).form;
 		formEl?.reset();
+		formEl?.querySelectorAll('select[data-saved]').forEach((el) => {
+			if (el instanceof HTMLSelectElement) el.value = el.dataset.saved ?? '';
+		});
 		formEl?.closest('details')?.removeAttribute('open');
+		const id = Number(formEl?.id.replace('log-', ''));
+		if (id in editUploads) editUploads[id] = [];
+		const entry = entries.find((x) => x.id === id);
+		if (entry) editPicked[id] = partsOf(entry);
 	}
 </script>
 
@@ -57,30 +88,109 @@
 			<time datetime={e.created_at}>{when(e.created_at)}</time>{#if e.by}{' '}· {e.by}{/if}{#if edited(e)}{' '}· edited{/if}
 		</p>
 		{#if e.status}
-			<Badge variant="secondary" class="mt-1">Status: {statusLabel(e.status)}</Badge>
+			<Badge variant="secondary" class="mt-1 group-has-[details[open]]/entry:hidden">Status: {statusLabel(e.status)}</Badge>
 		{/if}
 		{#if e.body}<p class="mt-1 text-base break-words whitespace-pre-line group-has-[details[open]]/entry:hidden">{e.body}</p>{/if}
+		{#if e.parts?.length}
+			<p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm group-has-[details[open]]/entry:hidden">
+				<Icon.Part class="text-muted-foreground size-4" aria-hidden="true" /><span class="sr-only">Parts used:</span>
+				{#each e.parts as p, i (p.part_id)}<a href={`/workshops/${a.workshop?.slug}/inventory/${p.part_id}`} class="underline">{p.quantity}× {p.part_name}</a>{#if i < e.parts.length - 1}<span aria-hidden="true">·</span>{/if}{/each}
+			</p>
+		{/if}
+		{#if e.photos?.length}
+			<div class="group-has-[details[open]]/entry:hidden"><EntryPhotos photos={e.photos} label={e.body.slice(0, 60) || 'logbook entry'} /></div>
+		{/if}
 		{#if form?.logError && form?.logId === e.id}<Alert variant="destructive" class="mt-2"><AlertDescription>{form.logError}</AlertDescription></Alert>{/if}
 		{#if e.can_edit}
 			<details class="group mt-1" ontoggle={openEditor}>
 				<summary class="text-muted-foreground hover:text-foreground inline-flex h-9 cursor-pointer list-none items-center gap-1.5 text-sm font-medium group-open:hidden">
 					<Icon.Edit class="size-4" aria-hidden="true" />Edit entry
 				</summary>
-				<form id={`log-${e.id}`} method="POST" action="?/updateLog" use:enhance={() => async ({ update }) => update({ reset: false })} class="mt-2 space-y-2">
+				<!-- Removing a photo already in the entry: its own form (forms cannot nest);
+				     the button sits in the editor, next to the photo's caption. -->
+				{#each e.photos ?? [] as p (p.id)}
+					<form id={`del-photo-${p.id}`} method="POST" action="?/deleteLogPhoto" use:enhance={() => async ({ update }) => update({ reset: false })} class="hidden">
+						<input type="hidden" name="entry_id" value={e.id} />
+						<input type="hidden" name="photo_id" value={p.id} />
+					</form>
+				{/each}
+				<form
+					id={`log-${e.id}`}
+					method="POST"
+					action="?/updateLog"
+					use:enhance={({ formElement }) => {
+						savingEntry = e.id;
+						return async ({ result, update }) => {
+							await update({ reset: false });
+							savingEntry = null;
+							if (result.type === 'success') {
+								// Saved: back to reading the entry (its parts again from the server).
+								editUploads[e.id] = [];
+								delete editPicked[e.id];
+								formElement.closest('details')?.removeAttribute('open');
+							}
+						};
+					}}
+					class="mt-2 space-y-2"
+				>
 					<input type="hidden" name="entry_id" value={e.id} />
 					<label for={`log-body-${e.id}`} class="sr-only">Entry text</label>
 					<textarea id={`log-body-${e.id}`} name="body" rows="2" maxlength="5000" value={e.body} defaultValue={e.body} oninput={(ev) => grow(ev.currentTarget)} class={textareaClass}></textarea>
+					{#if e.photos?.length}
+						<ul class="divide-y rounded-lg border" aria-label="Photos of this entry">
+							{#each e.photos as p (p.id)}
+								<li class="flex gap-3 p-2.5">
+									<img src={p.thumb_url} alt="" class="bg-muted size-20 shrink-0 rounded-md border object-cover" />
+									<div class="min-w-0 flex-1 space-y-1">
+										<label for={`caption-${p.id}`} class="sr-only">Caption</label>
+										<Input id={`caption-${p.id}`} name={`caption_${p.id}`} value={p.caption} defaultValue={p.caption} maxlength={500} placeholder="Caption (optional)" class="h-10 text-base" />
+										<ConfirmSubmit form={`del-photo-${p.id}`} title="Remove this photo?" description="It is deleted from the entry for everyone. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive -ml-2 h-8 gap-1 px-2 text-sm">
+											<Icon.Delete class="size-4" aria-hidden="true" /> Remove
+										</ConfirmSubmit>
+									</div>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					<!-- As when writing: Parts used and the status side by side, the picked parts below.
+					     The device's status follows the latest entry that has one. -->
+					<div class="grid grid-cols-2 items-end gap-3">
+						{#if a.workshop && editPicked[e.id]}
+							<div class="min-w-0 space-y-1.5">
+								<Label for={`parts-select-${e.id}`} class="text-sm" optional>Parts used</Label>
+								<PartsPicker slug={a.workshop.slug} bind:picked={editPicked[e.id]} buttonId={`parts-select-${e.id}`} />
+							</div>
+						{/if}
+						{#if a.kind === 'device'}
+							<div class="min-w-0 space-y-1.5">
+								<Label for={`log-status-${e.id}`} class="text-sm">Repair status</Label>
+								<select id={`log-status-${e.id}`} name="status" data-saved={e.status ?? ''} class="border-input bg-background h-11 w-full rounded-md border px-3 text-base">
+									<option value="" selected={!e.status}>No status change</option>
+									{#each STATUSES as st (st.value)}<option value={st.value} selected={e.status === st.value}>{st.label}</option>{/each}
+								</select>
+							</div>
+						{/if}
+					</div>
+					{#if a.workshop && editPicked[e.id]}
+						<input type="hidden" name="parts_edited" value="1" />
+						<PickedParts bind:picked={editPicked[e.id]} />
+					{/if}
+					{#if editUploads[e.id]}
+						<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={editUploads[e.id]} room={6 - (e.photos?.length ?? 0)} inputId={`log-photo-input-${e.id}`} />
+					{/if}
 				</form>
 				<div class="mt-2 flex flex-wrap items-center justify-between gap-2">
 					<form method="POST" action="?/deleteLog" use:enhance>
 						<input type="hidden" name="entry_id" value={e.id} />
-						<ConfirmSubmit title="Remove this logbook entry?" description={e.status ? 'The entry goes; the repair status stays as it is. This cannot be undone.' : 'It is removed for everyone. This cannot be undone.'} confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-10 text-base">
+						<ConfirmSubmit title="Remove this logbook entry?" description={`It is removed for everyone, with its photos. This cannot be undone.${e.status ? ' The repair status stays as it is.' : ''}${e.parts?.length ? ' The parts stay used: fix the stock on their pages if needed.' : ''}`} confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-10 text-base">
 							<Icon.Delete data-icon="inline-start" class="size-4" aria-hidden="true" /> Remove
 						</ConfirmSubmit>
 					</form>
 					<div class="flex gap-2">
 						<Button type="button" variant="ghost" class="h-10 text-base" form={`log-${e.id}`} onclick={cancelEdit}><Icon.Cancel data-icon="inline-start" class="size-4" aria-hidden="true" /> Cancel</Button>
-						<Button type="submit" class="h-10 text-base" form={`log-${e.id}`}><Icon.Save data-icon="inline-start" class="size-4" aria-hidden="true" /> Save</Button>
+						<Button type="submit" class="h-10 text-base" form={`log-${e.id}`} disabled={savingEntry === e.id || uploading(editUploads[e.id])}>
+							<Icon.Save data-icon="inline-start" class="size-4" aria-hidden="true" /> {savingEntry === e.id ? 'Saving…' : 'Save'}
+						</Button>
 					</div>
 				</div>
 			</details>
@@ -98,8 +208,16 @@
 		<form
 			method="POST"
 			action="?/addLog"
-			use:enhance={() => async ({ result, update }) => {
-				await update({ reset: result.type === 'success' });
+			use:enhance={() => {
+				adding = true;
+				return async ({ result, update }) => {
+					await update({ reset: result.type === 'success' });
+					adding = false;
+					if (result.type === 'success') {
+						picked = [];
+						newUploads = [];
+					}
+				};
 			}}
 			class="bg-muted/40 space-y-3 rounded-lg border p-4"
 		>
@@ -116,16 +234,34 @@
 					class={textareaClass}
 				></textarea>
 			</div>
-			{#if a.kind === 'device'}
-				<div class="space-y-1.5">
-					<Label for="log-status" class="text-base">Repair status</Label>
-					<select id="log-status" name="status" class="border-input bg-background h-11 w-full rounded-md border px-3 text-base sm:w-auto">
-						{#each STATUSES as st (st.value)}<option value={st.value} selected={a.status === st.value}>{st.label}</option>{/each}
-					</select>
-				</div>
-			{/if}
+			<div class="space-y-1.5">
+				<p class="text-base font-medium">Photos <span class="text-muted-foreground font-normal">(optional)</span></p>
+				<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={newUploads} />
+			</div>
+			<!-- Parts used and the repair status side by side (half each); the
+			     picked parts below, full width. -->
+			<div class="grid grid-cols-2 items-end gap-3">
+				{#if a.workshop}
+					<div class="min-w-0 space-y-1.5">
+						<Label for="parts-select" class="text-base" optional>Parts used</Label>
+						<PartsPicker slug={a.workshop.slug} bind:picked />
+					</div>
+				{/if}
+				{#if a.kind === 'device'}
+					<div class="min-w-0 space-y-1.5">
+						<Label for="log-status" class="text-base">Repair status</Label>
+						<select id="log-status" name="status" class="border-input bg-background h-11 w-full rounded-md border px-3 text-base">
+							{#each STATUSES as st (st.value)}<option value={st.value} selected={a.status === st.value}>{st.label}</option>{/each}
+						</select>
+					</div>
+				{/if}
+			</div>
+			<noscript><p class="text-muted-foreground text-sm">Selecting parts here needs JavaScript; you can also use them from the part's own page.</p></noscript>
+			<PickedParts bind:picked />
 			<p class="text-muted-foreground flex items-start gap-1.5 text-sm"><Icon.Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />Anyone who can see this {kindName} can read its logbook.</p>
-			<Button type="submit" class="h-11 w-full text-base sm:w-auto"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add to logbook</Button>
+			<Button type="submit" class="h-11 w-full text-base sm:w-auto" disabled={adding || uploading(newUploads)} aria-live="polite">
+				<Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> {adding ? 'Saving…' : uploading(newUploads) ? 'Uploading photos…' : 'Add to logbook'}
+			</Button>
 		</form>
 	{/if}
 

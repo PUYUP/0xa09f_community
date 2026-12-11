@@ -207,6 +207,10 @@ export type LogEntry = {
 	updated_at: string;
 	by: string;
 	can_edit: boolean;
+	/** parts used in it (members only) */
+	parts?: { part_id: number; part_name: string; quantity: number; stock: number }[];
+	/** photos of what was found or done */
+	photos?: { id: number; url: string; thumb_url: string; width: number; height: number; caption: string }[];
 };
 
 export type WorkshopLogEntry = {

@@ -592,7 +592,7 @@ func (s *Server) getAsset(c *gin.Context) {
 	resp := s.toAssetResponse(ac.a)
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
 	ac.withOwner(&resp, ac.a)
-	if ac.a.Kind == "device" && ac.role.Valid() { // parts are members only, so is what went in
+	if (ac.a.Kind == "device" || ac.a.Kind == "tool") && ac.role.Valid() { // parts are members only, so is what went in
 		used, err := s.q.ListPartsUsedOnDevice(c.Request.Context(), pgtype.Int8{Int64: ac.a.ID, Valid: true})
 		if err != nil {
 			internalError(c, err)
@@ -765,6 +765,11 @@ func (s *Server) deleteAsset(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	logKeys, err := s.q.ListLogPhotoKeysOfAsset(ctx, ac.a.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	if err := s.q.DeleteAsset(ctx, ac.a.ID); err != nil {
 		internalError(c, err)
 		return
@@ -775,6 +780,10 @@ func (s *Server) deleteAsset(c *gin.Context) {
 	}
 	for _, k := range docKeys {
 		s.deleteQuietly(k)
+	}
+	for _, k := range logKeys {
+		s.deleteQuietly(k.Key)
+		s.deleteQuietly(k.ThumbKey)
 	}
 	c.Status(http.StatusNoContent)
 }

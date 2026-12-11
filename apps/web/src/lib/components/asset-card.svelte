@@ -40,7 +40,7 @@
 					<Badge variant="outline" class="border-amber-500/60"><span class="size-2 rounded-full bg-amber-500" aria-hidden="true"></span>{a.units_needing_attention} {a.units_needing_attention === 1 ? 'needs' : 'need'} attention</Badge>
 				{/if}
 			{:else if a.kind === 'part' && a.quantity !== undefined}
-				<Badge variant={a.quantity === 0 ? 'destructive' : 'secondary'}>{a.quantity === 0 ? 'Out of stock' : `${a.quantity} in stock`}</Badge>
+				<Badge variant={a.quantity <= 0 ? 'destructive' : 'secondary'}>{a.quantity === 0 ? 'Out of stock' : a.quantity < 0 ? `${a.quantity} in stock: recount` : `${a.quantity} in stock`}</Badge>
 			{/if}
 		</div>
 	</div>

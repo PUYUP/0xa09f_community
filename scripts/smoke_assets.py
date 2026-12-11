@@ -22,6 +22,19 @@ for who, role in ((member, "member"), (viewer, "viewer")):
     who.api("POST", f"/v1/invitations/{inv['id']}/accept")
 A = f"/v1/workshops/{slug}/assets"
 
+
+def gone_soon(*urls, seconds=10):
+    """Files are removed in the background after the API answers: wait a little."""
+    import time
+    end = time.time() + seconds
+    while time.time() < end:
+        if all(gone(u) for u in urls):
+            return True
+        time.sleep(0.5)
+    return False
+
+
+
 # --- creating ------------------------------------------------------------------------
 st, dev = member.api("POST", A, {"kind": "device", "name": "Grundig 5040 W/3D", "brand": "Grundig", "model": "5040 W/3D",
                                  "year": 1957, "serial": "A12345", "notes": "Hums on FM."})
@@ -170,6 +183,44 @@ st, r = call("GET", API + f"/v1/workshops/{slug}/log")
 check("logbook: the workshop feed lists the latest entries with their item", st == 200 and r["entries"][0]["body"] == "Owner's note"
       and r["entries"][0]["asset_name"] == "Grundig 5040 W/3D", r.get("entries", [])[:1])
 
+# --- logbook photos ------------------------------------------------------------------------------
+def log_photo(who, data=None):
+    data = data or png(800, 600, (200, 60, 40))
+    st, up = who.api("POST", f"{L}/photos/upload", {"content_type": "image/png", "size": len(data)})
+    assert st == 200, (st, up)
+    assert put(up["url"], data, up["headers"]) in (200, 204)
+    return up["key"]
+
+k1, k2 = log_photo(member), log_photo(member)
+st, pe = member.api("POST", L, {"body": "Burnt resistor R14 found.", "photo_keys": [k1, k2], "photo_captions": ["  R14, the burnt one  "]})
+check("logbook photos: an entry is saved with two photos, the first with a caption", st == 201 and len(pe.get("photos", [])) == 2
+      and pe["photos"][0]["width"] == 800 and [p["caption"] for p in pe["photos"]] == ["R14, the burnt one", ""], (st, pe))
+got = fetch(pe["photos"][0]["thumb_url"])
+check("logbook photos: they are served as JPEG", got[0] == 200 and got[1] == "image/jpeg", got[:2])
+st, r = call("GET", API + f"/v1/assets/{dev['id']}")
+check("logbook photos: visitors see them with the entry", any(len(x.get("photos", [])) == 2 for x in r["log"]), [len(x.get("photos", [])) for x in r["log"]])
+st, r = member.api("PATCH", f"{L}/{pe['id']}", {"body": "Burnt resistor R14 found; replaced.", "photo_keys": [log_photo(member)], "photo_captions": ["New R14 fitted"],
+                                              "captions": [{"id": pe["photos"][1]["id"], "caption": "Next to it: C9, fine"}]})
+st2, r2 = member.api("GET", f"/v1/assets/{dev['id']}")
+mine = next(x for x in r2["log"] if x["id"] == pe["id"])
+check("logbook photos: more can be added when editing, and captions changed", st == 200 and [p["caption"] for p in mine["photos"]]
+      == ["R14, the burnt one", "Next to it: C9, fine", "New R14 fitted"], (st, [p["caption"] for p in mine.get("photos", [])]))
+st, r = member.api("PATCH", f"{L}/{pe['id']}", {"body": "x", "captions": [{"id": pe["photos"][0]["id"], "caption": "x" * 501}]})
+check("logbook photos: a caption is at most 500 characters", st == 400 and r.get("error") == "invalid_caption", (st, r))
+st, r = member.api("PATCH", f"{L}/{pe['id']}", {"body": "x", "photo_keys": [log_photo(member) for _ in range(4)]})
+check("logbook photos: at most 6 per entry", st == 400, (st, r))
+st, r = member.api("POST", L, {"body": "x", "photo_keys": [f"tmp/asset-photo/{dev['id']}/stolen"]})
+check("logbook photos: only this entry's own uploads", st == 400 and r.get("error") == "invalid_key", (st, r))
+st, r = member.api("POST", L, {"body": "", "photo_keys": [log_photo(member, b"not a png at all")]})
+check("logbook photos: a file that is not really an image is refused", st == 400 and r.get("error") == "invalid_image", (st, r))
+gone_photo = mine["photos"][0]
+st, _ = member.api("DELETE", f"{L}/{pe['id']}/photos/{gone_photo['id']}")
+check("logbook photos: removing one deletes its files", st == 204 and gone_soon(gone_photo["url"], gone_photo["thumb_url"]), st)
+st, _ = viewer.api("DELETE", f"{L}/{pe['id']}/photos/{mine['photos'][1]['id']}")
+check("logbook photos: a viewer cannot remove them", st == 403, st)
+st, _ = member.api("DELETE", f"{L}/{pe['id']}")
+check("logbook photos: removing the entry deletes its photos' files", st == 204 and gone_soon(mine["photos"][1]["url"], mine["photos"][2]["url"]), st)
+
 # --- device owner: personal data, for the workshop's people only ---------------------------------
 OWNER = {"name": "Ruth Calder", "address": "12 Mill Lane\nHebden Bridge", "contact": "+44 7700 900123"}
 st, r = member.api("PATCH", f"/v1/assets/{dev['id']}", {"owner": OWNER})
@@ -222,18 +273,74 @@ st, r = member.api("POST", f"/v1/assets/{part['id']}/stock", {"delta": -1, "devi
 check("parts used: only a device of this workshop", st == 400 and r.get("error") == "unknown_device", (st, r))
 member.api("POST", f"/v1/assets/{part['id']}/stock", {"delta": 3, "reason": "Back in the drawer"})
 
+# --- logbook: parts used in an entry (even beyond the stock) ---------------------------------------
+st, r = member.api("GET", f"/v1/assets/{part['id']}")
+before = r["quantity"]
+st, e = member.api("POST", L, {"body": "Recapped the PSU.\nAll caps 105 °C.", "parts": [{"part_id": part["id"], "quantity": 2}, {"part_id": part["id"], "quantity": 1}]})
+check("logbook parts: an entry takes parts from stock (repeats add up)", st == 201 and [(p["part_id"], p["part_name"], p["quantity"]) for p in e.get("parts", [])] == [(part["id"], "Capacitor 47µF 450V", 3)], (st, e))
+st, r = member.api("GET", f"/v1/assets/{part['id']}")
+check("logbook parts: the stock went down and the history names the device and the entry's first line",
+      r["quantity"] == before - 3 and r["stock"][0]["reason"] == "Recapped the PSU." and r["stock"][0].get("device_id") == dev["id"], (r["quantity"], r["stock"][0]))
+st, e2 = member.api("POST", L, {"body": "", "parts": [{"part_id": part["id"], "quantity": before}]})
+st2, r = member.api("GET", f"/v1/assets/{part['id']}")
+check("logbook parts: using more than the stock is allowed; the stock goes below zero", st == 201 and r["quantity"] == -3, (st, e2, r.get("quantity")))
+st, r3 = member.api("POST", f"/v1/assets/{part['id']}/stock", {"delta": -1})
+check("logbook parts: the part's own page still will not take below zero", st == 400 and r3.get("error") == "not_enough", (st, r3))
+st, r = member.api("GET", f"/v1/assets/{dev['id']}")
+check("logbook parts: members see the parts in the entries", any(x.get("parts") for x in r["log"]), [x.get("parts") for x in r["log"]][:3])
+st, r = call("GET", API + f"/v1/assets/{dev['id']}")
+check("logbook parts: visitors never do", not any("parts" in x for x in r["log"]) and "Capacitor" not in json.dumps(r), [x.get("parts") for x in r["log"]][:3])
+st, r = member.api("POST", L, {"body": "x", "parts": [{"part_id": tool["id"], "quantity": 1}]})
+check("logbook parts: only this workshop's parts", st == 400 and r.get("error") == "unknown_part", (st, r))
+st, r = member.api("POST", L, {"body": "x", "parts": [{"part_id": part["id"], "quantity": 0}]})
+check("logbook parts: at least one of each", st == 400, (st, r))
+member.api("POST", f"/v1/assets/{part['id']}/stock", {"delta": before + 3, "reason": "Recount"})
+
+# Editing the parts of an entry: the stock follows.
+st, part2 = member.api("POST", A, {"kind": "part", "name": "Resistor 1k 1W", "quantity": 10})
+def stock_of(p):
+    return member.api("GET", f"/v1/assets/{p}")[1]["quantity"]
+s1, s2 = stock_of(part["id"]), stock_of(part2["id"])
+st, pe = member.api("POST", L, {"body": "Replaced two caps.", "parts": [{"part_id": part["id"], "quantity": 2}]})
+st, r = member.api("PATCH", f"{L}/{pe['id']}", {"body": "Replaced three caps and a resistor.", "parts": [{"part_id": part["id"], "quantity": 3}, {"part_id": part2["id"], "quantity": 1}]})
+check("logbook parts edit: one more cap and a new resistor take from stock", st == 200 and stock_of(part["id"]) == s1 - 3 and stock_of(part2["id"]) == s2 - 1, (st, r, stock_of(part["id"]), stock_of(part2["id"])))
+st, r = member.api("PATCH", f"{L}/{pe['id']}", {"body": "Replaced one cap.", "parts": [{"part_id": part["id"], "quantity": 1}]})
+st2, d = member.api("GET", f"/v1/assets/{dev['id']}")
+mine = next(x for x in d["log"] if x["id"] == pe["id"])
+check("logbook parts edit: fewer, and the resistor taken off, go back to stock", st == 200 and stock_of(part["id"]) == s1 - 1 and stock_of(part2["id"]) == s2
+      and [(p["part_id"], p["quantity"]) for p in mine["parts"]] == [(part["id"], 1)], (st, mine.get("parts")))
+st, r = member.api("GET", f"/v1/assets/{part['id']}")
+check("logbook parts edit: the part's history keeps one line for the entry", sum(1 for m in r["stock"] if m["reason"] == "Replaced two caps.") == 1
+      and next(m for m in r["stock"] if m["reason"] == "Replaced two caps.")["delta"] == -1, [m for m in r["stock"]][:4])
+st, r = member.api("PATCH", f"{L}/{pe['id']}", {"body": "Replaced one cap (text only)."})
+check("logbook parts edit: saving without parts leaves them as they are", st == 200 and stock_of(part["id"]) == s1 - 1, (st, stock_of(part["id"])))
+st, r = member.api("PATCH", f"{L}/{pe['id']}", {"body": "No parts after all.", "parts": []})
+check("logbook parts edit: all taken off, all back in stock", st == 200 and stock_of(part["id"]) == s1, (st, stock_of(part["id"])))
+st, r = member.api("PATCH", f"{L}/{pe['id']}", {"body": "x", "parts": [{"part_id": tool["id"], "quantity": 1}]})
+check("logbook parts edit: only this workshop's parts", st == 400 and r.get("error") == "unknown_part", (st, r))
+member.api("DELETE", f"{L}/{pe['id']}")
+member.api("DELETE", f"/v1/assets/{part2['id']}")
+
+# Editing an entry's status: the device follows the latest entry that has one.
+st, last = member.api("POST", L, {"body": "Ready for testing.", "status": "testing"})
+st, r = member.api("PATCH", f"{L}/{last['id']}", {"body": "Ready for testing.", "status": "done"})
+st2, d = member.api("GET", f"/v1/assets/{dev['id']}")
+check("logbook status edit: the latest entry's new status is the device's", st == 200 and r.get("status") == "done" and d["status"] == "done", (st, r.get("status"), d["status"]))
+older = next(x for x in d["log"] if x.get("status") and x["id"] != last["id"])
+st, r = member.api("PATCH", f"{L}/{older['id']}", {"body": older["body"], "status": "received"})
+st2, d = member.api("GET", f"/v1/assets/{dev['id']}")
+check("logbook status edit: an older entry's status leaves the device as it is", st == 200 and d["status"] == "done", (st, d["status"]))
+st, r = member.api("PATCH", f"{L}/{last['id']}", {"body": "Ready for testing.", "status": ""})
+st2, d = member.api("GET", f"/v1/assets/{dev['id']}")
+prev = next(x["status"] for x in d["log"] if x.get("status"))
+check("logbook status edit: taking the status off the latest goes back to the one before", st == 200 and "status" not in r and d["status"] == prev, (st, r, d["status"], prev))
+st, r = member.api("PATCH", f"{L}/{last['id']}", {"body": "x", "status": "lost"})
+check("logbook status edit: an unknown status is refused", st == 400, st)
+member.api("DELETE", f"{L}/{last['id']}")
+member.api("PATCH", f"{L}/{older['id']}", {"body": older["body"], "status": older["status"]})
+
+
 # --- photos ---------------------------------------------------------------------------------------
-def gone_soon(*urls, seconds=10):
-    """Files are removed in the background after the API answers: wait a little."""
-    import time
-    end = time.time() + seconds
-    while time.time() < end:
-        if all(gone(u) for u in urls):
-            return True
-        time.sleep(0.5)
-    return False
-
-
 def upload(who, asset_id, data, content_type="image/png", caption=""):
     st, up = who.api("POST", f"/v1/assets/{asset_id}/photos/upload", {"content_type": content_type, "size": len(data)})
     if st != 200:

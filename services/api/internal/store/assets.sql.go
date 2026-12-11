@@ -164,19 +164,64 @@ func (q *Queries) AddAssetUnit(ctx context.Context, arg AddAssetUnitParams) (Ass
 	return i, err
 }
 
+const addLogEntryPhoto = `-- name: AddLogEntryPhoto :one
+INSERT INTO asset_log_photos (entry_id, asset_id, key, thumb_key, width, height, caption, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, entry_id, asset_id, key, thumb_key, width, height, created_by, created_at, caption
+`
+
+type AddLogEntryPhotoParams struct {
+	EntryID   int64       `json:"entry_id"`
+	AssetID   int64       `json:"asset_id"`
+	Key       string      `json:"key"`
+	ThumbKey  string      `json:"thumb_key"`
+	Width     int32       `json:"width"`
+	Height    int32       `json:"height"`
+	Caption   string      `json:"caption"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+}
+
+func (q *Queries) AddLogEntryPhoto(ctx context.Context, arg AddLogEntryPhotoParams) (AssetLogPhoto, error) {
+	row := q.db.QueryRow(ctx, addLogEntryPhoto,
+		arg.EntryID,
+		arg.AssetID,
+		arg.Key,
+		arg.ThumbKey,
+		arg.Width,
+		arg.Height,
+		arg.Caption,
+		arg.CreatedBy,
+	)
+	var i AssetLogPhoto
+	err := row.Scan(
+		&i.ID,
+		&i.EntryID,
+		&i.AssetID,
+		&i.Key,
+		&i.ThumbKey,
+		&i.Width,
+		&i.Height,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.Caption,
+	)
+	return i, err
+}
+
 const addStockMovement = `-- name: AddStockMovement :one
 
-INSERT INTO stock_movements (asset_id, delta, reason, device_id, created_by)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, asset_id, delta, reason, created_by, created_at, device_id
+INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, asset_id, delta, reason, created_by, created_at, device_id, log_entry_id
 `
 
 type AddStockMovementParams struct {
-	AssetID   int64       `json:"asset_id"`
-	Delta     int32       `json:"delta"`
-	Reason    string      `json:"reason"`
-	DeviceID  pgtype.Int8 `json:"device_id"`
-	CreatedBy pgtype.Int8 `json:"created_by"`
+	AssetID    int64       `json:"asset_id"`
+	Delta      int32       `json:"delta"`
+	Reason     string      `json:"reason"`
+	DeviceID   pgtype.Int8 `json:"device_id"`
+	LogEntryID pgtype.Int8 `json:"log_entry_id"`
+	CreatedBy  pgtype.Int8 `json:"created_by"`
 }
 
 // ---- stock ---------------------------------------------------------------------
@@ -186,6 +231,7 @@ func (q *Queries) AddStockMovement(ctx context.Context, arg AddStockMovementPara
 		arg.Delta,
 		arg.Reason,
 		arg.DeviceID,
+		arg.LogEntryID,
 		arg.CreatedBy,
 	)
 	var i StockMovement
@@ -197,6 +243,7 @@ func (q *Queries) AddStockMovement(ctx context.Context, arg AddStockMovementPara
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.DeviceID,
+		&i.LogEntryID,
 	)
 	return i, err
 }
@@ -248,6 +295,17 @@ SELECT count(*)::int FROM asset_units WHERE asset_id = $1
 
 func (q *Queries) CountAssetUnits(ctx context.Context, assetID int64) (int32, error) {
 	row := q.db.QueryRow(ctx, countAssetUnits, assetID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countLogEntryPhotos = `-- name: CountLogEntryPhotos :one
+SELECT count(*)::int FROM asset_log_photos WHERE entry_id = $1
+`
+
+func (q *Queries) CountLogEntryPhotos(ctx context.Context, entryID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countLogEntryPhotos, entryID)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -441,6 +499,36 @@ func (q *Queries) DeleteAssetUnit(ctx context.Context, arg DeleteAssetUnitParams
 	return result.RowsAffected(), nil
 }
 
+const deleteLogEntryPhoto = `-- name: DeleteLogEntryPhoto :one
+DELETE FROM asset_log_photos WHERE id = $1 AND entry_id = $2 RETURNING key, thumb_key
+`
+
+type DeleteLogEntryPhotoParams struct {
+	ID      int64 `json:"id"`
+	EntryID int64 `json:"entry_id"`
+}
+
+type DeleteLogEntryPhotoRow struct {
+	Key      string `json:"key"`
+	ThumbKey string `json:"thumb_key"`
+}
+
+func (q *Queries) DeleteLogEntryPhoto(ctx context.Context, arg DeleteLogEntryPhotoParams) (DeleteLogEntryPhotoRow, error) {
+	row := q.db.QueryRow(ctx, deleteLogEntryPhoto, arg.ID, arg.EntryID)
+	var i DeleteLogEntryPhotoRow
+	err := row.Scan(&i.Key, &i.ThumbKey)
+	return i, err
+}
+
+const deleteStockMovement = `-- name: DeleteStockMovement :exec
+DELETE FROM stock_movements WHERE id = $1
+`
+
+func (q *Queries) DeleteStockMovement(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, deleteStockMovement, id)
+	return err
+}
+
 const getAsset = `-- name: GetAsset :one
 SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact FROM assets WHERE id = $1
 `
@@ -542,6 +630,55 @@ func (q *Queries) GetWorkshopDevice(ctx context.Context, arg GetWorkshopDevicePa
 	var i GetWorkshopDeviceRow
 	err := row.Scan(&i.ID, &i.Name)
 	return i, err
+}
+
+const getWorkshopPartForUpdate = `-- name: GetWorkshopPartForUpdate :one
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact FROM assets WHERE id = $1 AND workshop_id = $2 AND kind = 'part' FOR UPDATE
+`
+
+type GetWorkshopPartForUpdateParams struct {
+	ID         int64       `json:"id"`
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+}
+
+// A part of the workshop, locked while its stock changes.
+func (q *Queries) GetWorkshopPartForUpdate(ctx context.Context, arg GetWorkshopPartForUpdateParams) (Asset, error) {
+	row := q.db.QueryRow(ctx, getWorkshopPartForUpdate, arg.ID, arg.WorkshopID)
+	var i Asset
+	err := row.Scan(
+		&i.ID,
+		&i.WorkshopID,
+		&i.Kind,
+		&i.Name,
+		&i.Brand,
+		&i.Model,
+		&i.Year,
+		&i.Serial,
+		&i.Notes,
+		&i.Status,
+		&i.Quantity,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OwnerName,
+		&i.OwnerAddress,
+		&i.OwnerContact,
+	)
+	return i, err
+}
+
+const latestLogStatus = `-- name: LatestLogStatus :one
+SELECT status::text FROM asset_log_entries
+WHERE asset_id = $1 AND status IS NOT NULL
+ORDER BY created_at DESC, id DESC LIMIT 1
+`
+
+// The repair status the logbook last recorded for a device.
+func (q *Queries) LatestLogStatus(ctx context.Context, assetID int64) (string, error) {
+	row := q.db.QueryRow(ctx, latestLogStatus, assetID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const listAllAssetDocumentKeys = `-- name: ListAllAssetDocumentKeys :many
@@ -783,6 +920,178 @@ func (q *Queries) ListDeviceChoices(ctx context.Context, workshopID pgtype.Int8)
 	for rows.Next() {
 		var i ListDeviceChoicesRow
 		if err := rows.Scan(&i.ID, &i.Name, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLogEntryMovements = `-- name: ListLogEntryMovements :many
+SELECT id, asset_id, (-delta)::int AS quantity FROM stock_movements WHERE log_entry_id = $1 ORDER BY id
+`
+
+type ListLogEntryMovementsRow struct {
+	ID       int64 `json:"id"`
+	AssetID  int64 `json:"asset_id"`
+	Quantity int32 `json:"quantity"`
+}
+
+// An entry's stock movements, to change the parts it used.
+func (q *Queries) ListLogEntryMovements(ctx context.Context, logEntryID pgtype.Int8) ([]ListLogEntryMovementsRow, error) {
+	rows, err := q.db.Query(ctx, listLogEntryMovements, logEntryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLogEntryMovementsRow{}
+	for rows.Next() {
+		var i ListLogEntryMovementsRow
+		if err := rows.Scan(&i.ID, &i.AssetID, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLogEntryParts = `-- name: ListLogEntryParts :many
+SELECT m.log_entry_id::bigint AS log_entry_id, m.asset_id AS part_id, a.name AS part_name,
+       sum(-m.delta)::int AS quantity, coalesce(a.quantity, 0)::int AS stock
+FROM stock_movements m
+JOIN assets a ON a.id = m.asset_id
+WHERE m.log_entry_id = ANY($1::bigint[])
+GROUP BY m.log_entry_id, m.asset_id, a.name, a.quantity
+ORDER BY m.log_entry_id, min(m.id)
+`
+
+type ListLogEntryPartsRow struct {
+	LogEntryID int64  `json:"log_entry_id"`
+	PartID     int64  `json:"part_id"`
+	PartName   string `json:"part_name"`
+	Quantity   int32  `json:"quantity"`
+	Stock      int32  `json:"stock"`
+}
+
+// The parts used in these logbook entries (one line per part), with each
+// part's stock now.
+func (q *Queries) ListLogEntryParts(ctx context.Context, ids []int64) ([]ListLogEntryPartsRow, error) {
+	rows, err := q.db.Query(ctx, listLogEntryParts, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLogEntryPartsRow{}
+	for rows.Next() {
+		var i ListLogEntryPartsRow
+		if err := rows.Scan(
+			&i.LogEntryID,
+			&i.PartID,
+			&i.PartName,
+			&i.Quantity,
+			&i.Stock,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLogEntryPhotos = `-- name: ListLogEntryPhotos :many
+
+SELECT id, entry_id, asset_id, key, thumb_key, width, height, created_by, created_at, caption FROM asset_log_photos WHERE entry_id = ANY($1::bigint[]) ORDER BY entry_id, id
+`
+
+// ---- logbook photos -------------------------------------------------------------------
+func (q *Queries) ListLogEntryPhotos(ctx context.Context, ids []int64) ([]AssetLogPhoto, error) {
+	rows, err := q.db.Query(ctx, listLogEntryPhotos, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AssetLogPhoto{}
+	for rows.Next() {
+		var i AssetLogPhoto
+		if err := rows.Scan(
+			&i.ID,
+			&i.EntryID,
+			&i.AssetID,
+			&i.Key,
+			&i.ThumbKey,
+			&i.Width,
+			&i.Height,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.Caption,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLogPhotoKeysOfAsset = `-- name: ListLogPhotoKeysOfAsset :many
+SELECT key, thumb_key FROM asset_log_photos WHERE asset_id = $1
+`
+
+type ListLogPhotoKeysOfAssetRow struct {
+	Key      string `json:"key"`
+	ThumbKey string `json:"thumb_key"`
+}
+
+func (q *Queries) ListLogPhotoKeysOfAsset(ctx context.Context, assetID int64) ([]ListLogPhotoKeysOfAssetRow, error) {
+	rows, err := q.db.Query(ctx, listLogPhotoKeysOfAsset, assetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLogPhotoKeysOfAssetRow{}
+	for rows.Next() {
+		var i ListLogPhotoKeysOfAssetRow
+		if err := rows.Scan(&i.Key, &i.ThumbKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLogPhotoKeysOfEntry = `-- name: ListLogPhotoKeysOfEntry :many
+SELECT key, thumb_key FROM asset_log_photos WHERE entry_id = $1
+`
+
+type ListLogPhotoKeysOfEntryRow struct {
+	Key      string `json:"key"`
+	ThumbKey string `json:"thumb_key"`
+}
+
+func (q *Queries) ListLogPhotoKeysOfEntry(ctx context.Context, entryID int64) ([]ListLogPhotoKeysOfEntryRow, error) {
+	rows, err := q.db.Query(ctx, listLogPhotoKeysOfEntry, entryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLogPhotoKeysOfEntryRow{}
+	for rows.Next() {
+		var i ListLogPhotoKeysOfEntryRow
+		if err := rows.Scan(&i.Key, &i.ThumbKey); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1176,6 +1485,53 @@ type SetAssetStatusParams struct {
 
 func (q *Queries) SetAssetStatus(ctx context.Context, arg SetAssetStatusParams) error {
 	_, err := q.db.Exec(ctx, setAssetStatus, arg.Status, arg.ID)
+	return err
+}
+
+const setLogEntryStatus = `-- name: SetLogEntryStatus :exec
+UPDATE asset_log_entries SET status = $1, updated_at = now() WHERE id = $2 AND asset_id = $3
+`
+
+type SetLogEntryStatusParams struct {
+	Status  pgtype.Text `json:"status"`
+	ID      int64       `json:"id"`
+	AssetID int64       `json:"asset_id"`
+}
+
+func (q *Queries) SetLogEntryStatus(ctx context.Context, arg SetLogEntryStatusParams) error {
+	_, err := q.db.Exec(ctx, setLogEntryStatus, arg.Status, arg.ID, arg.AssetID)
+	return err
+}
+
+const setLogPhotoCaption = `-- name: SetLogPhotoCaption :execrows
+UPDATE asset_log_photos SET caption = $1 WHERE id = $2 AND entry_id = $3
+`
+
+type SetLogPhotoCaptionParams struct {
+	Caption string `json:"caption"`
+	ID      int64  `json:"id"`
+	EntryID int64  `json:"entry_id"`
+}
+
+func (q *Queries) SetLogPhotoCaption(ctx context.Context, arg SetLogPhotoCaptionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setLogPhotoCaption, arg.Caption, arg.ID, arg.EntryID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setStockMovementDelta = `-- name: SetStockMovementDelta :exec
+UPDATE stock_movements SET delta = $1 WHERE id = $2
+`
+
+type SetStockMovementDeltaParams struct {
+	Delta int32 `json:"delta"`
+	ID    int64 `json:"id"`
+}
+
+func (q *Queries) SetStockMovementDelta(ctx context.Context, arg SetStockMovementDeltaParams) error {
+	_, err := q.db.Exec(ctx, setStockMovementDelta, arg.Delta, arg.ID)
 	return err
 }
 

@@ -104,8 +104,8 @@ UPDATE assets SET updated_at = now() WHERE id = $1;
 -- ---- stock ---------------------------------------------------------------------
 
 -- name: AddStockMovement :one
-INSERT INTO stock_movements (asset_id, delta, reason, device_id, created_by)
-VALUES (@asset_id, @delta, @reason, sqlc.narg(device_id), @created_by)
+INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, created_by)
+VALUES (@asset_id, @delta, @reason, sqlc.narg(device_id), sqlc.narg(log_entry_id), @created_by)
 RETURNING *;
 
 -- name: ApplyStockDelta :one
@@ -240,3 +240,62 @@ DELETE FROM asset_documents WHERE id = @id AND asset_id = @asset_id RETURNING fi
 -- name: ListAllAssetDocumentKeys :many
 -- Files to remove after an asset is deleted.
 SELECT file_key::text FROM asset_documents WHERE asset_id = $1 AND file_key IS NOT NULL;
+
+-- name: GetWorkshopPartForUpdate :one
+-- A part of the workshop, locked while its stock changes.
+SELECT * FROM assets WHERE id = @id AND workshop_id = @workshop_id AND kind = 'part' FOR UPDATE;
+
+-- name: ListLogEntryParts :many
+-- The parts used in these logbook entries (one line per part), with each
+-- part's stock now.
+SELECT m.log_entry_id::bigint AS log_entry_id, m.asset_id AS part_id, a.name AS part_name,
+       sum(-m.delta)::int AS quantity, coalesce(a.quantity, 0)::int AS stock
+FROM stock_movements m
+JOIN assets a ON a.id = m.asset_id
+WHERE m.log_entry_id = ANY(@ids::bigint[])
+GROUP BY m.log_entry_id, m.asset_id, a.name, a.quantity
+ORDER BY m.log_entry_id, min(m.id);
+
+-- ---- logbook photos -------------------------------------------------------------------
+
+-- name: ListLogEntryPhotos :many
+SELECT * FROM asset_log_photos WHERE entry_id = ANY(@ids::bigint[]) ORDER BY entry_id, id;
+
+-- name: CountLogEntryPhotos :one
+SELECT count(*)::int FROM asset_log_photos WHERE entry_id = $1;
+
+-- name: AddLogEntryPhoto :one
+INSERT INTO asset_log_photos (entry_id, asset_id, key, thumb_key, width, height, caption, created_by)
+VALUES (@entry_id, @asset_id, @key, @thumb_key, @width, @height, @caption, @created_by)
+RETURNING *;
+
+-- name: DeleteLogEntryPhoto :one
+DELETE FROM asset_log_photos WHERE id = @id AND entry_id = @entry_id RETURNING key, thumb_key;
+
+-- name: ListLogPhotoKeysOfEntry :many
+SELECT key, thumb_key FROM asset_log_photos WHERE entry_id = $1;
+
+-- name: ListLogPhotoKeysOfAsset :many
+SELECT key, thumb_key FROM asset_log_photos WHERE asset_id = $1;
+
+-- name: SetLogPhotoCaption :execrows
+UPDATE asset_log_photos SET caption = @caption WHERE id = @id AND entry_id = @entry_id;
+
+-- name: ListLogEntryMovements :many
+-- An entry's stock movements, to change the parts it used.
+SELECT id, asset_id, (-delta)::int AS quantity FROM stock_movements WHERE log_entry_id = $1 ORDER BY id;
+
+-- name: SetStockMovementDelta :exec
+UPDATE stock_movements SET delta = @delta WHERE id = @id;
+
+-- name: DeleteStockMovement :exec
+DELETE FROM stock_movements WHERE id = $1;
+
+-- name: SetLogEntryStatus :exec
+UPDATE asset_log_entries SET status = sqlc.narg(status), updated_at = now() WHERE id = @id AND asset_id = @asset_id;
+
+-- name: LatestLogStatus :one
+-- The repair status the logbook last recorded for a device.
+SELECT status::text FROM asset_log_entries
+WHERE asset_id = $1 AND status IS NOT NULL
+ORDER BY created_at DESC, id DESC LIMIT 1;
