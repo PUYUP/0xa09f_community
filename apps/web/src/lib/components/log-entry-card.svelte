@@ -1,0 +1,60 @@
+<!--
+  A logbook entry on the workshop's Logbook: the item it is about (photo,
+  name, kind), when and by whom, the status it set, the text (links active),
+  parts and tools used, and its photos. Read here; written and changed on the
+  item's page ("Open" goes to the entry there).
+-->
+<script lang="ts">
+	import * as Icon from '#lib/icons.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import LinkedText from '#lib/components/linked-text.svelte';
+	import EntryPhotos from '#lib/components/entry-photos.svelte';
+	import { kindOf, statusLabel } from '#lib/assets.js';
+	import type { WorkshopLogbookEntry } from '#lib/server/api.js';
+
+	let { entry: e, slug }: { entry: WorkshopLogbookEntry; slug: string } = $props();
+	const kind = $derived(kindOf(e.asset_kind));
+	const item = $derived(`/workshops/${slug}/inventory/${e.asset_id}`);
+	const when = (iso: string) =>
+		new Date(iso).toLocaleString('en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+</script>
+
+<article class="space-y-2 rounded-lg border p-3 sm:p-4">
+	<header class="flex items-center gap-3">
+		<a href={item} class="bg-muted text-muted-foreground flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border" tabindex="-1" aria-hidden="true">
+			{#if e.cover_thumb_url}<img src={e.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-6" />{/if}
+		</a>
+		<div class="min-w-0 flex-1">
+			<a href={item} class="block truncate text-base font-semibold hover:underline">{e.asset_name}</a>
+			<p class="text-muted-foreground truncate text-sm"><time datetime={e.created_at}>{when(e.created_at)}</time>{#if e.by}{' '}· {e.by}{/if}</p>
+		</div>
+		<a href={`${item}?log_from=${e.id}#log-entry-${e.id}`} class="text-muted-foreground hover:text-foreground inline-flex h-9 shrink-0 items-center gap-1 rounded-md px-2 text-sm font-medium hover:bg-muted">
+			<Icon.Next class="size-4" aria-hidden="true" />Open
+		</a>
+	</header>
+	{#if e.status}<Badge variant="secondary">Status: {statusLabel(e.status)}</Badge>{/if}
+	{#if e.body}<p class="text-base break-words whitespace-pre-line"><LinkedText text={e.body} /></p>{/if}
+	{#if e.parts?.length || e.tools?.length}
+		<div class="grid gap-2 sm:grid-cols-2">
+			{#if e.parts?.length}
+				<div class="bg-muted/40 rounded-md border px-3 py-2">
+					<p class="text-muted-foreground flex items-center gap-1.5 text-xs font-medium"><Icon.Part class="size-3.5" aria-hidden="true" />Parts used</p>
+					<ul class="mt-1 space-y-1 text-sm">
+						{#each e.parts as p (p.part_id)}
+							<li class="flex items-baseline gap-2"><span class="w-9 shrink-0 text-right font-semibold tabular-nums">{p.quantity}×</span><a href={`/workshops/${slug}/inventory/${p.part_id}`} class="min-w-0 break-words underline">{p.part_name}</a></li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+			{#if e.tools?.length}
+				<div class="bg-muted/40 rounded-md border px-3 py-2">
+					<p class="text-muted-foreground flex items-center gap-1.5 text-xs font-medium"><Icon.Tool class="size-3.5" aria-hidden="true" />Tools used</p>
+					<ul class="mt-1 space-y-1 text-sm">
+						{#each e.tools as t (t.tool_id)}<li><a href={`/workshops/${slug}/inventory/${t.tool_id}?tab=used`} class="break-words underline">{t.tool_name}</a></li>{/each}
+					</ul>
+				</div>
+			{/if}
+		</div>
+	{/if}
+	{#if e.photos?.length}<EntryPhotos photos={e.photos} label={e.asset_name} />{/if}
+</article>

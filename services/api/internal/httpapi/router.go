@@ -59,6 +59,7 @@ func (s *Server) Router() *gin.Engine {
 	v1.GET("/workshops/:slug/assets", s.listWorkshopAssets)
 	v1.GET("/assets/:id", s.getAsset)
 	v1.GET("/workshops/:slug/log", s.listWorkshopLog)
+	v1.GET("/workshops/:slug/logbook", s.listWorkshopLogbook)
 	v1.GET("/assets/:id/log", s.listAssetLog)
 	v1.GET("/assets/:id/log/photos", s.listAssetLogPhotos)
 	v1.GET("/assets/:id/stock", s.listAssetStock)

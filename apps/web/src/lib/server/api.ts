@@ -251,6 +251,15 @@ export type ToolUse = {
 	asset_kind: string;
 };
 
+/** An entry of the workshop's logbook, with the item it is about. */
+export type WorkshopLogbookEntry = LogEntry & {
+	asset_id: number;
+	asset_kind: string;
+	asset_name: string;
+	asset_status?: string;
+	cover_thumb_url: string | null;
+};
+
 export type DeviceOwner = { name: string; address: string; contact: string };
 
 /** A workshop inventory entry: a device, a tool or a part. */

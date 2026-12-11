@@ -46,6 +46,7 @@ WHERE a.workshop_id = @workshop_id
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
   AND (@status::text = '' OR a.status = @status::text)
+  AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done'))
   AND (NOT @attention::boolean OR EXISTS (
       SELECT 1 FROM asset_units u WHERE u.asset_id = a.id
         AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair')))
@@ -373,3 +374,31 @@ LIMIT @max_rows;
 
 -- name: CountToolUses :one
 SELECT count(*)::int FROM asset_log_tools WHERE tool_id = $1;
+
+-- ---- the workshop's logbook (all its devices and tools) -----------------------------------------
+
+-- name: ListWorkshopLogPage :many
+-- Logbook entries of a workshop's devices and tools, newest first, with
+-- their item; open_only keeps devices not done yet, with_photos entries
+-- that have photos. `before`: the last entry already shown.
+SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
+       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle,
+       a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, coalesce(a.status, '')::text AS asset_status,
+       coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key
+FROM asset_log_entries e
+JOIN assets a ON a.id = e.asset_id
+LEFT JOIN profiles p ON p.user_id = e.created_by
+WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool')
+  AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done'))
+  AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
+  AND (@before::bigint = 0 OR (e.created_at, e.id) < (
+      SELECT b.created_at, b.id FROM asset_log_entries b JOIN assets ba ON ba.id = b.asset_id
+      WHERE b.id = @before AND ba.workshop_id = @workshop_id))
+ORDER BY e.created_at DESC, e.id DESC
+LIMIT @max_rows;
+
+-- name: CountWorkshopLog :one
+SELECT count(*)::int FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
+WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool')
+  AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done'))
+  AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id));

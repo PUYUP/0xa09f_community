@@ -402,6 +402,7 @@ type assetListQuery struct {
 	Q         string `form:"q"`         // search words
 	Status    string `form:"status"`    // devices: one repair status
 	Attention bool   `form:"attention"` // tools: only those with a unit needing attention
+	Open      bool   `form:"open"`      // devices not done yet (on the bench)
 }
 
 // searchWords splits a search into at most 8 words, each escaped for LIKE.
@@ -450,7 +451,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	}
 	rows, err := s.q.ListWorkshopAssets(ctx, store.ListWorkshopAssetsParams{
 		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, IncludeParts: members,
-		Words: words, Status: in.Status, Attention: in.Attention,
+		Words: words, Status: in.Status, Attention: in.Attention, OpenOnly: in.Open,
 		MaxRows: assetsPerPage, SkipRows: (in.Page - 1) * assetsPerPage,
 	})
 	if err != nil {
@@ -468,7 +469,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 			total += k.N
 		}
 	}
-	if in.Status != "" || in.Attention { // narrower than a kind: the list counts itself
+	if in.Status != "" || in.Attention || in.Open { // narrower than a kind: the list counts itself
 		total = 0
 		if len(rows) > 0 {
 			total = rows[0].TotalRows

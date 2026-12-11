@@ -21,6 +21,7 @@
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
 	import LinkedText from '#lib/components/linked-text.svelte';
+	import LogEntryForm from '#lib/components/log-entry-form.svelte';
 	import { loadMore } from '#lib/load-more.js';
 	import { untrack } from 'svelte';
 	import { kindOf, statusLabel, STATUSES } from '#lib/assets.js';
@@ -73,9 +74,6 @@
 			})
 			.catch(() => {});
 	});
-	let picked = $state<PickedPart[]>([]); // parts used in the entry being written
-	let pickedTools = $state<PickedTool[]>([]); // its tools
-	let newUploads = $state<LogUpload[]>([]); // its photos
 	// Photos being added to entries that are being edited, per entry.
 	let editUploads = $state<Record<number, LogUpload[]>>({});
 	// Parts of entries being edited, per entry: start from what the entry
@@ -294,75 +292,7 @@
 	</h3>
 
 	{#if a.can_edit}
-		<form
-			method="POST"
-			action="?/addLog"
-			use:enhance={() => {
-				adding = true;
-				return async ({ result, update }) => {
-					await update({ reset: result.type === 'success' });
-					adding = false;
-					if (result.type === 'success') {
-						picked = [];
-						pickedTools = [];
-						newUploads = [];
-					}
-				};
-			}}
-			class="bg-muted/40 space-y-3 rounded-lg border p-4"
-		>
-			{#if form?.logError && !form?.logId}<Alert variant="destructive"><AlertDescription>{form.logError}</AlertDescription></Alert>{/if}
-			<div class="space-y-1.5">
-				<Label for="log-body" class="text-base">What did you do or find?</Label>
-				<textarea
-					id="log-body"
-					name="body"
-					rows="2"
-					maxlength="5000"
-					placeholder={a.kind === 'device' ? 'Replaced C12 and C13. Hum gone, FM still weak.' : 'Calibrated against the reference. Within spec.'}
-					oninput={(ev) => grow(ev.currentTarget)}
-					class={textareaClass}
-				></textarea>
-			</div>
-			<!-- Parts used and the repair status side by side (half each); the
-			     picked parts below, full width. -->
-			<!-- Devices: half each; tools have no status, so the parts take the whole row. -->
-<div class="grid items-end gap-3 {a.kind === 'device' ? 'grid-cols-2' : 'grid-cols-1'}">
-				{#if a.workshop}
-					<div class="min-w-0 space-y-1.5">
-						<Label for="parts-select" class="block text-base leading-snug" optional>Parts used</Label>
-						<PartsPicker slug={a.workshop.slug} bind:picked />
-					</div>
-				{/if}
-				{#if a.kind === 'device'}
-					<div class="min-w-0 space-y-1.5">
-						<Label for="log-status" class="block text-base leading-snug">Repair status</Label>
-						<select id="log-status" name="status" class="border-input bg-background h-11 w-full rounded-md border px-3 text-base">
-							{#each STATUSES as st (st.value)}<option value={st.value} selected={a.status === st.value}>{st.label}</option>{/each}
-						</select>
-					</div>
-				{/if}
-			</div>
-			<noscript><p class="text-muted-foreground text-sm">Selecting parts here needs JavaScript; you can also use them from the part's own page.</p></noscript>
-			<PickedParts bind:picked />
-			<!-- Tools used: each tool keeps the list of jobs it was used on. -->
-			{#if a.workshop}
-				<div class="space-y-1.5 pt-3">
-					<Label for="tools-select" class="block text-base leading-snug" optional>Tools used</Label>
-					<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={pickedTools} />
-					<PickedTools bind:picked={pickedTools} />
-				</div>
-			{/if}
-			<!-- Photos last; a little more room before Tools and Photos (each has its label). -->
-			<div class="space-y-1.5 pt-3">
-				<p class="text-base font-medium">Photos <span class="text-muted-foreground font-normal">(optional)</span></p>
-				<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={newUploads} />
-			</div>
-			<p class="text-muted-foreground flex items-start gap-1.5 text-sm"><Icon.Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />Anyone who can see this {kindName} can read its logbook.</p>
-			<Button type="submit" class="h-11 w-full text-base sm:w-auto" disabled={adding || uploading(newUploads)} aria-live="polite">
-				<Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> {adding ? 'Saving…' : uploading(newUploads) ? 'Uploading photos…' : 'Add to logbook'}
-			</Button>
-		</form>
+		<LogEntryForm asset={a} {form} />
 	{/if}
 
 	{#if older}

@@ -201,8 +201,17 @@ func (s *Server) logPage(c *gin.Context, ac assetCtx, before, from int64, size i
 		out = append(out, e)
 		ids = append(ids, r.ID)
 	}
+	if err := s.decorateLog(c, out, ids, ac.role.Valid()); err != nil {
+		return nil, false, err
+	}
+	return out, more, nil
+}
+
+// decorateLog adds to entries (whose ids are given, in order) their photos,
+// their tools and, for the workshop's people, the parts they used.
+func (s *Server) decorateLog(c *gin.Context, out []logEntryResponse, ids []int64, members bool) error {
 	if len(ids) == 0 {
-		return out, more, nil
+		return nil
 	}
 	at := make(map[int64]int, len(out))
 	for i, e := range out {
@@ -210,7 +219,7 @@ func (s *Server) logPage(c *gin.Context, ac assetCtx, before, from int64, size i
 	}
 	photos, err := s.q.ListLogEntryPhotos(c.Request.Context(), ids)
 	if err != nil {
-		return nil, false, err
+		return err
 	}
 	for _, p := range photos {
 		if i, ok := at[p.EntryID]; ok {
@@ -219,17 +228,17 @@ func (s *Server) logPage(c *gin.Context, ac assetCtx, before, from int64, size i
 	}
 	tools, err := s.q.ListLogEntryTools(c.Request.Context(), ids)
 	if err != nil {
-		return nil, false, err
+		return err
 	}
 	for _, t := range tools {
 		if i, ok := at[t.EntryID]; ok {
 			out[i].Tools = append(out[i].Tools, logTool{ToolID: t.ToolID, ToolName: t.ToolName})
 		}
 	}
-	if ac.role.Valid() { // parts are members only
+	if members { // parts are members only
 		parts, err := s.q.ListLogEntryParts(c.Request.Context(), ids)
 		if err != nil {
-			return nil, false, err
+			return err
 		}
 		for _, p := range parts {
 			if i, ok := at[p.LogEntryID]; ok {
@@ -237,7 +246,7 @@ func (s *Server) logPage(c *gin.Context, ac assetCtx, before, from int64, size i
 			}
 		}
 	}
-	return out, more, nil
+	return nil
 }
 
 func logEntryIDParam(c *gin.Context) (int64, bool) {
@@ -895,4 +904,77 @@ func (s *Server) setEntryParts(ctx context.Context, c *gin.Context, q *store.Que
 		}
 	}
 	return nil
+}
+
+// ---- the workshop's logbook ---------------------------------------------------------------
+
+// workshopLogEntry is an entry of the workshop's logbook, with its item.
+type workshopLogEntry struct {
+	logEntryResponse
+	AssetID       int64   `json:"asset_id"`
+	AssetKind     string  `json:"asset_kind"`
+	AssetName     string  `json:"asset_name"`
+	AssetStatus   string  `json:"asset_status,omitempty"`
+	CoverThumbURL *string `json:"cover_thumb_url"`
+}
+
+const workshopLogPageSize = 20
+
+// GET /v1/workshops/:slug/logbook?before=&open=1&photos=1: a page of all the
+// logbook entries of the workshop's devices and tools, newest first, with the
+// total. open: devices not done yet; photos: entries with photos. Entries are
+// read here and written (and changed) on their item.
+func (s *Server) listWorkshopLogbook(c *gin.Context) {
+	wc, ok := s.loadWorkshop(c)
+	if !ok {
+		return
+	}
+	q, ok := bindPage(c)
+	if !ok {
+		return
+	}
+	open, photos := c.Query("open") == "1", c.Query("photos") == "1"
+	ctx := c.Request.Context()
+	w := pgtype.Int8{Int64: wc.w.ID, Valid: true}
+	size := q.size(workshopLogPageSize)
+	rows, err := s.q.ListWorkshopLogPage(ctx, store.ListWorkshopLogPageParams{
+		WorkshopID: w, OpenOnly: open, WithPhotos: photos, Before: q.Before, MaxRows: size + 1,
+	})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	more := len(rows) > int(size)
+	if more {
+		rows = rows[:size]
+	}
+	total, err := s.q.CountWorkshopLog(ctx, store.CountWorkshopLogParams{WorkshopID: w, OpenOnly: open, WithPhotos: photos})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	entries := make([]logEntryResponse, 0, len(rows))
+	ids := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		e := logEntryResponse{ID: r.ID, Body: r.Body, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, By: byLabel(r.ByName, r.ByHandle)}
+		if r.Status.Valid {
+			e.Status = &r.Status.String
+		}
+		entries = append(entries, e)
+		ids = append(ids, r.ID)
+	}
+	if err := s.decorateLog(c, entries, ids, wc.role.Valid()); err != nil {
+		internalError(c, err)
+		return
+	}
+	out := make([]workshopLogEntry, 0, len(rows))
+	for i, r := range rows {
+		we := workshopLogEntry{logEntryResponse: entries[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetName: r.AssetName, AssetStatus: r.AssetStatus}
+		if r.CoverThumbKey != "" {
+			u := s.store.URL(r.CoverThumbKey)
+			we.CoverThumbURL = &u
+		}
+		out = append(out, we)
+	}
+	c.JSON(http.StatusOK, gin.H{"entries": out, "has_more": more, "total": total, "can_write": wc.role.Can(workshop.EditContent)})
 }

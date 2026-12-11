@@ -17,6 +17,7 @@
 	const tabs = $derived(
 		[
 			{ href: base, label: 'Feed', icon: Icon.Feed, show: true },
+			{ href: `${base}/logbook`, label: 'Logbook', icon: Icon.Logbook, show: true },
 			{ href: `${base}/inventory`, label: 'Inventory', icon: Icon.Inventory, show: true },
 			{ href: `${base}/members`, label: 'People', icon: Icon.People, count: w.member_count, show: !!w.my_role },
 			{

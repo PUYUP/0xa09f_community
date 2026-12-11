@@ -277,6 +277,23 @@ check("paging: a part's stock history comes 20 at a time, with its total", len(p
 st, r = member.api("GET", f"/v1/assets/{pp['id']}/stock?before={pr['stock'][-1]['id']}")
 check("paging: ...the older changes after it, down to the starting stock", len(r["stock"]) == 6 and r["stock"][-1]["reason"] == "Starting stock" and r["has_more"] is False, [m["reason"] for m in r.get("stock", [])])
 
+# --- the workshop's logbook: every device's and tool's entries ---------------------------------------
+WL = f"/v1/workshops/{slug}/logbook"
+st, e_tool = member.api("POST", f"/v1/assets/{scopes['id']}/log", {"body": "Calibrated the meter."})
+st, r = member.api("GET", WL)
+kinds = {x["asset_kind"] for x in r["entries"]}
+check("workshop logbook: entries of devices and tools together, newest first, with their item and the total",
+      st == 200 and r["entries"][0]["asset_name"] == "Fluke 87V" and kinds == {"device", "tool"} and r["total"] >= 2 and r["can_write"] is True, (st, kinds, r.get("total")))
+st, r = member.api("GET", WL + "?open=1")
+check("workshop logbook: Open jobs keeps devices not done", st == 200 and all(x["asset_kind"] == "device" and x.get("asset_status") != "done" for x in r["entries"]), [(x["asset_name"], x.get("asset_status")) for x in r["entries"]])
+st, r = member.api("GET", WL + "?photos=1")
+check("workshop logbook: With photos keeps entries with photos", st == 200 and all(x.get("photos") for x in r["entries"]), len(r.get("entries", [])))
+st, r = call("GET", API + WL)
+check("workshop logbook: visitors read it (public workshop), without parts and without writing", st == 200 and not r["can_write"] and not any("parts" in x for x in r["entries"]), (st, r.get("can_write")))
+st, r = member.api("GET", A + "?kind=device&open=true")
+check("on the bench: the devices not done yet", st == 200 and all(x["status"] != "done" for x in r["assets"]), [(x["name"], x["status"]) for x in r.get("assets", [])])
+member.api("DELETE", f"/v1/assets/{scopes['id']}/log/{e_tool['id']}")
+
 # --- device owner: personal data, for the workshop's people only ---------------------------------
 OWNER = {"name": "Ruth Calder", "address": "12 Mill Lane\nHebden Bridge", "contact": "+44 7700 900123"}
 st, r = member.api("PATCH", f"/v1/assets/{dev['id']}", {"owner": OWNER})
@@ -607,6 +624,15 @@ member.api("DELETE", f"/v1/assets/{pp['id']}")
 st, _, _ = anon.get("/sitemaps/items-99.xml")
 st2, _, _ = anon.get("/sitemaps/nothing-1.xml")
 check("web: sitemap files past the end, or of no kind, are not found", st == 404 and st2 == 404, (st, st2))
+st, _, html = anon.get(f"/workshops/{slug}/logbook")
+check("web: the workshop's Logbook is in the menu and readable by visitors, without New entry", st == 200 and "Logbook" in html and "New entry" not in html, st)
+st, _, html = mb.get(f"/workshops/{slug}/logbook?for={wdev['id']}")
+check("web: a member chooses an item and gets the entry form for it", st == 200 and "New entry: Braun T 1000" in html and 'name="asset_id"' in html, st)
+st, loc, _ = mb.post(f"/workshops/{slug}/logbook?/addLog", asset_id=str(wdev["id"]), body="Written from the workshop logbook.", status="")
+st2, _, html = mb.get(f"/workshops/{slug}/logbook")
+check("web: an entry written there (no JavaScript) lands on the item and back on the logbook", st == 303 and loc.endswith("/logbook") and "Written from the workshop logbook." in html, (st, loc))
+st, _, html = anon.get(f"/workshops/{slug}/logbook?for={wdev['id']}")
+check("web: visitors never get the entry form", "New entry:" not in html, st)
 st, _, _, locs = sitemap_locs(anon)
 check("web: public devices are in the sitemap, parts are not", any(l.endswith(f"{INV}/{wdev['id']}") for l in locs) and not any(l.endswith(f"{INV}/{wpart['id']}") for l in locs), st)
 

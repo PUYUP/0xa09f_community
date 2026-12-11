@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { api, tryApi, type LogEntry, type LogPhoto, type PartUsed, type StockMovement, type ToolUse } from '#lib/server/api.js';
 import { loadAsset } from '#lib/server/asset-load.js';
 import { flash } from '#lib/server/flash.js';
+import { logEntryBody } from '#lib/server/log-form.js';
 import type { Actions, PageServerLoad } from './$types';
 
 // The detail has the first page of each long list. A link to an older page
@@ -104,18 +105,7 @@ export const actions: Actions = {
 
 	// Devices and tools: the logbook.
 	addLog: async ({ request, locals, params, cookies }) => {
-		const data = await request.formData();
-		// Parts used: repeated part_id / part_qty fields, one pair per part.
-		const qty = data.getAll('part_qty').map(Number);
-		const parts = data
-			.getAll('part_id')
-			.map((id, i) => ({ part_id: Number(id), quantity: qty[i] }))
-			.filter((p) => Number.isInteger(p.part_id) && p.part_id > 0);
-		// Photos: photo_key / photo_caption pairs, in order.
-		const photo_keys = data.getAll('photo_key').map(String);
-		const photo_captions = data.getAll('photo_caption').map(String);
-		const tool_ids = data.getAll('tool_id').map(Number).filter((n) => Number.isInteger(n) && n > 0);
-		const body = { body: String(data.get('body') ?? '').trim(), status: String(data.get('status') ?? ''), parts, photo_keys, photo_captions, tool_ids };
+		const body = logEntryBody(await request.formData());
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/log`, { method: 'POST', body }));
 		if (!r.ok) return fail(r.status, { logError: r.message, logId: 0 });
 		flash(cookies, 'Added to the logbook.');

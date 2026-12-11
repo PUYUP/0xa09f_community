@@ -449,6 +449,26 @@ func (q *Queries) CountWorkshopAssets(ctx context.Context, arg CountWorkshopAsse
 	return items, nil
 }
 
+const countWorkshopLog = `-- name: CountWorkshopLog :one
+SELECT count(*)::int FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
+WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool')
+  AND (NOT $2::boolean OR (a.kind = 'device' AND a.status <> 'done'))
+  AND (NOT $3::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
+`
+
+type CountWorkshopLogParams struct {
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	OpenOnly   bool        `json:"open_only"`
+	WithPhotos bool        `json:"with_photos"`
+}
+
+func (q *Queries) CountWorkshopLog(ctx context.Context, arg CountWorkshopLogParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countWorkshopLog, arg.WorkshopID, arg.OpenOnly, arg.WithPhotos)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createAsset = `-- name: CreateAsset :one
 INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, status, quantity,
                     owner_name, owner_address, owner_contact, created_by)
@@ -1540,11 +1560,12 @@ WHERE a.workshop_id = $1
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
   AND ($5::text = '' OR a.status = $5::text)
-  AND (NOT $6::boolean OR EXISTS (
+  AND (NOT $6::boolean OR (a.kind = 'device' AND a.status <> 'done'))
+  AND (NOT $7::boolean OR EXISTS (
       SELECT 1 FROM asset_units u WHERE u.asset_id = a.id
         AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair')))
 ORDER BY a.updated_at DESC, a.id DESC
-LIMIT $8 OFFSET $7
+LIMIT $9 OFFSET $8
 `
 
 type ListWorkshopAssetsParams struct {
@@ -1553,6 +1574,7 @@ type ListWorkshopAssetsParams struct {
 	IncludeParts bool        `json:"include_parts"`
 	Words        []string    `json:"words"`
 	Status       string      `json:"status"`
+	OpenOnly     bool        `json:"open_only"`
 	Attention    bool        `json:"attention"`
 	SkipRows     int32       `json:"skip_rows"`
 	MaxRows      int32       `json:"max_rows"`
@@ -1595,6 +1617,7 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 		arg.IncludeParts,
 		arg.Words,
 		arg.Status,
+		arg.OpenOnly,
 		arg.Attention,
 		arg.SkipRows,
 		arg.MaxRows,
@@ -1692,6 +1715,93 @@ func (q *Queries) ListWorkshopLog(ctx context.Context, arg ListWorkshopLogParams
 			&i.CoverThumbKey,
 			&i.ByName,
 			&i.ByHandle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkshopLogPage = `-- name: ListWorkshopLogPage :many
+
+SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
+       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle,
+       a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, coalesce(a.status, '')::text AS asset_status,
+       coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key
+FROM asset_log_entries e
+JOIN assets a ON a.id = e.asset_id
+LEFT JOIN profiles p ON p.user_id = e.created_by
+WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool')
+  AND (NOT $2::boolean OR (a.kind = 'device' AND a.status <> 'done'))
+  AND (NOT $3::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
+  AND ($4::bigint = 0 OR (e.created_at, e.id) < (
+      SELECT b.created_at, b.id FROM asset_log_entries b JOIN assets ba ON ba.id = b.asset_id
+      WHERE b.id = $4 AND ba.workshop_id = $1))
+ORDER BY e.created_at DESC, e.id DESC
+LIMIT $5
+`
+
+type ListWorkshopLogPageParams struct {
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	OpenOnly   bool        `json:"open_only"`
+	WithPhotos bool        `json:"with_photos"`
+	Before     int64       `json:"before"`
+	MaxRows    int32       `json:"max_rows"`
+}
+
+type ListWorkshopLogPageRow struct {
+	ID            int64       `json:"id"`
+	Body          string      `json:"body"`
+	Status        pgtype.Text `json:"status"`
+	CreatedBy     pgtype.Int8 `json:"created_by"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+	ByName        string      `json:"by_name"`
+	ByHandle      string      `json:"by_handle"`
+	AssetID       int64       `json:"asset_id"`
+	AssetKind     string      `json:"asset_kind"`
+	AssetName     string      `json:"asset_name"`
+	AssetStatus   string      `json:"asset_status"`
+	CoverThumbKey string      `json:"cover_thumb_key"`
+}
+
+// ---- the workshop's logbook (all its devices and tools) -----------------------------------------
+// Logbook entries of a workshop's devices and tools, newest first, with
+// their item; open_only keeps devices not done yet, with_photos entries
+// that have photos. `before`: the last entry already shown.
+func (q *Queries) ListWorkshopLogPage(ctx context.Context, arg ListWorkshopLogPageParams) ([]ListWorkshopLogPageRow, error) {
+	rows, err := q.db.Query(ctx, listWorkshopLogPage,
+		arg.WorkshopID,
+		arg.OpenOnly,
+		arg.WithPhotos,
+		arg.Before,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkshopLogPageRow{}
+	for rows.Next() {
+		var i ListWorkshopLogPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Body,
+			&i.Status,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ByName,
+			&i.ByHandle,
+			&i.AssetID,
+			&i.AssetKind,
+			&i.AssetName,
+			&i.AssetStatus,
+			&i.CoverThumbKey,
 		); err != nil {
 			return nil, err
 		}
