@@ -11,10 +11,32 @@
 	import logo from '#lib/assets/logo.svg';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
+	import { isTheme, type Theme } from '#lib/theme.js';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 	let nudgeHidden = $state(false);
+
+	// Light / Dark / System. The server already rendered <html class> from the
+	// cookie; with JavaScript the switch is instant and the form only stores it.
+	let theme = $state<Theme>('system');
+	$effect.pre(() => {
+		theme = data.theme;
+	});
+	const THEME_OPTIONS = [
+		{ value: 'light', label: 'Light', icon: Icon.ThemeLight },
+		{ value: 'dark', label: 'Dark', icon: Icon.ThemeDark },
+		{ value: 'system', label: 'System', icon: Icon.ThemeSystem }
+	] as const;
+	const chooseTheme = ({ formData }: { formData: FormData }) => {
+		const next = formData.get('theme');
+		if (isTheme(next)) {
+			theme = next;
+			document.documentElement.classList.remove('light', 'dark', 'system');
+			document.documentElement.classList.add(next);
+		}
+		return async () => {}; // stay on the page: nothing else changes
+	};
 
 	// Success messages from form actions. With JavaScript they appear as a
 	// toast; before hydration (or without JS) the same text is a banner.
@@ -32,6 +54,7 @@
 
 <!-- Big, centred, below the header and slow: people should not miss that something worked. -->
 <Toaster
+	{theme}
 	position="top-center"
 	richColors
 	closeButton
@@ -60,7 +83,7 @@
 						<Icon.Bell class="size-6" aria-hidden="true" />
 						{#if unread}
 							<span
-								class="bg-destructive absolute -top-0.5 -right-0.5 min-w-6 rounded-full px-1.5 text-center text-sm leading-6 font-bold text-white"
+								class="bg-badge absolute -top-0.5 -right-0.5 min-w-6 rounded-full px-1.5 text-center text-sm leading-6 font-bold text-white"
 								aria-hidden="true">{unread > 99 ? '99+' : unread}</span
 							>
 						{/if}
@@ -161,9 +184,29 @@
 	</main>
 
 	<footer class="text-muted-foreground mx-auto mt-12 w-full max-w-5xl border-t px-4 py-6 text-base">
-		<nav class="flex flex-wrap gap-x-6 gap-y-2" aria-label="Site">
-			<span>© a09f</span>
-			<a href="/terms" class="hover:text-foreground inline-flex items-center gap-1.5 underline"><Icon.Terms class="size-4" aria-hidden="true" />Terms</a>
-		</nav>
+		<div class="flex flex-wrap items-center justify-between gap-4">
+			<nav class="flex flex-wrap gap-x-6 gap-y-2" aria-label="Site">
+				<span>© a09f</span>
+				<a href="/terms" class="hover:text-foreground inline-flex items-center gap-1.5 underline"><Icon.Terms class="size-4" aria-hidden="true" />Terms</a>
+			</nav>
+			<form method="POST" action="/theme" use:enhance={chooseTheme} class="flex items-center gap-2">
+				<input type="hidden" name="back" value={page.url.pathname + page.url.search} />
+				<div class="bg-muted inline-flex rounded-lg p-1" role="group" aria-label="Theme">
+					{#each THEME_OPTIONS as opt (opt.value)}
+						<button
+							type="submit"
+							name="theme"
+							value={opt.value}
+							aria-pressed={theme === opt.value}
+							class="inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors {theme === opt.value
+								? 'bg-background text-foreground shadow-sm'
+								: 'text-muted-foreground hover:text-foreground'}"
+						>
+							<opt.icon class="size-4" aria-hidden="true" />{opt.label}
+						</button>
+					{/each}
+				</div>
+			</form>
+		</div>
 	</footer>
 </div>

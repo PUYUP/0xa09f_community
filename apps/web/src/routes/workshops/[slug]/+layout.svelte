@@ -77,7 +77,7 @@
 						<tab.icon class="size-5" aria-hidden="true" />
 						{#if 'badge' in tab && tab.badge}
 							<span
-								class="bg-destructive absolute -top-2 -right-2.5 min-w-4.5 rounded-full px-1 text-center text-[11px] leading-4.5 font-bold text-white"
+								class="bg-badge absolute -top-2 -right-2.5 min-w-4.5 rounded-full px-1 text-center text-[11px] leading-4.5 font-bold text-white"
 								aria-hidden="true">{tab.badge > 99 ? '99+' : tab.badge}</span
 							>
 						{/if}

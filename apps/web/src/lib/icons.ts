@@ -52,3 +52,6 @@ export { default as Previous } from '@lucide/svelte/icons/chevron-left';
 export { default as Next } from '@lucide/svelte/icons/chevron-right';
 export { default as Search } from '@lucide/svelte/icons/search';
 export { default as ClearSearch } from '@lucide/svelte/icons/search-x';
+export { default as ThemeLight } from '@lucide/svelte/icons/sun';
+export { default as ThemeDark } from '@lucide/svelte/icons/moon';
+export { default as ThemeSystem } from '@lucide/svelte/icons/monitor';

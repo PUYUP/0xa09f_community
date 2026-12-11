@@ -14,8 +14,9 @@
 		src?: string | null;
 	} = $props();
 
-	// The four colours of the a09f logo.
-	const PALETTE = ['#00A3B4', '#163A70', '#28A745', '#C81E2B'];
+	// The four colours of the a09f logo, teal and green a shade deeper so the
+	// white initials pass WCAG AA (4.5:1) in light and dark mode.
+	const PALETTE = ['#007C89', '#163A70', '#1E7E34', '#C81E2B'];
 
 	const SIZES = {
 		sm: 'size-10 text-base rounded-lg',

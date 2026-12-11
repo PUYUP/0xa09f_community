@@ -4,6 +4,8 @@ declare global {
 		interface Locals {
 			/** Valid (or freshly refreshed) access token for calls to the Go API. */
 			accessToken?: string;
+			/** From the a09f_theme cookie; "system" follows the device. */
+			theme: import('#lib/theme.js').Theme;
 		}
 		// interface Error {}
 		// interface PageData {}
