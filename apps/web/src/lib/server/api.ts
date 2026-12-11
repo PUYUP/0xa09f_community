@@ -183,6 +183,7 @@ export type AssetUnit = {
 };
 
 export type StockMovement = {
+	id: number;
 	delta: number;
 	reason: string;
 	created_at: string;
@@ -193,10 +194,19 @@ export type StockMovement = {
 };
 
 /** Parts used on a device (members only). */
-export type PartUsed = { part_id: number; part_name: string; quantity: number; reason: string; created_at: string; by: string };
+export type PartUsed = { id: number; part_id: number; part_name: string; quantity: number; reason: string; created_at: string; by: string };
 
-/** A device to pick when using parts. */
-export type DeviceChoice = { id: number; name: string; status: string };
+/** A logbook photo with its entry (the Photos tab lists them all). */
+export type LogPhoto = {
+	id: number;
+	url: string;
+	thumb_url: string;
+	width: number;
+	height: number;
+	caption: string;
+	entry_id: number;
+	entry_created_at: string;
+};
 
 export type LogEntry = {
 	id: number;
@@ -256,8 +266,17 @@ export type Asset = {
 	log?: LogEntry[];
 	/** devices, members only: the parts used on it */
 	parts_used?: PartUsed[];
-	/** parts, for those who may use them: devices to pick */
-	device_choices?: DeviceChoice[];
+	/** The long lists come a page at a time: the first page above, then these. */
+	log_total?: number;
+	log_has_more?: boolean;
+	log_photos?: LogPhoto[];
+	log_photo_total?: number;
+	log_photos_has_more?: boolean;
+	stock_total?: number;
+	stock_has_more?: boolean;
+	parts_used_uses?: number;
+	parts_used_pieces?: number;
+	parts_used_has_more?: boolean;
 	/** the workshop's people only */
 	documents?: AssetDocument[];
 	created_at: string;

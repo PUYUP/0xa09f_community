@@ -26,12 +26,17 @@ function ago(iso: string) {
 export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.accessToken) redirect(303, '/login');
 	const filter = url.searchParams.get('filter') === 'all' ? 'all' : 'unread';
-	const r = await api<{ notifications: NotificationItem[]; unread_count: number }>(
+	// A page at a time: ?before=<id> shows the ones older than it.
+	const b = url.searchParams.get('before') ?? '';
+	const before = /^\d{1,18}$/.test(b) ? b : '';
+	const r = await api<{ notifications: NotificationItem[]; unread_count: number; next_before?: number }>(
 		locals,
-		`/v1/notifications?filter=${filter}`
+		`/v1/notifications?filter=${filter}${before ? `&before=${before}` : ''}`
 	);
 	return {
 		filter,
+		before,
+		nextBefore: r.next_before ?? 0,
 		notifications: r.notifications.map((n) => ({ ...n, ago: ago(n.created_at) })),
 		unreadCount: r.unread_count
 	};

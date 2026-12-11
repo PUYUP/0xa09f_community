@@ -25,7 +25,5 @@
 	)}
 	{...restProps}
 >
-	{@render children?.()}
-	{#if required}<span class="text-destructive -ml-1.5 font-semibold" aria-hidden="true">*</span>{/if}
-	{#if optional}<span class="text-muted-foreground font-normal">(optional)</span>{/if}
+	{@render children?.()}{#if required}<span class="text-destructive -ml-1.5 font-semibold" aria-hidden="true">*</span>{/if}{#if optional}{' '}<span class="text-muted-foreground font-normal">(optional)</span>{/if}
 </LabelPrimitive.Root>

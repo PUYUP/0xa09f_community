@@ -8,8 +8,9 @@
 	import * as Icon from '#lib/icons.js';
 	import 'photoswipe/style.css';
 
-	type Photo = { id: number; url: string; thumb_url: string; width: number; height: number; caption: string };
-	let { photos, label }: { photos: Photo[]; label: string } = $props();
+	type Photo = { id: number; url: string; thumb_url: string; width: number; height: number; caption: string; link?: { href: string; label: string } };
+	// wide: a bigger grid (all of an item's logbook photos), each with a link to its entry.
+	let { photos, label, wide = false }: { photos: Photo[]; label: string; wide?: boolean } = $props();
 	let list: HTMLElement | undefined = $state();
 
 	onMount(() => {
@@ -19,7 +20,7 @@
 			if (cancelled || !list) return;
 			lightbox = new PhotoSwipeLightbox({
 				gallery: list,
-				children: 'a',
+				children: 'a[data-pswp-width]', // the photos, not the links to their entries
 				pswpModule: () => import('photoswipe'),
 				bgOpacity: 0.94,
 				closeTitle: 'Close (Esc)',
@@ -53,7 +54,7 @@
 	});
 </script>
 
-<ul bind:this={list} class="mt-2 grid max-w-md grid-cols-4 gap-2" aria-label={`Photos: ${label}`}>
+<ul bind:this={list} class="mt-2 grid gap-2 {wide ? 'grid-cols-3 gap-3 sm:grid-cols-4' : 'max-w-md grid-cols-4'}" aria-label={`Photos: ${label}`}>
 	{#each photos as p, i (p.id)}
 		<li>
 			<figure class="space-y-1">
@@ -70,6 +71,7 @@
 					<span class="absolute right-1 bottom-1 grid size-5 place-items-center rounded bg-black/60 text-white" aria-hidden="true"><Icon.Enlarge class="size-3" /></span>
 				</a>
 				{#if p.caption}<figcaption class="text-muted-foreground line-clamp-2 text-xs break-words">{p.caption}</figcaption>{/if}
+				{#if p.link}<a href={p.link.href} class="text-xs underline">{p.link.label}</a>{/if}
 			</figure>
 		</li>
 	{/each}

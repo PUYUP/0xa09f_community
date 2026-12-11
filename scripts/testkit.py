@@ -192,3 +192,20 @@ def fetch(url):
 def gone(url):
     """True when the file no longer exists at the origin (asks past a CDN cache)."""
     return fetch(url + "?origin-check=" + os.urandom(6).hex())[0] == 404
+
+
+def sitemap_locs(browser):
+    """Every address in the sitemap: /sitemap.xml is an index of sitemap files.
+    Returns (index status, is an index, files status codes, addresses)."""
+    import xml.etree.ElementTree as ET
+    ns = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+    st, _, x = browser.get("/sitemap.xml")
+    root = ET.fromstring(x)
+    files = [e.text for e in root.iter(ns + "loc")]
+    statuses, locs = [], []
+    for f in files:
+        path = "/" + f.split("://", 1)[1].split("/", 1)[1]
+        fst, _, fx = browser.get(path)
+        statuses.append(fst)
+        locs += [e.text for e in ET.fromstring(fx).iter(ns + "loc")]
+    return st, root.tag == ns + "sitemapindex", statuses, locs

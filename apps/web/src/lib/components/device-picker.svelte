@@ -1,0 +1,116 @@
+<!--
+  "Used for" on a part's page: which device the parts went into, picked in a
+  dialog with a search box (results as you type) over the workshop's devices,
+  open jobs and done ones alike. Sends device_id (empty: no particular
+  device). Without JavaScript the parts are used without a device.
+-->
+<script lang="ts">
+	import * as Icon from '#lib/icons.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { statusLabel } from '#lib/assets.js';
+
+	type Device = { id: number; name: string; status: string };
+	let { slug, id = 'device-select', chosen = $bindable(null) }: { slug: string; id?: string; chosen?: Device | null } = $props();
+
+	let open = $state(false);
+	let q = $state('');
+	let found = $state<Device[]>([]);
+	let total = $state(0);
+	let loading = $state(false);
+	let failed = $state('');
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let latest = 0;
+
+	async function search() {
+		const mine = ++latest;
+		loading = true;
+		failed = '';
+		try {
+			const res = await fetch(`/workshops/${slug}/inventory/devices?q=${encodeURIComponent(q.trim())}`);
+			const data = (await res.json()) as { devices?: Device[]; total?: number; message?: string };
+			if (mine !== latest) return;
+			if (!res.ok) throw new Error(data.message ?? 'The devices could not be loaded.');
+			found = data.devices ?? [];
+			total = data.total ?? 0;
+		} catch (e) {
+			if (mine === latest) failed = e instanceof Error ? e.message : String(e);
+		} finally {
+			if (mine === latest) loading = false;
+		}
+	}
+	function typed() {
+		clearTimeout(timer);
+		timer = setTimeout(search, 250);
+	}
+	function pick(d: Device | null) {
+		chosen = d;
+		open = false;
+	}
+</script>
+
+<input type="hidden" name="device_id" value={chosen?.id ?? ''} />
+<Button
+	{id}
+	type="button"
+	variant="outline"
+	class="h-11 w-full justify-between text-base"
+	onclick={() => {
+		open = true;
+		search();
+	}}
+>
+	<span class="flex min-w-0 items-center gap-2">
+		<Icon.Device class="size-5 shrink-0" aria-hidden="true" /><span class="truncate">{chosen ? chosen.name : 'No particular device'}</span>
+	</span>
+	<Icon.Expand class="size-4 shrink-0" aria-hidden="true" />
+</Button>
+
+<Dialog.Root bind:open>
+	<Dialog.Content showCloseButton={false} class="flex max-h-[85svh] flex-col gap-3 p-4 sm:max-w-lg">
+		<Dialog.Header>
+			<Dialog.Title class="text-xl">Used for</Dialog.Title>
+			<Dialog.Description class="text-base">Which device did these parts go into? It is shown on the device's page.</Dialog.Description>
+		</Dialog.Header>
+		<div class="relative">
+			<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
+			<label for={`${id}-search`} class="sr-only">Search devices</label>
+			<Input id={`${id}-search`} type="search" bind:value={q} oninput={typed} placeholder="Search devices: Grundig, 5040…" autocomplete="off" class="h-11 pl-10 text-base" />
+		</div>
+		<div class="min-h-40 flex-1 overflow-y-auto rounded-lg border" aria-busy={loading}>
+			<ul class="divide-y">
+				<li>
+					<button type="button" class="hover:bg-muted flex w-full items-center gap-3 p-3 text-left" onclick={() => pick(null)}>
+						<Icon.Selected class="size-5 shrink-0 {chosen ? 'invisible' : ''}" aria-hidden="true" />
+						<span class="text-base">No particular device</span>
+					</button>
+				</li>
+				{#if failed}
+					<li class="text-destructive p-4 text-base">{failed}</li>
+				{:else if !found.length && !loading}
+					<li class="text-muted-foreground p-4 text-base">{q.trim() ? 'No devices match.' : 'This workshop has no devices yet.'}</li>
+				{/if}
+				{#each found as d (d.id)}
+					<li>
+						<button type="button" class="hover:bg-muted flex w-full items-center gap-3 p-3 text-left" onclick={() => pick(d)}>
+							<Icon.Selected class="size-5 shrink-0 {chosen?.id === d.id ? '' : 'invisible'}" aria-hidden="true" />
+							<span class="min-w-0">
+								<span class="block text-base break-words">{d.name}</span>
+								{#if d.status}<span class="text-muted-foreground block text-sm">{statusLabel(d.status)}</span>{/if}
+							</span>
+						</button>
+					</li>
+				{/each}
+			</ul>
+			{#if total > found.length}
+				<p class="text-muted-foreground border-t p-3 text-sm">Showing {found.length} of {total}. Search to find the others.</p>
+			{/if}
+		</div>
+		<Dialog.Footer>
+			<Button type="button" variant="outline" class="h-11 w-full text-base sm:w-auto" onclick={() => (open = false)}>
+				<Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Close
+			</Button>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>

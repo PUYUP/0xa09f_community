@@ -3,9 +3,12 @@ package httpapi
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"a09f/api/internal/store"
 )
 
 type sitemapEntry struct {
@@ -13,36 +16,89 @@ type sitemapEntry struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// GET /v1/sitemap: the public pages search engines may index, for the web
-// app's /sitemap.xml: public workshops, profiles with something on them, and
-// the devices and tools of public workshops. One sitemap holds at most 50,000
-// URLs; split it into a sitemap index before the platform gets near that.
+// The public pages search engines may index, for the web app's sitemaps:
+// public workshops, profiles with something on them, and the devices and
+// tools of public workshops. A sitemap file holds at most 50,000 addresses,
+// so each kind comes in files of sitemapChunk, listed by a sitemap index.
+const sitemapChunk = 40000
+
+type sitemapSection struct {
+	Name  string `json:"name"`
+	Files int    `json:"files"`
+}
+
+func chunks(n int32) int {
+	return int((n + sitemapChunk - 1) / sitemapChunk)
+}
+
+// GET /v1/sitemap: the index, how many files each kind takes.
 func (s *Server) sitemap(c *gin.Context) {
 	ctx := c.Request.Context()
-	workshops, err := s.q.ListSitemapWorkshops(ctx)
+	workshops, err := s.q.CountSitemapWorkshops(ctx)
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	profiles, err := s.q.ListSitemapProfiles(ctx)
+	profiles, err := s.q.CountSitemapProfiles(ctx)
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	assets, err := s.q.ListSitemapAssets(ctx)
+	items, err := s.q.CountSitemapAssets(ctx)
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	out := make([]sitemapEntry, 0, len(workshops)+len(profiles)+len(assets))
-	for _, w := range workshops {
-		out = append(out, sitemapEntry{Path: "/workshops/" + w.Slug, UpdatedAt: w.UpdatedAt})
+	c.Header("Cache-Control", "public, max-age=3600")
+	c.JSON(http.StatusOK, gin.H{"sections": []sitemapSection{
+		{Name: "workshops", Files: chunks(workshops)}, {Name: "profiles", Files: chunks(profiles)}, {Name: "items", Files: chunks(items)},
+	}})
+}
+
+// GET /v1/sitemap/:section/:file (file from 1): one sitemap's addresses.
+func (s *Server) sitemapFile(c *gin.Context) {
+	file, err := strconv.Atoi(c.Param("file"))
+	if err != nil || file < 1 || file > 10000 {
+		apiError(c, http.StatusNotFound, "not_found", "Not found.")
+		return
 	}
-	for _, p := range profiles {
-		out = append(out, sitemapEntry{Path: "/u/" + p.Handle, UpdatedAt: p.UpdatedAt})
+	ctx := c.Request.Context()
+	limit, offset := int32(sitemapChunk), int32((file-1)*sitemapChunk)
+	var out []sitemapEntry
+	switch c.Param("section") {
+	case "workshops":
+		rows, err := s.q.ListSitemapWorkshops(ctx, store.ListSitemapWorkshopsParams{MaxRows: limit, SkipRows: offset})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		for _, w := range rows {
+			out = append(out, sitemapEntry{Path: "/workshops/" + w.Slug, UpdatedAt: w.UpdatedAt})
+		}
+	case "profiles":
+		rows, err := s.q.ListSitemapProfiles(ctx, store.ListSitemapProfilesParams{MaxRows: limit, SkipRows: offset})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		for _, p := range rows {
+			out = append(out, sitemapEntry{Path: "/u/" + p.Handle, UpdatedAt: p.UpdatedAt})
+		}
+	case "items":
+		rows, err := s.q.ListSitemapAssets(ctx, store.ListSitemapAssetsParams{MaxRows: limit, SkipRows: offset})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		for _, a := range rows {
+			out = append(out, sitemapEntry{Path: fmt.Sprintf("/workshops/%s/inventory/%d", a.WorkshopSlug, a.ID), UpdatedAt: a.UpdatedAt})
+		}
+	default:
+		apiError(c, http.StatusNotFound, "not_found", "Not found.")
+		return
 	}
-	for _, a := range assets {
-		out = append(out, sitemapEntry{Path: fmt.Sprintf("/workshops/%s/inventory/%d", a.WorkshopSlug, a.ID), UpdatedAt: a.UpdatedAt})
+	if out == nil {
+		out = []sitemapEntry{}
 	}
 	c.Header("Cache-Control", "public, max-age=3600")
 	c.JSON(http.StatusOK, gin.H{"pages": out})

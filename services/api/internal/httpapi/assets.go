@@ -215,6 +215,7 @@ func toUnitResponse(u store.AssetUnit) unitResponse {
 }
 
 type stockMovementResponse struct {
+	ID         int64     `json:"id"`
 	Delta      int32     `json:"delta"`
 	Reason     string    `json:"reason"`
 	CreatedAt  time.Time `json:"created_at"`
@@ -225,19 +226,13 @@ type stockMovementResponse struct {
 
 // partUsedResponse is one use of parts for a device, on the device's page.
 type partUsedResponse struct {
+	ID        int64     `json:"id"`
 	PartID    int64     `json:"part_id"`
 	PartName  string    `json:"part_name"`
 	Quantity  int32     `json:"quantity"`
 	Reason    string    `json:"reason"`
 	CreatedAt time.Time `json:"created_at"`
 	By        string    `json:"by"`
-}
-
-// deviceChoice is a device to pick when using parts.
-type deviceChoice struct {
-	ID     int64  `json:"id"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
 }
 
 type assetResponse struct {
@@ -266,10 +261,20 @@ type assetResponse struct {
 	Stock    []stockMovementResponse `json:"stock,omitempty"`
 	Units    []unitResponse          `json:"units,omitempty"`
 	Log      []logEntryResponse      `json:"log,omitempty"` // devices and tools
+	// The lists come a page at a time (see asset_pages.go): the first page
+	// is here, with the totals and whether older ones remain.
+	LogTotal         *int32              `json:"log_total,omitempty"`
+	LogHasMore       bool                `json:"log_has_more,omitempty"`
+	LogPhotos        []logPhotoWithEntry `json:"log_photos,omitempty"`
+	LogPhotoTotal    *int32              `json:"log_photo_total,omitempty"`
+	LogPhotosHasMore bool                `json:"log_photos_has_more,omitempty"`
+	StockTotal       *int32              `json:"stock_total,omitempty"`
+	StockHasMore     bool                `json:"stock_has_more,omitempty"`
+	PartsUsedUses    *int32              `json:"parts_used_uses,omitempty"`
+	PartsUsedPieces  *int32              `json:"parts_used_pieces,omitempty"`
+	PartsUsedHasMore bool                `json:"parts_used_has_more,omitempty"`
 	// Devices, members only: the parts used on it.
 	PartsUsed []partUsedResponse `json:"parts_used,omitempty"`
-	// Parts, for those who may use them: the devices to pick from.
-	DeviceChoices []deviceChoice `json:"device_choices,omitempty"`
 	// The workshop's people only: manuals, schematics, datasheets.
 	Documents *[]documentResponse `json:"documents,omitempty"` // present (maybe empty) for them
 	// Devices, and only for the workshop's own people: whose it is.
@@ -593,15 +598,18 @@ func (s *Server) getAsset(c *gin.Context) {
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
 	ac.withOwner(&resp, ac.a)
 	if (ac.a.Kind == "device" || ac.a.Kind == "tool") && ac.role.Valid() { // parts are members only, so is what went in
-		used, err := s.q.ListPartsUsedOnDevice(c.Request.Context(), pgtype.Int8{Int64: ac.a.ID, Valid: true})
+		used, more, err := s.partsUsedPage(c, ac, 0, partsUsedPageSize)
 		if err != nil {
 			internalError(c, err)
 			return
 		}
-		for _, u := range used {
-			resp.PartsUsed = append(resp.PartsUsed, partUsedResponse{PartID: u.PartID, PartName: u.PartName, Quantity: u.Quantity,
-				Reason: u.Reason, CreatedAt: u.CreatedAt, By: byLabel(u.ByName, u.ByHandle)})
+		totals, err := s.q.PartsUsedTotals(ctx, pgtype.Int8{Int64: ac.a.ID, Valid: true})
+		if err != nil {
+			internalError(c, err)
+			return
 		}
+		resp.PartsUsed, resp.PartsUsedHasMore = used, more
+		resp.PartsUsedUses, resp.PartsUsedPieces = &totals.Uses, &totals.Pieces
 	}
 	if ac.canSeeDocuments() {
 		docs, err := s.assetDocuments(c, ac)
@@ -612,12 +620,28 @@ func (s *Server) getAsset(c *gin.Context) {
 		resp.Documents = &docs
 	}
 	if hasLogbook(ac.a.Kind) {
-		log, err := s.assetLog(c, ac)
+		log, more, err := s.logPage(c, ac, 0, 0, logPageSize)
 		if err != nil {
 			internalError(c, err)
 			return
 		}
-		resp.Log = log
+		total, err := s.q.CountAssetLog(ctx, ac.a.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		photos, photosMore, err := s.logPhotosPage(c, ac, 0, logPhotoPageSize)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		photoTotal, err := s.q.CountAssetLogPhotos(ctx, ac.a.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.Log, resp.LogHasMore, resp.LogTotal = log, more, &total
+		resp.LogPhotos, resp.LogPhotosHasMore, resp.LogPhotoTotal = photos, photosMore, &photoTotal
 	}
 	if ac.w != nil {
 		resp.Workshop = &assetWorkshop{Slug: ac.w.Slug, Name: ac.w.Name, Visibility: ac.w.Visibility}
@@ -657,35 +681,17 @@ func (s *Server) getAsset(c *gin.Context) {
 		resp.UnitCount, resp.UnitsNeedingAttention = &n, &bad
 	}
 	if ac.a.Kind == "part" {
-		moves, err := s.q.ListStockMovements(ctx, ac.a.ID)
+		moves, more, err := s.stockPage(c, ac, 0, stockPageSize)
 		if err != nil {
 			internalError(c, err)
 			return
 		}
-		resp.Stock = make([]stockMovementResponse, 0, len(moves))
-		for _, m := range moves {
-			by := m.ByName
-			if by == "" && m.ByHandle != "" {
-				by = "@" + m.ByHandle
-			}
-			sm := stockMovementResponse{Delta: m.Delta, Reason: m.Reason, CreatedAt: m.CreatedAt, By: by}
-			if m.DeviceID.Valid {
-				id := m.DeviceID.Int64
-				sm.DeviceID, sm.DeviceName = &id, m.DeviceName
-			}
-			resp.Stock = append(resp.Stock, sm)
+		total, err := s.q.CountStockMovements(ctx, ac.a.ID)
+		if err != nil {
+			internalError(c, err)
+			return
 		}
-		if ac.canEdit && ac.w != nil {
-			devices, err := s.q.ListDeviceChoices(ctx, pgtype.Int8{Int64: ac.w.ID, Valid: true})
-			if err != nil {
-				internalError(c, err)
-				return
-			}
-			resp.DeviceChoices = make([]deviceChoice, 0, len(devices))
-			for _, d := range devices {
-				resp.DeviceChoices = append(resp.DeviceChoices, deviceChoice{ID: d.ID, Name: d.Name, Status: d.Status.String})
-			}
-		}
+		resp.Stock, resp.StockHasMore, resp.StockTotal = moves, more, &total
 	}
 	c.JSON(http.StatusOK, resp)
 }

@@ -206,4 +206,15 @@
 		</ul>
 
 	{/if}
+	<!-- A page at a time: older ones on the next page, a way back to the newest. -->
+	{#if data.nextBefore || data.before}
+		<nav class="flex flex-wrap items-center justify-between gap-3" aria-label="More notifications">
+			{#if data.before}
+				<a href={data.filter === 'all' ? '/notifications?filter=all' : '/notifications'} class="inline-flex h-11 items-center gap-2 rounded-md border px-4 text-base font-medium hover:bg-muted"><Icon.Previous class="size-5" aria-hidden="true" />Newest</a>
+			{:else}<span></span>{/if}
+			{#if data.nextBefore}
+				<a href={`/notifications?${data.filter === 'all' ? 'filter=all&' : ''}before=${data.nextBefore}`} class="inline-flex h-11 items-center gap-2 rounded-md border px-4 text-base font-medium hover:bg-muted">Older notifications<Icon.Next class="size-5" aria-hidden="true" /></a>
+			{/if}
+		</nav>
+	{/if}
 </div>

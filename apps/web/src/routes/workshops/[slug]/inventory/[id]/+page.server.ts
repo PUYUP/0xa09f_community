@@ -1,12 +1,45 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { api, tryApi } from '#lib/server/api.js';
+import { api, tryApi, type LogEntry, type LogPhoto, type PartUsed, type StockMovement } from '#lib/server/api.js';
 import { loadAsset } from '#lib/server/asset-load.js';
 import { flash } from '#lib/server/flash.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params }) => ({
-	asset: await loadAsset(locals, params.slug, params.id)
-});
+// The detail has the first page of each long list. A link to an older page
+// (?log_before=, ?log_from= for an entry, ?photos_before=, ?stock_before=,
+// ?parts_before=; "Show older" without JavaScript, or a link to an old
+// entry) gets that page instead, and says so (`older`).
+export const load: PageServerLoad = async ({ locals, params, url }) => {
+	const asset = await loadAsset(locals, params.slug, params.id);
+	const older = { log: false, photos: false, stock: false, parts: false };
+	const idParam = (k: string) => {
+		const v = url.searchParams.get(k) ?? '';
+		return /^\d{1,18}$/.test(v) ? v : '';
+	};
+	const page = <T>(path: string, qs: Record<string, string>) =>
+		tryApi(() => api<T & { has_more: boolean }>(locals, `/v1/assets/${asset.id}/${path}?${new URLSearchParams(qs)}`));
+
+	const logBefore = idParam('log_before'), logFrom = idParam('log_from');
+	if (logBefore || logFrom) {
+		const r = await page<{ entries: LogEntry[] }>('log', logFrom ? { from: logFrom } : { before: logBefore });
+		if (r.ok) [asset.log, asset.log_has_more, older.log] = [r.value.entries, r.value.has_more, true];
+	}
+	const photosBefore = idParam('photos_before');
+	if (photosBefore) {
+		const r = await page<{ photos: LogPhoto[] }>('log/photos', { before: photosBefore });
+		if (r.ok) [asset.log_photos, asset.log_photos_has_more, older.photos] = [r.value.photos, r.value.has_more, true];
+	}
+	const stockBefore = idParam('stock_before');
+	if (stockBefore) {
+		const r = await page<{ stock: StockMovement[] }>('stock', { before: stockBefore });
+		if (r.ok) [asset.stock, asset.stock_has_more, older.stock] = [r.value.stock, r.value.has_more, true];
+	}
+	const partsBefore = idParam('parts_before');
+	if (partsBefore) {
+		const r = await page<{ parts_used: PartUsed[] }>('parts-used', { before: partsBefore });
+		if (r.ok) [asset.parts_used, asset.parts_used_has_more, older.parts] = [r.value.parts_used, r.value.has_more, true];
+	}
+	return { asset, older };
+};
 
 export const actions: Actions = {
 	// Parts: "Add" or "Use" a number of them, with an optional reason.

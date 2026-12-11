@@ -114,24 +114,18 @@ UPDATE assets SET quantity = quantity + @delta::int, updated_at = now()
 WHERE id = @id AND kind = 'part'
 RETURNING quantity::int;
 
--- name: ListStockMovements :many
-SELECT m.id, m.delta, m.reason, m.created_at, m.device_id,
-       coalesce(d.name, '')::text AS device_name,
-       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
-FROM stock_movements m
-LEFT JOIN assets d ON d.id = m.device_id
-LEFT JOIN profiles p ON p.user_id = m.created_by
-WHERE m.asset_id = $1
-ORDER BY m.created_at DESC, m.id DESC
-LIMIT 50;
 
 -- name: ListSitemapAssets :many
 -- Devices and tools of public workshops (parts are members only).
 SELECT a.id, a.updated_at, w.slug AS workshop_slug
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE w.visibility = 'public' AND a.kind <> 'part'
-ORDER BY a.updated_at DESC
-LIMIT 40000;
+ORDER BY a.id
+LIMIT @max_rows OFFSET @skip_rows;
+
+-- name: CountSitemapAssets :one
+SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
+WHERE w.visibility = 'public' AND a.kind <> 'part';
 
 -- ---- tool units ------------------------------------------------------------------
 
@@ -158,14 +152,6 @@ SELECT count(*)::int FROM asset_units WHERE asset_id = $1;
 
 -- ---- logbook ---------------------------------------------------------------------
 
--- name: ListAssetLog :many
-SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
-       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
-FROM asset_log_entries e
-LEFT JOIN profiles p ON p.user_id = e.created_by
-WHERE e.asset_id = $1
-ORDER BY e.created_at DESC, e.id DESC
-LIMIT 200;
 
 -- name: AddAssetLogEntry :one
 INSERT INTO asset_log_entries (asset_id, body, status, created_by)
@@ -201,22 +187,7 @@ LIMIT @max_rows;
 
 -- ---- parts used on devices ------------------------------------------------------------
 
--- name: ListPartsUsedOnDevice :many
-SELECT m.id, -m.delta AS quantity, m.reason, m.created_at, m.asset_id AS part_id, a.name AS part_name,
-       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
-FROM stock_movements m
-JOIN assets a ON a.id = m.asset_id
-LEFT JOIN profiles p ON p.user_id = m.created_by
-WHERE m.device_id = $1
-ORDER BY m.created_at DESC, m.id DESC
-LIMIT 200;
 
--- name: ListDeviceChoices :many
--- The workshop's devices to pick from when using parts: open jobs first.
-SELECT id, name, status FROM assets
-WHERE workshop_id = @workshop_id AND kind = 'device'
-ORDER BY (status = 'done'), updated_at DESC, id DESC
-LIMIT 500;
 
 -- name: GetWorkshopDevice :one
 SELECT id, name FROM assets WHERE id = @id AND workshop_id = @workshop_id AND kind = 'device';
@@ -299,3 +270,68 @@ UPDATE asset_log_entries SET status = sqlc.narg(status), updated_at = now() WHER
 SELECT status::text FROM asset_log_entries
 WHERE asset_id = $1 AND status IS NOT NULL
 ORDER BY created_at DESC, id DESC LIMIT 1;
+
+-- ---- pages of an item's lists (newest first; `before` = the last id already shown) ----------
+-- A cursor rather than an offset: entries added meanwhile do not shift the
+-- next page, so nothing is shown twice or skipped. `from` (logbook) starts
+-- at an entry, for links to it.
+
+-- name: ListAssetLogPage :many
+SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
+       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
+FROM asset_log_entries e
+LEFT JOIN profiles p ON p.user_id = e.created_by
+WHERE e.asset_id = @asset_id
+  AND (@before::bigint = 0 OR (e.created_at, e.id) < (SELECT b.created_at, b.id FROM asset_log_entries b WHERE b.id = @before AND b.asset_id = @asset_id))
+  AND (@from_id::bigint = 0 OR (e.created_at, e.id) <= (SELECT f.created_at, f.id FROM asset_log_entries f WHERE f.id = @from_id AND f.asset_id = @asset_id))
+ORDER BY e.created_at DESC, e.id DESC
+LIMIT @max_rows;
+
+-- name: CountAssetLog :one
+SELECT count(*)::int FROM asset_log_entries WHERE asset_id = $1;
+
+-- name: ListAssetLogPhotosPage :many
+-- Every photo of an item's logbook, newest first, with its entry.
+SELECT p.*, e.created_at AS entry_created_at
+FROM asset_log_photos p
+JOIN asset_log_entries e ON e.id = p.entry_id
+WHERE p.asset_id = @asset_id
+  AND (@before::bigint = 0 OR (e.created_at, p.id) < (
+      SELECT be.created_at, b.id FROM asset_log_photos b JOIN asset_log_entries be ON be.id = b.entry_id
+      WHERE b.id = @before AND b.asset_id = @asset_id))
+ORDER BY e.created_at DESC, p.id DESC
+LIMIT @max_rows;
+
+-- name: CountAssetLogPhotos :one
+SELECT count(*)::int FROM asset_log_photos WHERE asset_id = $1;
+
+-- name: ListStockMovementsPage :many
+SELECT m.id, m.delta, m.reason, m.created_at, m.device_id,
+       coalesce(d.name, '')::text AS device_name,
+       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
+FROM stock_movements m
+LEFT JOIN assets d ON d.id = m.device_id
+LEFT JOIN profiles p ON p.user_id = m.created_by
+WHERE m.asset_id = @asset_id
+  AND (@before::bigint = 0 OR (m.created_at, m.id) < (SELECT b.created_at, b.id FROM stock_movements b WHERE b.id = @before AND b.asset_id = @asset_id))
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT @max_rows;
+
+-- name: CountStockMovements :one
+SELECT count(*)::int FROM stock_movements WHERE asset_id = $1;
+
+-- name: ListPartsUsedPage :many
+-- Parts that went into a device or tool, newest first.
+SELECT m.id, -m.delta AS quantity, m.reason, m.created_at, m.asset_id AS part_id, a.name AS part_name,
+       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
+FROM stock_movements m
+JOIN assets a ON a.id = m.asset_id
+LEFT JOIN profiles p ON p.user_id = m.created_by
+WHERE m.device_id = @device_id
+  AND (@before::bigint = 0 OR (m.created_at, m.id) < (SELECT b.created_at, b.id FROM stock_movements b WHERE b.id = @before AND b.device_id = @device_id))
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT @max_rows;
+
+-- name: PartsUsedTotals :one
+-- How many uses and how many pieces went into a device or tool.
+SELECT count(*)::int AS uses, coalesce(sum(-delta), 0)::int AS pieces FROM stock_movements WHERE device_id = $1;

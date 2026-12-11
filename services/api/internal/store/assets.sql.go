@@ -51,6 +51,8 @@ func (q *Queries) AddAssetDocument(ctx context.Context, arg AddAssetDocumentPara
 }
 
 const addAssetLogEntry = `-- name: AddAssetLogEntry :one
+
+
 INSERT INTO asset_log_entries (asset_id, body, status, created_by)
 VALUES ($1, $2, $3, $4)
 RETURNING id, asset_id, body, status, created_by, created_at, updated_at
@@ -63,6 +65,7 @@ type AddAssetLogEntryParams struct {
 	CreatedBy pgtype.Int8 `json:"created_by"`
 }
 
+// ---- logbook ---------------------------------------------------------------------
 func (q *Queries) AddAssetLogEntry(ctx context.Context, arg AddAssetLogEntryParams) (AssetLogEntry, error) {
 	row := q.db.QueryRow(ctx, addAssetLogEntry,
 		arg.AssetID,
@@ -278,6 +281,28 @@ func (q *Queries) CountAssetDocuments(ctx context.Context, assetID int64) (int32
 	return column_1, err
 }
 
+const countAssetLog = `-- name: CountAssetLog :one
+SELECT count(*)::int FROM asset_log_entries WHERE asset_id = $1
+`
+
+func (q *Queries) CountAssetLog(ctx context.Context, assetID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countAssetLog, assetID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countAssetLogPhotos = `-- name: CountAssetLogPhotos :one
+SELECT count(*)::int FROM asset_log_photos WHERE asset_id = $1
+`
+
+func (q *Queries) CountAssetLogPhotos(ctx context.Context, assetID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countAssetLogPhotos, assetID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countAssetPhotos = `-- name: CountAssetPhotos :one
 SELECT count(*)::int FROM asset_photos WHERE asset_id = $1
 `
@@ -306,6 +331,29 @@ SELECT count(*)::int FROM asset_log_photos WHERE entry_id = $1
 
 func (q *Queries) CountLogEntryPhotos(ctx context.Context, entryID int64) (int32, error) {
 	row := q.db.QueryRow(ctx, countLogEntryPhotos, entryID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countSitemapAssets = `-- name: CountSitemapAssets :one
+SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
+WHERE w.visibility = 'public' AND a.kind <> 'part'
+`
+
+func (q *Queries) CountSitemapAssets(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, countSitemapAssets)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countStockMovements = `-- name: CountStockMovements :one
+SELECT count(*)::int FROM stock_movements WHERE asset_id = $1
+`
+
+func (q *Queries) CountStockMovements(ctx context.Context, assetID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countStockMovements, assetID)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -612,6 +660,9 @@ func (q *Queries) GetAssetLogEntry(ctx context.Context, arg GetAssetLogEntryPara
 }
 
 const getWorkshopDevice = `-- name: GetWorkshopDevice :one
+
+
+
 SELECT id, name FROM assets WHERE id = $1 AND workshop_id = $2 AND kind = 'device'
 `
 
@@ -625,6 +676,7 @@ type GetWorkshopDeviceRow struct {
 	Name string `json:"name"`
 }
 
+// ---- parts used on devices ------------------------------------------------------------
 func (q *Queries) GetWorkshopDevice(ctx context.Context, arg GetWorkshopDeviceParams) (GetWorkshopDeviceRow, error) {
 	row := q.db.QueryRow(ctx, getWorkshopDevice, arg.ID, arg.WorkshopID)
 	var i GetWorkshopDeviceRow
@@ -771,18 +823,27 @@ func (q *Queries) ListAssetDocuments(ctx context.Context, assetID int64) ([]Asse
 	return items, nil
 }
 
-const listAssetLog = `-- name: ListAssetLog :many
+const listAssetLogPage = `-- name: ListAssetLogPage :many
 
 SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM asset_log_entries e
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE e.asset_id = $1
+  AND ($2::bigint = 0 OR (e.created_at, e.id) < (SELECT b.created_at, b.id FROM asset_log_entries b WHERE b.id = $2 AND b.asset_id = $1))
+  AND ($3::bigint = 0 OR (e.created_at, e.id) <= (SELECT f.created_at, f.id FROM asset_log_entries f WHERE f.id = $3 AND f.asset_id = $1))
 ORDER BY e.created_at DESC, e.id DESC
-LIMIT 200
+LIMIT $4
 `
 
-type ListAssetLogRow struct {
+type ListAssetLogPageParams struct {
+	AssetID int64 `json:"asset_id"`
+	Before  int64 `json:"before"`
+	FromID  int64 `json:"from_id"`
+	MaxRows int32 `json:"max_rows"`
+}
+
+type ListAssetLogPageRow struct {
 	ID        int64       `json:"id"`
 	Body      string      `json:"body"`
 	Status    pgtype.Text `json:"status"`
@@ -793,16 +854,24 @@ type ListAssetLogRow struct {
 	ByHandle  string      `json:"by_handle"`
 }
 
-// ---- logbook ---------------------------------------------------------------------
-func (q *Queries) ListAssetLog(ctx context.Context, assetID int64) ([]ListAssetLogRow, error) {
-	rows, err := q.db.Query(ctx, listAssetLog, assetID)
+// ---- pages of an item's lists (newest first; `before` = the last id already shown) ----------
+// A cursor rather than an offset: entries added meanwhile do not shift the
+// next page, so nothing is shown twice or skipped. `from` (logbook) starts
+// at an entry, for links to it.
+func (q *Queries) ListAssetLogPage(ctx context.Context, arg ListAssetLogPageParams) ([]ListAssetLogPageRow, error) {
+	rows, err := q.db.Query(ctx, listAssetLogPage,
+		arg.AssetID,
+		arg.Before,
+		arg.FromID,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListAssetLogRow{}
+	items := []ListAssetLogPageRow{}
 	for rows.Next() {
-		var i ListAssetLogRow
+		var i ListAssetLogPageRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Body,
@@ -812,6 +881,71 @@ func (q *Queries) ListAssetLog(ctx context.Context, assetID int64) ([]ListAssetL
 			&i.UpdatedAt,
 			&i.ByName,
 			&i.ByHandle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAssetLogPhotosPage = `-- name: ListAssetLogPhotosPage :many
+SELECT p.id, p.entry_id, p.asset_id, p.key, p.thumb_key, p.width, p.height, p.created_by, p.created_at, p.caption, e.created_at AS entry_created_at
+FROM asset_log_photos p
+JOIN asset_log_entries e ON e.id = p.entry_id
+WHERE p.asset_id = $1
+  AND ($2::bigint = 0 OR (e.created_at, p.id) < (
+      SELECT be.created_at, b.id FROM asset_log_photos b JOIN asset_log_entries be ON be.id = b.entry_id
+      WHERE b.id = $2 AND b.asset_id = $1))
+ORDER BY e.created_at DESC, p.id DESC
+LIMIT $3
+`
+
+type ListAssetLogPhotosPageParams struct {
+	AssetID int64 `json:"asset_id"`
+	Before  int64 `json:"before"`
+	MaxRows int32 `json:"max_rows"`
+}
+
+type ListAssetLogPhotosPageRow struct {
+	ID             int64       `json:"id"`
+	EntryID        int64       `json:"entry_id"`
+	AssetID        int64       `json:"asset_id"`
+	Key            string      `json:"key"`
+	ThumbKey       string      `json:"thumb_key"`
+	Width          int32       `json:"width"`
+	Height         int32       `json:"height"`
+	CreatedBy      pgtype.Int8 `json:"created_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	Caption        string      `json:"caption"`
+	EntryCreatedAt time.Time   `json:"entry_created_at"`
+}
+
+// Every photo of an item's logbook, newest first, with its entry.
+func (q *Queries) ListAssetLogPhotosPage(ctx context.Context, arg ListAssetLogPhotosPageParams) ([]ListAssetLogPhotosPageRow, error) {
+	rows, err := q.db.Query(ctx, listAssetLogPhotosPage, arg.AssetID, arg.Before, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAssetLogPhotosPageRow{}
+	for rows.Next() {
+		var i ListAssetLogPhotosPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EntryID,
+			&i.AssetID,
+			&i.Key,
+			&i.ThumbKey,
+			&i.Width,
+			&i.Height,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.Caption,
+			&i.EntryCreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -886,40 +1020,6 @@ func (q *Queries) ListAssetUnits(ctx context.Context, assetID int64) ([]AssetUni
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listDeviceChoices = `-- name: ListDeviceChoices :many
-SELECT id, name, status FROM assets
-WHERE workshop_id = $1 AND kind = 'device'
-ORDER BY (status = 'done'), updated_at DESC, id DESC
-LIMIT 500
-`
-
-type ListDeviceChoicesRow struct {
-	ID     int64       `json:"id"`
-	Name   string      `json:"name"`
-	Status pgtype.Text `json:"status"`
-}
-
-// The workshop's devices to pick from when using parts: open jobs first.
-func (q *Queries) ListDeviceChoices(ctx context.Context, workshopID pgtype.Int8) ([]ListDeviceChoicesRow, error) {
-	rows, err := q.db.Query(ctx, listDeviceChoices, workshopID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListDeviceChoicesRow{}
-	for rows.Next() {
-		var i ListDeviceChoicesRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Status); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1102,19 +1202,25 @@ func (q *Queries) ListLogPhotoKeysOfEntry(ctx context.Context, entryID int64) ([
 	return items, nil
 }
 
-const listPartsUsedOnDevice = `-- name: ListPartsUsedOnDevice :many
-
+const listPartsUsedPage = `-- name: ListPartsUsedPage :many
 SELECT m.id, -m.delta AS quantity, m.reason, m.created_at, m.asset_id AS part_id, a.name AS part_name,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM stock_movements m
 JOIN assets a ON a.id = m.asset_id
 LEFT JOIN profiles p ON p.user_id = m.created_by
 WHERE m.device_id = $1
+  AND ($2::bigint = 0 OR (m.created_at, m.id) < (SELECT b.created_at, b.id FROM stock_movements b WHERE b.id = $2 AND b.device_id = $1))
 ORDER BY m.created_at DESC, m.id DESC
-LIMIT 200
+LIMIT $3
 `
 
-type ListPartsUsedOnDeviceRow struct {
+type ListPartsUsedPageParams struct {
+	DeviceID pgtype.Int8 `json:"device_id"`
+	Before   int64       `json:"before"`
+	MaxRows  int32       `json:"max_rows"`
+}
+
+type ListPartsUsedPageRow struct {
 	ID        int64     `json:"id"`
 	Quantity  int32     `json:"quantity"`
 	Reason    string    `json:"reason"`
@@ -1125,16 +1231,16 @@ type ListPartsUsedOnDeviceRow struct {
 	ByHandle  string    `json:"by_handle"`
 }
 
-// ---- parts used on devices ------------------------------------------------------------
-func (q *Queries) ListPartsUsedOnDevice(ctx context.Context, deviceID pgtype.Int8) ([]ListPartsUsedOnDeviceRow, error) {
-	rows, err := q.db.Query(ctx, listPartsUsedOnDevice, deviceID)
+// Parts that went into a device or tool, newest first.
+func (q *Queries) ListPartsUsedPage(ctx context.Context, arg ListPartsUsedPageParams) ([]ListPartsUsedPageRow, error) {
+	rows, err := q.db.Query(ctx, listPartsUsedPage, arg.DeviceID, arg.Before, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListPartsUsedOnDeviceRow{}
+	items := []ListPartsUsedPageRow{}
 	for rows.Next() {
-		var i ListPartsUsedOnDeviceRow
+		var i ListPartsUsedPageRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Quantity,
@@ -1159,9 +1265,14 @@ const listSitemapAssets = `-- name: ListSitemapAssets :many
 SELECT a.id, a.updated_at, w.slug AS workshop_slug
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE w.visibility = 'public' AND a.kind <> 'part'
-ORDER BY a.updated_at DESC
-LIMIT 40000
+ORDER BY a.id
+LIMIT $2 OFFSET $1
 `
+
+type ListSitemapAssetsParams struct {
+	SkipRows int32 `json:"skip_rows"`
+	MaxRows  int32 `json:"max_rows"`
+}
 
 type ListSitemapAssetsRow struct {
 	ID           int64     `json:"id"`
@@ -1170,8 +1281,8 @@ type ListSitemapAssetsRow struct {
 }
 
 // Devices and tools of public workshops (parts are members only).
-func (q *Queries) ListSitemapAssets(ctx context.Context) ([]ListSitemapAssetsRow, error) {
-	rows, err := q.db.Query(ctx, listSitemapAssets)
+func (q *Queries) ListSitemapAssets(ctx context.Context, arg ListSitemapAssetsParams) ([]ListSitemapAssetsRow, error) {
+	rows, err := q.db.Query(ctx, listSitemapAssets, arg.SkipRows, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -1190,7 +1301,7 @@ func (q *Queries) ListSitemapAssets(ctx context.Context) ([]ListSitemapAssetsRow
 	return items, nil
 }
 
-const listStockMovements = `-- name: ListStockMovements :many
+const listStockMovementsPage = `-- name: ListStockMovementsPage :many
 SELECT m.id, m.delta, m.reason, m.created_at, m.device_id,
        coalesce(d.name, '')::text AS device_name,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
@@ -1198,11 +1309,18 @@ FROM stock_movements m
 LEFT JOIN assets d ON d.id = m.device_id
 LEFT JOIN profiles p ON p.user_id = m.created_by
 WHERE m.asset_id = $1
+  AND ($2::bigint = 0 OR (m.created_at, m.id) < (SELECT b.created_at, b.id FROM stock_movements b WHERE b.id = $2 AND b.asset_id = $1))
 ORDER BY m.created_at DESC, m.id DESC
-LIMIT 50
+LIMIT $3
 `
 
-type ListStockMovementsRow struct {
+type ListStockMovementsPageParams struct {
+	AssetID int64 `json:"asset_id"`
+	Before  int64 `json:"before"`
+	MaxRows int32 `json:"max_rows"`
+}
+
+type ListStockMovementsPageRow struct {
 	ID         int64       `json:"id"`
 	Delta      int32       `json:"delta"`
 	Reason     string      `json:"reason"`
@@ -1213,15 +1331,15 @@ type ListStockMovementsRow struct {
 	ByHandle   string      `json:"by_handle"`
 }
 
-func (q *Queries) ListStockMovements(ctx context.Context, assetID int64) ([]ListStockMovementsRow, error) {
-	rows, err := q.db.Query(ctx, listStockMovements, assetID)
+func (q *Queries) ListStockMovementsPage(ctx context.Context, arg ListStockMovementsPageParams) ([]ListStockMovementsPageRow, error) {
+	rows, err := q.db.Query(ctx, listStockMovementsPage, arg.AssetID, arg.Before, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListStockMovementsRow{}
+	items := []ListStockMovementsPageRow{}
 	for rows.Next() {
-		var i ListStockMovementsRow
+		var i ListStockMovementsPageRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Delta,
@@ -1437,6 +1555,23 @@ type MoveAssetPhotoFirstParams struct {
 func (q *Queries) MoveAssetPhotoFirst(ctx context.Context, arg MoveAssetPhotoFirstParams) error {
 	_, err := q.db.Exec(ctx, moveAssetPhotoFirst, arg.AssetID, arg.ID)
 	return err
+}
+
+const partsUsedTotals = `-- name: PartsUsedTotals :one
+SELECT count(*)::int AS uses, coalesce(sum(-delta), 0)::int AS pieces FROM stock_movements WHERE device_id = $1
+`
+
+type PartsUsedTotalsRow struct {
+	Uses   int32 `json:"uses"`
+	Pieces int32 `json:"pieces"`
+}
+
+// How many uses and how many pieces went into a device or tool.
+func (q *Queries) PartsUsedTotals(ctx context.Context, deviceID pgtype.Int8) (PartsUsedTotalsRow, error) {
+	row := q.db.QueryRow(ctx, partsUsedTotals, deviceID)
+	var i PartsUsedTotalsRow
+	err := row.Scan(&i.Uses, &i.Pieces)
+	return i, err
 }
 
 const setAssetPhotoCaption = `-- name: SetAssetPhotoCaption :execrows

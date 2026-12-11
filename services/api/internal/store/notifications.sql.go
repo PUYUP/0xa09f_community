@@ -115,13 +115,16 @@ FROM notifications n
 LEFT JOIN profiles a ON a.user_id = n.actor_id
 WHERE n.recipient_id = $1
   AND (NOT $2::boolean OR n.read_at IS NULL)
+  -- older than the last one already shown (0: from the newest)
+  AND ($3::bigint = 0 OR (n.created_at, n.id) < (SELECT b.created_at, b.id FROM notifications b WHERE b.id = $3 AND b.recipient_id = $1))
 ORDER BY n.created_at DESC, n.id DESC
-LIMIT $3
+LIMIT $4
 `
 
 type ListNotificationsParams struct {
 	RecipientID int64 `json:"recipient_id"`
 	UnreadOnly  bool  `json:"unread_only"`
+	Before      int64 `json:"before"`
 	MaxRows     int32 `json:"max_rows"`
 }
 
@@ -139,7 +142,12 @@ type ListNotificationsRow struct {
 }
 
 func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error) {
-	rows, err := q.db.Query(ctx, listNotifications, arg.RecipientID, arg.UnreadOnly, arg.MaxRows)
+	rows, err := q.db.Query(ctx, listNotifications,
+		arg.RecipientID,
+		arg.UnreadOnly,
+		arg.Before,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}

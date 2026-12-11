@@ -2,23 +2,21 @@ import { api } from '#lib/server/api.js';
 import { siteOrigin } from '#lib/seo.js';
 import type { RequestHandler } from './$types';
 
-type SitemapPage = { path: string; updated_at: string };
-
-// The site's own pages, then every public workshop and every profile with
-// something on it (from the Go API, which applies the same rules as the
-// pages' robots tags).
-const STATIC = ['/', '/workshops/discover', '/terms'];
+// The sitemap index: one file for the site's own pages, then the public
+// workshops, profiles and inventory items in files of up to 40,000 addresses
+// (a sitemap file may hold 50,000), from the Go API, which applies the same
+// rules as the pages' robots tags.
+type Section = { name: string; files: number };
 
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export const GET: RequestHandler = async ({ url, locals }) => {
 	const origin = siteOrigin(url.origin);
-	// Signed-out view: the sitemap lists only what anyone may open.
-	const r = await api<{ pages: SitemapPage[] }>({ ...locals, accessToken: undefined }, '/v1/sitemap');
-	const entries = [
-		...STATIC.map((p) => `<url><loc>${xml(origin + p)}</loc></url>`),
-		...r.pages.map((p) => `<url><loc>${xml(origin + p.path)}</loc><lastmod>${xml(p.updated_at.slice(0, 10))}</lastmod></url>`)
-	];
-	const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join('\n')}\n</urlset>\n`;
+	// Signed-out view: the sitemaps list only what anyone may open.
+	const r = await api<{ sections: Section[] }>({ ...locals, accessToken: undefined }, '/v1/sitemap');
+	const files = ['pages', ...r.sections.flatMap((s) => Array.from({ length: s.files }, (_, i) => `${s.name}-${i + 1}`))];
+	const body = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${files
+		.map((f) => `<sitemap><loc>${xml(`${origin}/sitemaps/${f}.xml`)}</loc></sitemap>`)
+		.join('\n')}\n</sitemapindex>\n`;
 	return new Response(body, { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
 };

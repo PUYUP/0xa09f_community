@@ -14,6 +14,8 @@ FROM notifications n
 LEFT JOIN profiles a ON a.user_id = n.actor_id
 WHERE n.recipient_id = @recipient_id
   AND (NOT @unread_only::boolean OR n.read_at IS NULL)
+  -- older than the last one already shown (0: from the newest)
+  AND (@before::bigint = 0 OR (n.created_at, n.id) < (SELECT b.created_at, b.id FROM notifications b WHERE b.id = @before AND b.recipient_id = @recipient_id))
 ORDER BY n.created_at DESC, n.id DESC
 LIMIT @max_rows;
 

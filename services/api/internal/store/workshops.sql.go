@@ -98,6 +98,33 @@ func (q *Queries) CountPendingInvitations(ctx context.Context, workshopID int64)
 	return column_1, err
 }
 
+const countSitemapProfiles = `-- name: CountSitemapProfiles :one
+SELECT count(*)::int FROM profiles p
+WHERE p.display_name <> '' OR p.bio <> ''
+   OR EXISTS (
+       SELECT 1 FROM workshop_members o JOIN workshops w ON w.id = o.workshop_id
+       WHERE o.user_id = p.user_id AND o.role = 'owner' AND w.visibility = 'public'
+   )
+`
+
+func (q *Queries) CountSitemapProfiles(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, countSitemapProfiles)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countSitemapWorkshops = `-- name: CountSitemapWorkshops :one
+SELECT count(*)::int FROM workshops WHERE visibility = 'public'
+`
+
+func (q *Queries) CountSitemapWorkshops(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, countSitemapWorkshops)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createInvitation = `-- name: CreateInvitation :one
 
 INSERT INTO workshop_invitations (workshop_id, email, role, invited_by)
@@ -632,9 +659,14 @@ WHERE p.display_name <> '' OR p.bio <> ''
        SELECT 1 FROM workshop_members o JOIN workshops w ON w.id = o.workshop_id
        WHERE o.user_id = p.user_id AND o.role = 'owner' AND w.visibility = 'public'
    )
-ORDER BY p.updated_at DESC
-LIMIT 45000
+ORDER BY p.user_id
+LIMIT $2 OFFSET $1
 `
+
+type ListSitemapProfilesParams struct {
+	SkipRows int32 `json:"skip_rows"`
+	MaxRows  int32 `json:"max_rows"`
+}
 
 type ListSitemapProfilesRow struct {
 	Handle    string    `json:"handle"`
@@ -643,8 +675,8 @@ type ListSitemapProfilesRow struct {
 
 // Profiles with something on them: a name, a bio or a public workshop. The
 // rest (a random @handle and nothing else) are thin pages, marked noindex.
-func (q *Queries) ListSitemapProfiles(ctx context.Context) ([]ListSitemapProfilesRow, error) {
-	rows, err := q.db.Query(ctx, listSitemapProfiles)
+func (q *Queries) ListSitemapProfiles(ctx context.Context, arg ListSitemapProfilesParams) ([]ListSitemapProfilesRow, error) {
+	rows, err := q.db.Query(ctx, listSitemapProfiles, arg.SkipRows, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -667,9 +699,14 @@ const listSitemapWorkshops = `-- name: ListSitemapWorkshops :many
 
 SELECT slug, updated_at FROM workshops
 WHERE visibility = 'public'
-ORDER BY updated_at DESC
-LIMIT 45000
+ORDER BY id
+LIMIT $2 OFFSET $1
 `
+
+type ListSitemapWorkshopsParams struct {
+	SkipRows int32 `json:"skip_rows"`
+	MaxRows  int32 `json:"max_rows"`
+}
 
 type ListSitemapWorkshopsRow struct {
 	Slug      string    `json:"slug"`
@@ -678,8 +715,8 @@ type ListSitemapWorkshopsRow struct {
 
 // ---- sitemap -------------------------------------------------------------------
 // Public workshops only: the pages search engines may index.
-func (q *Queries) ListSitemapWorkshops(ctx context.Context) ([]ListSitemapWorkshopsRow, error) {
-	rows, err := q.db.Query(ctx, listSitemapWorkshops)
+func (q *Queries) ListSitemapWorkshops(ctx context.Context, arg ListSitemapWorkshopsParams) ([]ListSitemapWorkshopsRow, error) {
+	rows, err := q.db.Query(ctx, listSitemapWorkshops, arg.SkipRows, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}

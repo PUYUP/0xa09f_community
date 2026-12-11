@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -88,23 +89,41 @@ func group(rows []store.ListNotificationsRow) []notificationItem {
 	return out
 }
 
-// GET /v1/notifications?filter=unread|all
+// notificationsPage: how many notifications one page shows (before grouping).
+const notificationsPage = 100
+
+// GET /v1/notifications?filter=unread|all&before=<id>: a page, newest first;
+// next_before (when older ones remain) asks for the next page.
 func (s *Server) listNotifications(c *gin.Context) {
 	p, _ := authn.FromContext(c)
 	ctx := c.Request.Context()
+	before, err := strconv.ParseInt(c.DefaultQuery("before", "0"), 10, 64)
+	if err != nil || before < 0 {
+		apiError(c, http.StatusBadRequest, "invalid", "Unknown page.")
+		return
+	}
 	rows, err := s.q.ListNotifications(ctx, store.ListNotificationsParams{
-		RecipientID: p.UserID, UnreadOnly: c.Query("filter") != "all", MaxRows: 300,
+		RecipientID: p.UserID, UnreadOnly: c.Query("filter") != "all", Before: before, MaxRows: notificationsPage + 1,
 	})
 	if err != nil {
 		internalError(c, err)
 		return
+	}
+	var next int64
+	if len(rows) > notificationsPage {
+		rows = rows[:notificationsPage]
+		next = rows[len(rows)-1].ID
 	}
 	count, err := s.q.CountUnreadNotifications(ctx, p.UserID)
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"notifications": group(rows), "unread_count": count})
+	resp := gin.H{"notifications": group(rows), "unread_count": count}
+	if next > 0 {
+		resp["next_before"] = next
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // GET /v1/notifications/count: the bell (bp_notifications_get_unread_notification_count).

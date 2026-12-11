@@ -15,7 +15,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(__file__))
-from testkit import Browser, Member, check  # noqa: E402
+from testkit import sitemap_locs, Browser, Member, check  # noqa: E402
 
 tag = secrets.token_hex(3)
 owner, other = Member("seoowner"), Member("seoother")
@@ -146,14 +146,9 @@ check("...and the JSON-LD still holds the exact name", any(INJECT in n for n in 
 # --- robots.txt and sitemap.xml ----------------------------------------------------------
 st, _, txt = anon.get("/robots.txt")
 check("robots.txt points to the sitemap and keeps private pages out", st == 200 and re.search(r"^Sitemap: https?://\S+/sitemap\.xml$", txt, re.M) and "Disallow: /settings/" in txt, txt[:200])
-st, _, x = anon.get("/sitemap.xml")
-locs = []
-try:
-    root = ET.fromstring(x)
-    locs = [e.text for e in root.iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
-except ET.ParseError as e:
-    print("sitemap parse error:", e)
-check("sitemap.xml is valid XML with the site's pages", st == 200 and any(l.endswith("/workshops/discover") for l in locs), len(locs))
+st, is_index, file_statuses, locs = sitemap_locs(anon)
+check("sitemap.xml is an index of sitemap files, each of them served", st == 200 and is_index and file_statuses and all(s == 200 for s in file_statuses), (st, is_index, file_statuses))
+check("sitemap: the site's own pages are in",  any(l.endswith("/workshops/discover") for l in locs), len(locs))
 check("sitemap: public workshops and profiles with a name are in", any(l.endswith(f"/workshops/{public}") for l in locs) and any(l.endswith(f"/u/seo_{tag}") for l in locs), len(locs))
 check("sitemap: private, members-only workshops and thin profiles are not",
       not any(l.endswith(f"/workshops/{private}") or l.endswith(f"/workshops/{members}") or l.endswith(f"/u/{other.handle}") for l in locs), len(locs))

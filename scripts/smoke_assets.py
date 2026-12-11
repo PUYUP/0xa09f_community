@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import json
 import re
 
-from testkit import API, Browser, Member, call, check, fetch, gone, png, put  # noqa: E402
+from testkit import sitemap_locs, API, Browser, Member, call, check, fetch, gone, png, put  # noqa: E402
 
 owner, member, viewer, outsider = Member("aowner"), Member("amember"), Member("aviewer"), Member("aoutsider")
 st, w = owner.api("POST", "/v1/workshops", {"name": "Asset Bench", "description": "", "visibility": "public"})
@@ -221,6 +221,38 @@ check("logbook photos: a viewer cannot remove them", st == 403, st)
 st, _ = member.api("DELETE", f"{L}/{pe['id']}")
 check("logbook photos: removing the entry deletes its photos' files", st == 204 and gone_soon(mine["photos"][1]["url"], mine["photos"][2]["url"]), st)
 
+# --- long lists come a page at a time (cursor: older than the last one shown) -----------------
+st, pd = member.api("POST", A, {"kind": "device", "name": "Paging test radio"})
+PL = f"/v1/assets/{pd['id']}/log"
+st, pp = member.api("POST", A, {"kind": "part", "name": "Paging test resistor", "quantity": 100})
+made = [member.api("POST", PL, {"body": f"Step {i}", "parts": [{"part_id": pp["id"], "quantity": 1}]})[1]["id"] for i in range(25)]
+st, d = member.api("GET", f"/v1/assets/{pd['id']}")
+check("paging: the item comes with the 20 newest logbook entries, the total and that more remain",
+      len(d["log"]) == 20 and d["log_total"] == 25 and d.get("log_has_more") is True and d["log"][0]["body"] == "Step 24", (len(d["log"]), d.get("log_total"), d.get("log_has_more")))
+st, nxt = member.api("GET", f"{PL}?before={d['log'][-1]['id']}")
+check("paging: the next page is the 5 older ones, none twice, and no more after them",
+      [e["body"] for e in nxt["entries"]] == [f"Step {i}" for i in range(4, -1, -1)] and nxt["has_more"] is False, [e["body"] for e in nxt["entries"]])
+member.api("POST", PL, {"body": "A new one meanwhile"})
+st, nxt2 = member.api("GET", f"{PL}?before={d['log'][-1]['id']}")
+check("paging: an entry added meanwhile does not shift the next page", [e["body"] for e in nxt2["entries"]] == [e["body"] for e in nxt["entries"]], [e["body"] for e in nxt2["entries"]])
+st, fr = member.api("GET", f"{PL}?from={made[2]}")
+check("paging: a link to an old entry starts at it", [e["body"] for e in fr["entries"]] == ["Step 2", "Step 1", "Step 0"], [e["body"] for e in fr["entries"]])
+st, r = call("GET", API + f"{PL}?before=abc")
+check("paging: a bad cursor is refused", st == 400, st)
+st, r = call("GET", API + f"{PL}?limit=500")
+check("paging: visitors page through a public logbook too; at most 200 at once", st == 200 and len(r["entries"]) == 26, len(r.get("entries", [])))
+st, d = member.api("GET", f"/v1/assets/{pd['id']}")
+check("paging: parts used come with their totals and a first page", d["parts_used_uses"] == 25 and d["parts_used_pieces"] == 25 and len(d["parts_used"]) == 20 and d.get("parts_used_has_more") is True,
+      (d.get("parts_used_uses"), d.get("parts_used_pieces"), len(d.get("parts_used", []))))
+st, r = member.api("GET", f"/v1/assets/{pd['id']}/parts-used?before={d['parts_used'][-1]['id']}")
+check("paging: ...and the rest on the next page", st == 200 and len(r["parts_used"]) == 5 and r["has_more"] is False, (st, len(r.get("parts_used", []))))
+st, r = call("GET", API + f"/v1/assets/{pd['id']}/parts-used")
+check("paging: parts used are never for visitors", st == 403, st)
+st, pr = member.api("GET", f"/v1/assets/{pp['id']}")
+check("paging: a part's stock history comes 20 at a time, with its total", len(pr["stock"]) == 20 and pr["stock_total"] == 26 and pr.get("stock_has_more") is True, (len(pr["stock"]), pr.get("stock_total")))
+st, r = member.api("GET", f"/v1/assets/{pp['id']}/stock?before={pr['stock'][-1]['id']}")
+check("paging: ...the older changes after it, down to the starting stock", len(r["stock"]) == 6 and r["stock"][-1]["reason"] == "Starting stock" and r["has_more"] is False, [m["reason"] for m in r.get("stock", [])])
+
 # --- device owner: personal data, for the workshop's people only ---------------------------------
 OWNER = {"name": "Ruth Calder", "address": "12 Mill Lane\nHebden Bridge", "contact": "+44 7700 900123"}
 st, r = member.api("PATCH", f"/v1/assets/{dev['id']}", {"owner": OWNER})
@@ -256,7 +288,8 @@ check("only parts have stock", st == 400 and r.get("error") == "not_a_part", (st
 st, r = member.api("GET", f"/v1/assets/{part['id']}")
 moves = [(m["delta"], m["reason"]) for m in r["stock"]]
 check("the part keeps its stock history, newest first", moves == [(-2, "Used in the Grundig"), (12, "Starting stock")] and r["quantity"] == 10, moves)
-check("a member sees the devices to use parts for", [d["id"] for d in r.get("device_choices", [])] == [dev["id"]], r.get("device_choices"))
+st2, found = member.api("GET", A + "?kind=device&q=grundig")
+check("a member finds the device to use parts for by searching (the Used for dialog)", [d["id"] for d in found.get("assets", [])] == [dev["id"]] and "device_choices" not in r, found.get("assets"))
 st, r = member.api("POST", f"/v1/assets/{part['id']}/stock", {"delta": -3, "reason": "Power supply", "device_id": dev["id"]})
 check("parts used: taking 3 for a device", st == 200 and r["quantity"] == 7, (st, r))
 st, r = member.api("GET", f"/v1/assets/{part['id']}")
@@ -526,8 +559,32 @@ st, _, html = mb.get(f"{INV}/labels?kind=device")
 check("web: a sheet of labels for a page of the inventory", st == 200 and len(re.findall(r'class="asset-label[ "]', html)) >= 1 and "Braun T 1000" in html and "Weller" not in html, st)
 st, loc, _ = vb.get(f"{INV}/labels")
 check("web: a viewer cannot print labels", st == 303, (st, loc))
-st, _, xml = anon.get("/sitemap.xml")
-check("web: public devices are in the sitemap, parts are not", f"{INV}/{wdev['id']}" in xml and f"{INV}/{wpart['id']}" not in xml, st)
+member.api("PATCH", f"/v1/assets/{wdev['id']}", {"notes": "Schematic: https://example.org/braun-t1000.pdf (page 4).\nNot a link: javascript:alert(1)"})
+st, _, html = anon.get(f"{INV}/{wdev['id']}")
+check("web: web addresses in the notes are links (new tab, nofollow); nothing else is",
+      'href="https://example.org/braun-t1000.pdf"' in html and 'rel="noopener noreferrer nofollow ugc"' in html and 'href="javascript' not in html, st)
+check("web: a device opens on its Logbook tab, Photos next to it", re.search(r'aria-current="page"[^>]*>.*?Logbook', html, re.S) is not None and "Photos" in html, st)
+st, _, html = mb.get(f"{INV}/{wpart['id']}")
+check("web: a part opens on its Stock tab", "Stock:" in html and re.search(r'aria-current="page"[^>]*>.*?Stock', html, re.S) is not None, st)
+st, _, html = anon.get(f"{INV}/{scopes['id']}")
+check("web: a tool's units are on its Logbook tab", "Unit 1" in html or "Bench" in html, st)
+st, _, html = mb.get(f"{INV}/{pd['id']}")
+check("web: the logbook shows 20 entries and a Show older link (works without JavaScript)", html.count("log-entry-") >= 20 and "log_before=" in html and "Show older entries" in html, st)
+older = re.search(r'href="\?log_before=(\d+)', html).group(1)
+st, _, html = mb.get(f"{INV}/{pd['id']}?log_before={older}")
+check("web: ...which opens the older entries, with a way back to the newest", "You are looking at older entries" in html
+      and f'id="log-entry-{made[0]}"' in html and f'id="log-entry-{made[24]}"' not in html, st)
+st, _, html = mb.get(f"{INV}/{pd['id']}?log_from={made[1]}")
+check("web: a link to an old entry shows the logbook from it", f'id="log-entry-{made[1]}"' in html and f'id="log-entry-{made[2]}"' not in html, st)
+st, _, html = mb.get(f"{INV}/{pp['id']}")
+check("web: a part's stock history has a Show older link", "stock_before=" in html and "Show older changes" in html, st)
+member.api("DELETE", f"/v1/assets/{pd['id']}")
+member.api("DELETE", f"/v1/assets/{pp['id']}")
+st, _, _ = anon.get("/sitemaps/items-99.xml")
+st2, _, _ = anon.get("/sitemaps/nothing-1.xml")
+check("web: sitemap files past the end, or of no kind, are not found", st == 404 and st2 == 404, (st, st2))
+st, _, _, locs = sitemap_locs(anon)
+check("web: public devices are in the sitemap, parts are not", any(l.endswith(f"{INV}/{wdev['id']}") for l in locs) and not any(l.endswith(f"{INV}/{wpart['id']}") for l in locs), st)
 
 # --- the workshop is deleted: assets stay with whoever made them -----------------------------------
 st, keep = member.api("POST", A, {"kind": "device", "name": "Philips BX998A"})

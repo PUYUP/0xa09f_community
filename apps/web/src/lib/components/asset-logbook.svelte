@@ -18,12 +18,59 @@
 	import PickedParts from '#lib/components/picked-parts.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
+	import LinkedText from '#lib/components/linked-text.svelte';
+	import { loadMore } from '#lib/load-more.js';
+	import { untrack } from 'svelte';
 	import { kindOf, statusLabel, STATUSES } from '#lib/assets.js';
 	import type { Asset, LogEntry } from '#lib/server/api.js';
 
-	let { asset: a, form }: { asset: Asset; form: Record<string, unknown> | null } = $props();
+	let {
+		asset: a,
+		form,
+		older = false
+	}: { asset: Asset; form: Record<string, unknown> | null; /** showing an older page (a link to it) */ older?: boolean } = $props();
 
-	const entries = $derived(a.log ?? []);
+	// The first page comes with the item; "Show older" adds the next ones here.
+	let more = $state<LogEntry[]>([]);
+	let moreHasMore = $state(false);
+	let loading = $state(false);
+	let loadError = $state('');
+	const entries = $derived.by(() => {
+		const first = a.log ?? [];
+		const seen = new Set(first.map((e) => e.id));
+		return [...first, ...more.filter((e) => !seen.has(e.id))];
+	});
+	const hasMore = $derived(more.length ? moreHasMore : !!a.log_has_more);
+	const lastId = $derived(entries.at(-1)?.id ?? 0);
+
+	async function showOlder(ev: MouseEvent) {
+		if (!a.workshop || loading) return;
+		ev.preventDefault(); // with JavaScript: add them here (the link is for without)
+		loading = true;
+		loadError = '';
+		try {
+			const r = await loadMore<{ entries: LogEntry[]; has_more: boolean }>(a.workshop.slug, a.id, 'log', { before: lastId });
+			more = [...more, ...r.entries];
+			moreHasMore = r.has_more;
+		} catch (e) {
+			loadError = e instanceof Error ? e.message : String(e);
+		} finally {
+			loading = false;
+		}
+	}
+
+	// After a change the first page comes again: refresh the older ones shown too.
+	$effect(() => {
+		const first = a.log ?? [];
+		const n = untrack(() => more.length);
+		if (!n || !a.workshop || !first.length) return;
+		loadMore<{ entries: LogEntry[]; has_more: boolean }>(a.workshop.slug, a.id, 'log', { before: first.at(-1)!.id, limit: n })
+			.then((r) => {
+				more = r.entries;
+				moreHasMore = r.has_more;
+			})
+			.catch(() => {});
+	});
 	let picked = $state<PickedPart[]>([]); // parts used in the entry being written
 	let newUploads = $state<LogUpload[]>([]); // its photos
 	// Photos being added to entries that are being edited, per entry.
@@ -43,7 +90,6 @@
 	// Saving can take a few seconds (photos are processed then): say so.
 	let adding = $state(false);
 	let savingEntry = $state<number | null>(null);
-	const SHOWN = 10; // older entries fold away
 	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
 	const when = (iso: string) =>
 		new Date(iso).toLocaleString('en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -82,7 +128,7 @@
 
 {#snippet entry(e: LogEntry)}
 	<!-- While the entry is being edited, its text shows only in the editor. -->
-	<li class="group/entry relative">
+	<li id={`log-entry-${e.id}`} class="group/entry relative scroll-mt-24">
 		<span class="absolute top-1.5 -left-[1.6rem] size-3 rounded-full ring-4 ring-background {e.status ? 'bg-primary' : 'bg-muted-foreground/60'}" aria-hidden="true"></span>
 		<p class="text-muted-foreground text-sm">
 			<time datetime={e.created_at}>{when(e.created_at)}</time>{#if e.by}{' '}· {e.by}{/if}{#if edited(e)}{' '}· edited{/if}
@@ -90,7 +136,7 @@
 		{#if e.status}
 			<Badge variant="secondary" class="mt-1 group-has-[details[open]]/entry:hidden">Status: {statusLabel(e.status)}</Badge>
 		{/if}
-		{#if e.body}<p class="mt-1 text-base break-words whitespace-pre-line group-has-[details[open]]/entry:hidden">{e.body}</p>{/if}
+		{#if e.body}<p class="mt-1 text-base break-words whitespace-pre-line group-has-[details[open]]/entry:hidden"><LinkedText text={e.body} /></p>{/if}
 		{#if e.parts?.length}
 			<p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm group-has-[details[open]]/entry:hidden">
 				<Icon.Part class="text-muted-foreground size-4" aria-hidden="true" /><span class="sr-only">Parts used:</span>
@@ -154,16 +200,17 @@
 					{/if}
 					<!-- As when writing: Parts used and the status side by side, the picked parts below.
 					     The device's status follows the latest entry that has one. -->
-					<div class="grid grid-cols-2 items-end gap-3">
+					<!-- Devices: half each; tools have no status, so the parts take the whole row. -->
+<div class="grid items-end gap-3 {a.kind === 'device' ? 'grid-cols-2' : 'grid-cols-1'}">
 						{#if a.workshop && editPicked[e.id]}
 							<div class="min-w-0 space-y-1.5">
-								<Label for={`parts-select-${e.id}`} class="text-sm" optional>Parts used</Label>
+								<Label for={`parts-select-${e.id}`} class="block text-sm leading-snug" optional>Parts used</Label>
 								<PartsPicker slug={a.workshop.slug} bind:picked={editPicked[e.id]} buttonId={`parts-select-${e.id}`} />
 							</div>
 						{/if}
 						{#if a.kind === 'device'}
 							<div class="min-w-0 space-y-1.5">
-								<Label for={`log-status-${e.id}`} class="text-sm">Repair status</Label>
+								<Label for={`log-status-${e.id}`} class="block text-sm leading-snug">Repair status</Label>
 								<select id={`log-status-${e.id}`} name="status" data-saved={e.status ?? ''} class="border-input bg-background h-11 w-full rounded-md border px-3 text-base">
 									<option value="" selected={!e.status}>No status change</option>
 									{#each STATUSES as st (st.value)}<option value={st.value} selected={e.status === st.value}>{st.label}</option>{/each}
@@ -199,7 +246,8 @@
 {/snippet}
 
 <section class="space-y-4" aria-labelledby="log-title">
-	<h3 id="log-title" class="flex items-center gap-2 text-lg font-semibold">
+	<!-- The tab already says "Logbook" and how many: the heading is for screen readers (and the feed's links). -->
+	<h3 id="log-title" class="sr-only">
 		<Icon.Logbook class="text-muted-foreground size-5" aria-hidden="true" />Logbook
 		<span class="text-muted-foreground font-normal">{entries.length}</span>
 	</h3>
@@ -240,16 +288,17 @@
 			</div>
 			<!-- Parts used and the repair status side by side (half each); the
 			     picked parts below, full width. -->
-			<div class="grid grid-cols-2 items-end gap-3">
+			<!-- Devices: half each; tools have no status, so the parts take the whole row. -->
+<div class="grid items-end gap-3 {a.kind === 'device' ? 'grid-cols-2' : 'grid-cols-1'}">
 				{#if a.workshop}
 					<div class="min-w-0 space-y-1.5">
-						<Label for="parts-select" class="text-base" optional>Parts used</Label>
+						<Label for="parts-select" class="block text-base leading-snug" optional>Parts used</Label>
 						<PartsPicker slug={a.workshop.slug} bind:picked />
 					</div>
 				{/if}
 				{#if a.kind === 'device'}
 					<div class="min-w-0 space-y-1.5">
-						<Label for="log-status" class="text-base">Repair status</Label>
+						<Label for="log-status" class="block text-base leading-snug">Repair status</Label>
 						<select id="log-status" name="status" class="border-input bg-background h-11 w-full rounded-md border px-3 text-base">
 							{#each STATUSES as st (st.value)}<option value={st.value} selected={a.status === st.value}>{st.label}</option>{/each}
 						</select>
@@ -265,19 +314,27 @@
 		</form>
 	{/if}
 
+	{#if older}
+		<!-- A link to an older page (or "Show older" without JavaScript) shows it on its own. -->
+		<p class="bg-muted/60 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border p-3 text-base">
+			<span>You are looking at older entries.</span>
+			<a href={`/workshops/${a.workshop?.slug}/inventory/${a.id}`} class="inline-flex items-center gap-1.5 underline"><Icon.Back class="size-4" aria-hidden="true" />Newest entries</a>
+		</p>
+	{/if}
 	{#if entries.length}
 		<ol class="border-muted ml-1.5 space-y-5 border-l-2 pl-5">
-			{#each entries.slice(0, SHOWN) as e (e.id)}{@render entry(e)}{/each}
+			{#each entries as e (e.id)}{@render entry(e)}{/each}
 		</ol>
-		{#if entries.length > SHOWN}
-			<details class="group">
-				<summary class="hover:bg-muted inline-flex h-11 cursor-pointer list-none items-center gap-2 rounded-md border px-4 text-base font-medium group-open:hidden">
-					<Icon.Expand class="size-5" aria-hidden="true" />Show {entries.length - SHOWN} older {entries.length - SHOWN === 1 ? 'entry' : 'entries'}
-				</summary>
-				<ol class="border-muted ml-1.5 space-y-5 border-l-2 pl-5">
-					{#each entries.slice(SHOWN) as e (e.id)}{@render entry(e)}{/each}
-				</ol>
-			</details>
+		{#if loadError}<Alert variant="destructive"><AlertDescription>{loadError}</AlertDescription></Alert>{/if}
+		{#if hasMore}
+			<a
+				href={`?log_before=${lastId}#log-title`}
+				onclick={showOlder}
+				class="hover:bg-muted inline-flex h-11 items-center gap-2 rounded-md border px-4 text-base font-medium {loading ? 'pointer-events-none opacity-60' : ''}"
+				aria-busy={loading}
+			>
+				<Icon.Expand class="size-5" aria-hidden="true" />{loading ? 'Loading…' : 'Show older entries'}
+			</a>
 		{/if}
 	{:else}
 		<p class="text-muted-foreground text-base">No entries yet.{#if a.can_edit}{' '}Write down what you do and find, step by step: it helps the next time, and others.{/if}</p>

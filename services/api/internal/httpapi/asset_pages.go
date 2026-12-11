@@ -1,0 +1,202 @@
+package httpapi
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"a09f/api/internal/store"
+)
+
+// An item's long lists (logbook, its photos, stock history, parts used) come
+// a page at a time, newest first. The next page is "older than the last one
+// shown" (a cursor), so entries added meanwhile never repeat or skip one;
+// the detail response carries the first page and the totals.
+
+const (
+	logPageSize       = 20
+	logPhotoPageSize  = 24
+	stockPageSize     = 20
+	partsUsedPageSize = 20
+	// limit lets the page refresh what it already shows (after a change) in one call.
+	maxPageLimit = 200
+)
+
+type pageQuery struct {
+	Before int64 `form:"before"` // the last id already shown
+	From   int64 `form:"from"`   // logbook: start at this entry (a link to it)
+	Limit  int32 `form:"limit"`
+}
+
+func (q pageQuery) size(def int32) int32 {
+	switch {
+	case q.Limit <= 0:
+		return def
+	case q.Limit > maxPageLimit:
+		return maxPageLimit
+	}
+	return q.Limit
+}
+
+func bindPage(c *gin.Context) (pageQuery, bool) {
+	var q pageQuery
+	if c.ShouldBindQuery(&q) != nil || q.Before < 0 || q.From < 0 {
+		apiError(c, http.StatusBadRequest, "invalid", "Unknown page.")
+		return q, false
+	}
+	return q, true
+}
+
+// logPhotoWithEntry is a logbook photo with the entry it belongs to (the
+// Photos tab lists them all and links each to its entry).
+type logPhotoWithEntry struct {
+	logPhoto
+	EntryID        int64     `json:"entry_id"`
+	EntryCreatedAt time.Time `json:"entry_created_at"`
+}
+
+func (s *Server) logPhotosPage(c *gin.Context, ac assetCtx, before int64, size int32) ([]logPhotoWithEntry, bool, error) {
+	rows, err := s.q.ListAssetLogPhotosPage(c.Request.Context(), store.ListAssetLogPhotosPageParams{AssetID: ac.a.ID, Before: before, MaxRows: size + 1})
+	if err != nil {
+		return nil, false, err
+	}
+	more := len(rows) > int(size)
+	if more {
+		rows = rows[:size]
+	}
+	out := make([]logPhotoWithEntry, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, logPhotoWithEntry{
+			logPhoto: logPhoto{ID: r.ID, URL: s.store.URL(r.Key), ThumbURL: s.store.URL(r.ThumbKey), Width: r.Width, Height: r.Height, Caption: r.Caption},
+			EntryID:  r.EntryID, EntryCreatedAt: r.EntryCreatedAt,
+		})
+	}
+	return out, more, nil
+}
+
+// stockMovementResponse gains an id: the cursor for the next page.
+func (s *Server) stockPage(c *gin.Context, ac assetCtx, before int64, size int32) ([]stockMovementResponse, bool, error) {
+	rows, err := s.q.ListStockMovementsPage(c.Request.Context(), store.ListStockMovementsPageParams{AssetID: ac.a.ID, Before: before, MaxRows: size + 1})
+	if err != nil {
+		return nil, false, err
+	}
+	more := len(rows) > int(size)
+	if more {
+		rows = rows[:size]
+	}
+	out := make([]stockMovementResponse, 0, len(rows))
+	for _, m := range rows {
+		sm := stockMovementResponse{ID: m.ID, Delta: m.Delta, Reason: m.Reason, CreatedAt: m.CreatedAt, By: byLabel(m.ByName, m.ByHandle)}
+		if m.DeviceID.Valid {
+			id := m.DeviceID.Int64
+			sm.DeviceID, sm.DeviceName = &id, m.DeviceName
+		}
+		out = append(out, sm)
+	}
+	return out, more, nil
+}
+
+func (s *Server) partsUsedPage(c *gin.Context, ac assetCtx, before int64, size int32) ([]partUsedResponse, bool, error) {
+	rows, err := s.q.ListPartsUsedPage(c.Request.Context(), store.ListPartsUsedPageParams{
+		DeviceID: pgtype.Int8{Int64: ac.a.ID, Valid: true}, Before: before, MaxRows: size + 1,
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	more := len(rows) > int(size)
+	if more {
+		rows = rows[:size]
+	}
+	out := make([]partUsedResponse, 0, len(rows))
+	for _, u := range rows {
+		out = append(out, partUsedResponse{ID: u.ID, PartID: u.PartID, PartName: u.PartName, Quantity: u.Quantity,
+			Reason: u.Reason, CreatedAt: u.CreatedAt, By: byLabel(u.ByName, u.ByHandle)})
+	}
+	return out, more, nil
+}
+
+// GET /v1/assets/:id/log?before=&from=&limit=: a page of the logbook.
+func (s *Server) listAssetLog(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok {
+		return
+	}
+	q, ok := bindPage(c)
+	if !ok {
+		return
+	}
+	if !hasLogbook(ac.a.Kind) {
+		apiError(c, http.StatusBadRequest, "no_logbook", "Only devices and tools have a logbook.")
+		return
+	}
+	entries, more, err := s.logPage(c, ac, q.Before, q.From, q.size(logPageSize))
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"entries": entries, "has_more": more})
+}
+
+// GET /v1/assets/:id/log/photos?before=: a page of all the logbook's photos.
+func (s *Server) listAssetLogPhotos(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok {
+		return
+	}
+	q, ok := bindPage(c)
+	if !ok {
+		return
+	}
+	photos, more, err := s.logPhotosPage(c, ac, q.Before, q.size(logPhotoPageSize))
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"photos": photos, "has_more": more})
+}
+
+// GET /v1/assets/:id/stock?before=: a page of a part's stock history (members only, like parts).
+func (s *Server) listAssetStock(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok {
+		return
+	}
+	q, ok := bindPage(c)
+	if !ok {
+		return
+	}
+	if ac.a.Kind != "part" {
+		apiError(c, http.StatusBadRequest, "not_a_part", "Only parts have stock.")
+		return
+	}
+	moves, more, err := s.stockPage(c, ac, q.Before, q.size(stockPageSize))
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"stock": moves, "has_more": more})
+}
+
+// GET /v1/assets/:id/parts-used?before=: a page of the parts that went in (members only).
+func (s *Server) listAssetPartsUsed(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok {
+		return
+	}
+	q, ok := bindPage(c)
+	if !ok {
+		return
+	}
+	if !ac.role.Valid() {
+		apiError(c, http.StatusForbidden, "members_only", "Only the workshop's people see the parts used.")
+		return
+	}
+	used, more, err := s.partsUsedPage(c, ac, q.Before, q.size(partsUsedPageSize))
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"parts_used": used, "has_more": more})
+}

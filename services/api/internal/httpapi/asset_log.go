@@ -120,11 +120,19 @@ func cleanLogBody(s string) (string, string) {
 	return s, ""
 }
 
-// assetLog is the item's logbook for its detail response.
-func (s *Server) assetLog(c *gin.Context, ac assetCtx) ([]logEntryResponse, error) {
-	rows, err := s.q.ListAssetLog(c.Request.Context(), ac.a.ID)
+// logPage is one page of the item's logbook, newest first: entries older
+// than `before` (an entry id; 0 = from the newest), or from entry `from` on.
+// It says whether older entries remain.
+func (s *Server) logPage(c *gin.Context, ac assetCtx, before, from int64, size int32) ([]logEntryResponse, bool, error) {
+	rows, err := s.q.ListAssetLogPage(c.Request.Context(), store.ListAssetLogPageParams{
+		AssetID: ac.a.ID, Before: before, FromID: from, MaxRows: size + 1,
+	})
 	if err != nil {
-		return nil, err
+		return nil, false, err
+	}
+	more := len(rows) > int(size)
+	if more {
+		rows = rows[:size]
 	}
 	out := make([]logEntryResponse, 0, len(rows))
 	ids := make([]int64, 0, len(rows))
@@ -137,29 +145,26 @@ func (s *Server) assetLog(c *gin.Context, ac assetCtx) ([]logEntryResponse, erro
 		out = append(out, e)
 		ids = append(ids, r.ID)
 	}
-	if len(ids) > 0 {
-		photos, err := s.q.ListLogEntryPhotos(c.Request.Context(), ids)
-		if err != nil {
-			return nil, err
-		}
-		at := make(map[int64]int, len(out))
-		for i, e := range out {
-			at[e.ID] = i
-		}
-		for _, p := range photos {
-			if i, ok := at[p.EntryID]; ok {
-				out[i].Photos = append(out[i].Photos, s.toLogPhoto(p))
-			}
+	if len(ids) == 0 {
+		return out, more, nil
+	}
+	at := make(map[int64]int, len(out))
+	for i, e := range out {
+		at[e.ID] = i
+	}
+	photos, err := s.q.ListLogEntryPhotos(c.Request.Context(), ids)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, p := range photos {
+		if i, ok := at[p.EntryID]; ok {
+			out[i].Photos = append(out[i].Photos, s.toLogPhoto(p))
 		}
 	}
-	if ac.role.Valid() && len(ids) > 0 { // parts are members only
+	if ac.role.Valid() { // parts are members only
 		parts, err := s.q.ListLogEntryParts(c.Request.Context(), ids)
 		if err != nil {
-			return nil, err
-		}
-		at := make(map[int64]int, len(out))
-		for i, e := range out {
-			at[e.ID] = i
+			return nil, false, err
 		}
 		for _, p := range parts {
 			if i, ok := at[p.LogEntryID]; ok {
@@ -167,7 +172,7 @@ func (s *Server) assetLog(c *gin.Context, ac assetCtx) ([]logEntryResponse, erro
 			}
 		}
 	}
-	return out, nil
+	return out, more, nil
 }
 
 func logEntryIDParam(c *gin.Context) (int64, bool) {

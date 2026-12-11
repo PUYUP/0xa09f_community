@@ -168,8 +168,11 @@ WHERE (w.visibility = 'public' OR (w.visibility = 'members' AND sqlc.arg(signed_
 -- Public workshops only: the pages search engines may index.
 SELECT slug, updated_at FROM workshops
 WHERE visibility = 'public'
-ORDER BY updated_at DESC
-LIMIT 45000;
+ORDER BY id
+LIMIT @max_rows OFFSET @skip_rows;
+
+-- name: CountSitemapWorkshops :one
+SELECT count(*)::int FROM workshops WHERE visibility = 'public';
 
 -- name: ListSitemapProfiles :many
 -- Profiles with something on them: a name, a bio or a public workshop. The
@@ -180,8 +183,16 @@ WHERE p.display_name <> '' OR p.bio <> ''
        SELECT 1 FROM workshop_members o JOIN workshops w ON w.id = o.workshop_id
        WHERE o.user_id = p.user_id AND o.role = 'owner' AND w.visibility = 'public'
    )
-ORDER BY p.updated_at DESC
-LIMIT 45000;
+ORDER BY p.user_id
+LIMIT @max_rows OFFSET @skip_rows;
+
+-- name: CountSitemapProfiles :one
+SELECT count(*)::int FROM profiles p
+WHERE p.display_name <> '' OR p.bio <> ''
+   OR EXISTS (
+       SELECT 1 FROM workshop_members o JOIN workshops w ON w.id = o.workshop_id
+       WHERE o.user_id = p.user_id AND o.role = 'owner' AND w.visibility = 'public'
+   );
 
 -- name: LockMemberRoles :many
 -- Locks the rows of the people an action is about (the actor and its
