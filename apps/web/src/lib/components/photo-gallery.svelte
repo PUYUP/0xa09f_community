@@ -93,7 +93,7 @@
 	{/each}
 
 	{#if photos.length > 1}
-		<div class="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-5">
+		<div class="grid grid-cols-3 gap-3 sm:grid-cols-4">
 			{#each photos.slice(1) as p, j (p.id)}
 				{@const i = j + 1}
 				<figure class="min-w-0 space-y-1.5">

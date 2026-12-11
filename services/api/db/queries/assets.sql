@@ -1,6 +1,8 @@
 -- name: CreateAsset :one
-INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by)
-VALUES (@workshop_id, @kind, @name, @brand, @model, sqlc.narg(year), @serial, @notes, sqlc.narg(status), sqlc.narg(quantity), @created_by)
+INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, status, quantity,
+                    owner_name, owner_address, owner_contact, created_by)
+VALUES (@workshop_id, @kind, @name, @brand, @model, sqlc.narg(year), @serial, @notes, sqlc.narg(status), sqlc.narg(quantity),
+        @owner_name, @owner_address, @owner_contact, @created_by)
 RETURNING *;
 
 -- name: GetAsset :one
@@ -13,7 +15,8 @@ SELECT * FROM assets WHERE id = $1 FOR UPDATE;
 -- Quantity is not changed here: stock moves through AddStockMovement.
 UPDATE assets
 SET name = @name, brand = @brand, model = @model, year = sqlc.narg(year), serial = @serial,
-    notes = @notes, status = sqlc.narg(status), updated_at = now()
+    notes = @notes, status = sqlc.narg(status),
+    owner_name = @owner_name, owner_address = @owner_address, owner_contact = @owner_contact, updated_at = now()
 WHERE id = @id
 RETURNING *;
 

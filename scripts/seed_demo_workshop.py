@@ -5,8 +5,12 @@ electronics bench, about a year of activity. Development databases only.
 
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --remove
+    uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --owners
 
-- 32 devices (being repaired or restored, with a status and notes),
+- 32 devices (being repaired or restored, with a status and notes); about
+  two in three belong to someone else (owner, address, contact: invented,
+  with reserved example phone numbers and example.org addresses), the rest
+  are the workshop's own collection;
   22 tools and instruments, 68 parts with a consistent stock history;
 - dates spread over the last 11 months (the workshop's creation date is moved
   back to the start, so the history makes sense);
@@ -115,6 +119,34 @@ PARTS = [
 
 # The physical units of some tools (others have one working unit):
 # model -> [(label, condition, note)]
+# Who the devices belong to: invented people. Phone numbers come from ranges
+# reserved for fiction (UK 07700 900xxx, US 555-01xx), emails use example.org,
+# street names are made up. Every third demo device has none (the workshop's own).
+OWNERS = [
+    ("Margaret Holloway", "+44 7700 900412", "7 Valve Lane\nHarrogate HG1 4QX\nUnited Kingdom"),
+    ("Daniel Okafor", "daniel.okafor@example.org", "22 Rectifier Road\nManchester M14 6BZ\nUnited Kingdom"),
+    ("Ingrid Larsen", "+44 7700 900877", "Flat 3, 41 Capacitor Court\nYork YO10 3JD\nUnited Kingdom"),
+    ("Tom Whitaker", "+1 555 0142", "1180 Ohm Street\nPortland, OR 97214\nUSA"),
+    ("Priya Natarajan", "priya.n@example.org", "56 Cathode Crescent\nLeicester LE2 1TS\nUnited Kingdom"),
+    ("Henk de Vries", "henk.devries@example.net", "Spoelstraat 18\n3512 AB Utrecht\nNetherlands"),
+    ("Linda Morales", "+1 555 0187", "402 Filament Avenue\nAustin, TX 78704\nUSA"),
+    ("George Papadakis", "+44 7700 900233", "9 Triode Terrace\nBristol BS6 5RW\nUnited Kingdom"),
+    ("Sophie Tremblay", "sophie.tremblay@example.com", "77 rue du Condensateur\nMontréal QC H2T 1S6\nCanada"),
+    ("Walter Brennan", "+44 7700 900958", "Rose Cottage, Antenna Lane\nHebden Bridge HX7 8AB\nUnited Kingdom"),
+    ("Akira Sato", "akira.sato@example.org", "3-14 Denki-dori\nKyoto 604-8001\nJapan"),
+    ("Fiona MacLeod", "+44 7700 900316", "15 Dial Cord Drive\nInverness IV2 3PX\nUnited Kingdom"),
+    ("Marco Bianchi", "marco.bianchi@example.net", "Via delle Valvole 27\n40125 Bologna\nItaly"),
+    ("Ruth Calder", "+44 7700 900123", "12 Mill Lane\nHebden Bridge HX7 8AD\nUnited Kingdom"),
+    ("Kwame Mensah", "+1 555 0119", "88 Tuner Street\nChicago, IL 60622\nUSA"),
+    ("Elena Popescu", "elena.popescu@example.org", "Strada Rezistorului 5\n400001 Cluj-Napoca\nRomania"),
+    ("Brian Doyle", "+44 7700 900745", "31 Speaker Row\nCork T12 X2Y4\nIreland"),
+    ("Hannah Weiss", "hannah.weiss@example.com", "Röhrenweg 9\n10115 Berlin\nGermany"),
+    ("Samuel Adeyemi", "+44 7700 900581", "4 Bandswitch Close\nCardiff CF24 4AA\nUnited Kingdom"),
+    ("Carol Jennings", "+1 555 0163", "2205 Loudspeaker Lane\nDenver, CO 80205\nUSA"),
+    ("Nils Ekström", "nils.ekstrom@example.org", "Transistorgatan 12\n411 04 Göteborg\nSweden"),
+    ("Grace Liu", "+44 7700 900690", "60 Signal Street\nCambridge CB1 2LG\nUnited Kingdom"),
+]
+
 TOOL_UNITS = {
     "87V": [("Bench", "working", ""), ("Field bag", "working", "Kept in the tool bag for house calls.")],
     "17B+": [("", "partly_working", "Continuity beeper dead; everything else fine.")],
@@ -162,11 +194,25 @@ def seed_units(db, asset_ids) -> int:
     return total
 
 
+def seed_owners(db, asset_ids) -> int:
+    """Give two in three demo devices among asset_ids an owner (OWNERS); clear the rest."""
+    ids = [r[0] for r in db.execute("SELECT id FROM assets WHERE id = ANY(%s) AND kind = 'device' ORDER BY created_at, id", [asset_ids]).fetchall()]
+    people = iter(OWNERS)
+    given = 0
+    for i, asset_id in enumerate(ids):
+        name, contact, address = ("", "", "") if i % 3 == 2 else next(people, ("", "", ""))
+        db.execute("UPDATE assets SET owner_name = %s, owner_contact = %s, owner_address = %s WHERE id = %s",
+                   [name, contact, address, asset_id])
+        given += bool(name)
+    return given
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("slug")
     ap.add_argument("--remove", action="store_true", help="delete the demo data this script added")
     ap.add_argument("--units", action="store_true", help="(re)set the units of the demo tools only")
+    ap.add_argument("--owners", action="store_true", help="(re)set the owners of the demo devices only")
     args = ap.parse_args()
 
     with psycopg.connect(database_url(), options="-c search_path=app") as db:
@@ -192,6 +238,10 @@ def main():
         if args.units:
             n = seed_units(db, existing)
             print(f"Set {n} units on the demo tools of {args.slug}.")
+            return
+        if args.owners:
+            n = seed_owners(db, existing)
+            print(f"Gave {n} demo devices of {args.slug} an owner.")
             return
         if existing:
             sys.exit(f"{args.slug} already has {len(existing)} demo items. Run with --remove first.")
@@ -238,6 +288,7 @@ def main():
                 serial(), notes, None, None, created, created)
 
         seed_units(db, [r[0] for r in db.execute("SELECT id FROM assets WHERE workshop_id = %s AND kind = 'tool'", [workshop_id]).fetchall()])
+        seed_owners(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
 
         movements = 0
         out_of_stock = 0

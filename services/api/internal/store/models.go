@@ -11,20 +11,23 @@ import (
 )
 
 type Asset struct {
-	ID         int64       `json:"id"`
-	WorkshopID pgtype.Int8 `json:"workshop_id"`
-	Kind       string      `json:"kind"`
-	Name       string      `json:"name"`
-	Brand      string      `json:"brand"`
-	Model      string      `json:"model"`
-	Year       pgtype.Int4 `json:"year"`
-	Serial     string      `json:"serial"`
-	Notes      string      `json:"notes"`
-	Status     pgtype.Text `json:"status"`
-	Quantity   pgtype.Int4 `json:"quantity"`
-	CreatedBy  pgtype.Int8 `json:"created_by"`
-	CreatedAt  time.Time   `json:"created_at"`
-	UpdatedAt  time.Time   `json:"updated_at"`
+	ID           int64       `json:"id"`
+	WorkshopID   pgtype.Int8 `json:"workshop_id"`
+	Kind         string      `json:"kind"`
+	Name         string      `json:"name"`
+	Brand        string      `json:"brand"`
+	Model        string      `json:"model"`
+	Year         pgtype.Int4 `json:"year"`
+	Serial       string      `json:"serial"`
+	Notes        string      `json:"notes"`
+	Status       pgtype.Text `json:"status"`
+	Quantity     pgtype.Int4 `json:"quantity"`
+	CreatedBy    pgtype.Int8 `json:"created_by"`
+	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+	OwnerName    string      `json:"owner_name"`
+	OwnerAddress string      `json:"owner_address"`
+	OwnerContact string      `json:"owner_contact"`
 }
 
 type AssetPhoto struct {

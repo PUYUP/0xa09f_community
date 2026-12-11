@@ -144,7 +144,7 @@ class Browser:
         return self._open(req)
 
     def post(self, path, **form):
-        data = urllib.parse.urlencode(form).encode()
+        data = urllib.parse.urlencode(form, doseq=True).encode()  # a list value = a repeated field
         req = urllib.request.Request(WEB + path, data=data, method="POST")
         req.add_header("Origin", WEB)
         req.add_header("Accept", "text/html")  # a real form post, not use:enhance

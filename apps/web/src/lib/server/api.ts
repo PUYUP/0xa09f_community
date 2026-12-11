@@ -185,6 +185,8 @@ export type AssetUnit = {
 export type StockMovement = { delta: number; reason: string; created_at: string; by: string };
 
 /** A workshop inventory entry: a device, a tool or a part. */
+export type DeviceOwner = { name: string; address: string; contact: string };
+
 export type Asset = {
 	id: number;
 	kind: import('#lib/assets.js').AssetKind;
@@ -204,6 +206,8 @@ export type Asset = {
 	unit_count?: number;
 	units_needing_attention?: number;
 	units?: AssetUnit[];
+	/** devices, and only for the workshop's own people: whose it is */
+	owner?: DeviceOwner;
 	created_at: string;
 	updated_at: string;
 	workshop?: { slug: string; name: string; visibility: Visibility };

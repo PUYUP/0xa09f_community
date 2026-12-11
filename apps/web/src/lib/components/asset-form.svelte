@@ -1,18 +1,20 @@
 <!--
   The inventory form, for adding (kind chosen here) and editing (kind fixed).
-  Fields of one kind only (status for devices, starting stock for parts)
+  Fields of one kind only (status and owner for devices, starting stock for parts)
   appear for that kind. Works without JavaScript: all fields are sent and the
   API ignores the ones that do not apply.
 -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { onMount, tick, untrack } from 'svelte';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
-	import { CONDITIONS, KINDS, STATUSES, type AssetKind } from '#lib/assets.js';
+	import { CONDITIONS, conditionOf, KINDS, STATUSES, type AssetKind } from '#lib/assets.js';
 	import type { Asset } from '#lib/server/api.js';
 
 	let {
@@ -36,7 +38,42 @@
 	} = $props();
 
 	const v = (k: string, fallback: unknown = '') => String(values?.[k] ?? (asset as Record<string, unknown> | undefined)?.[k] ?? fallback ?? '');
+	// The device owner's details, as typed after a refusal or as saved.
+	const ov = (k: 'name' | 'address' | 'contact') => {
+		const typed = values?.owner as Record<string, string> | undefined;
+		return typed?.[k] ?? asset?.owner?.[k] ?? '';
+	};
 	let kind = $state<AssetKind>('device');
+
+	// Adding a tool: its physical units, at least one. Each row is the same
+	// fields as on the tool's page; the count follows from the rows.
+	type UnitRow = { key: number; label: string; serial: string; condition: string; condition_note: string };
+	let nextKey = 0;
+	const blankUnit = (): UnitRow => ({ key: nextKey++, label: '', serial: '', condition: 'working', condition_note: '' });
+	// what was typed before a refusal; later the rows themselves keep the typing
+	const typedUnits = untrack(() => (values?.unit_list as Omit<UnitRow, 'key'>[] | undefined) ?? []);
+	let units = $state<UnitRow[]>(typedUnits.length ? typedUnits.map((u) => ({ ...blankUnit(), ...u })) : [blankUnit()]);
+	let unitsList: HTMLOListElement | undefined = $state();
+	let hydrated = $state(false); // "Add another unit" needs JavaScript
+	onMount(() => (hydrated = true));
+
+	async function addUnit() {
+		units.push(blankUnit());
+		await tick();
+		unitsList?.querySelector<HTMLInputElement>('li:last-child input:not([type=hidden])')?.focus();
+	}
+
+	// Removing a unit asks first, like every removal.
+	let removing = $state<number | null>(null);
+	function removeUnit() {
+		if (removing !== null) units.splice(removing, 1);
+		removing = null;
+	}
+
+	function grow(el: HTMLTextAreaElement) {
+		el.style.height = 'auto';
+		el.style.height = `${el.scrollHeight}px`;
+	}
 	$effect.pre(() => {
 		kind = asset?.kind ?? ((values?.kind as AssetKind) || initialKind);
 	});
@@ -88,28 +125,87 @@
 	</div>
 
 	{#if kind === 'tool' && !asset}
-		<!-- Several identical tools are one entry with several units; each unit
-		     gets its own serial number and condition on the item's page. -->
-		<div class="grid gap-4 sm:grid-cols-2">
-			<div class="space-y-2">
-				<Label for="units" class="text-base">How many units</Label>
-				<Input id="units" name="units" type="number" min={1} max={50} value={v('units', '1')} class="h-11 text-base" />
-			</div>
-			<div class="space-y-2">
-				<Label for="condition" class="text-base">Condition</Label>
-				<select id="condition" name="condition" class={selectClass}>
-					{#each CONDITIONS as c (c.value)}
-						<option value={c.value} selected={v('condition', 'working') === c.value}>{c.label}</option>
-					{/each}
-				</select>
-			</div>
-		</div>
+		<!-- One row per physical unit (two identical scopes = two units), each
+		     with its own serial and condition. At least one; more can be added
+		     here or later on the tool's page. -->
+		<fieldset class="space-y-3">
+			<legend class="text-base font-medium">Units <span class="text-muted-foreground font-normal">{units.length}</span></legend>
+			<p class="text-muted-foreground -mt-1 text-sm">One for each physical tool. Two identical oscilloscopes? Add a second unit.</p>
+			<ol bind:this={unitsList} class="space-y-3">
+				{#each units as u, i (u.key)}
+					<li class="space-y-3 rounded-lg border p-4">
+						<div class="flex items-center justify-between gap-3">
+							<span class="flex items-center gap-2 text-base font-medium"><span class="size-2.5 rounded-full {conditionOf(u.condition).dot}" aria-hidden="true"></span>Unit {i + 1}</span>
+							{#if units.length > 1}
+								<Button type="button" variant="ghost" class="text-destructive h-9 text-sm" onclick={() => (removing = i)}>
+									<Icon.Delete data-icon="inline-start" class="size-4" aria-hidden="true" /> Remove
+								</Button>
+							{/if}
+						</div>
+						<!-- "Which one?" tells identical units apart; one unit needs no name (a hidden
+						     field still sends the row). -->
+						<div class="grid gap-3 {units.length > 1 ? 'sm:grid-cols-2' : ''}">
+							{#if units.length > 1}
+								<div class="space-y-1.5">
+									<Label for={`new-unit-label-${u.key}`} class="text-sm">Which one? <span class="text-muted-foreground font-normal">(optional)</span></Label>
+									<Input id={`new-unit-label-${u.key}`} name="unit_label" maxlength={60} bind:value={u.label} placeholder="Bench, Field bag, Shelf" class="h-10 text-base" />
+								</div>
+							{:else}
+								<input type="hidden" name="unit_label" value={u.label} />
+							{/if}
+							<div class="space-y-1.5">
+								<Label for={`new-unit-serial-${u.key}`} class="text-sm">Serial number</Label>
+								<Input id={`new-unit-serial-${u.key}`} name="unit_serial" maxlength={80} bind:value={u.serial} class="h-10 text-base" />
+							</div>
+						</div>
+						<div class="space-y-1.5">
+							<Label for={`new-unit-condition-${u.key}`} class="text-sm">Condition</Label>
+							<select id={`new-unit-condition-${u.key}`} name="unit_condition" bind:value={u.condition} class={selectClass}>
+								{#each CONDITIONS as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
+							</select>
+						</div>
+						<div class="space-y-1.5">
+							<Label for={`new-unit-note-${u.key}`} class="text-sm">Note on its condition <span class="text-muted-foreground font-normal">(optional)</span></Label>
+							<textarea
+								id={`new-unit-note-${u.key}`}
+								name="unit_note"
+								rows="1"
+								maxlength="500"
+								bind:value={u.condition_note}
+								placeholder="CH2 noisy, trigger fine"
+								oninput={(e) => grow(e.currentTarget)}
+								class="border-input focus-visible:ring-ring/50 w-full resize-none overflow-hidden rounded-md border bg-transparent px-3 py-2 text-base focus-visible:ring-3 focus-visible:outline-none"
+							></textarea>
+						</div>
+					</li>
+				{/each}
+			</ol>
+			{#if hydrated}
+				<Button type="button" variant="outline" class="h-11 w-full text-base" disabled={units.length >= 50} onclick={addUnit}>
+					<Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add another unit
+				</Button>
+			{/if}
+			<noscript><p class="text-muted-foreground text-sm">More units can be added on the tool's page after saving.</p></noscript>
+		</fieldset>
+
+		<AlertDialog.Root open={removing !== null} onOpenChange={(o) => !o && (removing = null)}>
+			<AlertDialog.Content>
+				<AlertDialog.Header>
+					<AlertDialog.Title class="text-xl">Remove unit {removing === null ? '' : removing + 1}?</AlertDialog.Title>
+					<AlertDialog.Description class="text-base">What you typed for this unit is lost. The tool keeps its other units.</AlertDialog.Description>
+				</AlertDialog.Header>
+				<AlertDialog.Footer>
+					<AlertDialog.Cancel class="h-11 text-base">Cancel</AlertDialog.Cancel>
+					<AlertDialog.Action variant="destructive" class="h-11 text-base" onclick={removeUnit}><Icon.Delete class="size-5" aria-hidden="true" />Remove</AlertDialog.Action>
+				</AlertDialog.Footer>
+			</AlertDialog.Content>
+		</AlertDialog.Root>
 	{/if}
 
 	<div class="grid gap-4 sm:grid-cols-2">
-		{#if kind !== 'tool' || !asset}
+		{#if kind !== 'tool'}
 			<div class="space-y-2">
-				<Label for="serial" class="text-base">Serial number{#if kind === 'tool'} <span class="text-muted-foreground font-normal">(first unit)</span>{/if}</Label>
+				<Label for="serial" class="text-base">Serial number</Label>
 				<Input id="serial" name="serial" maxlength={80} value={v('serial')} class="h-11 text-base" />
 			</div>
 		{/if}
@@ -129,6 +225,32 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if kind === 'device'}
+		<!-- Whose device it is, to return it after the repair. Personal data:
+		     only the workshop's people see it. -->
+		<fieldset id="owner" class="bg-muted/40 scroll-mt-24 space-y-4 rounded-lg border p-4">
+			<legend class="sr-only">Device owner</legend>
+			<div class="space-y-1">
+				<p class="flex items-center gap-2 text-base font-semibold" aria-hidden="true"><Icon.Person class="size-5" />Device owner <span class="text-muted-foreground font-normal">(optional)</span></p>
+				<p class="text-muted-foreground flex items-start gap-1.5 text-sm"><Icon.Private class="mt-0.5 size-4 shrink-0" aria-hidden="true" />Only people in this workshop can see this. Visitors never do.</p>
+			</div>
+			<div class="grid gap-4 sm:grid-cols-2">
+				<div class="space-y-2">
+					<Label for="owner_name" class="text-base">Name</Label>
+					<Input id="owner_name" name="owner_name" maxlength={120} autocomplete="off" value={ov('name')} placeholder="Who it belongs to" class="bg-background h-11 text-base" />
+				</div>
+				<div class="space-y-2">
+					<Label for="owner_contact" class="text-base">Contact</Label>
+					<Input id="owner_contact" name="owner_contact" maxlength={200} autocomplete="off" value={ov('contact')} placeholder="Phone or email" class="bg-background h-11 text-base" />
+				</div>
+			</div>
+			<div class="space-y-2">
+				<Label for="owner_address" class="text-base">Address</Label>
+				<Textarea id="owner_address" name="owner_address" rows={2} maxlength={500} autocomplete="off" value={ov('address')} placeholder="Where to return it" class="bg-background text-base" />
+			</div>
+		</fieldset>
+	{/if}
 
 	<div class="space-y-2">
 		<Label for="notes" class="text-base">Notes</Label>

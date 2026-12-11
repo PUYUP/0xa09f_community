@@ -206,23 +206,28 @@ func (q *Queries) CountWorkshopAssets(ctx context.Context, arg CountWorkshopAsse
 }
 
 const createAsset = `-- name: CreateAsset :one
-INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at
+INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, status, quantity,
+                    owner_name, owner_address, owner_contact, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+        $11, $12, $13, $14)
+RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact
 `
 
 type CreateAssetParams struct {
-	WorkshopID pgtype.Int8 `json:"workshop_id"`
-	Kind       string      `json:"kind"`
-	Name       string      `json:"name"`
-	Brand      string      `json:"brand"`
-	Model      string      `json:"model"`
-	Year       pgtype.Int4 `json:"year"`
-	Serial     string      `json:"serial"`
-	Notes      string      `json:"notes"`
-	Status     pgtype.Text `json:"status"`
-	Quantity   pgtype.Int4 `json:"quantity"`
-	CreatedBy  pgtype.Int8 `json:"created_by"`
+	WorkshopID   pgtype.Int8 `json:"workshop_id"`
+	Kind         string      `json:"kind"`
+	Name         string      `json:"name"`
+	Brand        string      `json:"brand"`
+	Model        string      `json:"model"`
+	Year         pgtype.Int4 `json:"year"`
+	Serial       string      `json:"serial"`
+	Notes        string      `json:"notes"`
+	Status       pgtype.Text `json:"status"`
+	Quantity     pgtype.Int4 `json:"quantity"`
+	OwnerName    string      `json:"owner_name"`
+	OwnerAddress string      `json:"owner_address"`
+	OwnerContact string      `json:"owner_contact"`
+	CreatedBy    pgtype.Int8 `json:"created_by"`
 }
 
 func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset, error) {
@@ -237,6 +242,9 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset
 		arg.Notes,
 		arg.Status,
 		arg.Quantity,
+		arg.OwnerName,
+		arg.OwnerAddress,
+		arg.OwnerContact,
 		arg.CreatedBy,
 	)
 	var i Asset
@@ -255,6 +263,9 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OwnerName,
+		&i.OwnerAddress,
+		&i.OwnerContact,
 	)
 	return i, err
 }
@@ -307,7 +318,7 @@ func (q *Queries) DeleteAssetUnit(ctx context.Context, arg DeleteAssetUnitParams
 }
 
 const getAsset = `-- name: GetAsset :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at FROM assets WHERE id = $1
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact FROM assets WHERE id = $1
 `
 
 func (q *Queries) GetAsset(ctx context.Context, id int64) (Asset, error) {
@@ -328,12 +339,15 @@ func (q *Queries) GetAsset(ctx context.Context, id int64) (Asset, error) {
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OwnerName,
+		&i.OwnerAddress,
+		&i.OwnerContact,
 	)
 	return i, err
 }
 
 const getAssetForUpdate = `-- name: GetAssetForUpdate :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at FROM assets WHERE id = $1 FOR UPDATE
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact FROM assets WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetAssetForUpdate(ctx context.Context, id int64) (Asset, error) {
@@ -354,6 +368,9 @@ func (q *Queries) GetAssetForUpdate(ctx context.Context, id int64) (Asset, error
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OwnerName,
+		&i.OwnerAddress,
+		&i.OwnerContact,
 	)
 	return i, err
 }
@@ -543,7 +560,7 @@ func (q *Queries) ListStockMovements(ctx context.Context, assetID int64) ([]List
 }
 
 const listWorkshopAssets = `-- name: ListWorkshopAssets :many
-SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at,
+SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact,
        coalesce((SELECT p.thumb_key FROM asset_photos p WHERE p.asset_id = a.id ORDER BY p.position, p.id LIMIT 1), '')::text AS cover_thumb_key,
        (SELECT count(*) FROM asset_photos p WHERE p.asset_id = a.id)::int AS photo_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
@@ -580,6 +597,9 @@ type ListWorkshopAssetsRow struct {
 	CreatedBy             pgtype.Int8 `json:"created_by"`
 	CreatedAt             time.Time   `json:"created_at"`
 	UpdatedAt             time.Time   `json:"updated_at"`
+	OwnerName             string      `json:"owner_name"`
+	OwnerAddress          string      `json:"owner_address"`
+	OwnerContact          string      `json:"owner_contact"`
 	CoverThumbKey         string      `json:"cover_thumb_key"`
 	PhotoCount            int32       `json:"photo_count"`
 	UnitCount             int32       `json:"unit_count"`
@@ -618,6 +638,9 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OwnerName,
+			&i.OwnerAddress,
+			&i.OwnerContact,
 			&i.CoverThumbKey,
 			&i.PhotoCount,
 			&i.UnitCount,
@@ -696,20 +719,24 @@ func (q *Queries) TouchAsset(ctx context.Context, id int64) error {
 const updateAsset = `-- name: UpdateAsset :one
 UPDATE assets
 SET name = $1, brand = $2, model = $3, year = $4, serial = $5,
-    notes = $6, status = $7, updated_at = now()
-WHERE id = $8
-RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at
+    notes = $6, status = $7,
+    owner_name = $8, owner_address = $9, owner_contact = $10, updated_at = now()
+WHERE id = $11
+RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact
 `
 
 type UpdateAssetParams struct {
-	Name   string      `json:"name"`
-	Brand  string      `json:"brand"`
-	Model  string      `json:"model"`
-	Year   pgtype.Int4 `json:"year"`
-	Serial string      `json:"serial"`
-	Notes  string      `json:"notes"`
-	Status pgtype.Text `json:"status"`
-	ID     int64       `json:"id"`
+	Name         string      `json:"name"`
+	Brand        string      `json:"brand"`
+	Model        string      `json:"model"`
+	Year         pgtype.Int4 `json:"year"`
+	Serial       string      `json:"serial"`
+	Notes        string      `json:"notes"`
+	Status       pgtype.Text `json:"status"`
+	OwnerName    string      `json:"owner_name"`
+	OwnerAddress string      `json:"owner_address"`
+	OwnerContact string      `json:"owner_contact"`
+	ID           int64       `json:"id"`
 }
 
 // Quantity is not changed here: stock moves through AddStockMovement.
@@ -722,6 +749,9 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Asset
 		arg.Serial,
 		arg.Notes,
 		arg.Status,
+		arg.OwnerName,
+		arg.OwnerAddress,
+		arg.OwnerContact,
 		arg.ID,
 	)
 	var i Asset
@@ -740,6 +770,9 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Asset
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OwnerName,
+		&i.OwnerAddress,
+		&i.OwnerContact,
 	)
 	return i, err
 }

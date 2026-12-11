@@ -7,6 +7,18 @@ export function assetBody(data: FormData) {
 	const year = text('year');
 	const quantity = text('quantity');
 	const units = text('units');
+	// Adding a tool: one row of fields per physical unit (repeated names).
+	const all = (k: string) => data.getAll(k).map((v) => String(v).trim());
+	const labels = all('unit_label');
+	const serials = all('unit_serial');
+	const conditions = all('unit_condition');
+	const notes = all('unit_note');
+	const unitList = labels.map((label, i) => ({
+		label,
+		serial: serials[i] ?? '',
+		condition: conditions[i] || 'working',
+		condition_note: notes[i] ?? ''
+	}));
 	return {
 		kind: text('kind'),
 		name: text('name'),
@@ -18,6 +30,9 @@ export function assetBody(data: FormData) {
 		status: text('status') || undefined,
 		quantity: quantity ? Number(quantity) : undefined,
 		units: units ? Number(units) : undefined,
-		condition: text('condition') || undefined
+		unit_list: unitList.length ? unitList : undefined,
+		condition: text('condition') || undefined,
+		// devices: whose it is (the API keeps it for the workshop's people only)
+		owner: { name: text('owner_name'), address: text('owner_address'), contact: text('owner_contact') }
 	};
 }

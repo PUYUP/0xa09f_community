@@ -58,6 +58,17 @@
 	}
 	const fmt = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 	const step = $derived(STATUSES.findIndex((s) => s.value === a.status));
+	// Anything for the wide left column? Otherwise the facts and stock stand alone.
+	const hasMain = $derived(
+		photos.length > 0 || a.can_edit || !!a.notes || (a.kind === 'device' && step >= 0) || (a.kind === 'tool' && !!a.units?.length)
+	);
+	/** A phone number or an email address as a link (call / write); anything else stays text. */
+	function contactHref(c: string): string {
+		const t = c.trim();
+		if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) return `mailto:${t}`;
+		if (/^\+?[\d\s().-]{6,20}$/.test(t) && (t.match(/\d/g)?.length ?? 0) >= 6) return `tel:${t.replace(/[^\d+]/g, '')}`;
+		return '';
+	}
 	const facts = $derived(
 		[
 			['Brand', a.brand],
@@ -99,9 +110,15 @@
 	]}
 />
 
-{#snippet unitFields(id: number, u?: { label: string; serial: string; condition: string; condition_note: string })}
-	<div class="grid gap-3 sm:grid-cols-2">
-		<div class="space-y-1"><Label for={`unit-label-${id}`} class="text-sm">Name <span class="text-muted-foreground font-normal">(optional)</span></Label><Input id={`unit-label-${id}`} name="label" maxlength={60} value={u?.label ?? ''} defaultValue={u?.label ?? ''} placeholder="Bench 1" class="h-10 text-base" /></div>
+<!-- "Which one?" tells identical units apart (Bench, Field bag); with a single
+     unit there is nothing to tell apart, so it is not asked (but kept). -->
+{#snippet unitFields(id: number, u: { label: string; serial: string; condition: string; condition_note: string } | undefined, askWhich: boolean)}
+	<div class="grid gap-3 {askWhich ? 'sm:grid-cols-2' : ''}">
+		{#if askWhich}
+			<div class="space-y-1"><Label for={`unit-label-${id}`} class="text-sm">Which one? <span class="text-muted-foreground font-normal">(optional)</span></Label><Input id={`unit-label-${id}`} name="label" maxlength={60} value={u?.label ?? ''} defaultValue={u?.label ?? ''} placeholder="Bench, Field bag, Shelf" class="h-10 text-base" /></div>
+		{:else}
+			<input type="hidden" name="label" value={u?.label ?? ''} />
+		{/if}
 		<div class="space-y-1"><Label for={`unit-serial-${id}`} class="text-sm">Serial number</Label><Input id={`unit-serial-${id}`} name="serial" maxlength={80} value={u?.serial ?? ''} defaultValue={u?.serial ?? ''} class="h-10 text-base" /></div>
 	</div>
 	<div class="space-y-1">
@@ -137,18 +154,20 @@
 
 	{#if form?.error}<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>{/if}
 
-	<!-- Photos, each with its optional caption ("Rear panel: ..."); a tap opens the lightbox. -->
-	{#if photos.length}
-		<PhotoGallery {photos} name={a.name} />
-	{:else if a.can_edit}
-		<a href={`${base}/${a.id}/edit#photos`} class="text-muted-foreground hover:bg-muted flex items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-base">
-			<Icon.AddPhotos class="size-6" aria-hidden="true" /> Add photos
-		</a>
-	{/if}
-
-	<!-- min-w-0: a long one-line stock reason (truncated) must not widen the page. -->
-	<div class="grid gap-6 lg:grid-cols-[2fr_1fr]">
+	<!-- Photos and the story on the left, the facts and stock beside them on the
+	     right (below on phones). With nothing for the left, one column.
+	     min-w-0: a long one-line stock reason (truncated) must not widen the page. -->
+	<div class="grid gap-6 {hasMain ? 'lg:grid-cols-[2fr_1fr]' : ''}">
+		{#if hasMain}
 		<div class="min-w-0 space-y-6">
+			<!-- Photos, each with its optional caption ("Rear panel: ..."); a tap opens the lightbox. -->
+			{#if photos.length}
+				<PhotoGallery {photos} name={a.name} />
+			{:else if a.can_edit}
+				<a href={`${base}/${a.id}/edit#photos`} class="text-muted-foreground hover:bg-muted flex min-h-48 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-base">
+					<Icon.AddPhotos class="size-8" aria-hidden="true" /> Add photos
+				</a>
+			{/if}
 			{#if a.kind === 'device' && step >= 0}
 				<section class="space-y-2" aria-labelledby="status-title">
 					<h3 id="status-title" class="text-lg font-semibold">Repair status</h3>
@@ -193,7 +212,7 @@
 										</summary>
 										<form id={`unit-${u.id}`} method="POST" action="?/updateUnit" use:enhance={() => async ({ update }) => update({ reset: false })} class="mt-3 space-y-3">
 											<input type="hidden" name="unit_id" value={u.id} />
-											{@render unitFields(u.id, u)}
+											{@render unitFields(u.id, u, (a.units?.length ?? 0) > 1)}
 										</form>
 										<!-- [Remove]            [Cancel] [Save]: one row, outside both forms
 										     (forms cannot nest); Save and Cancel belong to the edit form. -->
@@ -227,7 +246,7 @@
 								<Icon.Create class="size-5" aria-hidden="true" /> Add a unit
 							</summary>
 							<form method="POST" action="?/addUnit" use:enhance class="mt-3 space-y-3">
-								{@render unitFields(0)}
+								{@render unitFields(0, undefined, true)}
 								<div class="flex justify-end gap-2">
 									<Button type="button" variant="ghost" class="h-10 text-base" onclick={cancelUnit}><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
 									<Button type="submit" class="h-10 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add unit</Button>
@@ -238,14 +257,49 @@
 				</section>
 			{/if}
 		</div>
+		{/if}
 
-		<aside class="min-w-0 space-y-6">
+		<aside class="min-w-0 space-y-6 {hasMain ? '' : 'max-w-xl'}">
 			{#if facts.length}
 				<dl class="divide-y rounded-lg border">
 					{#each facts as [label, value] (label)}
 						<div class="flex justify-between gap-4 p-3 text-base"><dt class="text-muted-foreground">{label}</dt><dd class="text-right font-medium">{value}</dd></div>
 					{/each}
 				</dl>
+			{/if}
+
+			<!-- Whose device it is: only the workshop's people get this from the API. -->
+			{#if a.owner}
+				{@const o = a.owner}
+				<section class="space-y-3 rounded-lg border p-4" aria-labelledby="owner-title">
+					<div class="space-y-1">
+						<h3 id="owner-title" class="flex items-center gap-2 text-lg font-semibold"><Icon.Person class="size-5" aria-hidden="true" />Device owner</h3>
+						<p class="text-muted-foreground flex items-center gap-1.5 text-sm"><Icon.Private class="size-4 shrink-0" aria-hidden="true" />Only people in this workshop see this.</p>
+					</div>
+					{#if o.name || o.contact || o.address}
+						<dl class="space-y-2 text-base">
+							{#if o.name}<div><dt class="sr-only">Name</dt><dd class="font-medium break-words">{o.name}</dd></div>{/if}
+							{#if o.contact}
+								{@const href = contactHref(o.contact)}
+								<div class="flex items-start gap-2">
+									<dt><Icon.Contact class="text-muted-foreground mt-1 size-4" aria-hidden="true" /><span class="sr-only">Contact</span></dt>
+									<dd class="min-w-0 break-words">{#if href}<a {href} class="underline">{o.contact}</a>{:else}{o.contact}{/if}</dd>
+								</div>
+							{/if}
+							{#if o.address}
+								<div class="flex items-start gap-2">
+									<dt><Icon.Address class="text-muted-foreground mt-1 size-4" aria-hidden="true" /><span class="sr-only">Address</span></dt>
+									<dd class="min-w-0 break-words whitespace-pre-line">{o.address}</dd>
+								</div>
+							{/if}
+						</dl>
+					{:else}
+						<p class="text-muted-foreground text-base">Not recorded yet.</p>
+					{/if}
+					{#if a.can_edit && !(o.name || o.contact || o.address)}
+						<Button href={`${base}/${a.id}/edit#owner`} variant="outline" class="h-10 w-full text-base"><Icon.Edit data-icon="inline-start" class="size-4" aria-hidden="true" /> Add owner</Button>
+					{/if}
+				</section>
 			{/if}
 
 			{#if a.kind === 'part'}

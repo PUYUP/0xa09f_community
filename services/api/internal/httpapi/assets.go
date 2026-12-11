@@ -56,9 +56,21 @@ type assetInput struct {
 	Notes    string  `json:"notes"`
 	Status   *string `json:"status"`
 	Quantity *int32  `json:"quantity"`
-	// Tools, when adding: how many identical units, and their condition.
+	// Tools, when adding: each physical unit (name, serial, condition)...
+	UnitList []unitInput `json:"unit_list"`
+	// ...or just how many identical units, and their condition.
 	Units     *int32 `json:"units"`
 	Condition string `json:"condition"`
+	// Devices: whose it is (shown only to the workshop's people).
+	Owner deviceOwner `json:"owner"`
+}
+
+// deviceOwner is who a device under repair belongs to. Personal data: only
+// the workshop's own people see it (see assetCtx.canSeeOwner).
+type deviceOwner struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	Contact string `json:"contact"`
 }
 
 // clean tidies the input for an asset of the given kind and returns a
@@ -69,7 +81,10 @@ func (in *assetInput) clean(kind string) string {
 	in.Model = strings.TrimSpace(in.Model)
 	in.Serial = strings.TrimSpace(in.Serial)
 	in.Notes = strings.TrimSpace(in.Notes)
-	for _, v := range []string{in.Name, in.Brand, in.Model, in.Serial, in.Notes} {
+	in.Owner.Name = strings.TrimSpace(in.Owner.Name)
+	in.Owner.Address = strings.TrimSpace(in.Owner.Address)
+	in.Owner.Contact = strings.TrimSpace(in.Owner.Contact)
+	for _, v := range []string{in.Name, in.Brand, in.Model, in.Serial, in.Notes, in.Owner.Name, in.Owner.Address, in.Owner.Contact} {
 		if strings.ContainsRune(v, 0) {
 			return "The text contains characters that cannot be stored."
 		}
@@ -97,10 +112,30 @@ func (in *assetInput) clean(kind string) string {
 		if !deviceStatuses[*in.Status] {
 			return "Choose a repair status."
 		}
+		switch {
+		case len([]rune(in.Owner.Name)) > 120:
+			return "The owner's name can be at most 120 characters."
+		case len([]rune(in.Owner.Address)) > 500:
+			return "The owner's address can be at most 500 characters."
+		case len([]rune(in.Owner.Contact)) > 200:
+			return "The owner's contact can be at most 200 characters."
+		}
 	} else {
 		in.Status = nil
+		in.Owner = deviceOwner{}
 	}
-	if kind == "tool" {
+	if kind == "tool" && len(in.UnitList) > 0 {
+		if len(in.UnitList) > maxUnitsPerTool {
+			return fmt.Sprintf("A tool can have 1 to %d units.", maxUnitsPerTool)
+		}
+		for i := range in.UnitList {
+			if msg := in.UnitList[i].clean(); msg != "" {
+				return fmt.Sprintf("Unit %d: %s", i+1, msg)
+			}
+		}
+		n := int32(len(in.UnitList))
+		in.Units = &n
+	} else if kind == "tool" {
 		if in.Units == nil || *in.Units == 0 {
 			one := int32(1)
 			in.Units = &one
@@ -115,7 +150,7 @@ func (in *assetInput) clean(kind string) string {
 			return "Choose a condition."
 		}
 	} else {
-		in.Units = nil
+		in.Units, in.UnitList = nil, nil
 	}
 	if kind == "part" {
 		if in.Quantity == nil {
@@ -207,12 +242,14 @@ type assetResponse struct {
 	UpdatedAt             time.Time `json:"updated_at"`
 
 	// Detail only.
-	Workshop  *assetWorkshop          `json:"workshop,omitempty"`
-	Photos    []assetPhotoResponse    `json:"photos,omitempty"`
-	Stock     []stockMovementResponse `json:"stock,omitempty"`
-	Units     []unitResponse          `json:"units,omitempty"`
-	CanEdit   bool                    `json:"can_edit"`
-	CanDelete bool                    `json:"can_delete"`
+	Workshop *assetWorkshop          `json:"workshop,omitempty"`
+	Photos   []assetPhotoResponse    `json:"photos,omitempty"`
+	Stock    []stockMovementResponse `json:"stock,omitempty"`
+	Units    []unitResponse          `json:"units,omitempty"`
+	// Devices, and only for the workshop's own people: whose it is.
+	Owner     *deviceOwner `json:"owner,omitempty"`
+	CanEdit   bool         `json:"can_edit"`
+	CanDelete bool         `json:"can_delete"`
 }
 
 type assetWorkshop struct {
@@ -247,6 +284,16 @@ type assetCtx struct {
 	user      authn.Principal
 	canEdit   bool
 	canDelete bool
+	// canSeeOwner: the device owner's personal details go to the workshop's
+	// people (any role) and, once the workshop is gone, to whoever added it.
+	canSeeOwner bool
+}
+
+// withOwner adds the device owner's details to r when the caller may see them.
+func (ac assetCtx) withOwner(r *assetResponse, a store.Asset) {
+	if ac.canSeeOwner && a.Kind == "device" {
+		r.Owner = &deviceOwner{Name: a.OwnerName, Address: a.OwnerAddress, Contact: a.OwnerContact}
+	}
 }
 
 // loadAsset resolves :id and what the caller may do with it. Assets the
@@ -276,7 +323,7 @@ func (s *Server) loadAsset(c *gin.Context) (assetCtx, bool) {
 			apiError(c, http.StatusNotFound, "not_found", "Not found.")
 			return assetCtx{}, false
 		}
-		ac.canEdit, ac.canDelete = true, true
+		ac.canEdit, ac.canDelete, ac.canSeeOwner = true, true, true
 		return ac, true
 	}
 	w, err := s.q.GetWorkshopByID(ctx, a.WorkshopID.Int64)
@@ -298,6 +345,7 @@ func (s *Server) loadAsset(c *gin.Context) (assetCtx, bool) {
 		return assetCtx{}, false
 	}
 	ac.w = &w
+	ac.canSeeOwner = ac.role.Valid()
 	ac.canEdit = ac.role.Can(workshop.EditContent)
 	ac.canDelete = ac.role.Can(workshop.EditSettings) || (ac.canEdit && mine)
 	return ac, true
@@ -409,12 +457,26 @@ func (s *Server) createAsset(c *gin.Context) {
 			WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Name: in.Name,
 			Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year), Serial: assetSerial(in), Notes: in.Notes,
 			Status: optText(in.Status), Quantity: optInt4(in.Quantity),
+			OwnerName: in.Owner.Name, OwnerAddress: in.Owner.Address, OwnerContact: in.Owner.Contact,
 			CreatedBy: pgtype.Int8{Int64: wc.user.UserID, Valid: true},
 		})
 		if err != nil {
 			return err
 		}
-		if in.Kind == "tool" { // its physical units; the serial belongs to the first
+		if in.Kind == "tool" && len(in.UnitList) > 0 { // each unit as described
+			for i, u := range in.UnitList {
+				if u.Label == "" && len(in.UnitList) > 1 {
+					u.Label = fmt.Sprintf("Unit %d", i+1)
+				}
+				if _, err := q.AddAssetUnit(ctx, store.AddAssetUnitParams{
+					AssetID: a.ID, Label: u.Label, Serial: u.Serial, Condition: u.Condition, ConditionNote: u.ConditionNote,
+				}); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if in.Kind == "tool" { // n identical units; the serial belongs to the first
 			for i := int32(1); i <= *in.Units; i++ {
 				label, serial := "", ""
 				if *in.Units > 1 {
@@ -447,9 +509,18 @@ func (s *Server) createAsset(c *gin.Context) {
 	}
 	resp := s.toAssetResponse(a)
 	resp.CanEdit, resp.CanDelete = true, true
+	assetCtx{canSeeOwner: true}.withOwner(&resp, a) // its maker is one of the workshop's people
 	if in.Kind == "tool" {
-		n, zero := *in.Units, int32(0)
-		resp.UnitCount, resp.UnitsNeedingAttention = &n, &zero
+		n, attention := *in.Units, int32(0)
+		for _, u := range in.UnitList {
+			if needsAttention(u.Condition) {
+				attention++
+			}
+		}
+		if len(in.UnitList) == 0 && needsAttention(in.Condition) {
+			attention = n
+		}
+		resp.UnitCount, resp.UnitsNeedingAttention = &n, &attention
 	}
 	c.JSON(http.StatusCreated, resp)
 }
@@ -465,6 +536,7 @@ func (s *Server) getAsset(c *gin.Context) {
 	ctx := c.Request.Context()
 	resp := s.toAssetResponse(ac.a)
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
+	ac.withOwner(&resp, ac.a)
 	if ac.w != nil {
 		resp.Workshop = &assetWorkshop{Slug: ac.w.Slug, Name: ac.w.Name, Visibility: ac.w.Visibility}
 	}
@@ -527,7 +599,8 @@ func (s *Server) updateAsset(c *gin.Context) {
 		return
 	}
 	a := ac.a
-	in := assetInput{Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial, Notes: a.Notes}
+	in := assetInput{Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial, Notes: a.Notes,
+		Owner: deviceOwner{Name: a.OwnerName, Address: a.OwnerAddress, Contact: a.OwnerContact}}
 	if a.Year.Valid {
 		in.Year = &a.Year.Int32
 	}
@@ -550,6 +623,7 @@ func (s *Server) updateAsset(c *gin.Context) {
 	updated, err := s.q.UpdateAsset(c.Request.Context(), store.UpdateAssetParams{
 		ID: a.ID, Name: in.Name, Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year),
 		Serial: assetSerial(in), Notes: in.Notes, Status: optText(in.Status),
+		OwnerName: in.Owner.Name, OwnerAddress: in.Owner.Address, OwnerContact: in.Owner.Contact,
 	})
 	if err != nil {
 		internalError(c, err)
@@ -557,6 +631,7 @@ func (s *Server) updateAsset(c *gin.Context) {
 	}
 	resp := s.toAssetResponse(updated)
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
+	ac.withOwner(&resp, updated)
 	c.JSON(http.StatusOK, resp)
 }
 
