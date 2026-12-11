@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { safeBack } from '#lib/server/redirect.js';
 import { api, tryApi, type NotificationItem } from '#lib/server/api.js';
 import { flash } from '#lib/server/flash.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -71,11 +72,11 @@ export const actions: Actions = {
 	open: async ({ request, locals }) => {
 		const data = await request.formData();
 		const ids = idsFrom(data);
-		const to = String(data.get('url') ?? '/');
+		const to = safeBack(data.get('url'), '/notifications');
 		if (ids.length) {
 			await tryApi(() => api(locals, '/v1/notifications/bulk', { method: 'POST', body: { action: 'read', ids } }));
 		}
 		// Only same-site paths: never an open redirect.
-		redirect(303, to.startsWith('/') && !to.startsWith('//') ? to : '/notifications');
+		redirect(303, to);
 	}
 };

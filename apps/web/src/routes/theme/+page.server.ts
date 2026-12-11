@@ -1,4 +1,5 @@
 import { redirect } from '@sveltejs/kit';
+import { safeBack } from '#lib/server/redirect.js';
 import { isTheme } from '#lib/theme.js';
 import { writeTheme } from '#lib/server/theme.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -12,7 +13,6 @@ export const actions: Actions = {
 		const data = await request.formData();
 		const theme = data.get('theme');
 		if (isTheme(theme)) writeTheme(cookies, theme);
-		const back = String(data.get('back') ?? '/');
-		redirect(303, back.startsWith('/') && !back.startsWith('//') ? back : '/');
+		redirect(303, safeBack(data.get('back')));
 	}
 };

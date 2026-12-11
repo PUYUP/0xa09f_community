@@ -57,6 +57,24 @@ func (q *Queries) CountDiscoverWorkshops(ctx context.Context, arg CountDiscoverW
 	return column_1, err
 }
 
+const countInvitationsSentSince = `-- name: CountInvitationsSentSince :one
+SELECT count(*)::int FROM workshop_invitations
+WHERE invited_by = $1 AND created_at > $2
+`
+
+type CountInvitationsSentSinceParams struct {
+	InvitedBy int64     `json:"invited_by"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// Invitations someone sent recently, across all workshops (rate limit).
+func (q *Queries) CountInvitationsSentSince(ctx context.Context, arg CountInvitationsSentSinceParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countInvitationsSentSince, arg.InvitedBy, arg.CreatedAt)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countMembers = `-- name: CountMembers :one
 SELECT count(*)::int FROM workshop_members WHERE workshop_id = $1
 `
@@ -716,6 +734,46 @@ func (q *Queries) ListWorkshopInvitations(ctx context.Context, workshopID int64)
 			&i.InvitedByHandle,
 			&i.InvitedByName,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockMemberRoles = `-- name: LockMemberRoles :many
+SELECT user_id, role FROM workshop_members
+WHERE workshop_id = $1 AND user_id = ANY($2::bigint[])
+ORDER BY user_id
+FOR UPDATE
+`
+
+type LockMemberRolesParams struct {
+	WorkshopID int64   `json:"workshop_id"`
+	UserIds    []int64 `json:"user_ids"`
+}
+
+type LockMemberRolesRow struct {
+	UserID int64  `json:"user_id"`
+	Role   string `json:"role"`
+}
+
+// Locks the rows of the people an action is about (the actor and its
+// target), always in user_id order so two concurrent actions cannot
+// deadlock, and returns their current roles for the policy check.
+func (q *Queries) LockMemberRoles(ctx context.Context, arg LockMemberRolesParams) ([]LockMemberRolesRow, error) {
+	rows, err := q.db.Query(ctx, lockMemberRoles, arg.WorkshopID, arg.UserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockMemberRolesRow{}
+	for rows.Next() {
+		var i LockMemberRolesRow
+		if err := rows.Scan(&i.UserID, &i.Role); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

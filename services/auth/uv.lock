@@ -24,9 +24,11 @@ dependencies = [
     { name = "cryptography" },
     { name = "django" },
     { name = "django-allauth", extra = ["socialaccount"] },
+    { name = "django-otp" },
     { name = "gunicorn" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyjwt", extra = ["crypto"] },
+    { name = "qrcode" },
 ]
 
 [package.metadata]
@@ -34,9 +36,11 @@ requires-dist = [
     { name = "cryptography", specifier = ">=51.0.1" },
     { name = "django", specifier = ">=5.2" },
     { name = "django-allauth", extras = ["socialaccount"], specifier = ">=65.23.1" },
+    { name = "django-otp", specifier = ">=1.8.1" },
     { name = "gunicorn", specifier = ">=27.0.1" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.1" },
+    { name = "qrcode", specifier = ">=8.2" },
 ]
 
 [[package]]
@@ -237,6 +241,15 @@ wheels = [
 ]
 
 [[package]]
+name = "colorama"
+version = "0.4.6"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d8/53/6f443c9a4a8358a93a6792e2acffb9d9d5cb0a5cfd8802644b7b1c9a02e4/colorama-0.4.6.tar.gz", hash = "sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44", size = 27697, upload-time = "2022-10-25T02:36:22.414Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl", hash = "sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6", size = 25335, upload-time = "2022-10-25T02:36:20.889Z" },
+]
+
+[[package]]
 name = "cryptography"
 version = "51.0.1"
 source = { registry = "https://pypi.org/simple" }
@@ -334,6 +347,18 @@ socialaccount = [
     { name = "oauthlib" },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "requests" },
+]
+
+[[package]]
+name = "django-otp"
+version = "1.8.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d5/34/8ec9d133837f37021c4f6ec6b45e8256694031c3d544d31bbf4fed56b8c3/django_otp-1.8.1.tar.gz", hash = "sha256:284cd8cc79a05cbcf7fc38cef93414d824a9422c88381e15f227afa94382554c", size = 80768, upload-time = "2026-12-10T16:55:36.728Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7f/0a/6c1a178cff0972c8efd762887cc0f854585648b3e17a94eca5610ab36a25/django_otp-1.8.1-py3-none-any.whl", hash = "sha256:983f1417df45bca6d3003ded6ecfe9b5d87b34dd09d1393aa4ce79acb476b03b", size = 73939, upload-time = "2026-12-10T16:55:38.294Z" },
 ]
 
 [[package]]
@@ -441,6 +466,18 @@ wheels = [
 [package.optional-dependencies]
 crypto = [
     { name = "cryptography" },
+]
+
+[[package]]
+name = "qrcode"
+version = "8.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "colorama", marker = "sys_platform == 'win32'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/8f/b2/7fc2931bfae0af02d5f53b174e9cf701adbb35f39d69c2af63d4a39f81a9/qrcode-8.2.tar.gz", hash = "sha256:35c3f2a4172b33136ab9f6b3ef1c00260dd2f66f858f24d88418a015f446506c", size = 43317, upload-time = "2025-05-01T15:44:24.726Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/dd/b8/d2d6d731733f51684bbf76bf34dab3b70a9148e8f2cef2bb544fccec681a/qrcode-8.2-py3-none-any.whl", hash = "sha256:16e64e0716c14960108e85d853062c9e8bba5ca8252c0b4d0231b9df4060ff4f", size = 45986, upload-time = "2025-05-01T15:44:22.781Z" },
 ]
 
 [[package]]

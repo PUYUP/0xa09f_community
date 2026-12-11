@@ -1,4 +1,4 @@
-import { api, rethrowAsPageError, type Workshop } from '#lib/server/api.js';
+import { api, rethrowAsPageError, type Workshop, workshopApi } from '#lib/server/api.js';
 import { workshopBackLink } from '#lib/server/workshop-back.js';
 import type { LayoutServerLoad } from './$types';
 
@@ -7,7 +7,7 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async ({ locals, params, cookies }) => {
 	let workshop: Workshop;
 	try {
-		workshop = await api<Workshop>(locals, `/v1/workshops/${params.slug}`);
+		workshop = await api<Workshop>(locals, workshopApi(params.slug));
 	} catch (err) {
 		rethrowAsPageError(err);
 	}

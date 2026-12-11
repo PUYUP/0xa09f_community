@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -69,7 +70,29 @@ func Load() (Config, error) {
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")
 	}
+	if !c.Debug {
+		if err := refuseDevValues(c); err != nil {
+			return c, err
+		}
+	}
 	return c, nil
+}
+
+// refuseDevValues stops a production API (API_DEBUG off) from starting with
+// the development defaults from .env.example and deploy/compose.yml, which
+// are public in the repository.
+func refuseDevValues(c Config) error {
+	if u, err := url.Parse(c.DatabaseURL); err == nil && u.User != nil {
+		if pw, _ := u.User.Password(); pw == "" || pw == "a09f_api" {
+			return fmt.Errorf("DATABASE_URL uses the development password; set a strong one for production")
+		}
+	}
+	for _, dev := range []string{"a09f-dev-access", "a09f-dev-secret-change-me"} {
+		if c.S3.AccessKey == dev || c.S3.SecretKey == dev {
+			return fmt.Errorf("S3_ACCESS_KEY/S3_SECRET_KEY are the development keys; set the production ones")
+		}
+	}
+	return nil
 }
 
 func get(key, def string) string {

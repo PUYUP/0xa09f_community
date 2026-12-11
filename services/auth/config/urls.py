@@ -2,8 +2,10 @@ from django.contrib import admin
 from django.http import JsonResponse
 from django.urls import include, path
 
-admin.site.site_header = "a09f admin"
-admin.site.site_title = "a09f admin"
+from accounts.admin_security import A09fAdminSite
+
+# Password + authenticator code, with failed attempts limited (admin_security.py).
+admin.site.__class__ = A09fAdminSite
 
 
 def healthz(_request):

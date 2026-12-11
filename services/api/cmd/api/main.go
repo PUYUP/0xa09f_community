@@ -84,6 +84,8 @@ func run() error {
 		}
 	}
 
+	go cleanAbandonedUploads(ctx, media)
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           httpapi.New(pool, verifier, queue, media, cfg.FrontendURL).Router(),
@@ -111,4 +113,27 @@ func run() error {
 		return srv.Shutdown(shutdownCtx)
 	}
 	return nil
+}
+
+// cleanAbandonedUploads deletes temporary uploads (tmp/: presigned uploads
+// that were never confirmed, e.g. a tab closed mid-way) older than a day,
+// once at start and then every hour. Running on several instances at once
+// is harmless. Works on any S3 store, no bucket lifecycle rule needed.
+func cleanAbandonedUploads(ctx context.Context, media *storage.Store) {
+	const maxAge = 24 * time.Hour
+	tick := time.NewTicker(time.Hour)
+	defer tick.Stop()
+	for {
+		n, err := media.DeleteOlderThan(ctx, "tmp/", time.Now().Add(-maxAge))
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("cleaning abandoned uploads", "err", err)
+		} else if n > 0 {
+			slog.Info("cleaned abandoned uploads", "removed", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }

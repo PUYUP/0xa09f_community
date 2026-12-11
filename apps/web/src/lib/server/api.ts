@@ -18,6 +18,12 @@ export class ApiError extends Error {
 	}
 }
 
+/**
+ * `/v1/workshops/{slug}` with the slug encoded: a slug taken from the URL can
+ * never point the call at a different API path (e.g. one containing "../").
+ */
+export const workshopApi = (slug: string | undefined) => `/v1/workshops/${encodeURIComponent(slug ?? '')}`;
+
 export async function api<T>(
 	locals: App.Locals,
 	path: string,

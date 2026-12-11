@@ -1,3 +1,4 @@
+import { workshopApi } from '#lib/server/api.js';
 /** Workshop form actions used on more than one page. */
 import { fail, redirect, type Action } from '@sveltejs/kit';
 import { api, tryApi } from './api.js';
@@ -16,7 +17,7 @@ export const leaveWorkshop: Action = async ({ request, locals, params, cookies }
 	const name = String((await request.formData()).get('workshop_name') ?? '').trim() || 'the workshop';
 	const me = await api<{ user_id: number }>(locals, '/v1/me');
 	const r = await tryApi(() =>
-		api(locals, `/v1/workshops/${params.slug}/members/${me.user_id}`, { method: 'DELETE' })
+		api(locals, `${workshopApi(params.slug)}/members/${me.user_id}`, { method: 'DELETE' })
 	);
 	if (!r.ok) return fail(r.status, { error: r.message });
 	flash(cookies, `You left ${name}. What you made there stays on a09f.`);
@@ -30,7 +31,7 @@ export const inviteToWorkshop: Action = async ({ request, locals, params, cookie
 	const role = field(data, 'role');
 	if (!email) return fail(400, { invite: true, email, error: 'Enter the email address to invite.' } satisfies InviteResult);
 	const r = await tryApi(() =>
-		api(locals, `/v1/workshops/${params.slug}/invitations`, { method: 'POST', body: { email, role } })
+		api(locals, `${workshopApi(params.slug)}/invitations`, { method: 'POST', body: { email, role } })
 	);
 	if (!r.ok) return fail(r.status, { invite: true, email, error: r.message } satisfies InviteResult);
 	flash(cookies, `Invitation sent to ${email}.`);
@@ -41,7 +42,7 @@ export const inviteToWorkshop: Action = async ({ request, locals, params, cookie
 export const revokeInvitation: Action = async ({ request, locals, params, cookies }) => {
 	const data = await request.formData();
 	const id = Number(field(data, 'id'));
-	const r = await tryApi(() => api(locals, `/v1/workshops/${params.slug}/invitations/${id}`, { method: 'DELETE' }));
+	const r = await tryApi(() => api(locals, `${workshopApi(params.slug)}/invitations/${id}`, { method: 'DELETE' }));
 	if (!r.ok) return fail(r.status, { error: r.message });
 	flash(cookies, `Invitation for ${field(data, 'email') || 'that email'} cancelled.`);
 };

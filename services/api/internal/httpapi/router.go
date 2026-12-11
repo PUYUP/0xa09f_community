@@ -39,8 +39,11 @@ func New(pool *pgxpool.Pool, verifier *authn.Verifier, jobsClient *jobs.Client, 
 
 func (s *Server) Router() *gin.Engine {
 	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery())
+	r.Use(gin.Logger(), gin.Recovery(), limitBody(maxRequestBody))
 	r.HandleMethodNotAllowed = true
+	// No proxy is trusted for the client address: X-Forwarded-For from a
+	// client cannot spoof c.ClientIP() (today only used in logs).
+	_ = r.SetTrustedProxies(nil)
 
 	r.GET("/healthz", s.healthz)
 
@@ -95,4 +98,21 @@ func (s *Server) healthz(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+}
+
+// maxRequestBody caps what a request may send. Every body here is a small
+// JSON document; files go straight to the object store with presigned URLs.
+const maxRequestBody = 1 << 20 // 1 MiB
+
+// limitBody stops a client from making the API read an unbounded body into
+// memory: reading past the limit fails, and binding answers 400.
+func limitBody(n int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.ContentLength > n {
+			c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, gin.H{"error": "too_large", "message": "The request is too large."})
+			return
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, n)
+		c.Next()
+	}
 }

@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { api, tryApi, type MyInvitation, type Workshop } from '#lib/server/api.js';
+import { api, tryApi, type MyInvitation, type Workshop, workshopApi } from '#lib/server/api.js';
 import { flash } from '#lib/server/flash.js';
 import { rememberWorkshopList } from '#lib/server/workshop-back.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -24,7 +24,7 @@ export const actions: Actions = {
 		if (!r.ok) return fail(r.status, { error: r.message });
 		const slug = r.value.workshop_slug;
 		if (!slug) redirect(303, '/workshops');
-		const joined = await api<Workshop>(locals, `/v1/workshops/${slug}`);
+		const joined = await api<Workshop>(locals, workshopApi(slug));
 		flash(cookies, `You joined ${joined.name}.`);
 		redirect(303, `/workshops/${slug}`);
 	},

@@ -408,6 +408,23 @@ type userIDParam struct {
 	UserID int64 `uri:"user_id" binding:"required,min=1"`
 }
 
+// lockRoles locks the membership rows of the given people (in user_id order)
+// and returns their roles as they are now. Role changes, removals and
+// transfers decide on these, inside their transaction, so two of them racing
+// cannot act on a role that has just changed (e.g. leave a workshop without
+// an owner). People who are not members are absent from the map.
+func lockRoles(ctx context.Context, q *store.Queries, workshopID int64, userIDs ...int64) (map[int64]workshop.Role, error) {
+	rows, err := q.LockMemberRoles(ctx, store.LockMemberRolesParams{WorkshopID: workshopID, UserIds: userIDs})
+	if err != nil {
+		return nil, err
+	}
+	roles := make(map[int64]workshop.Role, len(rows))
+	for _, r := range rows {
+		roles[r.UserID] = workshop.Role(r.Role)
+	}
+	return roles, nil
+}
+
 // PATCH /v1/workshops/:slug/members/:user_id {"role": "..."}
 func (s *Server) changeMemberRole(c *gin.Context) {
 	wc, ok := s.loadWorkshop(c)
@@ -431,16 +448,17 @@ func (s *Server) changeMemberRole(c *gin.Context) {
 	defer tx.Rollback(ctx)
 	q := s.q.WithTx(tx)
 
-	target, err := q.GetMemberRoleForUpdate(ctx, store.GetMemberRoleForUpdateParams{WorkshopID: wc.w.ID, UserID: uri.UserID})
-	if isNotFound(err) {
-		apiError(c, http.StatusNotFound, "not_member", "That person is not a member of this workshop.")
-		return
-	}
+	roles, err := lockRoles(ctx, q, wc.w.ID, wc.user.UserID, uri.UserID)
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	if err := workshop.CanChangeRole(wc.role, workshop.Role(target), workshop.Role(in.Role)); err != nil {
+	target, isMember := roles[uri.UserID]
+	if !isMember {
+		apiError(c, http.StatusNotFound, "not_member", "That person is not a member of this workshop.")
+		return
+	}
+	if err := workshop.CanChangeRole(roles[wc.user.UserID], target, workshop.Role(in.Role)); err != nil {
 		policyError(c, err)
 		return
 	}
@@ -475,21 +493,21 @@ func (s *Server) removeMember(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	target, err := s.q.GetMemberRole(ctx, store.GetMemberRoleParams{WorkshopID: wc.w.ID, UserID: uri.UserID})
-	if isNotFound(err) {
-		apiError(c, http.StatusNotFound, "not_member", "That person is not a member of this workshop.")
-		return
-	}
-	if err != nil {
-		internalError(c, err)
-		return
-	}
 	self := uri.UserID == wc.user.UserID
-	if err := workshop.CanRemove(wc.role, workshop.Role(target), self); err != nil {
-		policyError(c, err)
-		return
-	}
-	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		roles, err := lockRoles(ctx, q, wc.w.ID, wc.user.UserID, uri.UserID)
+		if err != nil {
+			return err
+		}
+		target, isMember := roles[uri.UserID]
+		if !isMember {
+			apiError(c, http.StatusNotFound, "not_member", "That person is not a member of this workshop.")
+			return errHandled{}
+		}
+		if err := workshop.CanRemove(roles[wc.user.UserID], target, self); err != nil {
+			policyError(c, err)
+			return errHandled{}
+		}
 		if _, err := q.RemoveMember(ctx, store.RemoveMemberParams{WorkshopID: wc.w.ID, UserID: uri.UserID}); err != nil {
 			return err
 		}
@@ -509,6 +527,9 @@ func (s *Server) removeMember(c *gin.Context) {
 			ItemID: wc.w.ID, Data: workshopData(wc.w),
 		})
 	})
+	if _, handled := err.(errHandled); handled {
+		return
+	}
 	if err != nil {
 		internalError(c, err)
 		return
@@ -542,12 +563,17 @@ func (s *Server) transferOwnership(c *gin.Context) {
 	}
 	defer tx.Rollback(ctx)
 	q := s.q.WithTx(tx)
-	if _, err := q.GetMemberRoleForUpdate(ctx, store.GetMemberRoleForUpdateParams{WorkshopID: wc.w.ID, UserID: in.UserID}); err != nil {
-		if isNotFound(err) {
-			apiError(c, http.StatusNotFound, "not_member", "Ownership can only go to a current member.")
-			return
-		}
+	roles, err := lockRoles(ctx, q, wc.w.ID, wc.user.UserID, in.UserID)
+	if err != nil {
 		internalError(c, err)
+		return
+	}
+	if roles[wc.user.UserID] != workshop.Owner { // ownership moved meanwhile
+		apiError(c, http.StatusForbidden, "forbidden", "You do not have permission to do that.")
+		return
+	}
+	if _, isMember := roles[in.UserID]; !isMember {
+		apiError(c, http.StatusNotFound, "not_member", "Ownership can only go to a current member.")
 		return
 	}
 	// Demote first: the one-owner index forbids two owners even briefly.

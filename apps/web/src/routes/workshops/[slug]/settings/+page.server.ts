@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { api, tryApi, type Workshop } from '#lib/server/api.js';
+import { api, tryApi, type Workshop, workshopApi } from '#lib/server/api.js';
 import { flash } from '#lib/server/flash.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -24,14 +24,14 @@ export const actions: Actions = {
 			visibility: field(data, 'visibility')
 		};
 		if (!body.name) return fail(400, { update: true, error: 'Please give the workshop a name.' } satisfies Result);
-		const r = await tryApi(() => api<Workshop>(locals, `/v1/workshops/${params.slug}`, { method: 'PATCH', body }));
+		const r = await tryApi(() => api<Workshop>(locals, workshopApi(params.slug), { method: 'PATCH', body }));
 		if (!r.ok) return fail(r.status, { update: true, error: r.message } satisfies Result);
 		flash(cookies, 'Changes saved.');
 		return { update: true, saved: true } satisfies Result;
 	},
 
 	removeLogo: async ({ locals, params, cookies }) => {
-		const r = await tryApi(() => api(locals, `/v1/workshops/${params.slug}/logo`, { method: 'DELETE' }));
+		const r = await tryApi(() => api(locals, `${workshopApi(params.slug)}/logo`, { method: 'DELETE' }));
 		if (!r.ok) return fail(r.status, { error: r.message } satisfies Result);
 		flash(cookies, 'Logo removed. The initials are shown instead.');
 	},
@@ -39,7 +39,7 @@ export const actions: Actions = {
 	delete: async ({ request, locals, params, cookies }) => {
 		const confirmName = field(await request.formData(), 'confirm_name');
 		const r = await tryApi(() =>
-			api(locals, `/v1/workshops/${params.slug}`, { method: 'DELETE', body: { confirm_name: confirmName } })
+			api(locals, workshopApi(params.slug), { method: 'DELETE', body: { confirm_name: confirmName } })
 		);
 		if (!r.ok) return fail(r.status, { delete: true, error: r.message } satisfies Result);
 		flash(cookies, `Workshop "${confirmName}" deleted.`);

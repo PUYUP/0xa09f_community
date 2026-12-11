@@ -1,7 +1,14 @@
 import type { Handle } from '@sveltejs/kit/hooks';
+import { INTERNAL_SECRET } from '$app/env/private';
 import { allauth, tokensOf } from '#lib/server/allauth.js';
 import { clearTokens, readTokens, secondsLeft, writeTokens } from '#lib/server/session.js';
 import { readTheme } from '#lib/server/theme.js';
+
+// The development value is public (.env.example); a production server using
+// it would let anyone call the auth service as if they were this server.
+if (!import.meta.env.DEV && (INTERNAL_SECRET === 'dev-internal-secret' || INTERNAL_SECRET.length < 32)) {
+	throw new Error('INTERNAL_SECRET is the development value or too short; set a strong secret (32+ characters).');
+}
 
 /** Refresh a little early so the token does not expire mid-request. */
 const REFRESH_MARGIN_SECONDS = 30;
@@ -24,7 +31,38 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	// <html class="light | dark | system">, see layout.css.
-	return resolve(event, {
+	const response = await resolve(event, {
 		transformPageChunk: ({ html }) => html.replace('%a09f.theme%', event.locals.theme)
 	});
+	return withSecurityHeaders(response, event.url);
 };
+
+/**
+ * Headers every response gets (the Content-Security-Policy itself comes from
+ * the `csp` option in vite.config.ts, with per-request nonces).
+ */
+const SECURITY_HEADERS: Record<string, string> = {
+	// No other site may frame our pages (clickjacking); CSP frame-ancestors says the same.
+	'X-Frame-Options': 'DENY',
+	'X-Content-Type-Options': 'nosniff',
+	'Referrer-Policy': 'strict-origin-when-cross-origin',
+	'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
+	// Google Sign-In opens a popup that must be able to message back.
+	'Cross-Origin-Opener-Policy': 'same-origin-allow-popups'
+};
+
+function withSecurityHeaders(response: Response, url: URL): Response {
+	try {
+		for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+			if (!response.headers.has(name)) response.headers.set(name, value);
+		}
+		// HTTPS only from now on, for a year. Not on plain-HTTP local development.
+		if (url.protocol === 'https:') response.headers.set('Strict-Transport-Security', 'max-age=31536000');
+		return response;
+	} catch {
+		// Some responses (e.g. fetched ones) have immutable headers: copy them.
+		const copy = new Response(response.body, response);
+		for (const [name, value] of Object.entries(SECURITY_HEADERS)) copy.headers.set(name, value);
+		return copy;
+	}
+}

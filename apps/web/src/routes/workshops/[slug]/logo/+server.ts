@@ -7,7 +7,7 @@
  *   POST {step: "confirm", key}                 -> {ok: true} (+ toast)
  */
 import { error, json } from '@sveltejs/kit';
-import { api, tryApi } from '#lib/server/api.js';
+import { api, tryApi, workshopApi } from '#lib/server/api.js';
 import { flash } from '#lib/server/flash.js';
 import type { RequestHandler } from './$types';
 
@@ -17,7 +17,7 @@ export const POST: RequestHandler = async ({ request, locals, params, cookies })
 	if (!locals.accessToken) error(401, 'Please log in again.');
 
 	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-	const base = `/v1/workshops/${params.slug}/logo`;
+	const base = `${workshopApi(params.slug)}/logo`;
 
 	if (body.step === 'presign') {
 		const r = await tryApi(() =>

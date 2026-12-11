@@ -12,6 +12,8 @@ Everything else (feed, log books, assets, groups...) lives in the Go API.
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 REPO_DIR = BASE_DIR.parent.parent
 
@@ -55,6 +57,8 @@ INSTALLED_APPS = [
     "allauth.socialaccount.providers.google",
     "allauth.headless",
     "allauth.usersessions",
+    "django_otp",
+    "django_otp.plugins.otp_totp",
     "accounts",
     "appdata",
 ]
@@ -66,6 +70,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django_otp.middleware.OTPMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
@@ -116,6 +121,24 @@ DATABASES = {
     },
 }
 DATABASE_ROUTERS = ["config.routers.AppDataRouter"]
+
+# Shared by all gunicorn workers, so login rate limits (allauth's and the
+# admin's) count every attempt, not one worker's share. Table created by
+# accounts/migrations/0002_cache_table.py.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+    }
+}
+
+# Django Admin: a time-based code (TOTP) is required on top of the password
+# (accounts/admin_security.py). Add a staff member's authenticator with
+# `manage.py totp_setup <email>`.
+OTP_TOTP_ISSUER = "a09f admin"
+# Failed admin logins allowed per 15 minutes, per account and per address.
+ADMIN_LOGIN_FAILURES_PER_ACCOUNT = 5
+ADMIN_LOGIN_FAILURES_PER_ADDRESS = 20
 
 AUTH_USER_MODEL = "accounts.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -223,7 +246,9 @@ JWT_PRIVATE_KEY_FILE = Path(
 HEADLESS_JWT_PRIVATE_KEY = (
     JWT_PRIVATE_KEY_FILE.read_text() if JWT_PRIVATE_KEY_FILE.exists() else ""
 )
-HEADLESS_JWT_ACCESS_TOKEN_EXPIRES_IN = int(env("JWT_ACCESS_TTL", "900"))  # 15 min
+# Short-lived: the Go API checks tokens without calling back here, so a
+# logged-out or deactivated account keeps API access until its token expires.
+HEADLESS_JWT_ACCESS_TOKEN_EXPIRES_IN = int(env("JWT_ACCESS_TTL", "300"))  # 5 min
 HEADLESS_JWT_REFRESH_TOKEN_EXPIRES_IN = int(env("JWT_REFRESH_TTL", str(60 * 60 * 24 * 30)))
 # No rotation: with SSR, a browser can fire overlapping requests that all see an
 # expired access token and refresh at once. With rotation only the first wins
@@ -250,6 +275,30 @@ if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    # HTTPS only. /healthz is exempt: Docker checks it over plain HTTP inside
+    # the network. HSTS covers this host only (no includeSubDomains/preload,
+    # which are hard to undo); raise or lower with SECURE_HSTS_SECONDS.
+    SECURE_SSL_REDIRECT = True
+    SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
+    SECURE_HSTS_SECONDS = int(env("SECURE_HSTS_SECONDS", str(60 * 60 * 24 * 365)))
+    SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+
+    # The development values in .env.example and deploy/compose.yml are
+    # public; refuse to run production with them (or with no real secret).
+    _DEV_VALUES = {
+        "DJANGO_SECRET_KEY": ("dev-insecure-change-me",),
+        "INTERNAL_SECRET": ("dev-internal-secret",),
+        "DB_PASSWORD": ("a09f_auth",),
+        "ADMIN_DB_PASSWORD": ("a09f_admin",),
+    }
+    _MIN_LENGTH = {"DJANGO_SECRET_KEY": 40, "INTERNAL_SECRET": 32}
+    for _name, _dev in _DEV_VALUES.items():
+        _value = os.environ.get(_name, "")
+        if _value in _dev or len(_value) < _MIN_LENGTH.get(_name, 12):
+            raise ImproperlyConfigured(
+                f"{_name} is a development value or too short. Set a strong secret for production "
+                f"(at least {_MIN_LENGTH.get(_name, 12)} characters)."
+            )
 
 LOGGING = {
     "version": 1,

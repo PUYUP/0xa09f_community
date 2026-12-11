@@ -65,6 +65,12 @@ type errHandled struct{}
 func (errHandled) Error() string { return "handled" }
 
 // POST /v1/workshops/:slug/invitations {"email": "...", "role": "member"}
+// At most this many invitations per person per hour, across all workshops.
+const (
+	maxInvitesPerWindow = 20
+	inviteWindow        = time.Hour
+)
+
 func (s *Server) inviteMember(c *gin.Context) {
 	wc, ok := s.loadWorkshop(c)
 	if !ok {
@@ -90,6 +96,21 @@ func (s *Server) inviteMember(c *gin.Context) {
 	email := strings.ToLower(addr.Address)
 	if email == strings.ToLower(wc.user.Email) {
 		apiError(c, http.StatusBadRequest, "invite_self", "You are already in this workshop.")
+		return
+	}
+	// Every invitation sends an email to an address the inviter chooses, so
+	// one person may only send so many: a09f must not become a spam relay.
+	sent, err := s.q.CountInvitationsSentSince(c.Request.Context(), store.CountInvitationsSentSinceParams{
+		InvitedBy: wc.user.UserID, CreatedAt: time.Now().Add(-inviteWindow),
+	})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if sent >= maxInvitesPerWindow {
+		c.Header("Retry-After", "3600")
+		apiError(c, http.StatusTooManyRequests, "too_many_invitations",
+			fmt.Sprintf("You can send up to %d invitations an hour. Please try again later.", maxInvitesPerWindow))
 		return
 	}
 

@@ -145,3 +145,27 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 func (s *Store) URL(key string) string {
 	return fmt.Sprintf("%s/%s", s.cfg.PublicURL, key)
 }
+
+// DeleteOlderThan removes the objects under prefix last modified before
+// cutoff and returns how many it removed. Used to clear abandoned uploads
+// (tmp/): a presigned upload that was never confirmed leaves its file behind.
+func (s *Store) DeleteOlderThan(ctx context.Context, prefix string, cutoff time.Time) (int, error) {
+	removed := 0
+	pages := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{Bucket: &s.cfg.Bucket, Prefix: &prefix})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return removed, err
+		}
+		for _, obj := range page.Contents {
+			if obj.Key == nil || obj.LastModified == nil || !obj.LastModified.Before(cutoff) {
+				continue
+			}
+			if err := s.Delete(ctx, *obj.Key); err != nil {
+				return removed, err
+			}
+			removed++
+		}
+	}
+	return removed, nil
+}

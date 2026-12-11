@@ -182,3 +182,17 @@ WHERE p.display_name <> '' OR p.bio <> ''
    )
 ORDER BY p.updated_at DESC
 LIMIT 45000;
+
+-- name: LockMemberRoles :many
+-- Locks the rows of the people an action is about (the actor and its
+-- target), always in user_id order so two concurrent actions cannot
+-- deadlock, and returns their current roles for the policy check.
+SELECT user_id, role FROM workshop_members
+WHERE workshop_id = @workshop_id AND user_id = ANY(@user_ids::bigint[])
+ORDER BY user_id
+FOR UPDATE;
+
+-- name: CountInvitationsSentSince :one
+-- Invitations someone sent recently, across all workshops (rate limit).
+SELECT count(*)::int FROM workshop_invitations
+WHERE invited_by = $1 AND created_at > $2;

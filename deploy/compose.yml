@@ -1,3 +1,7 @@
+# Development stack. Every port is published on 127.0.0.1 only: Postgres,
+# Mailpit (which shows every login code) and the dev object store must never
+# be reachable from other machines. In production the Cloudflare tunnel
+# reaches auth and api over the Docker network, so no port needs to be open.
 # a09f — local development infrastructure.
 #
 #   docker compose -f deploy/compose.yml up -d                 # infra only (run auth/api natively)
@@ -20,7 +24,7 @@ services:
       A09F_API_DB_PASSWORD: ${API_DB_PASSWORD:-a09f_api}
       A09F_ADMIN_DB_PASSWORD: ${ADMIN_DB_PASSWORD:-a09f_admin}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
@@ -42,7 +46,7 @@ services:
       -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
       -s3.allowedOrigins=http://localhost:5173
     ports:
-      - "8333:8333"
+      - "127.0.0.1:8333:8333"
     volumes:
       - s3data:/data
       - ./seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
@@ -52,8 +56,8 @@ services:
     image: axllent/mailpit:latest
     restart: unless-stopped
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
   auth:
     profiles: ["app"]
@@ -68,7 +72,7 @@ services:
     volumes:
       - ../secrets/jwt_private.pem:/run/secrets/jwt_private.pem:ro
     ports:
-      - "8180:8000"
+      - "127.0.0.1:8180:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -86,7 +90,7 @@ services:
     volumes:
       - ../secrets/jwt_public.pem:/run/secrets/jwt_public.pem:ro
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy

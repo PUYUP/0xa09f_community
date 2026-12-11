@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { api, rethrowAsPageError, type WorkshopInvitation } from '#lib/server/api.js';
+import { api, rethrowAsPageError, type WorkshopInvitation, workshopApi } from '#lib/server/api.js';
 import { inviteToWorkshop, revokeInvitation } from '#lib/server/workshop-actions.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -9,7 +9,7 @@ export const load: PageServerLoad = async ({ locals, params, parent }) => {
 	const { workshop } = await parent();
 	if (!workshop.permissions.includes('manage_members')) redirect(303, `/workshops/${params.slug}/members`);
 	try {
-		const r = await api<{ invitations: WorkshopInvitation[] }>(locals, `/v1/workshops/${params.slug}/invitations`);
+		const r = await api<{ invitations: WorkshopInvitation[] }>(locals, `${workshopApi(params.slug)}/invitations`);
 		return { invitations: r.invitations };
 	} catch (err) {
 		rethrowAsPageError(err);
