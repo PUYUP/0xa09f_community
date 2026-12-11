@@ -3,6 +3,8 @@
  * goes straight from the browser to the object store.
  *   POST {step: "presign", content_type, size} -> {url, headers, key}
  *   POST {step: "confirm", key, caption}        -> the new photo
+ * and the drag-to-reorder save:
+ *   POST {step: "order", ids: [photo ids, cover first]} -> 204
  */
 import { error, json } from '@sveltejs/kit';
 import { api, tryApi } from '#lib/server/api.js';
@@ -22,6 +24,11 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 	if (body.step === 'confirm') {
 		const r = await tryApi(() => api(locals, base, { method: 'POST', body: { key: body.key, caption: body.caption ?? '' } }));
 		return r.ok ? json(r.value) : json({ message: r.message }, { status: r.status });
+	}
+	if (body.step === 'order') {
+		const ids = Array.isArray(body.ids) ? body.ids.filter((id) => Number.isSafeInteger(id) && (id as number) > 0) : [];
+		const r = await tryApi(() => api(locals, `${base}/order`, { method: 'PUT', body: { ids } }));
+		return r.ok ? new Response(null, { status: 204 }) : json({ message: r.message }, { status: r.status });
 	}
 	return json({ message: 'Unknown step.' }, { status: 400 });
 };

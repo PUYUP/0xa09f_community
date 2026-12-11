@@ -862,6 +862,49 @@ func (s *Server) makeAssetPhotoCover(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// setAssetPhotoOrder takes every photo id of the asset, in the new order;
+// the first becomes the cover. A list that misses a photo, repeats one or
+// names another asset's is refused, so a stale page cannot scramble it.
+func (s *Server) setAssetPhotoOrder(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return
+	}
+	var in struct {
+		IDs []int64 `json:"ids"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil {
+		apiError(c, http.StatusBadRequest, "invalid", "Send the photo ids in their new order.")
+		return
+	}
+	ctx := c.Request.Context()
+	photos, err := s.q.ListAssetPhotos(ctx, ac.a.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	have := make(map[int64]bool, len(photos))
+	for _, p := range photos {
+		have[p.ID] = true
+	}
+	seen := make(map[int64]bool, len(in.IDs))
+	for _, id := range in.IDs {
+		if !have[id] || seen[id] {
+			break
+		}
+		seen[id] = true
+	}
+	if len(in.IDs) != len(photos) || len(seen) != len(photos) {
+		apiError(c, http.StatusConflict, "stale_order", "The photos changed meanwhile. Reload the page and try again.")
+		return
+	}
+	if err := s.q.SetAssetPhotoOrder(ctx, store.SetAssetPhotoOrderParams{Ids: in.IDs, AssetID: ac.a.ID}); err != nil {
+		internalError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 // ---- tool units -------------------------------------------------------------------------
 
 // assetSerial is the serial kept on the asset itself: tools keep theirs on

@@ -67,6 +67,12 @@ UPDATE asset_photos SET caption = @caption WHERE id = @id AND asset_id = @asset_
 UPDATE asset_photos SET position = (SELECT coalesce(min(q.position), 0) - 1 FROM asset_photos q WHERE q.asset_id = @asset_id)
 WHERE asset_photos.id = @id AND asset_photos.asset_id = @asset_id;
 
+-- name: SetAssetPhotoOrder :exec
+-- Put the photos in the given order: the first id becomes the cover.
+UPDATE asset_photos SET position = o.ord::int
+FROM unnest(@ids::bigint[]) WITH ORDINALITY AS o(id, ord)
+WHERE asset_photos.id = o.id AND asset_photos.asset_id = @asset_id;
+
 -- name: ListAllAssetPhotoKeys :many
 -- Files to remove after an asset is deleted.
 SELECT key, thumb_key FROM asset_photos WHERE asset_id = $1;

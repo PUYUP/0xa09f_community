@@ -35,10 +35,11 @@ export const actions: Actions = {
 		return { captionSaved: id };
 	},
 
-	cover: async ({ request, locals, params }) => {
+	cover: async ({ request, locals, params, cookies }) => {
 		const id = photoId(await request.formData());
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/photos/${id}/cover`, { method: 'POST' }));
 		if (!r.ok) return fail(r.status, { photoError: r.message, photoId: id });
+		flash(cookies, 'Cover photo changed.');
 	},
 
 	deletePhoto: async ({ request, locals, params }) => {

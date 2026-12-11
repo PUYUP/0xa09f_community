@@ -83,6 +83,7 @@ func (s *Server) Router() *gin.Engine {
 	authed.PATCH("/assets/:id/photos/:photo_id", s.setAssetPhotoCaption)
 	authed.DELETE("/assets/:id/photos/:photo_id", s.deleteAssetPhoto)
 	authed.POST("/assets/:id/photos/:photo_id/cover", s.makeAssetPhotoCover)
+	authed.PUT("/assets/:id/photos/order", s.setAssetPhotoOrder)
 
 	authed.GET("/workshops/:slug/members", s.listMembers)
 	authed.PATCH("/workshops/:slug/members/:user_id", s.changeMemberRole)

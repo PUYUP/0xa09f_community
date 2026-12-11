@@ -1,13 +1,16 @@
 <!--
   Edit page > Photos: add several at once (presign -> PUT straight to the
   store -> confirm, one after the other with progress), give each an optional
-  caption, make one the cover, remove one. Captions, cover and removal are
-  plain forms (they work without JavaScript); uploading needs it, like the
-  logo.
+  caption, set one as the cover, remove one, and drag them into a new order
+  (SortableJS: mouse and touch, with a Move handle that also takes the arrow
+  keys). Captions, cover and removal are plain forms (they work without
+  JavaScript); uploading and reordering need it, like the logo.
 -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import Sortable from 'sortablejs';
+	import { toast } from 'svelte-sonner';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -20,7 +23,12 @@
 	const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 	const MAX_BYTES = 15 * 1024 * 1024;
 	const MAX_PHOTOS = 20;
-	const photos = $derived(a.photos ?? []);
+	// Reassigned while reordering, so the new order shows at once; the next
+	// load (or a failed save) puts it back in step with the server.
+	let photos = $derived(a.photos ?? []);
+	let list: HTMLUListElement | undefined = $state();
+	let canReorder = $state(false); // the Move handles only work with JavaScript
+	let saving = $state(false);
 
 	let input: HTMLInputElement | undefined = $state();
 	let queue = $state<{ name: string; progress: number; error?: string }[]>([]);
@@ -79,6 +87,63 @@
 		await invalidateAll();
 		if (!queue.some((q) => q.error)) queue = [];
 	}
+
+	async function saveOrder(next: typeof photos, moved: string) {
+		if (saving) return;
+		const before = photos;
+		photos = next;
+		saving = true;
+		try {
+			await call({ step: 'order', ids: next.map((p) => p.id) });
+			toast.success(moved);
+			await invalidateAll();
+		} catch (e) {
+			photos = before;
+			toast.error(e instanceof Error ? e.message : 'The new order was not saved. Please try again.');
+		} finally {
+			saving = false;
+		}
+	}
+
+	function move(from: number, to: number) {
+		if (from === to || to < 0 || to >= photos.length) return;
+		const next = [...photos];
+		const [p] = next.splice(from, 1);
+		next.splice(to, 0, p);
+		saveOrder(next, to === 0 ? 'Cover photo changed.' : `Photo moved to place ${to + 1}.`);
+	}
+
+	/** Arrow keys on a Move handle: left/up = earlier, right/down = later. */
+	function moveByKey(e: KeyboardEvent, i: number) {
+		const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+		if (!step || saving) return;
+		e.preventDefault();
+		const target = e.currentTarget as HTMLElement;
+		move(i, i + step);
+		// Svelte moves the photo's element, which drops the focus: give it back.
+		requestAnimationFrame(() => target.focus());
+	}
+
+	$effect(() => {
+		if (!list) return;
+		canReorder = true;
+		let after: Node | null = null; // the node that followed the dragged photo
+		const sortable = Sortable.create(list, {
+			handle: '.photo-handle',
+			animation: 150,
+			ghostClass: 'opacity-40',
+			onStart: (e) => (after = e.item.nextSibling),
+			onEnd(e) {
+				const { oldIndex, newIndex, item, from } = e;
+				if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
+				// Put the element back exactly where Svelte left it (its list has
+				// marker comments between the items); Svelte then moves it from `photos`.
+				from.insertBefore(item, after);
+				move(oldIndex, newIndex);
+			}
+		});
+		return () => sortable.destroy();
+	});
 </script>
 
 <div class="space-y-4">
@@ -105,12 +170,22 @@
 	{/if}
 
 	{#if photos.length}
-		<ul class="grid gap-4 sm:grid-cols-2">
+		<ul bind:this={list} class="grid gap-4 sm:grid-cols-2" aria-busy={saving}>
 			{#each photos as p, i (p.id)}
 				<li class="space-y-3 rounded-lg border p-3">
 					<div class="bg-muted relative overflow-hidden rounded-md">
 						<img src={p.thumb_url} alt={p.caption || `${a.name}, photo ${i + 1}`} class="aspect-[4/3] w-full object-cover" />
 						{#if i === 0}<span class="bg-primary text-primary-foreground absolute top-2 left-2 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium"><Icon.Cover class="size-3.5" aria-hidden="true" />Cover</span>{/if}
+						{#if canReorder && photos.length > 1}
+							<button
+								type="button"
+								class="photo-handle absolute top-2 right-2 inline-flex h-9 cursor-grab touch-none items-center gap-1 rounded-md bg-black/70 px-2.5 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 active:cursor-grabbing"
+								aria-label={`Move photo ${i + 1} of ${photos.length}. Drag it, or use the arrow keys.`}
+								onkeydown={(e) => moveByKey(e, i)}
+							>
+								<Icon.Reorder class="size-4" aria-hidden="true" />Move
+							</button>
+						{/if}
 					</div>
 					{#if form?.photoError && form?.photoId === p.id}<Alert variant="destructive"><AlertDescription>{form.photoError}</AlertDescription></Alert>{/if}
 					<form method="POST" action="?/caption" use:enhance={() => async ({ update }) => update({ reset: false })} class="space-y-2">
@@ -126,7 +201,7 @@
 						{#if i > 0}
 							<form method="POST" action="?/cover" use:enhance>
 								<input type="hidden" name="photo_id" value={p.id} />
-								<Button type="submit" variant="ghost" size="sm" class="h-9"><Icon.Cover data-icon="inline-start" class="size-4" aria-hidden="true" /> Make cover</Button>
+								<Button type="submit" variant="outline" size="sm" class="h-9"><Icon.Cover data-icon="inline-start" class="size-4" aria-hidden="true" /> Set as cover</Button>
 							</form>
 						{/if}
 						<form method="POST" action="?/deletePhoto" use:enhance>

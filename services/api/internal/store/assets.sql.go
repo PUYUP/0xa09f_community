@@ -667,6 +667,23 @@ func (q *Queries) SetAssetPhotoCaption(ctx context.Context, arg SetAssetPhotoCap
 	return result.RowsAffected(), nil
 }
 
+const setAssetPhotoOrder = `-- name: SetAssetPhotoOrder :exec
+UPDATE asset_photos SET position = o.ord::int
+FROM unnest($2::bigint[]) WITH ORDINALITY AS o(id, ord)
+WHERE asset_photos.id = o.id AND asset_photos.asset_id = $1
+`
+
+type SetAssetPhotoOrderParams struct {
+	AssetID int64   `json:"asset_id"`
+	Ids     []int64 `json:"ids"`
+}
+
+// Put the photos in the given order: the first id becomes the cover.
+func (q *Queries) SetAssetPhotoOrder(ctx context.Context, arg SetAssetPhotoOrderParams) error {
+	_, err := q.db.Exec(ctx, setAssetPhotoOrder, arg.AssetID, arg.Ids)
+	return err
+}
+
 const touchAsset = `-- name: TouchAsset :exec
 UPDATE assets SET updated_at = now() WHERE id = $1
 `

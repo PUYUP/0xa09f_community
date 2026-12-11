@@ -27,7 +27,7 @@
 		<div class="space-y-1">
 			<h2 id="photos-title" class="text-xl font-semibold sm:text-2xl">Photos</h2>
 			<p class="text-muted-foreground text-base">
-				The first photo is the cover. Add a caption to say what a photo shows, for example the ports on the rear panel.
+				The first photo is the cover. Drag a photo by its Move handle to change the order, or use Set as cover. Add a caption to say what a photo shows, for example the ports on the rear panel.
 			</p>
 		</div>
 		<Card.Root>
