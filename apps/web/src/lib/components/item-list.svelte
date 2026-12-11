@@ -112,20 +112,20 @@
 			<DropdownMenu.Content align="end" class="min-w-60">
 				{#if inventory}
 					<DropdownMenu.Label class="text-muted-foreground flex items-center gap-2 text-sm font-normal"><Icon.Tool class="size-4" aria-hidden="true" />Tools</DropdownMenu.Label>
-					<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href('tool', 1, { attention: true }))}>
+					<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href('tool', 1, { attention: true }), { reset: false })}>
 						<Icon.Selected class="size-5 {data.attention ? '' : 'invisible'}" aria-hidden="true" />Needs attention
 					</DropdownMenu.Item>
 				{:else}
 					<DropdownMenu.Label class="text-muted-foreground text-sm font-normal">{statusTitle(data.kind)}</DropdownMenu.Label>
 					{#each statuses as st (st.value)}
-						<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(data.kind, 1, { status: st.value }))}>
+						<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(data.kind, 1, { status: st.value }), { reset: false })}>
 							<Icon.Selected class="size-5 {data.status === st.value ? '' : 'invisible'}" aria-hidden="true" />{st.label}
 						</DropdownMenu.Item>
 					{/each}
 				{/if}
 				{#if filterLabel}
 					<DropdownMenu.Separator />
-					<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(data.kind))}>
+					<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(data.kind), { reset: false })}>
 						<Icon.Cancel class="size-5" aria-hidden="true" />Clear filter
 					</DropdownMenu.Item>
 				{/if}

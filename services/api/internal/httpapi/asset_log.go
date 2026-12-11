@@ -920,9 +920,10 @@ type workshopLogEntry struct {
 
 const workshopLogPageSize = 20
 
-// GET /v1/workshops/:slug/logbook?before=&open=1&photos=1: a page of all the
-// logbook entries of the workshop's devices and tools, newest first, with the
-// total. open: devices not done yet; photos: entries with photos. Entries are
+// GET /v1/workshops/:slug/logbook?before=&kind=&open=1&photos=1: a page of all
+// the logbook entries of the workshop's devices, projects and tools, newest
+// first, with the total. kind: device, project or tool only; open: devices not
+// done and projects not working yet; photos: entries with photos. Entries are
 // read here and written (and changed) on their item.
 func (s *Server) listWorkshopLogbook(c *gin.Context) {
 	wc, ok := s.loadWorkshop(c)
@@ -933,12 +934,16 @@ func (s *Server) listWorkshopLogbook(c *gin.Context) {
 	if !ok {
 		return
 	}
-	open, photos := c.Query("open") == "1", c.Query("photos") == "1"
+	open, photos, kind := c.Query("open") == "1", c.Query("photos") == "1", c.Query("kind")
+	if kind != "" && !hasLogbook(kind) {
+		apiError(c, http.StatusBadRequest, "invalid", "Unknown kind.")
+		return
+	}
 	ctx := c.Request.Context()
 	w := pgtype.Int8{Int64: wc.w.ID, Valid: true}
 	size := q.size(workshopLogPageSize)
 	rows, err := s.q.ListWorkshopLogPage(ctx, store.ListWorkshopLogPageParams{
-		WorkshopID: w, OpenOnly: open, WithPhotos: photos, Before: q.Before, MaxRows: size + 1,
+		WorkshopID: w, Kind: kind, OpenOnly: open, WithPhotos: photos, Before: q.Before, MaxRows: size + 1,
 	})
 	if err != nil {
 		internalError(c, err)
@@ -948,7 +953,7 @@ func (s *Server) listWorkshopLogbook(c *gin.Context) {
 	if more {
 		rows = rows[:size]
 	}
-	total, err := s.q.CountWorkshopLog(ctx, store.CountWorkshopLogParams{WorkshopID: w, OpenOnly: open, WithPhotos: photos})
+	total, err := s.q.CountWorkshopLog(ctx, store.CountWorkshopLogParams{WorkshopID: w, Kind: kind, OpenOnly: open, WithPhotos: photos})
 	if err != nil {
 		internalError(c, err)
 		return

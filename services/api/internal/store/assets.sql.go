@@ -463,18 +463,25 @@ func (q *Queries) CountWorkshopAssets(ctx context.Context, arg CountWorkshopAsse
 const countWorkshopLog = `-- name: CountWorkshopLog :one
 SELECT count(*)::int FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
 WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool', 'project')
-  AND (NOT $2::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
-  AND (NOT $3::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
+  AND ($2::text = '' OR a.kind = $2::text)
+  AND (NOT $3::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
+  AND (NOT $4::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
 `
 
 type CountWorkshopLogParams struct {
 	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	Kind       string      `json:"kind"`
 	OpenOnly   bool        `json:"open_only"`
 	WithPhotos bool        `json:"with_photos"`
 }
 
 func (q *Queries) CountWorkshopLog(ctx context.Context, arg CountWorkshopLogParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countWorkshopLog, arg.WorkshopID, arg.OpenOnly, arg.WithPhotos)
+	row := q.db.QueryRow(ctx, countWorkshopLog,
+		arg.WorkshopID,
+		arg.Kind,
+		arg.OpenOnly,
+		arg.WithPhotos,
+	)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -1821,17 +1828,19 @@ FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool', 'project')
-  AND (NOT $2::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
-  AND (NOT $3::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
-  AND ($4::bigint = 0 OR (e.created_at, e.id) < (
+  AND ($2::text = '' OR a.kind = $2::text)
+  AND (NOT $3::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
+  AND (NOT $4::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
+  AND ($5::bigint = 0 OR (e.created_at, e.id) < (
       SELECT b.created_at, b.id FROM asset_log_entries b JOIN assets ba ON ba.id = b.asset_id
-      WHERE b.id = $4 AND ba.workshop_id = $1))
+      WHERE b.id = $5 AND ba.workshop_id = $1))
 ORDER BY e.created_at DESC, e.id DESC
-LIMIT $5
+LIMIT $6
 `
 
 type ListWorkshopLogPageParams struct {
 	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	Kind       string      `json:"kind"`
 	OpenOnly   bool        `json:"open_only"`
 	WithPhotos bool        `json:"with_photos"`
 	Before     int64       `json:"before"`
@@ -1855,12 +1864,13 @@ type ListWorkshopLogPageRow struct {
 }
 
 // ---- the workshop's logbook (all its devices and tools) -----------------------------------------
-// Logbook entries of a workshop's devices and tools, newest first, with
-// their item; open_only keeps devices not done yet, with_photos entries
-// that have photos. `before`: the last entry already shown.
+// Logbook entries of a workshop's devices, projects and tools, newest first,
+// with their item; kind keeps one kind (” every kind), open_only devices not
+// done and projects not working yet, with_photos entries that have photos. `before`: the last entry already shown.
 func (q *Queries) ListWorkshopLogPage(ctx context.Context, arg ListWorkshopLogPageParams) ([]ListWorkshopLogPageRow, error) {
 	rows, err := q.db.Query(ctx, listWorkshopLogPage,
 		arg.WorkshopID,
+		arg.Kind,
 		arg.OpenOnly,
 		arg.WithPhotos,
 		arg.Before,

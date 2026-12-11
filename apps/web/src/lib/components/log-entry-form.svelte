@@ -16,8 +16,9 @@
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import { kindOf, statusesFor, statusTitle } from '#lib/assets.js';
+	import type { BomLine } from '#lib/server/api.js';
 
-	type Item = { id: number; kind: string; status?: string; workshop?: { slug: string } };
+	type Item = { id: number; kind: string; status?: string; workshop?: { slug: string }; bom?: BomLine[] };
 	let {
 		asset: a,
 		form,
@@ -40,6 +41,11 @@
 	const uploading = (list: LogUpload[]) => list.some((u) => !u.key && !u.error);
 	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
 	const statuses = $derived(statusesFor(a.kind)); // devices: repair, projects: build
+	// Projects: the BOM's parts not all in yet, one tap each (how many are still to go in).
+	const fromBom = $derived((a.bom ?? []).filter((l) => l.needed > l.used && !picked.some((p) => p.id === l.part_id)));
+	function addFromBom(l: BomLine) {
+		picked = [...picked, { id: l.part_id, name: l.part_name, stock: l.stock, qty: l.needed - l.used }];
+	}
 	function grow(el: HTMLTextAreaElement) {
 		el.style.height = 'auto';
 		el.style.height = `${el.scrollHeight}px`;
@@ -79,6 +85,9 @@
 			oninput={(ev) => grow(ev.currentTarget)}
 			class={textareaClass}
 		></textarea>
+		{#if a.kind === 'project'}
+			<p class="text-muted-foreground flex items-center gap-1.5 text-sm"><Icon.Code class="size-4 shrink-0" aria-hidden="true" />Code: put it between two lines of ``` to keep its layout.</p>
+		{/if}
 	</div>
 	<!-- Parts used and the repair status side by side (half each); the
 	     picked parts below, full width. -->
@@ -100,6 +109,16 @@
 		{/if}
 	</div>
 	<noscript><p class="text-muted-foreground text-sm">Selecting parts here needs JavaScript; you can also use them from the part's own page.</p></noscript>
+	{#if fromBom.length}
+		<div class="flex flex-wrap items-center gap-2">
+			<span class="text-muted-foreground text-sm">From the BOM:</span>
+			{#each fromBom as l (l.id)}
+				<button type="button" class="hover:bg-muted inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border px-3 text-sm font-medium" onclick={() => addFromBom(l)}>
+					<Icon.Create class="size-4 shrink-0" aria-hidden="true" /><span class="truncate">{l.part_name}</span><span class="text-muted-foreground shrink-0 font-normal tabular-nums">{l.needed - l.used} to go</span>
+				</button>
+			{/each}
+		</div>
+	{/if}
 	<PickedParts bind:picked />
 	<!-- Tools used: each tool keeps the list of jobs it was used on. -->
 	{#if a.workshop}

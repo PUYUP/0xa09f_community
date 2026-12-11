@@ -16,6 +16,11 @@ export const KINDS: { value: AssetKind; label: string; plural: string; hint: str
 ];
 
 export const kindOf = (k: string) => KINDS.find((x) => x.value === k) ?? KINDS[0];
+/** The Logbook's ?kind= (the sections' names) and the kind of item each keeps. */
+export const LOG_KINDS = { repairs: 'device', projects: 'project', tools: 'tool' } as const;
+export type LogKind = keyof typeof LOG_KINDS;
+/** What a logbook entry is about, as the sections name it: Repair, Project or Tool. */
+export const jobLabel = (k: string) => ({ device: 'Repair', project: 'Project', tool: 'Tool' })[k] ?? kindOf(k).label;
 
 /** A device's repair. */
 export const STATUSES: { value: DeviceStatus; label: string }[] = [

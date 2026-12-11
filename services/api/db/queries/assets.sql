@@ -379,9 +379,9 @@ SELECT count(*)::int FROM asset_log_tools WHERE tool_id = $1;
 -- ---- the workshop's logbook (all its devices and tools) -----------------------------------------
 
 -- name: ListWorkshopLogPage :many
--- Logbook entries of a workshop's devices and tools, newest first, with
--- their item; open_only keeps devices not done yet, with_photos entries
--- that have photos. `before`: the last entry already shown.
+-- Logbook entries of a workshop's devices, projects and tools, newest first,
+-- with their item; kind keeps one kind ('' every kind), open_only devices not
+-- done and projects not working yet, with_photos entries that have photos. `before`: the last entry already shown.
 SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle,
        a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, coalesce(a.status, '')::text AS asset_status,
@@ -390,6 +390,7 @@ FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
+  AND (@kind::text = '' OR a.kind = @kind::text)
   AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
   AND (@before::bigint = 0 OR (e.created_at, e.id) < (
@@ -401,6 +402,7 @@ LIMIT @max_rows;
 -- name: CountWorkshopLog :one
 SELECT count(*)::int FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
 WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
+  AND (@kind::text = '' OR a.kind = @kind::text)
   AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id));
 

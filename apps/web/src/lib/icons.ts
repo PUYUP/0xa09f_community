@@ -87,4 +87,5 @@ export { default as Selected } from '@lucide/svelte/icons/check';
 export { default as StockOut } from '@lucide/svelte/icons/minus';
 export { default as Restock } from '@lucide/svelte/icons/package-plus';
 export { default as History } from '@lucide/svelte/icons/history';
+export { default as Unfinished } from '@lucide/svelte/icons/hourglass';
 export { default as Feed } from '@lucide/svelte/icons/activity';
