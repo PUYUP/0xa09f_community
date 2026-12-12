@@ -9,6 +9,7 @@
 import { fail, redirect, type Action, type Cookies } from '@sveltejs/kit';
 import { GOOGLE_CLIENT_ID } from '$app/env/public';
 import { GOOGLE_CLIENT_SECRET } from '$app/env/private';
+import { takeNext } from '#lib/server/next.js';
 import {
 	allauth,
 	allErrors,
@@ -67,7 +68,7 @@ export const passwordLogin: Action = async ({ request, cookies }) => {
 	const r = await allauth.login(email, password);
 	if (done(cookies, r)) {
 		flash(cookies, 'Welcome back! You are logged in.');
-		redirect(303, '/');
+		redirect(303, takeNext(cookies));
 	}
 	if (r.status === 429) return fail(429, { step: 'email', email, error: TOO_MANY } satisfies AuthFormState);
 	if (r.status === 401) {
@@ -95,7 +96,7 @@ export function codeFlow(mode: CodeFlowMode) {
 		const r = mode === 'signup' ? await allauth.signup(email) : await allauth.requestLoginCode(email);
 		if (done(cookies, r)) {
 			flash(cookies, 'Welcome back! You are logged in.');
-			redirect(303, '/');
+			redirect(303, takeNext(cookies));
 		}
 
 		const pending = pendingFlow(r);
@@ -144,7 +145,7 @@ export function codeFlow(mode: CodeFlowMode) {
 				redirect(303, '/signup/password');
 			}
 			flash(cookies, 'Welcome back! You are logged in.');
-			redirect(303, '/');
+			redirect(303, takeNext(cookies));
 		}
 
 		if (r.status === 409 || r.status === 410) {
@@ -237,7 +238,7 @@ export const passwordReset = {
 		const r = await allauth.resetPassword(code, password, flowToken);
 		if (done(cookies, r)) {
 			flash(cookies, 'Your new password is saved. You are logged in.');
-			redirect(303, '/');
+			redirect(303, takeNext(cookies));
 		}
 		if (r.status === 409 || r.status === 410) {
 			flow.clear(cookies);
@@ -280,7 +281,7 @@ export const google: Action = async ({ request, cookies }) => {
 	const r = await allauth.google(credential, GOOGLE_CLIENT_ID);
 	if (done(cookies, r)) {
 		flash(cookies, 'You are logged in with Google.');
-		redirect(303, '/');
+		redirect(303, takeNext(cookies));
 	}
 	// allauth answers a bad or mismatched id_token with a bare "Invalid token.";
 	// say something a member can act on instead.

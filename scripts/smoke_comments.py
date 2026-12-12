@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""
+End-to-end check of comments (logbook entries, repair and project
+discussions) against the Go API and the web app:
+
+  python3 scripts/smoke_comments.py
+
+Needs auth, api, web and the infrastructure running (make smoke runs it).
+"""
+import os
+import re
+import secrets
+import sys
+
+sys.path.insert(0, os.path.dirname(__file__))
+from testkit import API, Browser, Member, call, check  # noqa: E402
+
+owner, member, outsider, spammer = Member("cowner"), Member("cmember"), Member("coutsider"), Member("cspam")
+tag = secrets.token_hex(3)
+st, w = owner.api("POST", "/v1/workshops", {"name": f"Comment Bench {tag}", "description": "", "visibility": "public"})
+slug = w["slug"]
+st, inv = owner.api("POST", f"/v1/workshops/{slug}/invitations", {"email": member.email, "role": "member"})
+member.api("POST", f"/v1/invitations/{inv['id']}/accept")
+A = f"/v1/workshops/{slug}/assets"
+st, dev = owner.api("POST", A, {"kind": "device", "name": "Braun T 1000", "first_entry": "Hum on FM, dial lamp out."})
+D = f"/v1/assets/{dev['id']}"
+entry = owner.api("GET", D)[1]["log"][0]
+C = f"{D}/comments"
+
+# --- who may comment -----------------------------------------------------------------------------
+st, r = call("GET", API + f"{C}?entry={entry['id']}")
+check("visitors read a public thread and are asked to sign in", st == 200 and r["can_comment"] is False and r.get("comment_hint") == "sign_in", r)
+st, r = call("POST", API + C, {"entry_id": entry["id"], "body": "Hello"})
+check("visitors cannot comment", st in (401, 403), st)
+st, c1 = outsider.api("POST", C, {"entry_id": entry["id"], "body": "Check the filter caps on the B+ rail too, @" + member.handle})
+check("anyone signed in comments in a public workshop", st == 201 and c1.get("id"), (st, c1))
+st, r = owner.api("POST", C, {"entry_id": entry["id"], "body": "   "})
+check("an empty comment is refused", st == 400, st)
+
+# --- replies: two levels ------------------------------------------------------------------------
+st, r1 = owner.api("POST", C, {"entry_id": entry["id"], "parent_id": c1["id"], "body": "Good call, the 47uF was dry."})
+st2, r2 = member.api("POST", C, {"entry_id": entry["id"], "parent_id": r1["id"], "body": "Same on mine last year."})
+st3, c2 = member.api("POST", C, {"entry_id": entry["id"], "body": "Is the hum 50 or 100 Hz?"})
+st, th = call("GET", API + f"{C}?entry={entry['id']}")
+top = th["comments"]
+first = next(x for x in top if x["id"] == c1["id"])
+check("a reply to a reply goes under the same comment (two levels)", [x["id"] for x in first.get("replies", [])] == [r1["id"], r2["id"]] and all(not x.get("replies") for x in first["replies"]), first)
+check("the entry's author is marked as the author", first["replies"][0]["author"].get("badge") == "author", first["replies"][0])
+check("workshop people show their role", next(x for x in top if x["id"] == c2["id"])["author"].get("badge") == "member", top)
+check("the thread counts every visible comment", th["total"] == 4, th["total"])
+st, r = owner.api("POST", C, {"entry_id": entry["id"], "parent_id": 999999999, "body": "x"})
+check("a reply must belong to the thread", st == 400, st)
+
+# --- likes, helped, pin, order --------------------------------------------------------------------
+for m in (owner, member):
+    m.api("POST", f"/v1/comments/{c2['id']}/like")
+st, r = outsider.api("POST", f"/v1/comments/{c2['id']}/like")
+outsider.api("DELETE", f"/v1/comments/{c2['id']}/like")
+st, th = owner.api("GET", f"{C}?entry={entry['id']}")
+check("likes count and say whether you liked it", next(x for x in th["comments"] if x["id"] == c2["id"])["likes"] == 2, th["comments"])
+check("Top puts the most liked first", th["comments"][0]["id"] == c2["id"], [x["id"] for x in th["comments"]])
+st, r = member.api("POST", f"/v1/comments/{c1['id']}/helped")
+check("only the entry's author (or an admin) marks what helped", st == 403, st)
+st, r = owner.api("POST", f"/v1/comments/{c1['id']}/helped")
+st2, th = call("GET", API + f"{C}?entry={entry['id']}")
+check("helped comes before likes in Top", st == 204 and th["comments"][0]["id"] == c1["id"] and th["comments"][0]["helped"], [x["id"] for x in th["comments"]])
+st, r = member.api("POST", f"/v1/comments/{c2['id']}/pin")
+check("members cannot pin", st == 403, st)
+st, r = owner.api("POST", f"/v1/comments/{r1['id']}/pin")
+check("a reply cannot be pinned", st == 403, st)
+owner.api("POST", f"/v1/comments/{c2['id']}/pin")
+st, th = call("GET", API + f"{C}?entry={entry['id']}&sort=new")
+check("the pinned comment comes first, also in Newest", th["comments"][0]["id"] == c2["id"] and th["comments"][0]["pinned"], [x["id"] for x in th["comments"]])
+owner.api("POST", f"/v1/comments/{c1['id']}/pin")
+st, th = call("GET", API + f"{C}?entry={entry['id']}")
+check("one pinned comment per thread", sum(1 for x in th["comments"] if x.get("pinned")) == 1 and th["comments"][0]["id"] == c1["id"], [(x["id"], x.get("pinned")) for x in th["comments"]])
+
+# --- entries in lists: counts, likes, the comment to show -----------------------------------------
+outsider.api("POST", f"{D}/log/{entry['id']}/like")
+st, log = outsider.api("GET", f"{D}/log")
+e0 = next(x for x in log["entries"] if x["id"] == entry["id"])
+check("an entry in a list has its comments, likes and the top comment", e0["comments"] == 4 and e0["likes"] == 1 and e0.get("liked") and e0["top_comment"]["id"] == c1["id"], e0)
+st, one = call("GET", API + f"{D}/log/{entry['id']}")
+check("an entry opens on its own, with its thread", st == 200 and one["entry"]["id"] == entry["id"] and one["thread"]["total"] == 4, st)
+
+# --- editing, deleting, hiding, reporting --------------------------------------------------------
+st, r = member.api("PATCH", f"/v1/comments/{c1['id']}", {"body": "changed"})
+check("nobody else edits a comment", st == 403, st)
+st, r = member.api("PATCH", f"/v1/comments/{c2['id']}", {"body": "Is the hum 50 or 100 Hz? (scope it)"})
+st2, th = call("GET", API + f"{C}?entry={entry['id']}")
+x = next(y for y in th["comments"] if y["id"] == c2["id"])
+check("its author edits a comment, marked as edited", st == 204 and x["body"].endswith("(scope it)") and x["edited"], x)
+st, r = outsider.api("DELETE", f"/v1/comments/{c1['id']}")
+st2, th = call("GET", API + f"{C}?entry={entry['id']}")
+x = next((y for y in th["comments"] if y["id"] == c1["id"]), None)
+check("deleted with replies, it stays as removed and keeps them", st == 204 and x and x["removed"] and x["body"] == "" and len(x["replies"]) == 2, x)
+st, r = member.api("DELETE", f"/v1/comments/{r2['id']}")
+st2, th = call("GET", API + f"{C}?entry={entry['id']}")
+check("deleted without replies, it is gone", st == 204 and not any(y["id"] == r2["id"] for t in th["comments"] for y in t.get("replies", [])), th["comments"])
+st, r = member.api("POST", f"/v1/comments/{c2['id']}/hide")
+check("members cannot hide comments", st == 403, st)
+st, r = owner.api("POST", f"/v1/comments/{c2['id']}/hide")
+st2, pub = call("GET", API + f"{C}?entry={entry['id']}")
+st3, mod = owner.api("GET", f"{C}?entry={entry['id']}")
+check("a hidden comment is gone for others (no replies under it)", not any(y["id"] == c2["id"] for y in pub["comments"]), pub["comments"])
+check("...and shown, marked hidden, to the workshop's admins", any(y["id"] == c2["id"] and y.get("hidden") and y["body"] for y in mod["comments"]), mod["comments"])
+owner.api("DELETE", f"/v1/comments/{c2['id']}/hide")
+st, r = outsider.api("POST", f"/v1/comments/{r1['id']}/report", {"reason": "test report"})
+st2, r = outsider.api("POST", f"/v1/comments/{r1['id']}/report", {"reason": "again"})
+check("anyone signed in reports a comment to staff (once)", st == 204 and st2 == 204, (st, st2))
+
+# --- notifications ------------------------------------------------------------------------------
+def kinds(m):
+    return [n["kind"] for n in m.api("GET", "/v1/notifications?filter=all")[1]["notifications"]]
+check("the entry's author hears about comments", "comment.on_entry" in kinds(owner), kinds(owner))
+check("people hear about replies to their comments", "comment.reply" in kinds(outsider), kinds(outsider))
+check("@mentioned people hear about it", "comment.mention" in kinds(member), kinds(member))
+check("the commenter hears that a comment helped", "comment.helped" in kinds(outsider), kinds(outsider))
+note = next(n for n in outsider.api("GET", "/v1/notifications?filter=all")[1]["notifications"] if n["kind"] == "comment.reply")
+check("a comment notification links to the comment on its entry's page", re.search(rf"^/w/{slug}/repairs/{dev['id']}/log/{entry['id']}#comment-\d+$", note["url"]) is not None, note["url"])
+
+# --- the discussion of a repair or project ---------------------------------------------------
+st, d1 = outsider.api("POST", C, {"body": "Do you have the schematic for this one?"})
+st2, th = call("GET", API + C)
+check("a repair has a discussion of its own (no entry)", st == 201 and [x["id"] for x in th["comments"]] == [d1["id"]], th)
+check("...counted on the item", call("GET", API + D)[1].get("discussion") == 1, call("GET", API + D)[1].get("discussion"))
+check("...and its owner hears about it", "comment.on_item" in kinds(owner), kinds(owner))
+st, tool = owner.api("POST", A, {"kind": "tool", "name": "Fluke 87V"})
+st, r = owner.api("POST", f"/v1/assets/{tool['id']}/comments", {"body": "x"})
+check("tools have no discussion", st == 400, st)
+
+# --- private workshops: only their people ----------------------------------------------------
+st, pw = owner.api("POST", "/v1/workshops", {"name": f"Private Bench {tag}", "description": "", "visibility": "private"})
+st, pdev = owner.api("POST", f"/v1/workshops/{pw['slug']}/assets", {"kind": "device", "name": "Secret radio"})
+st, r = outsider.api("POST", f"/v1/assets/{pdev['id']}/comments", {"body": "Let me in"})
+check("outsiders cannot comment in a private workshop", st == 404, st)
+
+# --- too many comments at once ----------------------------------------------------------------
+codes = [spammer.api("POST", C, {"body": f"Spam {i}"})[0] for i in range(6)]
+check("a new account can post 5 comments in its first hour, then waits", codes[:5] == [201] * 5 and codes[5] == 429, codes)
+
+# --- web: the entry's page, the discussion tab, no JavaScript ---------------------------------
+anon, ob = Browser(), Browser()
+ob.login(outsider)
+EP = f"/w/{slug}/repairs/{dev['id']}/log/{entry['id']}"
+st, _, html = anon.get(EP)
+check("web: an entry has a page of its own, with its comments, for visitors too", st == 200 and "Hum on FM, dial lamp out." in html and "Good call, the 47uF was dry." in html and "Log in to comment" in html, st)
+st, loc, _ = ob.post(f"{EP}?/comment", asset_id=str(dev["id"]), entry_id=str(entry["id"]), body="Posted from the page without JavaScript.")
+st2, _, html = ob.get(EP)
+check("web: commenting from the page works without JavaScript", st in (200, 303) and "Posted from the page without JavaScript." in html, (st, loc))
+st, _, html = anon.get(f"/w/{slug}/repairs/{dev['id']}?tab=discussion")
+check("web: a repair's Discussion tab shows its comments", st == 200 and "Do you have the schematic for this one?" in html, st)
+
+print("all comment checks passed")

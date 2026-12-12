@@ -236,6 +236,11 @@ export type LogEntry = {
 	parts?: { part_id: number; part_name: string; quantity: number; stock: number }[];
 	/** tools used in it */
 	tools?: { tool_id: number; tool_name: string }[];
+	/** comments (visible ones), likes, whether you liked it, and the comment to show under it */
+	comments?: number;
+	likes?: number;
+	liked?: boolean;
+	top_comment?: TopComment;
 	/** parts it found needed (members only); they went onto the item's parts needed */
 	needed?: { part_id: number; part_name: string; quantity: number; note?: string }[];
 	/** photos of what was found or done */
@@ -339,6 +344,8 @@ export type Asset = {
 	stock?: StockMovement[];
 	can_edit: boolean;
 	can_delete: boolean;
+	/** repairs and projects: comments in their discussion */
+	discussion?: number;
 };
 
 export type AssetList = {
@@ -349,3 +356,31 @@ export type AssetList = {
 	total: number;
 	can_add: boolean;
 };
+
+/** Who wrote a comment; badge: "author" (of the entry or item) or their workshop role. */
+export type CommentAuthor = { handle: string; name: string; badge?: string };
+
+/** A comment and (top-level only) its replies; see the Go API's commentResponse. */
+export type Comment = {
+	id: number;
+	parent_id?: number;
+	author?: CommentAuthor;
+	body: string;
+	created_at: string;
+	edited?: boolean;
+	likes: number;
+	liked?: boolean;
+	helped?: boolean;
+	pinned?: boolean;
+	hidden?: boolean;
+	removed?: boolean;
+	can_edit?: boolean;
+	can_help?: boolean;
+	can_pin?: boolean;
+	can_hide?: boolean;
+	replies?: Comment[];
+};
+
+export type Thread = { comments: Comment[]; total: number; can_comment: boolean; comment_hint?: string };
+
+export type TopComment = { id: number; author?: CommentAuthor; body: string; created_at: string; helped?: boolean; pinned?: boolean };

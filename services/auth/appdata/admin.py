@@ -22,6 +22,8 @@ from . import rules
 from .models import (
     EDITABLE,
     TOUCHED,
+    Comment,
+    CommentReport,
     Notification,
     NotificationPreference,
     Profile,
@@ -234,4 +236,26 @@ class NotificationAdmin(ReadOnlyAdmin):
     list_filter = ("kind", ReadFilter)
     search_fields = ("recipient__handle", "recipient__display_name", "actor__handle", "kind")
     list_select_related = ("recipient", "actor")
+    date_hierarchy = "created_at"
+
+
+@admin.register(CommentReport)
+class CommentReportAdmin(ReadOnlyAdmin):
+    """Reports from members. Read here; the workshop's admins can hide the comment."""
+
+    list_display = ("comment_text", "reason", "reporter", "created_at", "resolved_at")
+    search_fields = ("reason", "comment__body", "reporter__handle")
+    list_select_related = ("comment", "reporter")
+    date_hierarchy = "created_at"
+
+    @admin.display(description="Comment")
+    def comment_text(self, obj):
+        return str(obj.comment)
+
+
+@admin.register(Comment)
+class CommentAdmin(ReadOnlyAdmin):
+    list_display = ("__str__", "author", "asset_id", "entry_id", "created_at", "hidden_at", "deleted_at")
+    search_fields = ("body", "author__handle", "author__display_name")
+    list_select_related = ("author",)
     date_hierarchy = "created_at"

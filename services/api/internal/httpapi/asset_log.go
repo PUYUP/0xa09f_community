@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"a09f/api/internal/authn"
 	"context"
 	"errors"
 	"fmt"
@@ -42,6 +43,21 @@ type logEntryResponse struct {
 	Tools []logTool `json:"tools,omitempty"`
 	// Parts found needed (members only): they went onto the item's parts needed.
 	Needed []logNeeded `json:"needed,omitempty"`
+	// Comments (visible ones), likes and whether the viewer liked it; and the
+	// comment to show under it in lists (pinned, helped, most liked, first).
+	Comments   int32       `json:"comments"`
+	Likes      int32       `json:"likes"`
+	Liked      bool        `json:"liked,omitempty"`
+	TopComment *topComment `json:"top_comment,omitempty"`
+}
+
+type topComment struct {
+	ID        int64          `json:"id"`
+	Author    *commentAuthor `json:"author,omitempty"`
+	Body      string         `json:"body"`
+	CreatedAt time.Time      `json:"created_at"`
+	Helped    bool           `json:"helped,omitempty"`
+	Pinned    bool           `json:"pinned,omitempty"`
 }
 
 type logNeeded struct {
@@ -322,6 +338,29 @@ func (s *Server) decorateLog(c *gin.Context, out []logEntryResponse, ids []int64
 	for _, t := range tools {
 		if i, ok := at[t.EntryID]; ok {
 			out[i].Tools = append(out[i].Tools, logTool{ToolID: t.ToolID, ToolName: t.ToolName})
+		}
+	}
+	viewer, _ := authn.FromContext(c)
+	stats, err := s.q.EntryCommentStats(c.Request.Context(), store.EntryCommentStatsParams{Viewer: viewer.UserID, EntryIds: ids})
+	if err != nil {
+		return err
+	}
+	for _, st := range stats {
+		if i, ok := at[st.EntryID]; ok {
+			out[i].Comments, out[i].Likes, out[i].Liked = st.Comments, st.Likes, st.Liked
+		}
+	}
+	tops, err := s.q.EntryTopComments(c.Request.Context(), ids)
+	if err != nil {
+		return err
+	}
+	for _, tc := range tops {
+		if i, ok := at[tc.EntryID.Int64]; ok {
+			t := &topComment{ID: tc.ID, Body: tc.Body, CreatedAt: tc.CreatedAt, Helped: tc.HelpedAt.Valid, Pinned: tc.PinnedAt.Valid}
+			if tc.AuthorHandle != "" {
+				t.Author = &commentAuthor{Handle: tc.AuthorHandle, Name: tc.AuthorName}
+			}
+			out[i].TopComment = t
 		}
 	}
 	if members { // parts are members only

@@ -28,6 +28,11 @@ const (
 	WorkshopOwnershipTransferred = "workshop.ownership_transferred"
 	WorkshopMemberLeft           = "workshop.member_left"
 	WorkshopDeleted              = "workshop.deleted"
+	CommentOnEntry               = "comment.on_entry"
+	CommentOnItem                = "comment.on_item"
+	CommentReply                 = "comment.reply"
+	CommentMention               = "comment.mention"
+	CommentHelped                = "comment.helped"
 )
 
 // View is what a renderer sees: the stored row plus who did it, and for
@@ -65,6 +70,28 @@ func (v View) workshop() string {
 		return n
 	}
 	return "a workshop"
+}
+
+// item names the repair or project a comment is about.
+func (v View) item() string {
+	if n := v.Data["item_name"]; n != "" {
+		return n
+	}
+	return "an item"
+}
+
+// commentURL opens the comment: in its logbook entry's page, or in the
+// item's discussion.
+func (v View) commentURL() string {
+	slug, section, id := v.Data["workshop_slug"], v.Data["item_section"], v.Data["item_id"]
+	if slug == "" || section == "" || id == "" {
+		return "/workshops"
+	}
+	anchor := "#comment-" + v.Data["comment_id"]
+	if e := v.Data["entry_id"]; e != "" {
+		return "/w/" + slug + "/" + section + "/" + id + "/log/" + e + anchor
+	}
+	return "/w/" + slug + "/" + section + "/" + id + "?tab=discussion" + anchor
 }
 
 func (v View) workshopURL(suffix string) string {
@@ -178,6 +205,54 @@ var kinds = []Kind{
 		EmailDefault: true,
 		Render: func(v View) (string, string) {
 			return fmt.Sprintf("%s deleted the workshop %s. Content made there stays on a09f.", v.actor(), v.workshop()), "/workshops"
+		},
+		Emailable: true,
+	},
+	{
+		Key:         CommentOnEntry,
+		Label:       "Comments on your logbook entries",
+		Description: "Someone comments on an entry you wrote.",
+		Groupable:   true,
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s commented on your logbook entry on %s.", v.actors(), v.item()), v.commentURL()
+		},
+		Emailable: true, EmailDefault: true,
+	},
+	{
+		Key:         CommentOnItem,
+		Label:       "Comments on your repairs and projects",
+		Description: "Someone comments in the discussion of a repair or project you added.",
+		Groupable:   true,
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s commented on %s.", v.actors(), v.item()), v.commentURL()
+		},
+		Emailable: true, EmailDefault: true,
+	},
+	{
+		Key:         CommentReply,
+		Label:       "Replies to your comments",
+		Description: "Someone replies to a comment of yours.",
+		Groupable:   true,
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s replied to your comment on %s.", v.actors(), v.item()), v.commentURL()
+		},
+		Emailable: true, EmailDefault: true,
+	},
+	{
+		Key:         CommentMention,
+		Label:       "Mentions",
+		Description: "Someone mentions you (@your-handle) in a comment.",
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s mentioned you in a comment on %s.", v.actor(), v.item()), v.commentURL()
+		},
+		Emailable: true, EmailDefault: true,
+	},
+	{
+		Key:         CommentHelped,
+		Label:       "Your comment helped",
+		Description: "Someone marks a comment of yours as the one that helped.",
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s marked your comment on %s as helpful.", v.actor(), v.item()), v.commentURL()
 		},
 		Emailable: true,
 	},

@@ -61,6 +61,9 @@ func (s *Server) Router() *gin.Engine {
 	v1.GET("/workshops/:slug/log", s.listWorkshopLog)
 	v1.GET("/workshops/:slug/logbook", s.listWorkshopLogbook)
 	v1.GET("/assets/:id/log", s.listAssetLog)
+	// Comments: an entry with its thread, or a thread (?entry=, 0: the item's discussion).
+	v1.GET("/assets/:id/log/:entry_id", s.getLogEntryThread)
+	v1.GET("/assets/:id/comments", s.listComments)
 	v1.GET("/assets/:id/log/photos", s.listAssetLogPhotos)
 	v1.GET("/assets/:id/stock", s.listAssetStock)
 	v1.GET("/assets/:id/parts-used", s.listAssetPartsUsed)
@@ -72,6 +75,18 @@ func (s *Server) Router() *gin.Engine {
 
 	authed.GET("/workshops", s.listMyWorkshops)
 	authed.POST("/workshops", s.createWorkshop)
+	authed.POST("/assets/:id/comments", s.addComment)
+	authed.POST("/assets/:id/log/:entry_id/like", s.likeEntry)
+	authed.DELETE("/assets/:id/log/:entry_id/like", s.likeEntry)
+	authed.PATCH("/comments/:cid", s.editComment)
+	authed.DELETE("/comments/:cid", s.deleteComment)
+	for _, verb := range []string{http.MethodPost, http.MethodDelete} {
+		authed.Handle(verb, "/comments/:cid/like", s.likeComment)
+		authed.Handle(verb, "/comments/:cid/helped", s.helpedComment)
+		authed.Handle(verb, "/comments/:cid/pin", s.pinComment)
+		authed.Handle(verb, "/comments/:cid/hide", s.hideComment)
+	}
+	authed.POST("/comments/:cid/report", s.reportComment)
 	// Handles for workshops: a free one for a name, and whether one may be used.
 	authed.GET("/workshop-handles", s.suggestWorkshopHandleFor)
 	authed.GET("/workshop-handles/:handle", s.checkWorkshopHandle)

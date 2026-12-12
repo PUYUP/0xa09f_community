@@ -131,3 +131,49 @@ class NotificationPreference(models.Model):
     class Meta:
         managed = False
         db_table = "notification_preferences"
+
+
+class Comment(models.Model):
+    """A comment on a logbook entry, or in a repair's or project's discussion (entry_id empty)."""
+
+    id = models.BigAutoField(primary_key=True)
+    asset_id = models.BigIntegerField()
+    entry_id = models.BigIntegerField(null=True, blank=True)
+    parent = models.ForeignKey("self", models.DO_NOTHING, null=True, blank=True, related_name="replies")
+    author = models.ForeignKey(Profile, models.DO_NOTHING, null=True, related_name="comments")
+    body = models.TextField()
+    helped_at = models.DateTimeField(null=True, blank=True)
+    helped_by = models.ForeignKey(Profile, models.DO_NOTHING, null=True, blank=True, related_name="+", db_column="helped_by")
+    pinned_at = models.DateTimeField(null=True, blank=True)
+    hidden_at = models.DateTimeField(null=True, blank=True)
+    hidden_by = models.ForeignKey(Profile, models.DO_NOTHING, null=True, blank=True, related_name="+", db_column="hidden_by")
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = "comments"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return (self.body or "(removed)")[:60]
+
+
+class CommentReport(models.Model):
+    """A comment reported to the a09f team."""
+
+    id = models.BigAutoField(primary_key=True)
+    comment = models.ForeignKey(Comment, models.DO_NOTHING, related_name="reports")
+    reporter = models.ForeignKey(Profile, models.DO_NOTHING, null=True, related_name="+")
+    reason = models.TextField()
+    created_at = models.DateTimeField()
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        managed = False
+        db_table = "comment_reports"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Report on comment {self.comment_id}"

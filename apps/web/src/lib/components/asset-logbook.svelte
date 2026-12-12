@@ -20,6 +20,8 @@
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
+	import EntrySocial from '#lib/components/entry-social.svelte';
+	import { page } from '$app/state';
 	import RichText from '#lib/components/rich-text.svelte';
 	import LogEntryForm from '#lib/components/log-entry-form.svelte';
 	import { loadMore } from '#lib/load-more.js';
@@ -192,6 +194,10 @@
 		{/if}
 		{#if e.photos?.length}
 			<div class="group-has-[details[open]]/entry:hidden"><EntryPhotos photos={e.photos} label={e.body.slice(0, 60) || 'logbook entry'} /></div>
+		{/if}
+		<!-- ❤ and comments (read and written on the entry's own page). -->
+		{#if a.workshop}
+			<div class="mt-1 group-has-[details[open]]/entry:hidden"><EntrySocial entry={e} assetId={a.id} href={`${itemHref(a.workshop.slug, a.kind, a.id)}/log/${e.id}`} canLike={!!page.data.me} /></div>
 		{/if}
 		{#if form?.logError && form?.logId === e.id}<Alert variant="destructive" class="mt-2"><AlertDescription>{form.logError}</AlertDescription></Alert>{/if}
 		{#if e.can_edit}

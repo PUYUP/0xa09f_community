@@ -312,6 +312,8 @@ type assetResponse struct {
 	Owner     *deviceOwner `json:"owner,omitempty"`
 	CanEdit   bool         `json:"can_edit"`
 	CanDelete bool         `json:"can_delete"`
+	// Repairs and projects: comments in its discussion (visible ones).
+	Discussion *int32 `json:"discussion,omitempty"`
 }
 
 type assetWorkshop struct {
@@ -366,6 +368,11 @@ func (s *Server) loadAsset(c *gin.Context) (assetCtx, bool) {
 		apiError(c, http.StatusNotFound, "not_found", "Not found.")
 		return assetCtx{}, false
 	}
+	return s.loadAssetID(c, id)
+}
+
+// loadAssetID is loadAsset for an asset known by its id (e.g. a comment's).
+func (s *Server) loadAssetID(c *gin.Context, id int64) (assetCtx, bool) {
 	ctx := c.Request.Context()
 	a, err := s.q.GetAsset(ctx, id)
 	if isNotFound(err) {
@@ -644,6 +651,14 @@ func (s *Server) getAsset(c *gin.Context) {
 	resp := s.toAssetResponse(ac.a)
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
 	ac.withOwner(&resp, ac.a)
+	if hasBOM(ac.a.Kind) {
+		n, err := s.q.DiscussionCount(ctx, ac.a.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.Discussion = &n
+	}
 	if hasBOM(ac.a.Kind) && ac.role.Valid() { // the BOM lists parts: members only
 		lines, err := s.bom(c, ac.a.ID)
 		if err != nil {

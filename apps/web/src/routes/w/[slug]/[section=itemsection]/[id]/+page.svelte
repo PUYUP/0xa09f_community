@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import Seo from '#lib/components/seo.svelte';
+	import CommentThread from '#lib/components/comment-thread.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -123,6 +124,8 @@
 			? [{ value: 'parts', label: 'Parts', icon: Icon.Part, count: partsTotal, badge: partsBadge, dot: (a.bom ?? []).some((l) => l.missing > 0), done: !!a.bom?.length && bomIn === a.bom.length }]
 			: []),
 		{ value: 'photos', label: 'Photos', icon: Icon.Gallery, count: photoCount },
+		// Repairs and projects: their discussion (anyone who can see them reads it).
+		...(a.discussion !== undefined ? [{ value: 'discussion', label: 'Discussion', icon: Icon.Comment, count: a.discussion }] : []),
 		...(member || a.can_delete ? [{ value: 'details', label: 'Details', icon: Icon.Details, count: a.documents?.length ?? 0 }] : [])
 	]);
 	// ?tab=bom: the old name of what is now in Parts.
@@ -369,7 +372,7 @@
 	     workshop's people (links: no JavaScript needed, Back works; switching
 	     keeps the scroll position instead of jumping to the top). -->
 	{#if tabs.length > 1}
-		<nav class="grid gap-1 sm:flex sm:flex-wrap sm:gap-2 {['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-4'][tabs.length]}" aria-label="Item sections">
+		<nav class="grid gap-1 sm:flex sm:flex-wrap sm:gap-2 {['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-3'][tabs.length]}" aria-label="Item sections">
 			{#each tabs as t (t.value)}
 				{@const active = tab === t.value}
 				<a
@@ -640,6 +643,10 @@
 			{/if}
 		</section>
 		</div>
+	{:else if tab === 'discussion'}
+		{#if data.thread}
+			<CommentThread thread={data.thread} assetId={a.id} entryId={0} {form} title="Discussion" placeholder={a.kind === 'project' ? 'Ask about it, suggest a part, share your build…' : 'Ask about it, share a tip, point to a schematic…'} />
+		{/if}
 	{:else if tab === 'details'}
 		<!-- Rarely needed: whose device it is, its documents, removing it. -->
 		<div class="grid items-start gap-6 lg:grid-cols-2">

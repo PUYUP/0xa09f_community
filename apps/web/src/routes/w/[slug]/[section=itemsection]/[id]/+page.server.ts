@@ -1,9 +1,10 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { api, tryApi, type Asset, type LogEntry, type LogPhoto, type PartUsed, type StockMovement, type ToolUse } from '#lib/server/api.js';
+import { api, tryApi, type Asset, type Thread, type LogEntry, type LogPhoto, type PartUsed, type StockMovement, type ToolUse } from '#lib/server/api.js';
 import { loadAsset } from '#lib/server/asset-load.js';
 import { flash } from '#lib/server/flash.js';
 import { logEntryBody, neededOf } from '#lib/server/log-form.js';
 import { inSection } from '#lib/server/item-section.js';
+import { commentActions } from '#lib/server/comment-actions.js';
 import type { Actions, PageServerLoad } from './$types';
 
 // The detail has the first page of each long list. A link to an older page
@@ -55,10 +56,19 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		if (r.ok && r.value.workshop?.slug === params.slug && (r.value.kind === 'device' || r.value.kind === 'project'))
 			usedFor = { id: r.value.id, name: r.value.name, status: r.value.status ?? '', kind: r.value.kind };
 	}
-	return { asset, older, usedFor };
+	// The Discussion tab (repairs, projects): its comments, when it is open.
+	let thread: Thread | null = null;
+	if (url.searchParams.get('tab') === 'discussion' && asset.discussion !== undefined) {
+		const sort = url.searchParams.get('sort') === 'new' ? '&sort=new' : '';
+		const r = await tryApi(() => api<Thread>(locals, `/v1/assets/${asset.id}/comments?entry=0${sort}`));
+		if (r.ok) thread = r.value;
+	}
+	return { asset, older, usedFor, thread };
 };
 
 export const actions: Actions = {
+	// Comments (the Discussion tab) and ❤ on its logbook entries.
+	...commentActions,
 	// Parts: "Add" or "Use" a number of them, with an optional reason.
 	stock: async ({ request, locals, params }) => {
 		const data = await request.formData();

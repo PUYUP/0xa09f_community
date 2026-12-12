@@ -1,0 +1,304 @@
+<!--
+  Comments the way Threads shows them, for a logbook entry or an item's
+  discussion: the box to write one, Top / Newest, and each comment with its
+  replies one step in along a line (two levels; a reply to a reply goes under
+  the same comment, starting with @name). Each comment: who (and "Author",
+  "Owner"…), when, the text (same formatting as the logbook), ❤, Reply and a
+  ⋯ menu with what the reader may do (edit, delete, mark as helped, pin, hide,
+  report). Posting, replying and liking work without JavaScript; the menu
+  needs it. Every removal asks first.
+-->
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
+	import * as Icon from '#lib/icons.js';
+	import RichText from '#lib/components/rich-text.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import type { Comment, Thread } from '#lib/server/api.js';
+
+	let {
+		thread,
+		assetId,
+		entryId = 0,
+		action = '',
+		form = null,
+		title = 'Comments',
+		placeholder = 'Add a comment, a tip or a question…'
+	}: {
+		thread: Thread;
+		assetId: number;
+		/** 0: the item's discussion */
+		entryId?: number;
+		/** the page whose actions handle the forms ('' : this page) */
+		action?: string;
+		form?: Record<string, unknown> | null;
+		title?: string;
+		placeholder?: string;
+	} = $props();
+
+	const sortNew = $derived(page.url.searchParams.get('sort') === 'new');
+	const sortHref = (newest: boolean) => {
+		const u = new URL(page.url.href);
+		if (newest) u.searchParams.set('sort', 'new');
+		else u.searchParams.delete('sort');
+		return `${u.pathname}${u.search}`;
+	};
+	const loginHref = $derived(`/login?next=${encodeURIComponent(page.url.pathname + page.url.search)}`);
+	const errorFor = (id: number) => (form?.commentError && Number(form?.commentFor ?? 0) === id ? String(form.commentError) : '');
+
+	let replyTo = $state<number | null>(null); // the top-level comment a reply goes under
+	let replyText = $state('');
+	let editing = $state<number | null>(null);
+	let deleting = $state<Comment | null>(null);
+	let hiding = $state<Comment | null>(null);
+	let reporting = $state<Comment | null>(null);
+	let actForm: HTMLFormElement | undefined = $state();
+	let actName = $state('');
+	let actId = $state(0);
+	let actOn = $state('1');
+
+	// The ⋯ menu's one-click actions go through one hidden form.
+	function act(name: string, c: Comment, turnOn: boolean) {
+		actName = name;
+		actId = c.id;
+		actOn = turnOn ? '1' : '0';
+		queueMicrotask(() => actForm?.requestSubmit());
+	}
+	function reply(c: Comment, root: Comment) {
+		replyTo = root.id;
+		replyText = c.id !== root.id && c.author ? `@${c.author.handle} ` : '';
+		queueMicrotask(() => document.getElementById(`reply-${root.id}`)?.focus());
+	}
+
+	const badge = (b?: string) => ({ author: 'Author', owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Member' })[b ?? ''] ?? '';
+	const when = (iso: string) => {
+		const s = (Date.now() - new Date(iso).getTime()) / 1000;
+		if (s < 60) return 'now';
+		if (s < 3600) return `${Math.floor(s / 60)}m`;
+		if (s < 86400) return `${Math.floor(s / 3600)}h`;
+		if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
+		return new Date(iso).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+	};
+	const initial = (c: Comment) => (c.author?.name || c.author?.handle || '?').slice(0, 1).toUpperCase();
+	const hue = (c: Comment) => [...(c.author?.handle ?? '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+	const keepOpen = () => async ({ update, result }: { update: (o?: { reset?: boolean }) => Promise<void>; result: { type: string } }) => {
+		await update({ reset: result.type === 'success' });
+		if (result.type === 'success') {
+			replyTo = null;
+			replyText = '';
+			editing = null;
+		}
+	};
+</script>
+
+{#snippet composer(parent: number, id: string, text: string, label: string, onCancel?: () => void)}
+	<form method="POST" action={`${action}?/comment`} use:enhance={keepOpen} class="space-y-2">
+		<input type="hidden" name="asset_id" value={assetId} />
+		<input type="hidden" name="entry_id" value={entryId} />
+		<input type="hidden" name="parent_id" value={parent} />
+		<label for={id} class="sr-only">{label}</label>
+		<textarea
+			{id}
+			name="body"
+			rows={parent ? 2 : 3}
+			maxlength="5000"
+			required
+			value={text}
+			placeholder={parent ? 'Write a reply…' : placeholder}
+			class="border-input focus-visible:ring-ring/50 bg-background w-full resize-y rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none"
+		></textarea>
+		{#if errorFor(parent)}<p class="text-destructive text-sm">{errorFor(parent)}</p>{/if}
+		<div class="flex flex-wrap items-center gap-2">
+			<Button type="submit" class="h-10 px-4 text-base"><Icon.Send data-icon="inline-start" class="size-4" aria-hidden="true" /> {parent ? 'Reply' : 'Post'}</Button>
+			{#if onCancel}<Button type="button" variant="ghost" class="h-10 text-base" onclick={onCancel}><Icon.Cancel data-icon="inline-start" class="size-4" aria-hidden="true" /> Cancel</Button>{/if}
+			<span class="text-muted-foreground text-xs">Put code between two lines of ``` to keep its layout.</span>
+		</div>
+	</form>
+{/snippet}
+
+{#snippet item(c: Comment, root: Comment)}
+	<article id={`comment-${c.id}`} class="flex scroll-mt-24 gap-3 {c.hidden ? 'opacity-70' : ''}">
+		<span class="grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold text-white {c.removed ? 'bg-muted-foreground/40' : ''}" style:background-color={c.removed ? undefined : `hsl(${hue(c)} 45% 42%)`} aria-hidden="true">{c.removed ? '–' : initial(c)}</span>
+		<div class="min-w-0 flex-1">
+			<header class="flex items-start justify-between gap-2">
+				<p class="min-w-0 text-sm leading-tight">
+					{#if c.author}
+						<a href={`/u/${c.author.handle}`} class="text-foreground font-semibold no-underline hover:underline">{c.author.name || `@${c.author.handle}`}</a>
+						{#if badge(c.author.badge)}<span class="text-muted-foreground"> · {badge(c.author.badge)}</span>{/if}
+					{:else}
+						<span class="text-muted-foreground italic">{c.removed ? 'Comment removed' : 'Someone who left a09f'}</span>
+					{/if}
+					<span class="text-muted-foreground"> · <time datetime={c.created_at}>{when(c.created_at)}</time>{c.edited ? ' · edited' : ''}</span>
+				</p>
+				{#if c.can_edit || c.can_help || c.can_pin || c.can_hide || (thread.can_comment && !c.removed)}
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger>
+							{#snippet child({ props })}
+								<button {...props} type="button" class="text-muted-foreground hover:bg-muted -mt-1 -mr-1 grid size-8 shrink-0 place-items-center rounded-full" aria-label="More for this comment"><Icon.More class="size-5" aria-hidden="true" /></button>
+							{/snippet}
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Content align="end" class="min-w-52">
+							{#if c.can_edit}
+								<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => (editing = c.id)}><Icon.Edit class="size-5" aria-hidden="true" />Edit</DropdownMenu.Item>
+							{/if}
+							{#if c.can_help}
+								<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => act('helpedComment', c, !c.helped)}><Icon.Selected class="size-5" aria-hidden="true" />{c.helped ? 'Not the one that helped' : 'Mark as helped'}</DropdownMenu.Item>
+							{/if}
+							{#if c.can_pin}
+								<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => act('pinComment', c, !c.pinned)}><Icon.Pin class="size-5" aria-hidden="true" />{c.pinned ? 'Unpin' : 'Pin to the top'}</DropdownMenu.Item>
+							{/if}
+							{#if c.can_hide}
+								<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => (c.hidden ? act('hideComment', c, false) : (hiding = c))}><Icon.Hide class="size-5" aria-hidden="true" />{c.hidden ? 'Show again' : 'Hide'}</DropdownMenu.Item>
+							{/if}
+							{#if thread.can_comment && !c.can_edit}
+								<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => (reporting = c)}><Icon.Flag class="size-5" aria-hidden="true" />Report</DropdownMenu.Item>
+							{/if}
+							{#if c.can_edit}
+								<DropdownMenu.Separator />
+								<DropdownMenu.Item class="text-destructive py-2.5 text-base" onSelect={() => (deleting = c)}><Icon.Delete class="size-5" aria-hidden="true" />Delete</DropdownMenu.Item>
+							{/if}
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
+				{/if}
+			</header>
+			{#if c.pinned || c.helped || c.hidden}
+				<p class="mt-1 flex flex-wrap gap-1.5 text-xs font-medium">
+					{#if c.pinned}<span class="bg-muted inline-flex items-center gap-1 rounded-full px-2 py-0.5"><Icon.Pin class="size-3" aria-hidden="true" />Pinned</span>{/if}
+					{#if c.helped}<span class="inline-flex items-center gap-1 rounded-full bg-green-600/10 px-2 py-0.5 text-green-700 dark:text-green-400"><Icon.Selected class="size-3" aria-hidden="true" />Helped</span>{/if}
+					{#if c.hidden}<span class="bg-amber-500/15 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-amber-800 dark:text-amber-300"><Icon.Hide class="size-3" aria-hidden="true" />Hidden from others</span>{/if}
+				</p>
+			{/if}
+			{#if editing === c.id}
+				<form method="POST" action={`${action}?/editComment`} use:enhance={keepOpen} class="mt-2 space-y-2">
+					<input type="hidden" name="comment_id" value={c.id} />
+					<label for={`edit-${c.id}`} class="sr-only">Edit your comment</label>
+					<textarea id={`edit-${c.id}`} name="body" rows="3" maxlength="5000" required value={c.body} class="border-input bg-background w-full resize-y rounded-md border px-3 py-2.5 text-base"></textarea>
+					{#if errorFor(c.id)}<p class="text-destructive text-sm">{errorFor(c.id)}</p>{/if}
+					<div class="flex gap-2">
+						<Button type="submit" class="h-10 text-base"><Icon.Save data-icon="inline-start" class="size-4" aria-hidden="true" /> Save</Button>
+						<Button type="button" variant="ghost" class="h-10 text-base" onclick={() => (editing = null)}><Icon.Cancel data-icon="inline-start" class="size-4" aria-hidden="true" /> Cancel</Button>
+					</div>
+				</form>
+			{:else if !c.removed}
+				<div class="mt-1 text-base break-words"><RichText text={c.body} /></div>
+			{/if}
+			{#if !c.removed}
+				<div class="text-muted-foreground mt-1.5 flex items-center gap-1">
+					{#if thread.can_comment}
+						<form method="POST" action={`${action}?/likeComment`} use:enhance={() => async ({ update }) => update({ reset: false })}>
+							<input type="hidden" name="comment_id" value={c.id} /><input type="hidden" name="on" value={c.liked ? '0' : '1'} />
+							<button type="submit" class="hover:bg-muted inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-sm {c.liked ? 'text-rose-600' : ''}" aria-pressed={!!c.liked} aria-label={`${c.liked ? 'Unlike' : 'Like'}${c.likes ? `, ${c.likes} likes` : ''}`}>
+								<Icon.Heart class="size-4 {c.liked ? 'fill-current' : ''}" aria-hidden="true" />{#if c.likes}<span class="tabular-nums">{c.likes}</span>{/if}
+							</button>
+						</form>
+						<button type="button" class="hover:bg-muted inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-sm" onclick={() => reply(c, root)}>
+							<Icon.Reply class="size-4" aria-hidden="true" />Reply
+						</button>
+					{:else if c.likes}
+						<span class="inline-flex h-9 items-center gap-1.5 px-2.5 text-sm"><Icon.Heart class="size-4" aria-hidden="true" /><span class="tabular-nums">{c.likes}</span></span>
+					{/if}
+				</div>
+			{/if}
+		</div>
+	</article>
+{/snippet}
+
+<section class="space-y-4" aria-labelledby="comments-title">
+	<div class="flex flex-wrap items-center justify-between gap-2">
+		<h3 id="comments-title" class="flex items-center gap-2 text-lg font-semibold"><Icon.Comment class="text-muted-foreground size-5" aria-hidden="true" />{title} <span class="text-muted-foreground text-base font-normal">{thread.total}</span></h3>
+		{#if thread.comments.length > 1}
+			<nav class="flex gap-1 text-sm" aria-label="Order of comments">
+				<a href={sortHref(false)} data-sveltekit-reset="false" class="rounded-full px-3 py-1.5 no-underline {sortNew ? 'hover:bg-muted text-muted-foreground' : 'bg-muted text-foreground font-medium'}" aria-current={!sortNew ? 'true' : undefined}>Top</a>
+				<a href={sortHref(true)} data-sveltekit-reset="false" class="rounded-full px-3 py-1.5 no-underline {sortNew ? 'bg-muted text-foreground font-medium' : 'hover:bg-muted text-muted-foreground'}" aria-current={sortNew ? 'true' : undefined}>Newest</a>
+			</nav>
+		{/if}
+	</div>
+
+	{#if thread.can_comment}
+		{@render composer(0, `comment-new-${entryId}`, String(Number(form?.commentFor ?? -1) === 0 ? (form?.body ?? '') : ''), 'Write a comment')}
+	{:else if thread.comment_hint === 'sign_in'}
+		<p class="bg-muted/40 rounded-lg border px-4 py-3 text-base"><a href={loginHref} class="underline">Log in to comment</a> or ask a question. Anyone on a09f can.</p>
+	{/if}
+
+	{#if thread.comments.length}
+		<ul class="space-y-5">
+			{#each thread.comments as c (c.id)}
+				<li>
+					{@render item(c, c)}
+					{#if c.replies?.length || replyTo === c.id}
+						<!-- Replies, one step in along a line (like Threads). -->
+						<ul class="mt-3 ml-[17px] space-y-4 border-l-2 pl-5">
+							{#each c.replies ?? [] as r (r.id)}<li>{@render item(r, c)}</li>{/each}
+							{#if replyTo === c.id}
+								<li>{@render composer(c.id, `reply-${c.id}`, replyText, 'Write a reply', () => (replyTo = null))}</li>
+							{/if}
+						</ul>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<p class="text-muted-foreground text-base">No comments yet.{thread.can_comment ? ' Be the first: a tip, a question, a thank you.' : ''}</p>
+	{/if}
+</section>
+
+<!-- The ⋯ menu's one-click actions (helped, pin, show again). -->
+<form bind:this={actForm} method="POST" action={`${action}?/${actName}`} use:enhance={() => async ({ update }) => update({ reset: false })} class="hidden" data-no-busy>
+	<input type="hidden" name="comment_id" value={actId} />
+	<input type="hidden" name="on" value={actOn} />
+</form>
+
+<AlertDialog.Root open={deleting !== null} onOpenChange={(o) => !o && (deleting = null)}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title class="text-xl">Delete your comment?</AlertDialog.Title>
+			<AlertDialog.Description class="text-base">{deleting?.replies?.length ? 'It shows as "comment removed"; the replies under it stay.' : 'It is removed for everyone. This cannot be undone.'}</AlertDialog.Description>
+		</AlertDialog.Header>
+		<form method="POST" action={`${action}?/deleteComment`} use:enhance={() => async ({ update }) => { deleting = null; await update(); }}>
+			<input type="hidden" name="comment_id" value={deleting?.id ?? ''} />
+			<AlertDialog.Footer>
+				<AlertDialog.Cancel type="button" class="h-11 text-base">Cancel</AlertDialog.Cancel>
+				<Button type="submit" variant="destructive" class="h-11 text-base"><Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" />Delete</Button>
+			</AlertDialog.Footer>
+		</form>
+	</AlertDialog.Content>
+</AlertDialog.Root>
+
+<AlertDialog.Root open={hiding !== null} onOpenChange={(o) => !o && (hiding = null)}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title class="text-xl">Hide this comment?</AlertDialog.Title>
+			<AlertDialog.Description class="text-base">Only the workshop's admins will see it, marked as hidden. You can show it again.</AlertDialog.Description>
+		</AlertDialog.Header>
+		<form method="POST" action={`${action}?/hideComment`} use:enhance={() => async ({ update }) => { hiding = null; await update(); }}>
+			<input type="hidden" name="comment_id" value={hiding?.id ?? ''} />
+			<input type="hidden" name="on" value="1" />
+			<AlertDialog.Footer>
+				<AlertDialog.Cancel type="button" class="h-11 text-base">Cancel</AlertDialog.Cancel>
+				<Button type="submit" variant="destructive" class="h-11 text-base"><Icon.Hide data-icon="inline-start" class="size-5" aria-hidden="true" />Hide</Button>
+			</AlertDialog.Footer>
+		</form>
+	</AlertDialog.Content>
+</AlertDialog.Root>
+
+<Dialog.Root open={reporting !== null} onOpenChange={(o) => !o && (reporting = null)}>
+	<Dialog.Content class="gap-4 p-4 sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title class="text-xl">Report this comment</Dialog.Title>
+			<Dialog.Description class="text-base">The a09f team looks at every report. Spam, abuse, or something that should not be here?</Dialog.Description>
+		</Dialog.Header>
+		<form method="POST" action={`${action}?/reportComment`} use:enhance={() => async ({ update }) => { reporting = null; await update(); }} class="space-y-3">
+			<input type="hidden" name="comment_id" value={reporting?.id ?? ''} />
+			<label for="report-reason" class="text-sm font-medium">What is wrong with it? <span class="text-muted-foreground font-normal">(optional)</span></label>
+			<textarea id="report-reason" name="reason" rows="3" maxlength="500" class="border-input bg-background w-full rounded-md border px-3 py-2.5 text-base"></textarea>
+			<div class="flex justify-end gap-2">
+				<Button type="button" variant="ghost" class="h-11 text-base" onclick={() => (reporting = null)}><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" />Cancel</Button>
+				<Button type="submit" class="h-11 text-base"><Icon.Flag data-icon="inline-start" class="size-5" aria-hidden="true" />Report</Button>
+			</div>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
