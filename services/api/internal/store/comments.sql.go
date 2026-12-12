@@ -278,6 +278,23 @@ func (q *Queries) GetComment(ctx context.Context, id int64) (Comment, error) {
 	return i, err
 }
 
+const isThreadMuted = `-- name: IsThreadMuted :one
+SELECT EXISTS (SELECT 1 FROM comment_mutes WHERE user_id = $1 AND asset_id = $2 AND entry_id = $3)::boolean
+`
+
+type IsThreadMutedParams struct {
+	UserID  int64 `json:"user_id"`
+	AssetID int64 `json:"asset_id"`
+	EntryID int64 `json:"entry_id"`
+}
+
+func (q *Queries) IsThreadMuted(ctx context.Context, arg IsThreadMutedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isThreadMuted, arg.UserID, arg.AssetID, arg.EntryID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const likeComment = `-- name: LikeComment :exec
 INSERT INTO comment_likes (comment_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
 `
@@ -380,6 +397,21 @@ func (q *Queries) ListThreadComments(ctx context.Context, arg ListThreadComments
 	return items, nil
 }
 
+const muteThread = `-- name: MuteThread :exec
+INSERT INTO comment_mutes (user_id, asset_id, entry_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+`
+
+type MuteThreadParams struct {
+	UserID  int64 `json:"user_id"`
+	AssetID int64 `json:"asset_id"`
+	EntryID int64 `json:"entry_id"`
+}
+
+func (q *Queries) MuteThread(ctx context.Context, arg MuteThreadParams) error {
+	_, err := q.db.Exec(ctx, muteThread, arg.UserID, arg.AssetID, arg.EntryID)
+	return err
+}
+
 const pinComment = `-- name: PinComment :exec
 UPDATE comments SET pinned_at = now() WHERE id = $1
 `
@@ -453,6 +485,32 @@ func (q *Queries) SetCommentHidden(ctx context.Context, arg SetCommentHiddenPara
 	return err
 }
 
+const threadParticipants = `-- name: ThreadParticipants :many
+SELECT DISTINCT author_id::bigint AS user_id FROM comments
+WHERE (id = $1 OR parent_id = $1) AND author_id IS NOT NULL AND deleted_at IS NULL
+`
+
+// Who wrote in one top-level comment's thread (it and its replies).
+func (q *Queries) ThreadParticipants(ctx context.Context, rootID int64) ([]int64, error) {
+	rows, err := q.db.Query(ctx, threadParticipants, rootID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var user_id int64
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const unlikeComment = `-- name: UnlikeComment :exec
 DELETE FROM comment_likes WHERE comment_id = $1 AND user_id = $2
 `
@@ -478,6 +536,21 @@ type UnlikeEntryParams struct {
 
 func (q *Queries) UnlikeEntry(ctx context.Context, arg UnlikeEntryParams) error {
 	_, err := q.db.Exec(ctx, unlikeEntry, arg.EntryID, arg.UserID)
+	return err
+}
+
+const unmuteThread = `-- name: UnmuteThread :exec
+DELETE FROM comment_mutes WHERE user_id = $1 AND asset_id = $2 AND entry_id = $3
+`
+
+type UnmuteThreadParams struct {
+	UserID  int64 `json:"user_id"`
+	AssetID int64 `json:"asset_id"`
+	EntryID int64 `json:"entry_id"`
+}
+
+func (q *Queries) UnmuteThread(ctx context.Context, arg UnmuteThreadParams) error {
+	_, err := q.db.Exec(ctx, unmuteThread, arg.UserID, arg.AssetID, arg.EntryID)
 	return err
 }
 

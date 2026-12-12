@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/riverqueue/river"
 
 	"a09f/api/internal/jobs"
 	"a09f/api/internal/store"
@@ -21,6 +23,9 @@ type Input struct {
 	SecondaryID int64
 	Data        map[string]string
 }
+
+// throttleWindow matches the 15 minutes of TakeEmailSlot.
+const throttleWindow = 15 * time.Minute
 
 type Notifier struct {
 	q           *store.Queries
@@ -77,6 +82,28 @@ func (n *Notifier) Add(ctx context.Context, tx pgx.Tx, in Input) error {
 	if in.Actor != 0 {
 		if actor, err := q.GetProfile(ctx, in.Actor); err == nil {
 			v.ActorName = DisplayName(actor.DisplayName, actor.Handle)
+		}
+	}
+	if kind.Throttled {
+		key := "a:" + in.Data["item_id"]
+		if e := in.Data["entry_id"]; e != "" {
+			key = "e:" + e
+		}
+		slot, err := q.TakeEmailSlot(ctx, store.TakeEmailSlotParams{RecipientID: in.Recipient, ThreadKey: key})
+		if err != nil {
+			return err
+		}
+		if !slot.SendNow {
+			if slot.Pending != 1 {
+				return nil // the digest is already planned
+			}
+			_, url := kind.Render(v)
+			_, err = n.jobs.InsertTx(ctx, tx, jobs.ThreadDigestArgs{
+				RecipientID: in.Recipient, ThreadKey: key, To: recipient.Email,
+				ItemName: in.Data["item_name"], URL: n.frontendURL + url,
+				SettingsURL: n.frontendURL + "/settings/notifications",
+			}, &river.InsertOpts{ScheduledAt: slot.SentAt.Add(throttleWindow), MaxAttempts: 10})
+			return err
 		}
 	}
 	subject, body := kind.EmailMessage(v, n.frontendURL)

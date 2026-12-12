@@ -381,6 +381,6 @@ export type Comment = {
 	replies?: Comment[];
 };
 
-export type Thread = { comments: Comment[]; total: number; can_comment: boolean; comment_hint?: string };
+export type Thread = { comments: Comment[]; total: number; can_comment: boolean; comment_hint?: string; muted?: boolean };
 
 export type TopComment = { id: number; author?: CommentAuthor; body: string; created_at: string; helped?: boolean; pinned?: boolean };

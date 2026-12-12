@@ -69,3 +69,12 @@ SELECT kind, channel, enabled FROM notification_preferences WHERE user_id = $1;
 INSERT INTO notification_preferences (user_id, kind, channel, enabled)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (user_id, kind, channel) DO UPDATE SET enabled = EXCLUDED.enabled;
+
+-- name: TakeEmailSlot :one
+-- send_now: no email for this conversation in the last 15 minutes (this one
+-- goes now). Else it is counted; pending = 1 means the first one held.
+INSERT INTO email_throttle (recipient_id, thread_key) VALUES ($1, $2)
+ON CONFLICT (recipient_id, thread_key) DO UPDATE SET
+    pending = CASE WHEN email_throttle.sent_at < now() - interval '15 minutes' THEN 0 ELSE email_throttle.pending + 1 END,
+    sent_at = CASE WHEN email_throttle.sent_at < now() - interval '15 minutes' THEN now() ELSE email_throttle.sent_at END
+RETURNING (pending = 0)::boolean AS send_now, pending, sent_at;

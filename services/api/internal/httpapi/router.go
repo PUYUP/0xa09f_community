@@ -77,6 +77,8 @@ func (s *Server) Router() *gin.Engine {
 	authed.POST("/workshops", s.createWorkshop)
 	authed.POST("/assets/:id/comments", s.addComment)
 	authed.POST("/assets/:id/log/:entry_id/like", s.likeEntry)
+	authed.PUT("/assets/:id/mute", s.muteThread)
+	authed.DELETE("/assets/:id/mute", s.muteThread)
 	authed.DELETE("/assets/:id/log/:entry_id/like", s.likeEntry)
 	authed.PATCH("/comments/:cid", s.editComment)
 	authed.DELETE("/comments/:cid", s.deleteComment)

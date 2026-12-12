@@ -231,12 +231,25 @@
 <section class="space-y-4" aria-labelledby={`comments-title-${entryId}`}>
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<h3 id={`comments-title-${entryId}`} class="flex items-center gap-2 text-lg font-semibold"><Icon.Comment class="text-muted-foreground size-5" aria-hidden="true" />{title} <span class="text-muted-foreground text-base font-normal">{thread.total}</span></h3>
-		{#if sortable && thread.comments.length > 1}
-			<nav class="flex gap-1 text-sm" aria-label="Order of comments">
-				<a href={sortHref(false)} data-sveltekit-reset="false" class="rounded-full px-3 py-1.5 no-underline {sortNew ? 'hover:bg-muted text-muted-foreground' : 'bg-muted text-foreground font-medium'}" aria-current={!sortNew ? 'true' : undefined}>Top</a>
-				<a href={sortHref(true)} data-sveltekit-reset="false" class="rounded-full px-3 py-1.5 no-underline {sortNew ? 'bg-muted text-foreground font-medium' : 'hover:bg-muted text-muted-foreground'}" aria-current={sortNew ? 'true' : undefined}>Newest</a>
-			</nav>
-		{/if}
+		<div class="flex flex-wrap items-center gap-1">
+			{#if sortable && thread.comments.length > 1}
+				<nav class="flex gap-1 text-sm" aria-label="Order of comments">
+					<a href={sortHref(false)} data-sveltekit-reset="false" class="rounded-full px-3 py-1.5 no-underline {sortNew ? 'hover:bg-muted text-muted-foreground' : 'bg-muted text-foreground font-medium'}" aria-current={!sortNew ? 'true' : undefined}>Top</a>
+					<a href={sortHref(true)} data-sveltekit-reset="false" class="rounded-full px-3 py-1.5 no-underline {sortNew ? 'bg-muted text-foreground font-medium' : 'hover:bg-muted text-muted-foreground'}" aria-current={sortNew ? 'true' : undefined}>Newest</a>
+				</nav>
+			{/if}
+			{#if thread.can_comment}
+				<!-- Notifications from this conversation: off for oneself (@mentions still come). -->
+				<form method="POST" action={`${action}?/muteThread`} use:enhance={quiet}>
+					<input type="hidden" name="asset_id" value={assetId} />
+					<input type="hidden" name="entry_id" value={entryId} />
+					<input type="hidden" name="on" value={thread.muted ? '0' : '1'} />
+					<button type="submit" class="hover:bg-muted text-muted-foreground inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm" aria-pressed={thread.muted ? 'true' : 'false'} title={thread.muted ? 'You get no notifications from this conversation' : 'Stop notifications from this conversation'}>
+						{#if thread.muted}<Icon.BellOff class="size-4" aria-hidden="true" /> Muted{:else}<Icon.Bell class="size-4" aria-hidden="true" /> Mute{/if}
+					</button>
+				</form>
+			{/if}
+		</div>
 	</div>
 
 	{#if thread.can_comment}

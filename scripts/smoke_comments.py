@@ -11,9 +11,10 @@ import os
 import re
 import secrets
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from testkit import API, Browser, Member, call, check  # noqa: E402
+from testkit import API, Browser, Member, call, check, count_mails, wait_for_mail  # noqa: E402
 
 owner, member, outsider, spammer = Member("cowner"), Member("cmember"), Member("coutsider"), Member("cspam")
 tag = secrets.token_hex(3)
@@ -118,6 +119,28 @@ check("@mentioned people hear about it", "comment.mention" in kinds(member), kin
 check("the commenter hears that a comment helped", "comment.helped" in kinds(outsider), kinds(outsider))
 note = next(n for n in outsider.api("GET", "/v1/notifications?filter=all")[1]["notifications"] if n["kind"] == "comment.reply")
 check("a comment notification links to the comment on its entry's page", re.search(rf"^/w/{slug}/repairs/{dev['id']}/log/{entry['id']}#comment-\d+$", note["url"]) is not None, note["url"])
+
+# --- threads you joined, muting, one email per 15 minutes ---------------------------------------
+joiner = Member("cjoin")
+joiner.api("POST", C, {"entry_id": entry["id"], "parent_id": c1["id"], "body": "Following this one."})
+before = count_mails(joiner.email)
+owner.api("POST", C, {"entry_id": entry["id"], "parent_id": c1["id"], "body": "Recapped, hum is gone."})
+check("people who wrote in a thread hear about new replies in it", "comment.thread" in kinds(joiner), kinds(joiner))
+wait_for_mail(joiner.email, before)
+owner.api("POST", C, {"entry_id": entry["id"], "parent_id": c1["id"], "body": "And the dial lamp is back."})
+time.sleep(2)
+check("...by email once, then not again within 15 minutes (a digest comes later)", count_mails(joiner.email) == before + 1, count_mails(joiner.email) - before)
+st, r = joiner.api("PUT", f"{D}/mute?entry={entry['id']}")
+st2, th = joiner.api("GET", f"{C}?entry={entry['id']}")
+check("anyone can mute a conversation for themselves", st == 204 and th.get("muted") is True, (st, th.get("muted")))
+joiner.api("POST", "/v1/notifications/read-all")
+unread = lambda: [n["kind"] for n in joiner.api("GET", "/v1/notifications")[1]["notifications"]]
+member.api("POST", C, {"entry_id": entry["id"], "parent_id": c1["id"], "body": "Nice work."})
+check("...then gets no notifications from it", unread() == [], unread())
+member.api("POST", C, {"entry_id": entry["id"], "parent_id": c1["id"], "body": "@" + joiner.handle + " what did you use?"})
+check("...except when @mentioned", unread() == ["comment.mention"], unread())
+st, r = joiner.api("DELETE", f"{D}/mute?entry={entry['id']}")
+check("...and can unmute it", st == 204 and not joiner.api("GET", f"{C}?entry={entry['id']}")[1].get("muted"), st)
 
 # --- the discussion of a repair or project ---------------------------------------------------
 st, d1 = outsider.api("POST", C, {"body": "Do you have the schematic for this one?"})

@@ -294,6 +294,34 @@ func (q *Queries) SetNotificationPreference(ctx context.Context, arg SetNotifica
 	return err
 }
 
+const takeEmailSlot = `-- name: TakeEmailSlot :one
+INSERT INTO email_throttle (recipient_id, thread_key) VALUES ($1, $2)
+ON CONFLICT (recipient_id, thread_key) DO UPDATE SET
+    pending = CASE WHEN email_throttle.sent_at < now() - interval '15 minutes' THEN 0 ELSE email_throttle.pending + 1 END,
+    sent_at = CASE WHEN email_throttle.sent_at < now() - interval '15 minutes' THEN now() ELSE email_throttle.sent_at END
+RETURNING (pending = 0)::boolean AS send_now, pending, sent_at
+`
+
+type TakeEmailSlotParams struct {
+	RecipientID int64  `json:"recipient_id"`
+	ThreadKey   string `json:"thread_key"`
+}
+
+type TakeEmailSlotRow struct {
+	SendNow bool      `json:"send_now"`
+	Pending int32     `json:"pending"`
+	SentAt  time.Time `json:"sent_at"`
+}
+
+// send_now: no email for this conversation in the last 15 minutes (this one
+// goes now). Else it is counted; pending = 1 means the first one held.
+func (q *Queries) TakeEmailSlot(ctx context.Context, arg TakeEmailSlotParams) (TakeEmailSlotRow, error) {
+	row := q.db.QueryRow(ctx, takeEmailSlot, arg.RecipientID, arg.ThreadKey)
+	var i TakeEmailSlotRow
+	err := row.Scan(&i.SendNow, &i.Pending, &i.SentAt)
+	return i, err
+}
+
 const upsertNotification = `-- name: UpsertNotification :one
 INSERT INTO notifications (recipient_id, kind, actor_id, item_id, secondary_item_id, data)
 VALUES ($1, $2, $3, $4, $5, $6)

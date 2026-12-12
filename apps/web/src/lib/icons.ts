@@ -9,6 +9,7 @@ export { default as Accept } from '@lucide/svelte/icons/check';
 export { default as Account } from '@lucide/svelte/icons/circle-user-round';
 export { default as Back } from '@lucide/svelte/icons/arrow-left';
 export { default as Bell } from '@lucide/svelte/icons/bell';
+export { default as BellOff } from '@lucide/svelte/icons/bell-off';
 export { default as Cancel } from '@lucide/svelte/icons/x';
 export { default as Continue } from '@lucide/svelte/icons/arrow-right';
 export { default as Create } from '@lucide/svelte/icons/plus';

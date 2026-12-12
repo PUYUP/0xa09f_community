@@ -97,3 +97,17 @@ SELECT count(*)::int FROM comments WHERE asset_id = $1 AND entry_id IS NULL AND 
 -- name: ProfilesByHandles :many
 -- @mentions: the people named in a comment.
 SELECT user_id, handle FROM profiles WHERE handle = ANY(@handles::text[]);
+
+-- name: ThreadParticipants :many
+-- Who wrote in one top-level comment's thread (it and its replies).
+SELECT DISTINCT author_id::bigint AS user_id FROM comments
+WHERE (id = @root_id OR parent_id = @root_id) AND author_id IS NOT NULL AND deleted_at IS NULL;
+
+-- name: IsThreadMuted :one
+SELECT EXISTS (SELECT 1 FROM comment_mutes WHERE user_id = $1 AND asset_id = $2 AND entry_id = $3)::boolean;
+
+-- name: MuteThread :exec
+INSERT INTO comment_mutes (user_id, asset_id, entry_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
+
+-- name: UnmuteThread :exec
+DELETE FROM comment_mutes WHERE user_id = $1 AND asset_id = $2 AND entry_id = $3;

@@ -7,6 +7,8 @@ package jobs
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
@@ -42,11 +44,61 @@ func (w *sendEmailWorker) Work(_ context.Context, job *river.Job[SendEmailArgs])
 	return w.sender.Send(mail.Message{To: job.Args.To, Subject: job.Args.Subject, Body: job.Args.Body})
 }
 
+// ThreadDigestArgs sends, once a conversation's 15 quiet minutes are over,
+// one email for the comments held back meanwhile (see email_throttle).
+type ThreadDigestArgs struct {
+	RecipientID int64  `json:"recipient_id"`
+	ThreadKey   string `json:"thread_key"`
+	To          string `json:"to"`
+	ItemName    string `json:"item_name"`
+	URL         string `json:"url"`          // the conversation, absolute
+	SettingsURL string `json:"settings_url"` // where emails are chosen
+}
+
+func (ThreadDigestArgs) Kind() string { return "thread_digest" }
+
+func (ThreadDigestArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 10}
+}
+
+type threadDigestWorker struct {
+	river.WorkerDefaults[ThreadDigestArgs]
+	pool   *pgxpool.Pool
+	sender *mail.Sender
+}
+
+func (w *threadDigestWorker) Work(ctx context.Context, job *river.Job[ThreadDigestArgs]) error {
+	a := job.Args
+	var n int
+	err := w.pool.QueryRow(ctx, `
+		WITH old AS (
+			SELECT pending FROM email_throttle
+			WHERE recipient_id = $1 AND thread_key = $2 AND pending > 0 FOR UPDATE
+		)
+		UPDATE email_throttle t SET pending = 0, sent_at = now() FROM old
+		WHERE t.recipient_id = $1 AND t.thread_key = $2
+		RETURNING old.pending`, a.RecipientID, a.ThreadKey).Scan(&n)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // already told (a newer email went out)
+	}
+	if err != nil {
+		return err
+	}
+	what := "1 new comment"
+	if n > 1 {
+		what = fmt.Sprintf("%d new comments", n)
+	}
+	body := fmt.Sprintf("Hello,\n\n%s on %s since our last email.\n\nOpen a09f: %s\n\nYou can choose which emails you get at %s\n\na09f\n",
+		what, a.ItemName, a.URL, a.SettingsURL)
+	return w.sender.Send(mail.Message{To: a.To, Subject: fmt.Sprintf("[a09f] %s on %s", what, a.ItemName), Body: body})
+}
+
 // NewClient builds the queue client with every worker registered. Call
 // Start to begin working jobs; inserting works without starting.
 func NewClient(pool *pgxpool.Pool, sender *mail.Sender) (*Client, error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &sendEmailWorker{sender: sender})
+	river.AddWorker(workers, &threadDigestWorker{pool: pool, sender: sender})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
 		Workers: workers,

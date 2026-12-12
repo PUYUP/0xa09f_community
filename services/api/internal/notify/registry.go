@@ -31,6 +31,7 @@ const (
 	CommentOnEntry               = "comment.on_entry"
 	CommentOnItem                = "comment.on_item"
 	CommentReply                 = "comment.reply"
+	CommentThread                = "comment.thread"
 	CommentMention               = "comment.mention"
 	CommentHelped                = "comment.helped"
 )
@@ -125,6 +126,9 @@ type Kind struct {
 	Render func(v View) (text, url string)
 	// Emailable kinds can also be delivered by email (see EmailMessage).
 	Emailable bool
+	// Throttled emails: at most one per conversation every 15 minutes, the
+	// rest in one "N new comments" email (see Notifier.Add).
+	Throttled bool
 }
 
 var kinds = []Kind{
@@ -216,7 +220,7 @@ var kinds = []Kind{
 		Render: func(v View) (string, string) {
 			return fmt.Sprintf("%s commented on your logbook entry on %s.", v.actors(), v.item()), v.commentURL()
 		},
-		Emailable: true, EmailDefault: true,
+		Emailable: true, EmailDefault: true, Throttled: true,
 	},
 	{
 		Key:         CommentOnItem,
@@ -226,7 +230,7 @@ var kinds = []Kind{
 		Render: func(v View) (string, string) {
 			return fmt.Sprintf("%s commented on %s.", v.actors(), v.item()), v.commentURL()
 		},
-		Emailable: true, EmailDefault: true,
+		Emailable: true, EmailDefault: true, Throttled: true,
 	},
 	{
 		Key:         CommentReply,
@@ -236,7 +240,17 @@ var kinds = []Kind{
 		Render: func(v View) (string, string) {
 			return fmt.Sprintf("%s replied to your comment on %s.", v.actors(), v.item()), v.commentURL()
 		},
-		Emailable: true, EmailDefault: true,
+		Emailable: true, EmailDefault: true, Throttled: true,
+	},
+	{
+		Key:         CommentThread,
+		Label:       "Replies in threads you joined",
+		Description: "Someone replies in a comment thread you wrote in.",
+		Groupable:   true,
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s replied in a thread you joined on %s.", v.actors(), v.item()), v.commentURL()
+		},
+		Emailable: true, EmailDefault: true, Throttled: true,
 	},
 	{
 		Key:         CommentMention,

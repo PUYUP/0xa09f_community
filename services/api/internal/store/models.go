@@ -139,6 +139,13 @@ type CommentLike struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type CommentMute struct {
+	UserID    int64     `json:"user_id"`
+	AssetID   int64     `json:"asset_id"`
+	EntryID   int64     `json:"entry_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type CommentReport struct {
 	ID         int64              `json:"id"`
 	CommentID  int64              `json:"comment_id"`
@@ -146,6 +153,13 @@ type CommentReport struct {
 	Reason     string             `json:"reason"`
 	CreatedAt  time.Time          `json:"created_at"`
 	ResolvedAt pgtype.Timestamptz `json:"resolved_at"`
+}
+
+type EmailThrottle struct {
+	RecipientID int64     `json:"recipient_id"`
+	ThreadKey   string    `json:"thread_key"`
+	SentAt      time.Time `json:"sent_at"`
+	Pending     int32     `json:"pending"`
 }
 
 type EntryLike struct {

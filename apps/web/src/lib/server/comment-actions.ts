@@ -80,6 +80,17 @@ export const commentActions: Record<string, Action> = {
 		flash(cookies, 'Thank you. The a09f team will look at it.');
 	},
 
+	// Mute a conversation (an entry's comments, or the discussion: entry_id 0).
+	muteThread: async ({ request, locals, cookies }) => {
+		const data = await request.formData();
+		const mute = on(data);
+		const r = await tryApi(() =>
+			api(locals, `/v1/assets/${id(data, 'asset_id')}/mute?entry=${id(data, 'entry_id')}`, { method: mute ? 'PUT' : 'DELETE' })
+		);
+		if (!r.ok) return fail(r.status, { commentError: r.message } satisfies CommentFormState);
+		flash(cookies, mute ? 'Muted. You will not get notifications from this conversation (unless someone @mentions you).' : 'Unmuted. You will get notifications from this conversation again.');
+	},
+
 	likeEntry: async ({ request, locals }) => {
 		const data = await request.formData();
 		const r = await tryApi(() =>

@@ -62,6 +62,7 @@ type threadResponse struct {
 	Comments   []*commentResponse `json:"comments"`
 	Total      int                `json:"total"` // visible comments and replies
 	CanComment bool               `json:"can_comment"`
+	Muted      bool               `json:"muted,omitempty"` // the viewer muted this conversation
 	// Why not, for visitors: "sign_in" (a public workshop) or "" (not allowed).
 	CommentHint string `json:"comment_hint,omitempty"`
 }
@@ -232,6 +233,11 @@ func (s *Server) thread(ctx context.Context, ac assetCtx, e store.AssetLogEntry,
 		return a.CreatedAt.Before(b.CreatedAt)
 	})
 	out := threadResponse{Comments: top, Total: total, CanComment: ac.mayComment()}
+	if ac.user.UserID != 0 {
+		if out.Muted, err = s.q.IsThreadMuted(ctx, store.IsThreadMutedParams{UserID: ac.user.UserID, AssetID: ac.a.ID, EntryID: entryID}); err != nil {
+			return threadResponse{}, err
+		}
+	}
 	if out.Comments == nil {
 		out.Comments = []*commentResponse{}
 	}
@@ -343,8 +349,10 @@ func commentData(ac assetCtx, entryID, commentID int64) map[string]string {
 	return d
 }
 
-// notifyComment tells the thread's author, the author of the comment
-// replied to and the people @mentioned (each once, never the commenter).
+// notifyComment tells the author of the comment replied to, the thread's
+// first comment's author, the people @mentioned, the entry's (or item's)
+// author and everyone else who wrote in the thread (each once, never the
+// commenter; nobody who muted the conversation, except when @mentioned).
 func (s *Server) notifyComment(ctx context.Context, tx pgx.Tx, q *store.Queries, ac assetCtx, e store.AssetLogEntry, entryID int64, cm store.Comment, parentAuthor int64) error {
 	me := ac.user.UserID
 	told := map[int64]bool{me: true}
@@ -353,11 +361,35 @@ func (s *Server) notifyComment(ctx context.Context, tx pgx.Tx, q *store.Queries,
 		if to == 0 || told[to] {
 			return nil
 		}
+		// A muted conversation: only @mentions still come through.
+		if kind != notify.CommentMention {
+			muted, err := q.IsThreadMuted(ctx, store.IsThreadMutedParams{UserID: to, AssetID: ac.a.ID, EntryID: entryID})
+			if err != nil {
+				return err
+			}
+			if muted {
+				told[to] = true
+				return nil
+			}
+		}
 		told[to] = true
 		return s.notify.Add(ctx, tx, notify.Input{Recipient: to, Kind: kind, Actor: me, ItemID: cm.ID, Data: data})
 	}
 	if parentAuthor != 0 {
 		if err := send(parentAuthor, notify.CommentReply); err != nil {
+			return err
+		}
+	}
+	// A reply: the thread's first comment's author too, then whoever wrote in it.
+	var joined []int64
+	if cm.ParentID.Valid {
+		if root, err := q.GetComment(ctx, cm.ParentID.Int64); err == nil && root.AuthorID.Valid && !root.DeletedAt.Valid {
+			if err := send(root.AuthorID.Int64, notify.CommentReply); err != nil {
+				return err
+			}
+		}
+		var err error
+		if joined, err = q.ThreadParticipants(ctx, cm.ParentID.Int64); err != nil {
 			return err
 		}
 	}
@@ -386,7 +418,15 @@ func (s *Server) notifyComment(ctx context.Context, tx pgx.Tx, q *store.Queries,
 	if entryID == 0 {
 		kind = notify.CommentOnItem
 	}
-	return send(threadAuthor(ac, e, entryID), kind)
+	if err := send(threadAuthor(ac, e, entryID), kind); err != nil {
+		return err
+	}
+	for _, u := range joined {
+		if err := send(u, notify.CommentThread); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // loadComment resolves :cid and its item (as loadAsset decides who may see it).
@@ -622,6 +662,35 @@ func (s *Server) likeEntry(c *gin.Context) {
 		err = s.q.UnlikeEntry(ctx, store.UnlikeEntryParams{EntryID: entryID, UserID: ac.user.UserID})
 	} else {
 		err = s.q.LikeEntry(ctx, store.LikeEntryParams{EntryID: entryID, UserID: ac.user.UserID})
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// PUT / DELETE /v1/assets/:id/mute?entry=: mute (or unmute) a conversation's
+// notifications for oneself (entry 0: the item's discussion).
+func (s *Server) muteThread(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok {
+		return
+	}
+	if !ac.mayComment() {
+		apiError(c, http.StatusForbidden, "forbidden", "Sign in to mute conversations.")
+		return
+	}
+	_, entryID, ok := s.threadEntry(c, ac, c.Query("entry"))
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
+	var err error
+	if c.Request.Method == http.MethodDelete {
+		err = s.q.UnmuteThread(ctx, store.UnmuteThreadParams{UserID: ac.user.UserID, AssetID: ac.a.ID, EntryID: entryID})
+	} else {
+		err = s.q.MuteThread(ctx, store.MuteThreadParams{UserID: ac.user.UserID, AssetID: ac.a.ID, EntryID: entryID})
 	}
 	if err != nil {
 		internalError(c, err)
