@@ -4,6 +4,8 @@
 !.env.example
 secrets/
 *.pem
+# production database dumps (deploy/backup.sh)
+deploy/backups/
 
 # python
 __pycache__/

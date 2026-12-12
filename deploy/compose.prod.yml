@@ -1,0 +1,98 @@
+# a09f — production on your own server (the VPS).
+#
+#   cd deploy && docker compose -f compose.prod.yml --env-file .env.prod up -d --build
+#
+# Runs Postgres, the auth service (Django), the Go API and cloudflared. The
+# website itself (SvelteKit) runs on Cloudflare Workers and reaches auth and
+# api through the Cloudflare Tunnel, so this server publishes no port at all:
+# only SSH is open (see bootstrap-vps.sh). Secrets live in deploy/.env.prod and
+# deploy/secrets/ (both git-ignored); see DEPLOY.md.
+
+name: a09f
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: a09f
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
+      A09F_AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD}
+      A09F_API_DB_PASSWORD: ${API_DB_PASSWORD:?set API_DB_PASSWORD}
+      A09F_ADMIN_DB_PASSWORD: ${ADMIN_DB_PASSWORD:?set ADMIN_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d a09f"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    shm_size: 256mb
+
+  auth:
+    build: ../services/auth
+    restart: unless-stopped
+    logging: *logging
+    env_file: .env.prod
+    environment:
+      DJANGO_DEBUG: "false"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: a09f
+      DB_USER: a09f_auth
+      DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      ADMIN_DB_PASSWORD: ${ADMIN_DB_PASSWORD}
+      JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private.pem
+    volumes:
+      - ./secrets/jwt_private.pem:/run/secrets/jwt_private.pem:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build: ../services/api
+    restart: unless-stopped
+    logging: *logging
+    env_file: .env.prod
+    environment:
+      API_DEBUG: "false"
+      DJANGO_DEBUG: "false"
+      DATABASE_URL: postgres://a09f_api:${API_DB_PASSWORD}@postgres:5432/a09f?search_path=app&sslmode=disable
+      JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public.pem
+      S3_CREATE_BUCKET: "false"
+    volumes:
+      - ./secrets/jwt_public.pem:/run/secrets/jwt_public.pem:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Cloudflare Tunnel: auth.<domain> -> http://auth:8000, api.<domain> -> http://api:8080
+  # (routes set in the Cloudflare dashboard). Outbound only.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    logging: *logging
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - auth
+      - api
+
+volumes:
+  pgdata:

@@ -65,6 +65,9 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # The admin's CSS and JS (collected into the image), served by gunicorn
+    # itself: there is no web server in front of it, only the tunnel.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "accounts.middleware.InternalOnlyMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -166,7 +169,7 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
-STATIC_ROOT = BASE_DIR / "staticfiles"
+STATIC_ROOT = BASE_DIR / "staticfiles"  # collected in the image build, served by WhiteNoise
 
 # --- Email ------------------------------------------------------------------
 # Dev: Mailpit catches everything (http://localhost:8025).

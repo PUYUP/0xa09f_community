@@ -16,11 +16,13 @@
 	"placement": {
 		"mode": "smart"
 	},
-	// Public hostnames of the Cloudflare Tunnel in front of auth + api.
-	// INTERNAL_SECRET is a secret: `npx wrangler secret put INTERNAL_SECRET`.
+	// Public hostnames of the Cloudflare Tunnel in front of auth + api, and the
+	// site's own address. Secrets are not here: `npx wrangler secret put
+	// INTERNAL_SECRET` (and GOOGLE_CLIENT_SECRET). See deploy/DEPLOY.md.
 	"vars": {
 		"AUTH_URL": "https://auth.a09f.example",
 		"API_URL": "https://api.a09f.example",
+		"SITE_URL": "https://a09f.example",
 		"GOOGLE_CLIENT_ID": ""
 	},
 	"workers_dev": true,
