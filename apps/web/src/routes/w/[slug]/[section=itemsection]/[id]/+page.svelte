@@ -125,7 +125,7 @@
 			: []),
 		{ value: 'photos', label: 'Photos', icon: Icon.Gallery, count: photoCount },
 		// Repairs and projects: their discussion (anyone who can see them reads it).
-		...(a.discussion !== undefined ? [{ value: 'discussion', label: 'Discussion', icon: Icon.Comment, count: a.discussion }] : []),
+		...(a.discussion !== undefined ? [{ value: 'discussion', label: 'Discuss', icon: Icon.Comment, count: a.discussion }] : []),
 		...(member || a.can_delete ? [{ value: 'details', label: 'Details', icon: Icon.Details, count: a.documents?.length ?? 0 }] : [])
 	]);
 	// ?tab=bom: the old name of what is now in Parts.
