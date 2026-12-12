@@ -38,7 +38,7 @@
 	type Presigned = { url: string; headers: Record<string, string>; key: string };
 
 	async function call<T>(body: Record<string, unknown>): Promise<T> {
-		const res = await fetch(`/workshops/${slug}/inventory/${a.id}/photos`, {
+		const res = await fetch(`/w/${slug}/inventory/${a.id}/photos`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' },
 			body: JSON.stringify(body)

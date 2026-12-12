@@ -23,7 +23,7 @@
 	let { data, slug }: { data: ListData; slug: string } = $props();
 
 	const section = $derived(data.section);
-	const base = $derived(`/workshops/${slug}/${section}`);
+	const base = $derived(`/w/${slug}/${section}`);
 	const counts = $derived(data.list.counts);
 	const inventory = $derived(section === 'inventory');
 	// The Inventory's kinds: all of it (tools and parts), tools, parts (members).
@@ -54,7 +54,7 @@
 	const chip = (active: boolean) =>
 		`inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium ${active ? 'bg-primary text-primary-foreground border-primary' : 'hover:bg-muted'}`;
 	// Labels for the page: the section's label sheet reads the same query.
-	const labelsHref = $derived(`/workshops/${slug}/${section}/labels${page.url.search}`);
+	const labelsHref = $derived(`/w/${slug}/${section}/labels${page.url.search}`);
 	const noun = $derived(section === 'repairs' ? ['repair', 'repairs'] : section === 'projects' ? ['project', 'projects'] : ['item', 'items']);
 
 	// Back from an item (#asset-<id>): make its card glow (the browser has already scrolled to it).

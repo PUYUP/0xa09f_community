@@ -111,8 +111,8 @@
 					{:else}
 						<p class="text-muted-foreground text-base">
 							You own this workshop, so you cannot simply leave it. First make someone else the owner
-							in <a class="underline" href={`/workshops/${w.slug}/members`}>People</a>, then leave. Or
-							delete the workshop in <a class="underline" href={`/workshops/${w.slug}/settings`}>Settings</a>.
+							in <a class="underline" href={`/w/${w.slug}/members`}>People</a>, then leave. Or
+							delete the workshop in <a class="underline" href={`/w/${w.slug}/settings`}>Settings</a>.
 						</p>
 					{/if}
 				</div>

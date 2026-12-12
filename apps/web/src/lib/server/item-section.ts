@@ -11,5 +11,5 @@ export function inSection(url: URL, slug: string, section: string, kind: string,
 	const home = sectionOf(kind);
 	if (section === home) return;
 	const rest = url.pathname.split(`/${section}/${id}`)[1] ?? '';
-	redirect(301, `/workshops/${slug}/${home}/${id}${rest}${url.search}`);
+	redirect(301, `/w/${slug}/${home}/${id}${rest}${url.search}`);
 }

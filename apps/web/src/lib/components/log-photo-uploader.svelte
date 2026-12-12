@@ -55,7 +55,7 @@
 
 	async function upload(f: File, item: LogUpload) {
 		try {
-			const res = await fetch(`/workshops/${slug}/inventory/${assetId}/log-photos`, {
+			const res = await fetch(`/w/${slug}/inventory/${assetId}/log-photos`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' },
 				body: JSON.stringify({ content_type: f.type, size: f.size })

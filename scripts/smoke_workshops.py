@@ -11,7 +11,8 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from testkit import API, Member, call, check, count_mails, wait_for_mail  # noqa: E402
+from testkit import API, Browser, Member, call, check, count_mails, wait_for_mail  # noqa: E402
+import secrets  # noqa: E402
 
 owner, admin, member, viewer, outsider = (Member(p) for p in ("owner", "admin", "member", "viewer", "outsider"))
 print("members created")
@@ -27,7 +28,7 @@ check("a workshop needs a name", st == 400, (st, r))
 st, w = owner.api("POST", "/v1/workshops", {"name": "Budi's Tube Lab", "description": "Valve amps and radios"})
 check("owner creates a workshop", st == 201 and w["my_role"] == "owner" and w["visibility"] == "private", (st, w))
 slug = w["slug"]
-check("slug is readable and unique", slug.startswith("budis-tube-lab-"), slug)
+check("the handle comes from the name (a number after it when taken)", re.match(r"^budis-tube-lab(-[a-z0-9]+)?$", slug) is not None, slug)
 check("owner gets every permission", set(w["permissions"]) >= {"edit_settings", "manage_members", "delete"}, w["permissions"])
 W = "/v1/workshops/" + slug
 
@@ -143,5 +144,35 @@ st, r = admin.api("DELETE", W, {"confirm_name": "Budi's Tube Lab"})
 check("the new owner deletes the workshop", st == 204, (st, r))
 st, _ = owner.api("GET", W)
 check("deleted workshop is gone", st == 404, st)
+
+# --- handles: a09f.com/w/<handle>, changed at most once in 30 days ----------------------------------
+t = secrets.token_hex(3)
+st, hw = owner.api("POST", "/v1/workshops", {"name": "Handle Bench", "description": "", "visibility": "public", "slug": f"bench-{t}"})
+check("a workshop can be created with a handle of its own", st == 201 and hw["slug"] == f"bench-{t}", (st, hw))
+st, r = owner.api("POST", "/v1/workshops", {"name": "Other", "description": "", "slug": f"bench-{t}"})
+check("a handle in use is refused (409)", st == 409 and r.get("field") == "slug", (st, r))
+for bad in ("ab", "Bad Handle", "-bench", "bench-", "a--b", "admin", "new"):
+    st, r = owner.api("POST", "/v1/workshops", {"name": "Other", "description": "", "slug": bad})
+    check(f"handle {bad!r} is refused", st in (400, 409) and r.get("field") == "slug", (st, r))
+st, r = owner.api("GET", f"/v1/workshop-handles/bench-{t}")
+check("the live check says a handle in use is taken", st == 200 and r["available"] is False, r)
+st, r = owner.api("GET", f"/v1/workshop-handles/bench-{t}?workshop=bench-{t}")
+check("...but not to the workshop that has it", st == 200 and r["available"] is True, r)
+st, r = owner.api("GET", "/v1/workshop-handles?name=Handle%20Bench")
+check("a free handle is suggested from a name", st == 200 and r["handle"].startswith("handle-bench"), r)
+st, r = owner.api("PATCH", f"/v1/workshops/bench-{t}", {"name": "Handle Bench", "description": "", "visibility": "public", "slug": f"lab-{t}"})
+check("the owner changes the handle", st == 200 and r["slug"] == f"lab-{t}" and r.get("handle_change_available_at"), (st, r))
+st, r = owner.api("PATCH", f"/v1/workshops/lab-{t}", {"name": "Handle Bench", "description": "", "visibility": "public", "slug": f"shop-{t}"})
+check("...and not again within 30 days", st == 400 and r.get("field") == "slug" and "30 days" in r.get("message", ""), (st, r))
+st, r = call("GET", API + f"/v1/workshops/bench-{t}")
+check("the old handle says where the workshop went", st == 404 and r.get("error") == "moved" and r.get("slug") == f"lab-{t}", (st, r))
+st, r = member.api("POST", "/v1/workshops", {"name": "Squatter", "description": "", "slug": f"bench-{t}"})
+check("nobody else can take a workshop's old handle", st == 409, (st, r))
+anon = Browser()
+for old, new in ((f"/w/bench-{t}/logbook?open=1", f"/w/lab-{t}/logbook?open=1"), (f"/workshops/lab-{t}/repairs", f"/w/lab-{t}/repairs"), (f"/workshops/bench-{t}", f"/w/bench-{t}")):
+    st, loc, _ = anon.get(old)
+    check(f"web: {old} redirects for good to {new}", st == 301 and loc.endswith(new), (st, loc))
+st, _, html = anon.get(f"/w/lab-{t}")
+check("web: the workshop opens at its new address", st == 200 and "Handle Bench" in html, st)
 
 print("\nall workshop checks passed")

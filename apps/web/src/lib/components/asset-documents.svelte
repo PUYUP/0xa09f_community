@@ -41,7 +41,7 @@
 	const titleFromFile = (name: string) => name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Document';
 
 	async function call<T>(body: Record<string, unknown>): Promise<T> {
-		const res = await fetch(`/workshops/${slug}/inventory/${a.id}/documents`, {
+		const res = await fetch(`/w/${slug}/inventory/${a.id}/documents`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' },
 			body: JSON.stringify(body)

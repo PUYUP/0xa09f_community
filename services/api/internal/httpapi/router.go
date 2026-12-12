@@ -72,6 +72,9 @@ func (s *Server) Router() *gin.Engine {
 
 	authed.GET("/workshops", s.listMyWorkshops)
 	authed.POST("/workshops", s.createWorkshop)
+	// Handles for workshops: a free one for a name, and whether one may be used.
+	authed.GET("/workshop-handles", s.suggestWorkshopHandleFor)
+	authed.GET("/workshop-handles/:handle", s.checkWorkshopHandle)
 	authed.PATCH("/workshops/:slug", s.updateWorkshop)
 	authed.DELETE("/workshops/:slug", s.deleteWorkshop)
 	authed.POST("/workshops/:slug/transfer", s.transferOwnership)

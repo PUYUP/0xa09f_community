@@ -159,7 +159,7 @@
 					{#each e.parts as p (p.part_id)}
 						<li class="flex items-baseline gap-2">
 							<span class="w-9 shrink-0 text-right font-semibold tabular-nums">{p.quantity}×</span>
-							<a href={`/workshops/${a.workshop?.slug}/inventory/${p.part_id}`} class="min-w-0 break-words underline">{p.part_name}</a>
+							<a href={`/w/${a.workshop?.slug}/inventory/${p.part_id}`} class="min-w-0 break-words underline">{p.part_name}</a>
 						</li>
 					{/each}
 				</ul>
@@ -173,7 +173,7 @@
 					{#each e.needed as n (n.part_id)}
 						<li class="flex items-baseline gap-2">
 							<span class="w-9 shrink-0 text-right font-semibold tabular-nums">{n.quantity}×</span>
-							<span class="min-w-0"><a href={`/workshops/${a.workshop?.slug}/inventory/${n.part_id}?for=${a.id}`} class="break-words underline">{n.part_name}</a>{#if n.note}<span class="text-muted-foreground">{' · '}{n.note}</span>{/if}</span>
+							<span class="min-w-0"><a href={`/w/${a.workshop?.slug}/inventory/${n.part_id}?for=${a.id}`} class="break-words underline">{n.part_name}</a>{#if n.note}<span class="text-muted-foreground">{' · '}{n.note}</span>{/if}</span>
 						</li>
 					{/each}
 				</ul>
@@ -185,7 +185,7 @@
 				<p class="text-muted-foreground flex items-center gap-1.5 text-xs font-medium"><Icon.Tool class="size-3.5" aria-hidden="true" />Tools used</p>
 				<ul class="mt-1 space-y-1 text-sm">
 					{#each e.tools as t (t.tool_id)}
-						<li><a href={`/workshops/${a.workshop?.slug}/inventory/${t.tool_id}?tab=used`} class="break-words underline">{t.tool_name}</a></li>
+						<li><a href={`/w/${a.workshop?.slug}/inventory/${t.tool_id}?tab=used`} class="break-words underline">{t.tool_name}</a></li>
 					{/each}
 				</ul>
 			</div>

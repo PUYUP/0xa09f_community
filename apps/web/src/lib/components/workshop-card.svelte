@@ -14,7 +14,7 @@
 	let { workshop: w }: { workshop: Workshop } = $props();
 </script>
 
-<a href={`/workshops/${w.slug}`} class="block rounded-xl focus-visible:outline-2">
+<a href={`/w/${w.slug}`} class="block rounded-xl focus-visible:outline-2">
 	<!-- Column layout + mt-auto: the badges always sit at the bottom, so cards
 	     in a row line up whatever the description length. -->
 	<Card.Root class="hover:border-primary/50 flex h-full flex-col transition-colors">

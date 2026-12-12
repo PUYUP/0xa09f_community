@@ -18,10 +18,32 @@ SELECT * FROM profiles WHERE handle = $1;
 SELECT * FROM profiles WHERE email = $1;
 
 -- name: UpdateProfile :one
+-- handle_changed_at starts the 30 days only when a chosen handle changes
+-- (count_change); giving up the automatic user_xxxx one is free.
 UPDATE profiles
-SET display_name = $2, handle = $3, bio = $4, updated_at = now()
-WHERE user_id = $1
+SET display_name = @display_name, handle = @new_handle, bio = @bio, updated_at = now(),
+    handle_changed_at = CASE WHEN profiles.handle IS DISTINCT FROM @new_handle AND @count_change::boolean THEN now() ELSE profiles.handle_changed_at END
+WHERE user_id = @user_id
 RETURNING *;
+
+-- name: AddProfileHandleHistory :exec
+INSERT INTO profile_handle_history (handle, user_id) VALUES (@handle, @user_id)
+ON CONFLICT (handle) DO NOTHING;
+
+-- name: DeleteProfileHandleHistory :exec
+DELETE FROM profile_handle_history WHERE handle = @handle AND user_id = @user_id;
+
+-- name: ProfileHandleHolder :one
+-- Who has this handle, now or in the past (0 rows: free).
+SELECT p.user_id FROM profiles p WHERE p.handle = @wanted
+UNION ALL
+SELECT h.user_id FROM profile_handle_history h WHERE h.handle = @wanted
+LIMIT 1;
+
+-- name: MovedProfileHandle :one
+-- The current handle of the person who used to have this one.
+SELECT p.handle::text FROM profile_handle_history h JOIN profiles p ON p.user_id = h.user_id
+WHERE h.handle = @old_handle;
 
 -- name: ListProfileWorkshops :many
 -- Workshops a person owns that the viewer may see on their profile: public

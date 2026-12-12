@@ -136,14 +136,21 @@ type NotificationPreference struct {
 }
 
 type Profile struct {
-	UserID      int64     `json:"user_id"`
-	Handle      string    `json:"handle"`
-	DisplayName string    `json:"display_name"`
-	Bio         string    `json:"bio"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	LastSeenAt  time.Time `json:"last_seen_at"`
-	Email       string    `json:"email"`
+	UserID          int64              `json:"user_id"`
+	Handle          string             `json:"handle"`
+	DisplayName     string             `json:"display_name"`
+	Bio             string             `json:"bio"`
+	CreatedAt       time.Time          `json:"created_at"`
+	UpdatedAt       time.Time          `json:"updated_at"`
+	LastSeenAt      time.Time          `json:"last_seen_at"`
+	Email           string             `json:"email"`
+	HandleChangedAt pgtype.Timestamptz `json:"handle_changed_at"`
+}
+
+type ProfileHandleHistory struct {
+	Handle    string    `json:"handle"`
+	UserID    int64     `json:"user_id"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type StockMovement struct {
@@ -158,15 +165,16 @@ type StockMovement struct {
 }
 
 type Workshop struct {
-	ID          int64       `json:"id"`
-	Slug        string      `json:"slug"`
-	Name        string      `json:"name"`
-	Description string      `json:"description"`
-	Visibility  string      `json:"visibility"`
-	CreatedBy   int64       `json:"created_by"`
-	CreatedAt   time.Time   `json:"created_at"`
-	UpdatedAt   time.Time   `json:"updated_at"`
-	LogoKey     pgtype.Text `json:"logo_key"`
+	ID            int64              `json:"id"`
+	Slug          string             `json:"slug"`
+	Name          string             `json:"name"`
+	Description   string             `json:"description"`
+	Visibility    string             `json:"visibility"`
+	CreatedBy     int64              `json:"created_by"`
+	CreatedAt     time.Time          `json:"created_at"`
+	UpdatedAt     time.Time          `json:"updated_at"`
+	LogoKey       pgtype.Text        `json:"logo_key"`
+	SlugChangedAt pgtype.Timestamptz `json:"slug_changed_at"`
 }
 
 type WorkshopInvitation struct {
@@ -187,4 +195,10 @@ type WorkshopMember struct {
 	Role       string      `json:"role"`
 	InvitedBy  pgtype.Int8 `json:"invited_by"`
 	JoinedAt   time.Time   `json:"joined_at"`
+}
+
+type WorkshopSlugHistory struct {
+	Slug       string    `json:"slug"`
+	WorkshopID int64     `json:"workshop_id"`
+	CreatedAt  time.Time `json:"created_at"`
 }

@@ -31,7 +31,7 @@
 		loading = true;
 		failed = '';
 		try {
-			const res = await fetch(`/workshops/${slug}/inventory/devices?q=${encodeURIComponent(q.trim())}`);
+			const res = await fetch(`/w/${slug}/inventory/devices?q=${encodeURIComponent(q.trim())}`);
 			const data = (await res.json()) as { devices?: Device[]; total?: number; message?: string };
 			if (mine !== latest) return;
 			if (!res.ok) throw new Error(data.message ?? 'The repairs and projects could not be loaded.');

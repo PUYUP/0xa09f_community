@@ -94,7 +94,7 @@ func (s *Server) upsertProfileOnce(ctx context.Context, p authn.Principal, handl
 	}
 	if inserted {
 		// Their first workshop, with a random name ("Jupiter 293 Workshops").
-		if _, err := createWorkshop(ctx, q, p.UserID, randomWorkshopName(), "", workshop.Private); err != nil {
+		if _, err := createWorkshop(ctx, q, p.UserID, randomWorkshopName(), "", workshop.Private, ""); err != nil {
 			return err
 		}
 	}
@@ -109,10 +109,12 @@ type meResponse struct {
 	Bio         string    `json:"bio"`
 	Staff       bool      `json:"staff"`
 	CreatedAt   time.Time `json:"created_at"`
+	// When the handle may change again (absent: now).
+	HandleChangeAvailableAt *time.Time `json:"handle_change_available_at,omitempty"`
 }
 
 func toMeResponse(prof store.Profile, staff bool) meResponse {
-	return meResponse{
+	r := meResponse{
 		UserID:      prof.UserID,
 		Email:       prof.Email,
 		Handle:      prof.Handle,
@@ -121,7 +123,16 @@ func toMeResponse(prof store.Profile, staff bool) meResponse {
 		Staff:       staff,
 		CreatedAt:   prof.CreatedAt,
 	}
+	if at := changeAllowedAt(prof.HandleChangedAt); !isAutomaticHandle(prof.Handle) && time.Now().Before(at) {
+		r.HandleChangeAvailableAt = &at
+	}
+	return r
 }
+
+// isAutomaticHandle: the user_xxxx handle given at sign-up (see randomHandle).
+func isAutomaticHandle(h string) bool { return automaticHandle.MatchString(h) }
+
+var automaticHandle = regexp.MustCompile(`^user_[a-z0-9]{6,12}$`)
 
 // GET /v1/me: the caller's own profile.
 func (s *Server) getMe(c *gin.Context) {
@@ -192,11 +203,55 @@ func (s *Server) updateMe(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid_" + field, "field": field, "message": msg})
 		return
 	}
-	prof, err := s.q.UpdateProfile(c.Request.Context(), store.UpdateProfileParams{
-		UserID:      p.UserID,
-		DisplayName: in.DisplayName,
-		Handle:      in.Handle,
-		Bio:         in.Bio,
+	ctx := c.Request.Context()
+	cur, err := s.q.GetProfile(ctx, p.UserID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	changing := in.Handle != cur.Handle
+	// The automatic user_xxxx handle can be swapped for a chosen one any time;
+	// a chosen handle changes at most once in 30 days.
+	automatic := isAutomaticHandle(cur.Handle)
+	if changing {
+		msg := ""
+		if !automatic {
+			msg = cooldownMessage(cur.HandleChangedAt, "handle")
+		}
+		if msg != "" {
+			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid_handle", "field": "handle", "message": msg})
+			return
+		}
+		free, err := profileHandleFree(ctx, s.q, in.Handle, p.UserID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		if !free {
+			c.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": "handle_taken", "field": "handle", "message": "@" + in.Handle + " is already taken. Please choose another."})
+			return
+		}
+	}
+	var prof store.Profile
+	err = s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
+		if changing {
+			// The old handle keeps pointing here; one of your own old ones comes back.
+			if err := q.AddProfileHandleHistory(ctx, store.AddProfileHandleHistoryParams{Handle: cur.Handle, UserID: p.UserID}); err != nil {
+				return err
+			}
+			if err := q.DeleteProfileHandleHistory(ctx, store.DeleteProfileHandleHistoryParams{Handle: in.Handle, UserID: p.UserID}); err != nil {
+				return err
+			}
+		}
+		var err error
+		prof, err = q.UpdateProfile(ctx, store.UpdateProfileParams{
+			UserID:      p.UserID,
+			DisplayName: in.DisplayName,
+			NewHandle:   in.Handle,
+			Bio:         in.Bio,
+			CountChange: !automatic,
+		})
+		return err
 	})
 	if isUniqueViolation(err) {
 		c.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": "handle_taken", "field": "handle", "message": "@" + in.Handle + " is already taken. Please choose another."})
@@ -227,6 +282,10 @@ func (s *Server) getPublicProfile(c *gin.Context) {
 	handle := strings.ToLower(strings.TrimPrefix(c.Param("handle"), "@"))
 	prof, err := s.q.GetProfileByHandle(ctx, handle)
 	if errors.Is(err, pgx.ErrNoRows) {
+		if current, err := s.q.MovedProfileHandle(ctx, handle); err == nil {
+			movedJSON(c, "handle", current)
+			return
+		}
 		apiError(c, http.StatusNotFound, "not_found", "There is no one with that handle.")
 		return
 	}

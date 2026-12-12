@@ -9,7 +9,7 @@ export async function loadMore<T>(slug: string, id: number, list: ListName, opts
 	if (opts.before) qs.set('before', String(opts.before));
 	if (opts.from) qs.set('from', String(opts.from));
 	if (opts.limit) qs.set('limit', String(opts.limit));
-	const res = await fetch(`/workshops/${slug}/inventory/${id}/more?${qs}`);
+	const res = await fetch(`/w/${slug}/inventory/${id}/more?${qs}`);
 	const data = (await res.json().catch(() => ({}))) as T & { message?: string };
 	if (!res.ok) throw new Error(data.message ?? 'That did not load. Please try again.');
 	return data;

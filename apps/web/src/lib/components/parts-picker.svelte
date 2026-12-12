@@ -53,7 +53,7 @@
 		loading = true;
 		failed = '';
 		try {
-			const res = await fetch(`/workshops/${slug}/inventory/parts?q=${encodeURIComponent(q.trim())}`);
+			const res = await fetch(`/w/${slug}/inventory/parts?q=${encodeURIComponent(q.trim())}`);
 			const data = (await res.json()) as { parts?: Found[]; total?: number; message?: string };
 			if (mine !== latest) return; // a newer search is on its way
 			if (!res.ok) throw new Error(data.message ?? 'The parts could not be loaded.');
@@ -114,7 +114,7 @@
 				add(same);
 				return;
 			}
-			const res = await fetch(`/workshops/${slug}/inventory/parts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: term }) });
+			const res = await fetch(`/w/${slug}/inventory/parts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: term }) });
 			const data = (await res.json()) as Found & { message?: string };
 			if (!res.ok) throw new Error(data.message ?? 'The part could not be added.');
 			add(data);

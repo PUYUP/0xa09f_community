@@ -7,7 +7,15 @@ import { API_URL } from '$app/env/private';
 
 /** The API's error body: {"error": "machine_code", "message": "Sentence."} */
 /** `field` names the form field at fault, when there is one. */
-export type ApiErrorBody = { error?: string; message?: string; field?: string };
+export type ApiErrorBody = { error?: string; message?: string; field?: string; slug?: string; handle?: string };
+
+/**
+ * An old handle (a workshop's or a person's): the API answers 404 "moved" with
+ * the current one. Returns it, or null for any other error.
+ */
+export function movedTo(err: unknown, key: 'slug' | 'handle'): string | null {
+	return err instanceof ApiError && err.status === 404 && err.body?.error === 'moved' ? (err.body[key] ?? null) : null;
+}
 
 export class ApiError extends Error {
 	constructor(
@@ -77,6 +85,8 @@ export type Me = {
 	bio: string;
 	staff: boolean;
 	created_at: string;
+	/** when the handle may change again (absent: now) */
+	handle_change_available_at?: string;
 };
 
 export type Role = 'owner' | 'admin' | 'member' | 'viewer';
@@ -92,6 +102,8 @@ export type Permission =
 
 export type Workshop = {
 	slug: string;
+	/** when its handle may change again (absent: now) */
+	handle_change_available_at?: string;
 	name: string;
 	description: string;
 	visibility: Visibility;

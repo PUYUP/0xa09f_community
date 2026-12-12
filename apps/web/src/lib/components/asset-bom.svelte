@@ -40,7 +40,7 @@
 	const allIn = $derived(lines.filter((l) => l.used >= l.needed));
 	const job = $derived(a.kind === 'project' ? 'project' : 'repair');
 	const toBuy = $derived(lines.filter((l) => l.missing > 0));
-	const partHref = (id: number) => `/workshops/${slug}/inventory/${id}?for=${a.id}`; // "Used for" set to this job
+	const partHref = (id: number) => `/w/${slug}/inventory/${id}?for=${a.id}`; // "Used for" set to this job
 	async function copyList() {
 		const text = [`To buy for ${a.name}:`, ...toBuy.map((l) => `${l.missing}× ${l.part_name}${l.note ? ` (${l.note})` : ''}`)].join('\n');
 		try {
@@ -210,7 +210,7 @@
 				</ul>
 				<div class="flex flex-wrap items-center justify-between gap-2 pt-1">
 					<Button type="button" variant="outline" class="h-9 bg-background px-2.5 text-sm" onclick={copyList}><Icon.Copy data-icon="inline-start" class="size-4" aria-hidden="true" /> Copy list</Button>
-					<a href={`/workshops/${slug}/shopping?from=${sectionOf(a.kind)}`} class="text-muted-foreground inline-flex h-9 items-center gap-1 text-sm underline">Shopping list for all jobs<Icon.Next class="size-4" aria-hidden="true" /></a>
+					<a href={`/w/${slug}/shopping?from=${sectionOf(a.kind)}`} class="text-muted-foreground inline-flex h-9 items-center gap-1 text-sm underline">Shopping list for all jobs<Icon.Next class="size-4" aria-hidden="true" /></a>
 				</div>
 			</section>
 		{:else}

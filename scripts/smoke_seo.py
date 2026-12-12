@@ -95,15 +95,15 @@ st, _, h = anon.get("/workshops/discover?q=radio")
 robots, canon, g = seo(h, "discover search")
 check("a search result page is noindex, canonical to Discover", robots.startswith("noindex") and canon.endswith("/workshops/discover"), (robots, canon))
 
-st, _, h = anon.get(f"/workshops/{public}")
+st, _, h = anon.get(f"/w/{public}")
 robots, canon, g = seo(h, "public workshop")
 ws = next((n for n in g if n.get("@type") == "Organization" and n.get("name", "").startswith("Seo Bench")), {})
 check("public workshop: indexed, described, Organization with founder, breadcrumbs",
       robots.startswith("index") and "Grundig" in meta(head(h), "name", "description")[0]
       and ws.get("founder", {}).get("url", "").endswith(f"/u/seo_{tag}") and "BreadcrumbList" in types(g), ws)
-check("public workshop: canonical ignores the query string", canon.endswith(f"/workshops/{public}"), canon)
-st, _, h = anon.get(f"/workshops/{public}?utm_source=x")
-check("...even when the link has tracking parameters", seo(h, "public workshop + utm")[1].endswith(f"/workshops/{public}"), st)
+check("public workshop: canonical ignores the query string", canon.endswith(f"/w/{public}"), canon)
+st, _, h = anon.get(f"/w/{public}?utm_source=x")
+check("...even when the link has tracking parameters", seo(h, "public workshop + utm")[1].endswith(f"/w/{public}"), st)
 
 st, _, h = anon.get(f"/u/seo_{tag}")
 robots, canon, g = seo(h, "profile")
@@ -124,20 +124,20 @@ for path in ["/login", "/signup", "/reset-password", "/login/code"]:
     robots, _, _ = seo(h, path)
     check(f"{path}: noindex", robots.startswith("noindex"), robots)
 for path in ["/workshops", "/workshops/new", "/notifications", "/settings/profile", "/settings/notifications",
-             f"/workshops/{public}/members", f"/workshops/{public}/invitations", f"/workshops/{public}/settings"]:
+             f"/w/{public}/members", f"/w/{public}/invitations", f"/w/{public}/settings"]:
     st, _, h = ob.get(path)
     robots, _, _ = seo(h, path)
     check(f"{path} (signed in): noindex", st == 200 and robots.startswith("noindex"), (st, robots))
-st, _, h = ob.get(f"/workshops/{private}")
+st, _, h = ob.get(f"/w/{private}")
 check("private workshop (as its owner): noindex", seo(h, "private workshop")[0].startswith("noindex"), st)
-st, _, h = xb.get(f"/workshops/{members}")
+st, _, h = xb.get(f"/w/{members}")
 check("'a09f members' workshop: noindex", seo(h, "members workshop")[0].startswith("noindex"), st)
-st, _, h = anon.get(f"/workshops/no-such-{tag}")
+st, _, h = anon.get(f"/w/no-such-{tag}")
 robots, _, _ = seo(h, "404 page")
 check("a missing page answers 404 and is noindex", st == 404 and robots.startswith("noindex"), (st, robots))
 
 # --- JSON-LD cannot be used to inject HTML ---------------------------------------------
-st, _, h = anon.get(f"/workshops/{evil}")
+st, _, h = anon.get(f"/w/{evil}")
 scripts = re.findall(r'<script type="application/ld\+json">(.*?)</script>', head(h), re.S)
 check("a workshop named with </script> cannot break out of the JSON-LD", len(scripts) == 1 and "<script>alert(1)" not in head(h), len(scripts))
 names = [n.get("name", "") for n in json.loads(scripts[0])["@graph"]] if scripts else []
@@ -149,8 +149,8 @@ check("robots.txt points to the sitemap and keeps private pages out", st == 200 
 st, is_index, file_statuses, locs = sitemap_locs(anon)
 check("sitemap.xml is an index of sitemap files, each of them served", st == 200 and is_index and file_statuses and all(s == 200 for s in file_statuses), (st, is_index, file_statuses))
 check("sitemap: the site's own pages are in",  any(l.endswith("/workshops/discover") for l in locs), len(locs))
-check("sitemap: public workshops and profiles with a name are in", any(l.endswith(f"/workshops/{public}") for l in locs) and any(l.endswith(f"/u/seo_{tag}") for l in locs), len(locs))
+check("sitemap: public workshops and profiles with a name are in", any(l.endswith(f"/w/{public}") for l in locs) and any(l.endswith(f"/u/seo_{tag}") for l in locs), len(locs))
 check("sitemap: private, members-only workshops and thin profiles are not",
-      not any(l.endswith(f"/workshops/{private}") or l.endswith(f"/workshops/{members}") or l.endswith(f"/u/{other.handle}") for l in locs), len(locs))
+      not any(l.endswith(f"/w/{private}") or l.endswith(f"/w/{members}") or l.endswith(f"/u/{other.handle}") for l in locs), len(locs))
 
 print("all seo checks passed")

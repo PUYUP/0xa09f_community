@@ -9,6 +9,35 @@ import (
 	"context"
 )
 
+const addProfileHandleHistory = `-- name: AddProfileHandleHistory :exec
+INSERT INTO profile_handle_history (handle, user_id) VALUES ($1, $2)
+ON CONFLICT (handle) DO NOTHING
+`
+
+type AddProfileHandleHistoryParams struct {
+	Handle string `json:"handle"`
+	UserID int64  `json:"user_id"`
+}
+
+func (q *Queries) AddProfileHandleHistory(ctx context.Context, arg AddProfileHandleHistoryParams) error {
+	_, err := q.db.Exec(ctx, addProfileHandleHistory, arg.Handle, arg.UserID)
+	return err
+}
+
+const deleteProfileHandleHistory = `-- name: DeleteProfileHandleHistory :exec
+DELETE FROM profile_handle_history WHERE handle = $1 AND user_id = $2
+`
+
+type DeleteProfileHandleHistoryParams struct {
+	Handle string `json:"handle"`
+	UserID int64  `json:"user_id"`
+}
+
+func (q *Queries) DeleteProfileHandleHistory(ctx context.Context, arg DeleteProfileHandleHistoryParams) error {
+	_, err := q.db.Exec(ctx, deleteProfileHandleHistory, arg.Handle, arg.UserID)
+	return err
+}
+
 const ensureProfile = `-- name: EnsureProfile :one
 INSERT INTO profiles (user_id, email, handle)
 VALUES ($1, $2, $3)
@@ -34,7 +63,7 @@ func (q *Queries) EnsureProfile(ctx context.Context, arg EnsureProfileParams) (b
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email FROM profiles WHERE user_id = $1
+SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email, handle_changed_at FROM profiles WHERE user_id = $1
 `
 
 func (q *Queries) GetProfile(ctx context.Context, userID int64) (Profile, error) {
@@ -49,12 +78,13 @@ func (q *Queries) GetProfile(ctx context.Context, userID int64) (Profile, error)
 		&i.UpdatedAt,
 		&i.LastSeenAt,
 		&i.Email,
+		&i.HandleChangedAt,
 	)
 	return i, err
 }
 
 const getProfileByEmail = `-- name: GetProfileByEmail :one
-SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email FROM profiles WHERE email = $1
+SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email, handle_changed_at FROM profiles WHERE email = $1
 `
 
 func (q *Queries) GetProfileByEmail(ctx context.Context, email string) (Profile, error) {
@@ -69,12 +99,13 @@ func (q *Queries) GetProfileByEmail(ctx context.Context, email string) (Profile,
 		&i.UpdatedAt,
 		&i.LastSeenAt,
 		&i.Email,
+		&i.HandleChangedAt,
 	)
 	return i, err
 }
 
 const getProfileByHandle = `-- name: GetProfileByHandle :one
-SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email FROM profiles WHERE handle = $1
+SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email, handle_changed_at FROM profiles WHERE handle = $1
 `
 
 func (q *Queries) GetProfileByHandle(ctx context.Context, handle string) (Profile, error) {
@@ -89,12 +120,13 @@ func (q *Queries) GetProfileByHandle(ctx context.Context, handle string) (Profil
 		&i.UpdatedAt,
 		&i.LastSeenAt,
 		&i.Email,
+		&i.HandleChangedAt,
 	)
 	return i, err
 }
 
 const listProfileWorkshops = `-- name: ListProfileWorkshops :many
-SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key
+SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at
 FROM workshops w
 JOIN workshop_members o ON o.workshop_id = w.id AND o.role = 'owner'
 WHERE o.user_id = $1
@@ -128,6 +160,7 @@ func (q *Queries) ListProfileWorkshops(ctx context.Context, arg ListProfileWorks
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.LogoKey,
+			&i.SlugChangedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -139,26 +172,59 @@ func (q *Queries) ListProfileWorkshops(ctx context.Context, arg ListProfileWorks
 	return items, nil
 }
 
+const movedProfileHandle = `-- name: MovedProfileHandle :one
+SELECT p.handle::text FROM profile_handle_history h JOIN profiles p ON p.user_id = h.user_id
+WHERE h.handle = $1
+`
+
+// The current handle of the person who used to have this one.
+func (q *Queries) MovedProfileHandle(ctx context.Context, oldHandle string) (string, error) {
+	row := q.db.QueryRow(ctx, movedProfileHandle, oldHandle)
+	var p_handle string
+	err := row.Scan(&p_handle)
+	return p_handle, err
+}
+
+const profileHandleHolder = `-- name: ProfileHandleHolder :one
+SELECT p.user_id FROM profiles p WHERE p.handle = $1
+UNION ALL
+SELECT h.user_id FROM profile_handle_history h WHERE h.handle = $1
+LIMIT 1
+`
+
+// Who has this handle, now or in the past (0 rows: free).
+func (q *Queries) ProfileHandleHolder(ctx context.Context, wanted string) (int64, error) {
+	row := q.db.QueryRow(ctx, profileHandleHolder, wanted)
+	var user_id int64
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const updateProfile = `-- name: UpdateProfile :one
 UPDATE profiles
-SET display_name = $2, handle = $3, bio = $4, updated_at = now()
-WHERE user_id = $1
-RETURNING user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email
+SET display_name = $1, handle = $2, bio = $3, updated_at = now(),
+    handle_changed_at = CASE WHEN profiles.handle IS DISTINCT FROM $2 AND $4::boolean THEN now() ELSE profiles.handle_changed_at END
+WHERE user_id = $5
+RETURNING user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email, handle_changed_at
 `
 
 type UpdateProfileParams struct {
-	UserID      int64  `json:"user_id"`
 	DisplayName string `json:"display_name"`
-	Handle      string `json:"handle"`
+	NewHandle   string `json:"new_handle"`
 	Bio         string `json:"bio"`
+	CountChange bool   `json:"count_change"`
+	UserID      int64  `json:"user_id"`
 }
 
+// handle_changed_at starts the 30 days only when a chosen handle changes
+// (count_change); giving up the automatic user_xxxx one is free.
 func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (Profile, error) {
 	row := q.db.QueryRow(ctx, updateProfile,
-		arg.UserID,
 		arg.DisplayName,
-		arg.Handle,
+		arg.NewHandle,
 		arg.Bio,
+		arg.CountChange,
+		arg.UserID,
 	)
 	var i Profile
 	err := row.Scan(
@@ -170,6 +236,7 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (P
 		&i.UpdatedAt,
 		&i.LastSeenAt,
 		&i.Email,
+		&i.HandleChangedAt,
 	)
 	return i, err
 }

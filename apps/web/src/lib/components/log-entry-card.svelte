@@ -41,7 +41,7 @@
 					<p class="text-muted-foreground flex items-center gap-1.5 text-xs font-medium"><Icon.Part class="size-3.5" aria-hidden="true" />Parts used</p>
 					<ul class="mt-1 space-y-1 text-sm">
 						{#each e.parts as p (p.part_id)}
-							<li class="flex items-baseline gap-2"><span class="w-9 shrink-0 text-right font-semibold tabular-nums">{p.quantity}×</span><a href={`/workshops/${slug}/inventory/${p.part_id}`} class="min-w-0 break-words underline">{p.part_name}</a></li>
+							<li class="flex items-baseline gap-2"><span class="w-9 shrink-0 text-right font-semibold tabular-nums">{p.quantity}×</span><a href={`/w/${slug}/inventory/${p.part_id}`} class="min-w-0 break-words underline">{p.part_name}</a></li>
 						{/each}
 					</ul>
 				</div>
@@ -51,7 +51,7 @@
 					<p class="flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300"><Icon.Shopping class="size-3.5" aria-hidden="true" />Parts needed</p>
 					<ul class="mt-1 space-y-1 text-sm">
 						{#each e.needed as n (n.part_id)}
-							<li class="flex items-baseline gap-2"><span class="w-9 shrink-0 text-right font-semibold tabular-nums">{n.quantity}×</span><span class="min-w-0"><a href={`/workshops/${slug}/inventory/${n.part_id}?for=${e.asset_id}`} class="break-words underline">{n.part_name}</a>{#if n.note}<span class="text-muted-foreground">{' · '}{n.note}</span>{/if}</span></li>
+							<li class="flex items-baseline gap-2"><span class="w-9 shrink-0 text-right font-semibold tabular-nums">{n.quantity}×</span><span class="min-w-0"><a href={`/w/${slug}/inventory/${n.part_id}?for=${e.asset_id}`} class="break-words underline">{n.part_name}</a>{#if n.note}<span class="text-muted-foreground">{' · '}{n.note}</span>{/if}</span></li>
 						{/each}
 					</ul>
 				</div>
@@ -60,7 +60,7 @@
 				<div class="bg-muted/40 rounded-md border px-3 py-2">
 					<p class="text-muted-foreground flex items-center gap-1.5 text-xs font-medium"><Icon.Tool class="size-3.5" aria-hidden="true" />Tools used</p>
 					<ul class="mt-1 space-y-1 text-sm">
-						{#each e.tools as t (t.tool_id)}<li><a href={`/workshops/${slug}/inventory/${t.tool_id}?tab=used`} class="break-words underline">{t.tool_name}</a></li>{/each}
+						{#each e.tools as t (t.tool_id)}<li><a href={`/w/${slug}/inventory/${t.tool_id}?tab=used`} class="break-words underline">{t.tool_name}</a></li>{/each}
 					</ul>
 				</div>
 			{/if}

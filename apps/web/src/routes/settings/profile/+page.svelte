@@ -13,6 +13,7 @@
 	let { data, form }: PageProps = $props();
 
 	// After a refusal show what was typed; otherwise what is saved.
+	const handleLockedUntil = $derived(data.profile.handle_change_available_at ? new Date(data.profile.handle_change_available_at) : null);
 	const values = $derived(form?.values ?? { display_name: data.profile.display_name, handle: data.profile.handle ?? '', bio: data.profile.bio });
 	let bio = $state('');
 	$effect.pre(() => {
@@ -72,11 +73,18 @@
 					placeholder="marcoreps"
 					aria-invalid={errorFor('handle') ? true : undefined}
 					aria-describedby="handle-help"
-					class="h-11 rounded-l-none text-base"
+					readonly={!!handleLockedUntil}
+					class="h-11 rounded-l-none text-base {handleLockedUntil ? 'bg-muted' : ''}"
 				/>
 			</div>
 			<p id="handle-help" class={['text-base', errorFor('handle') ? 'text-destructive' : 'text-muted-foreground']}>
 				{errorFor('handle') || '3 to 30 lowercase letters, numbers or underscores. It is the address of your profile page.'}
+			</p>
+			<!-- A chosen handle changes at most once in 30 days; old links lead to the new one. -->
+			<p class="text-muted-foreground text-sm">
+				{handleLockedUntil
+					? `Changed recently: it can change again on ${handleLockedUntil.toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })}.`
+					: 'It can change once in 30 days. Links to your old handle keep leading to your profile.'}
 			</p>
 		</div>
 

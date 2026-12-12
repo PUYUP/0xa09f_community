@@ -2,12 +2,10 @@ package httpapi
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"net/http"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -37,6 +35,8 @@ type workshopResponse struct {
 	OwnerName string `json:"owner_name,omitempty"`
 	// Links "by ..." to /u/{handle}.
 	OwnerHandle string `json:"owner_handle,omitempty"`
+	// When its handle may change again (absent: now); for its settings.
+	HandleChangeAvailableAt *time.Time `json:"handle_change_available_at,omitempty"`
 }
 
 func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) workshopResponse {
@@ -56,6 +56,9 @@ func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) worksh
 		url := s.store.URL(w.LogoKey.String)
 		r.LogoURL = &url
 	}
+	if at := changeAllowedAt(w.SlugChangedAt); time.Now().Before(at) {
+		r.HandleChangeAvailableAt = &at
+	}
 	return r
 }
 
@@ -72,6 +75,13 @@ func (s *Server) loadWorkshop(c *gin.Context) (workshopCtx, bool) {
 	ctx := c.Request.Context()
 	w, err := s.q.GetWorkshopBySlug(ctx, c.Param("slug"))
 	if isNotFound(err) {
+		// An old handle: say where it went (to those who may see the workshop).
+		if current, err := s.q.MovedWorkshopSlug(ctx, c.Param("slug")); err == nil {
+			if now, err := s.q.GetWorkshopBySlug(ctx, current); err == nil && s.mayView(c, now) {
+				movedJSON(c, "slug", current)
+				return workshopCtx{}, false
+			}
+		}
 		apiError(c, http.StatusNotFound, "not_found", "Workshop not found.")
 		return workshopCtx{}, false
 	}
@@ -96,6 +106,20 @@ func (s *Server) loadWorkshop(c *gin.Context) (workshopCtx, bool) {
 	return workshopCtx{w: w, role: role, user: p}, true
 }
 
+// mayView: the caller may see the workshop (as loadWorkshop decides).
+func (s *Server) mayView(c *gin.Context, w store.Workshop) bool {
+	p, signedIn := authn.FromContext(c)
+	var role workshop.Role
+	if signedIn {
+		r, err := s.q.GetMemberRole(c.Request.Context(), store.GetMemberRoleParams{WorkshopID: w.ID, UserID: p.UserID})
+		if err != nil && !isNotFound(err) {
+			return false
+		}
+		role = workshop.Role(r)
+	}
+	return workshop.CanView(workshop.Visibility(w.Visibility), role, signedIn)
+}
+
 // require stops the request unless the caller's role allows the action.
 func require(c *gin.Context, wc workshopCtx, a workshop.Action) bool {
 	if wc.role.Can(a) {
@@ -111,6 +135,9 @@ type workshopInput struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Visibility  string `json:"visibility"`
+	// Its handle (a09f.com/w/<slug>): optional when creating (one is made
+	// from the name), changed in its settings at most once in 30 days.
+	Slug string `json:"slug"`
 }
 
 func (in *workshopInput) clean() (msg string) {
@@ -138,52 +165,20 @@ func (in *workshopInput) clean() (msg string) {
 
 const slugAlphabet = "abcdefghijkmnpqrstuvwxyz23456789" // no look-alikes (l, 1, o, 0)
 
-// newSlug turns "Budi's Tube Lab" into "budis-tube-lab-7kq3". The random
-// suffix keeps slugs unique without asking members to pick one.
-func newSlug(name string) string {
-	var b strings.Builder
-	dash := false
-	for _, r := range strings.ToLower(name) {
-		switch {
-		case r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)):
-			b.WriteRune(r)
-			dash = false
-		case unicode.IsSpace(r) || r == '-' || r == '_':
-			if b.Len() > 0 && !dash {
-				b.WriteByte('-')
-				dash = true
-			}
-		}
-		if b.Len() >= 40 {
-			break
-		}
-	}
-	base := strings.Trim(b.String(), "-")
-	if base == "" {
-		base = "workshop"
-	}
-	suffix := make([]byte, 4)
-	rnd := make([]byte, 4)
-	_, _ = rand.Read(rnd)
-	for i := range suffix {
-		suffix[i] = slugAlphabet[int(rnd[i])%len(slugAlphabet)]
-	}
-	return base + "-" + string(suffix)
-}
-
 // createWorkshop inserts the workshop and makes `owner` its owner. Run it in
 // a transaction (the caller commits).
-func createWorkshop(ctx context.Context, q *store.Queries, owner int64, name, description string, v workshop.Visibility) (store.Workshop, error) {
+// handle "" makes one from the name.
+func createWorkshop(ctx context.Context, q *store.Queries, owner int64, name, description string, v workshop.Visibility, handle string) (store.Workshop, error) {
 	var w store.Workshop
 	var err error
-	for range 5 { // retry on the (very unlikely) slug collision
-		w, err = q.CreateWorkshop(ctx, store.CreateWorkshopParams{
-			Slug: newSlug(name), Name: name, Description: description, Visibility: string(v), CreatedBy: owner,
-		})
-		if !isUniqueViolation(err) {
-			break
+	if handle == "" {
+		if handle, err = suggestWorkshopHandle(ctx, q, name); err != nil {
+			return w, err
 		}
 	}
+	w, err = q.CreateWorkshop(ctx, store.CreateWorkshopParams{
+		Slug: handle, Name: name, Description: description, Visibility: string(v), CreatedBy: owner,
+	})
 	if err != nil {
 		return w, err
 	}
@@ -232,15 +227,35 @@ func (s *Server) createWorkshop(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	if in.Slug != "" {
+		h, msg := cleanWorkshopHandle(in.Slug)
+		if msg != "" {
+			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid_slug", "field": "slug", "message": msg})
+			return
+		}
+		in.Slug = h
+		if free, err := workshopHandleFree(ctx, s.q, h, 0); err != nil || !free {
+			if err != nil {
+				internalError(c, err)
+				return
+			}
+			c.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": "slug_taken", "field": "slug", "message": "That handle is taken. Please choose another."})
+			return
+		}
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		internalError(c, err)
 		return
 	}
 	defer tx.Rollback(ctx)
-	w, err := createWorkshop(ctx, s.q.WithTx(tx), p.UserID, in.Name, in.Description, workshop.Visibility(in.Visibility))
+	w, err := createWorkshop(ctx, s.q.WithTx(tx), p.UserID, in.Name, in.Description, workshop.Visibility(in.Visibility), in.Slug)
 	if err == nil {
 		err = tx.Commit(ctx)
+	}
+	if isUniqueViolation(err) {
+		c.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": "slug_taken", "field": "slug", "message": "That handle is taken. Please choose another."})
+		return
 	}
 	if err != nil {
 		internalError(c, err)
@@ -322,9 +337,54 @@ func (s *Server) updateWorkshop(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
-	w, err := s.q.UpdateWorkshop(c.Request.Context(), store.UpdateWorkshopParams{
-		ID: wc.w.ID, Name: in.Name, Description: in.Description, Visibility: in.Visibility,
+	ctx := c.Request.Context()
+	// A new handle: at most once in 30 days, never one someone else has had.
+	newHandle := ""
+	if in.Slug != "" && in.Slug != wc.w.Slug {
+		h, msg := cleanWorkshopHandle(in.Slug)
+		if msg == "" {
+			msg = cooldownMessage(wc.w.SlugChangedAt, "workshop's handle")
+		}
+		if msg != "" {
+			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid_slug", "field": "slug", "message": msg})
+			return
+		}
+		free, err := workshopHandleFree(ctx, s.q, h, wc.w.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		if !free {
+			c.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": "slug_taken", "field": "slug", "message": "That handle is taken. Please choose another."})
+			return
+		}
+		newHandle = h
+	}
+	var w store.Workshop
+	err := s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
+		var err error
+		if w, err = q.UpdateWorkshop(ctx, store.UpdateWorkshopParams{
+			ID: wc.w.ID, Name: in.Name, Description: in.Description, Visibility: in.Visibility,
+		}); err != nil {
+			return err
+		}
+		if newHandle == "" {
+			return nil
+		}
+		// The old handle keeps pointing here; one of its own old ones comes back.
+		if err := q.AddWorkshopSlugHistory(ctx, store.AddWorkshopSlugHistoryParams{Slug: wc.w.Slug, WorkshopID: wc.w.ID}); err != nil {
+			return err
+		}
+		if err := q.DeleteWorkshopSlugHistory(ctx, store.DeleteWorkshopSlugHistoryParams{Slug: newHandle, WorkshopID: wc.w.ID}); err != nil {
+			return err
+		}
+		w, err = q.SetWorkshopSlug(ctx, store.SetWorkshopSlugParams{ID: wc.w.ID, Slug: newHandle})
+		return err
 	})
+	if isUniqueViolation(err) {
+		c.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": "slug_taken", "field": "slug", "message": "That handle is taken. Please choose another."})
+		return
+	}
 	if err != nil {
 		internalError(c, err)
 		return

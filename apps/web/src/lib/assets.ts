@@ -78,4 +78,4 @@ export type Section = 'repairs' | 'projects' | 'inventory';
 export const sectionOf = (kind: string): Section => (kind === 'device' ? 'repairs' : kind === 'project' ? 'projects' : 'inventory');
 export const SECTION_LABEL: Record<Section, string> = { repairs: 'Repairs', projects: 'Projects', inventory: 'Inventory' };
 /** The address of an item's page. */
-export const itemHref = (slug: string, kind: string, id: number | string) => `/workshops/${slug}/${sectionOf(kind)}/${id}`;
+export const itemHref = (slug: string, kind: string, id: number | string) => `/w/${slug}/${sectionOf(kind)}/${id}`;

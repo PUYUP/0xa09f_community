@@ -34,7 +34,7 @@
 		loading = true;
 		failed = '';
 		try {
-			const res = await fetch(`/workshops/${slug}/inventory/tools?q=${encodeURIComponent(q.trim())}`);
+			const res = await fetch(`/w/${slug}/inventory/tools?q=${encodeURIComponent(q.trim())}`);
 			const data = (await res.json()) as { tools?: PickedTool[]; total?: number; message?: string };
 			if (mine !== latest) return;
 			if (!res.ok) throw new Error(data.message ?? 'The tools could not be loaded.');

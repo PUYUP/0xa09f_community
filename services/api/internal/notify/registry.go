@@ -69,7 +69,7 @@ func (v View) workshop() string {
 
 func (v View) workshopURL(suffix string) string {
 	if s := v.Data["workshop_slug"]; s != "" {
-		return "/workshops/" + s + suffix
+		return "/w/" + s + suffix
 	}
 	return "/workshops"
 }

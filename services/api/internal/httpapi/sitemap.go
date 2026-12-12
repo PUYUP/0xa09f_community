@@ -73,7 +73,7 @@ func (s *Server) sitemapFile(c *gin.Context) {
 			return
 		}
 		for _, w := range rows {
-			out = append(out, sitemapEntry{Path: "/workshops/" + w.Slug, UpdatedAt: w.UpdatedAt})
+			out = append(out, sitemapEntry{Path: "/w/" + w.Slug, UpdatedAt: w.UpdatedAt})
 		}
 	case "profiles":
 		rows, err := s.q.ListSitemapProfiles(ctx, store.ListSitemapProfilesParams{MaxRows: limit, SkipRows: offset})
@@ -91,7 +91,7 @@ func (s *Server) sitemapFile(c *gin.Context) {
 			return
 		}
 		for _, a := range rows {
-			out = append(out, sitemapEntry{Path: fmt.Sprintf("/workshops/%s/%s/%d", a.WorkshopSlug, itemSection(a.Kind), a.ID), UpdatedAt: a.UpdatedAt})
+			out = append(out, sitemapEntry{Path: fmt.Sprintf("/w/%s/%s/%d", a.WorkshopSlug, itemSection(a.Kind), a.ID), UpdatedAt: a.UpdatedAt})
 		}
 	default:
 		apiError(c, http.StatusNotFound, "not_found", "Not found.")

@@ -46,7 +46,7 @@ _, made = owner.api("GET", "/v1/workshops/" + loc.rstrip("/").rsplit("/", 1)[-1]
 check("the chosen visibility is saved", st == 303 and made.get("visibility") == "members", made)
 
 st, loc, _ = o.post("/workshops/new", name="Restoration Bench", description="Weekend radio projects")
-check("creating a workshop opens it", st == 303 and "/workshops/restoration-bench-" in loc, (st, loc))
+check("creating a workshop opens it, at /w/ and its handle", st == 303 and re.search(r"/w/restoration-bench(-[a-z0-9]+)?$", loc) is not None, (st, loc))
 path = urllib.parse.urlparse(loc).path
 st, _, html = o.get(path)
 desc_at, nav_at = html.find("Weekend radio projects"), html.find('aria-label="Workshop sections"')

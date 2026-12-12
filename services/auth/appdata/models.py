@@ -36,6 +36,7 @@ class Profile(models.Model):
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
     last_seen_at = models.DateTimeField()
+    handle_changed_at = models.DateTimeField(null=True, blank=True)  # a chosen handle: once in 30 days
 
     class Meta:
         managed = False
@@ -56,6 +57,7 @@ class Workshop(models.Model):
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
     logo_key = models.TextField(null=True, blank=True)
+    slug_changed_at = models.DateTimeField(null=True, blank=True)  # its handle: once in 30 days
 
     class Meta:
         managed = False

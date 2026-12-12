@@ -207,3 +207,31 @@ FOR UPDATE;
 -- Invitations someone sent recently, across all workshops (rate limit).
 SELECT count(*)::int FROM workshop_invitations
 WHERE invited_by = $1 AND created_at > $2;
+
+-- ---- handles (a09f.com/w/<slug>) ---------------------------------------------
+
+-- name: SetWorkshopSlug :one
+-- A new handle chosen by its people (the old one goes to the history first).
+UPDATE workshops SET slug = @slug, slug_changed_at = now(), updated_at = now()
+WHERE id = @id
+RETURNING *;
+
+-- name: AddWorkshopSlugHistory :exec
+INSERT INTO workshop_slug_history (slug, workshop_id) VALUES (@slug, @workshop_id)
+ON CONFLICT (slug) DO NOTHING;
+
+-- name: DeleteWorkshopSlugHistory :exec
+-- Taking back one of its own old handles.
+DELETE FROM workshop_slug_history WHERE slug = @slug AND workshop_id = @workshop_id;
+
+-- name: WorkshopSlugHolder :one
+-- Which workshop has this handle, now or in the past (0 rows: free).
+SELECT w.id FROM workshops w WHERE w.slug = @wanted
+UNION ALL
+SELECT h.workshop_id FROM workshop_slug_history h WHERE h.slug = @wanted
+LIMIT 1;
+
+-- name: MovedWorkshopSlug :one
+-- The current handle of the workshop that used to have this one.
+SELECT w.slug FROM workshop_slug_history h JOIN workshops w ON w.id = h.workshop_id
+WHERE h.slug = @old_slug;

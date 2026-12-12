@@ -39,7 +39,7 @@
 				itemListElement: data.workshops.map((w, i) => ({
 					'@type': 'ListItem',
 					position: (data.page - 1) * data.per_page + i + 1,
-					url: `${origin}/workshops/${w.slug}`,
+					url: `${origin}/w/${w.slug}`,
 					name: w.name
 				}))
 			}

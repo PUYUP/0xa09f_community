@@ -26,7 +26,7 @@ export const actions: Actions = {
 		if (!slug) redirect(303, '/workshops');
 		const joined = await api<Workshop>(locals, workshopApi(slug));
 		flash(cookies, `You joined ${joined.name}.`);
-		redirect(303, `/workshops/${slug}`);
+		redirect(303, `/w/${slug}`);
 	},
 
 	decline: async ({ request, locals, cookies }) => {

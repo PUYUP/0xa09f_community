@@ -36,6 +36,21 @@ func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
 	return err
 }
 
+const addWorkshopSlugHistory = `-- name: AddWorkshopSlugHistory :exec
+INSERT INTO workshop_slug_history (slug, workshop_id) VALUES ($1, $2)
+ON CONFLICT (slug) DO NOTHING
+`
+
+type AddWorkshopSlugHistoryParams struct {
+	Slug       string `json:"slug"`
+	WorkshopID int64  `json:"workshop_id"`
+}
+
+func (q *Queries) AddWorkshopSlugHistory(ctx context.Context, arg AddWorkshopSlugHistoryParams) error {
+	_, err := q.db.Exec(ctx, addWorkshopSlugHistory, arg.Slug, arg.WorkshopID)
+	return err
+}
+
 const countDiscoverWorkshops = `-- name: CountDiscoverWorkshops :one
 SELECT count(*)::int
 FROM workshops w
@@ -165,7 +180,7 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 const createWorkshop = `-- name: CreateWorkshop :one
 INSERT INTO workshops (slug, name, description, visibility, created_by)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key
+RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at
 `
 
 type CreateWorkshopParams struct {
@@ -195,6 +210,7 @@ func (q *Queries) CreateWorkshop(ctx context.Context, arg CreateWorkshopParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LogoKey,
+		&i.SlugChangedAt,
 	)
 	return i, err
 }
@@ -205,6 +221,21 @@ DELETE FROM workshops WHERE id = $1
 
 func (q *Queries) DeleteWorkshop(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, deleteWorkshop, id)
+	return err
+}
+
+const deleteWorkshopSlugHistory = `-- name: DeleteWorkshopSlugHistory :exec
+DELETE FROM workshop_slug_history WHERE slug = $1 AND workshop_id = $2
+`
+
+type DeleteWorkshopSlugHistoryParams struct {
+	Slug       string `json:"slug"`
+	WorkshopID int64  `json:"workshop_id"`
+}
+
+// Taking back one of its own old handles.
+func (q *Queries) DeleteWorkshopSlugHistory(ctx context.Context, arg DeleteWorkshopSlugHistoryParams) error {
+	_, err := q.db.Exec(ctx, deleteWorkshopSlugHistory, arg.Slug, arg.WorkshopID)
 	return err
 }
 
@@ -312,7 +343,7 @@ func (q *Queries) GetPendingInvitation(ctx context.Context, arg GetPendingInvita
 }
 
 const getWorkshopByID = `-- name: GetWorkshopByID :one
-SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key FROM workshops WHERE id = $1
+SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at FROM workshops WHERE id = $1
 `
 
 func (q *Queries) GetWorkshopByID(ctx context.Context, id int64) (Workshop, error) {
@@ -328,12 +359,13 @@ func (q *Queries) GetWorkshopByID(ctx context.Context, id int64) (Workshop, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LogoKey,
+		&i.SlugChangedAt,
 	)
 	return i, err
 }
 
 const getWorkshopBySlug = `-- name: GetWorkshopBySlug :one
-SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key FROM workshops WHERE slug = $1
+SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at FROM workshops WHERE slug = $1
 `
 
 func (q *Queries) GetWorkshopBySlug(ctx context.Context, slug string) (Workshop, error) {
@@ -349,6 +381,7 @@ func (q *Queries) GetWorkshopBySlug(ctx context.Context, slug string) (Workshop,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LogoKey,
+		&i.SlugChangedAt,
 	)
 	return i, err
 }
@@ -405,7 +438,7 @@ func (q *Queries) IsMemberByEmail(ctx context.Context, arg IsMemberByEmailParams
 
 const listDiscoverWorkshops = `-- name: ListDiscoverWorkshops :many
 
-SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key,
+SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at,
        (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
        p.display_name AS owner_display_name, p.handle AS owner_handle
 FROM workshops w
@@ -427,18 +460,19 @@ type ListDiscoverWorkshopsParams struct {
 }
 
 type ListDiscoverWorkshopsRow struct {
-	ID               int64       `json:"id"`
-	Slug             string      `json:"slug"`
-	Name             string      `json:"name"`
-	Description      string      `json:"description"`
-	Visibility       string      `json:"visibility"`
-	CreatedBy        int64       `json:"created_by"`
-	CreatedAt        time.Time   `json:"created_at"`
-	UpdatedAt        time.Time   `json:"updated_at"`
-	LogoKey          pgtype.Text `json:"logo_key"`
-	MemberCount      int32       `json:"member_count"`
-	OwnerDisplayName string      `json:"owner_display_name"`
-	OwnerHandle      string      `json:"owner_handle"`
+	ID               int64              `json:"id"`
+	Slug             string             `json:"slug"`
+	Name             string             `json:"name"`
+	Description      string             `json:"description"`
+	Visibility       string             `json:"visibility"`
+	CreatedBy        int64              `json:"created_by"`
+	CreatedAt        time.Time          `json:"created_at"`
+	UpdatedAt        time.Time          `json:"updated_at"`
+	LogoKey          pgtype.Text        `json:"logo_key"`
+	SlugChangedAt    pgtype.Timestamptz `json:"slug_changed_at"`
+	MemberCount      int32              `json:"member_count"`
+	OwnerDisplayName string             `json:"owner_display_name"`
+	OwnerHandle      string             `json:"owner_handle"`
 }
 
 // ---- discover ------------------------------------------------------------------
@@ -471,6 +505,7 @@ func (q *Queries) ListDiscoverWorkshops(ctx context.Context, arg ListDiscoverWor
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.LogoKey,
+			&i.SlugChangedAt,
 			&i.MemberCount,
 			&i.OwnerDisplayName,
 			&i.OwnerHandle,
@@ -580,7 +615,7 @@ func (q *Queries) ListMyInvitations(ctx context.Context, email string) ([]ListMy
 }
 
 const listMyWorkshops = `-- name: ListMyWorkshops :many
-SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, m.role,
+SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at, m.role,
        (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
        coalesce(ow.display_name, '')::text AS owner_display_name,
        coalesce(ow.handle, '')::text AS owner_handle
@@ -602,19 +637,20 @@ type ListMyWorkshopsParams struct {
 }
 
 type ListMyWorkshopsRow struct {
-	ID               int64       `json:"id"`
-	Slug             string      `json:"slug"`
-	Name             string      `json:"name"`
-	Description      string      `json:"description"`
-	Visibility       string      `json:"visibility"`
-	CreatedBy        int64       `json:"created_by"`
-	CreatedAt        time.Time   `json:"created_at"`
-	UpdatedAt        time.Time   `json:"updated_at"`
-	LogoKey          pgtype.Text `json:"logo_key"`
-	Role             string      `json:"role"`
-	MemberCount      int32       `json:"member_count"`
-	OwnerDisplayName string      `json:"owner_display_name"`
-	OwnerHandle      string      `json:"owner_handle"`
+	ID               int64              `json:"id"`
+	Slug             string             `json:"slug"`
+	Name             string             `json:"name"`
+	Description      string             `json:"description"`
+	Visibility       string             `json:"visibility"`
+	CreatedBy        int64              `json:"created_by"`
+	CreatedAt        time.Time          `json:"created_at"`
+	UpdatedAt        time.Time          `json:"updated_at"`
+	LogoKey          pgtype.Text        `json:"logo_key"`
+	SlugChangedAt    pgtype.Timestamptz `json:"slug_changed_at"`
+	Role             string             `json:"role"`
+	MemberCount      int32              `json:"member_count"`
+	OwnerDisplayName string             `json:"owner_display_name"`
+	OwnerHandle      string             `json:"owner_handle"`
 }
 
 // query is a tsquery built by searchQuery() (” lists everything).
@@ -637,6 +673,7 @@ func (q *Queries) ListMyWorkshops(ctx context.Context, arg ListMyWorkshopsParams
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.LogoKey,
+			&i.SlugChangedAt,
 			&i.Role,
 			&i.MemberCount,
 			&i.OwnerDisplayName,
@@ -821,6 +858,19 @@ func (q *Queries) LockMemberRoles(ctx context.Context, arg LockMemberRolesParams
 	return items, nil
 }
 
+const movedWorkshopSlug = `-- name: MovedWorkshopSlug :one
+SELECT w.slug FROM workshop_slug_history h JOIN workshops w ON w.id = h.workshop_id
+WHERE h.slug = $1
+`
+
+// The current handle of the workshop that used to have this one.
+func (q *Queries) MovedWorkshopSlug(ctx context.Context, oldSlug string) (string, error) {
+	row := q.db.QueryRow(ctx, movedWorkshopSlug, oldSlug)
+	var slug string
+	err := row.Scan(&slug)
+	return slug, err
+}
+
 const removeMember = `-- name: RemoveMember :execrows
 DELETE FROM workshop_members WHERE workshop_id = $1 AND user_id = $2
 `
@@ -905,11 +955,43 @@ func (q *Queries) SetWorkshopLogo(ctx context.Context, arg SetWorkshopLogoParams
 	return old_key, err
 }
 
+const setWorkshopSlug = `-- name: SetWorkshopSlug :one
+
+UPDATE workshops SET slug = $1, slug_changed_at = now(), updated_at = now()
+WHERE id = $2
+RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at
+`
+
+type SetWorkshopSlugParams struct {
+	Slug string `json:"slug"`
+	ID   int64  `json:"id"`
+}
+
+// ---- handles (a09f.com/w/<slug>) ---------------------------------------------
+// A new handle chosen by its people (the old one goes to the history first).
+func (q *Queries) SetWorkshopSlug(ctx context.Context, arg SetWorkshopSlugParams) (Workshop, error) {
+	row := q.db.QueryRow(ctx, setWorkshopSlug, arg.Slug, arg.ID)
+	var i Workshop
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.Visibility,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.LogoKey,
+		&i.SlugChangedAt,
+	)
+	return i, err
+}
+
 const updateWorkshop = `-- name: UpdateWorkshop :one
 UPDATE workshops
 SET name = $2, description = $3, visibility = $4, updated_at = now()
 WHERE id = $1
-RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key
+RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at
 `
 
 type UpdateWorkshopParams struct {
@@ -937,6 +1019,22 @@ func (q *Queries) UpdateWorkshop(ctx context.Context, arg UpdateWorkshopParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LogoKey,
+		&i.SlugChangedAt,
 	)
 	return i, err
+}
+
+const workshopSlugHolder = `-- name: WorkshopSlugHolder :one
+SELECT w.id FROM workshops w WHERE w.slug = $1
+UNION ALL
+SELECT h.workshop_id FROM workshop_slug_history h WHERE h.slug = $1
+LIMIT 1
+`
+
+// Which workshop has this handle, now or in the past (0 rows: free).
+func (q *Queries) WorkshopSlugHolder(ctx context.Context, wanted string) (int64, error) {
+	row := q.db.QueryRow(ctx, workshopSlugHolder, wanted)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }

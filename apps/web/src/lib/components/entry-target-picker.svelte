@@ -42,7 +42,7 @@
 	async function loadTools() {
 		if (recentTools) return;
 		try {
-			const res = await fetch(`/workshops/${slug}/inventory/tools`);
+			const res = await fetch(`/w/${slug}/inventory/tools`);
 			const data = (await res.json()) as { tools?: { id: number; name: string }[]; message?: string };
 			if (!res.ok) throw new Error(data.message ?? 'That did not load.');
 			recentTools = (data.tools ?? []).slice(0, 8).map((t) => ({ ...t, kind: 'tool' }));
@@ -81,7 +81,7 @@
 		failed = '';
 		try {
 			const get = async (what: 'devices' | 'tools', kind: string) => {
-				const res = await fetch(`/workshops/${slug}/inventory/${what}?q=${encodeURIComponent(term)}`);
+				const res = await fetch(`/w/${slug}/inventory/${what}?q=${encodeURIComponent(term)}`);
 				const data = (await res.json()) as Record<string, { id: number; name: string; status?: string; kind?: string }[]> & { message?: string };
 				if (!res.ok) throw new Error((data.message as unknown as string) ?? 'That did not load.');
 				return (data[what] ?? []).map((x) => ({ ...x, kind: x.kind ?? kind })); // devices come with projects
@@ -101,7 +101,7 @@
 	}
 	function choose(id: number) {
 		open = false;
-		goto(`/workshops/${slug}/logbook?for=${id}`); // the form opens at the top
+		goto(`/w/${slug}/logbook?for=${id}`); // the form opens at the top
 	}
 </script>
 
