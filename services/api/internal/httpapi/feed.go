@@ -4,11 +4,12 @@ package httpapi
 // (GET /v1/workshops/:slug/feed) and everyone's (GET /v1/feed: the public
 // workshops, "a09f members" ones when signed in, and one's own).
 //
-// Read from the logbook entries, comments and items themselves rather than
-// from a separate activity log, so a deleted or hidden comment, a removed
-// entry or a workshop made private leaves the feed at once. Comments in a
-// row on the same conversation are shown once ("Budi and 2 others
-// commented"), with the newest.
+// Read from activities (filled by triggers, see migration 00027): one index
+// scan per page however large the workshops grow. A deleted entry, comment
+// or item takes its row with it; hidden or removed comments are left out
+// when read, and a workshop made private leaves everyone's feed at once.
+// Comments in a row on the same conversation are shown once ("Budi and 2
+// others commented"), with the newest.
 
 import (
 	"net/http"
@@ -66,8 +67,8 @@ type feedItem struct {
 type feedResponse struct {
 	Items   []feedItem `json:"items"`
 	HasMore bool       `json:"has_more"`
-	// The next page: ?before= this (the oldest row read).
-	Before *time.Time `json:"before,omitempty"`
+	// The next page: ?before= this (the last activity read).
+	Before string `json:"before,omitempty"`
 }
 
 // GET /v1/workshops/:slug/feed?show=entry|comment&before=<time>
@@ -90,14 +91,14 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 		apiError(c, http.StatusBadRequest, "invalid", "Unknown filter.")
 		return
 	}
-	before := time.Now().Add(time.Hour)
+	var before int64
 	if raw := c.Query("before"); raw != "" {
-		t, err := time.Parse(time.RFC3339Nano, raw)
-		if err != nil {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n <= 0 {
 			apiError(c, http.StatusBadRequest, "invalid", "Unknown page.")
 			return
 		}
-		before = t
+		before = n
 	}
 	viewer, _ := authn.FromContext(c)
 	ctx := c.Request.Context()
@@ -113,8 +114,7 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 		rows, out.HasMore = rows[:feedPageSize], true
 	}
 	if out.HasMore {
-		last := rows[len(rows)-1].CreatedAt
-		out.Before = &last
+		out.Before = strconv.FormatInt(rows[len(rows)-1].ActivityID, 10)
 	}
 
 	// Logbook entries in full (photos, parts, likes, comments), as on the Logbook.
@@ -123,15 +123,15 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 	for _, r := range rows {
 		switch r.Type {
 		case "entry":
-			e := logEntryResponse{ID: r.ID, Body: r.Body, CreatedAt: r.CreatedAt, UpdatedAt: r.CreatedAt, By: byLabel(r.ActorName, r.ActorHandle)}
+			e := logEntryResponse{ID: r.EntryID, Body: r.Body, CreatedAt: r.CreatedAt, UpdatedAt: r.CreatedAt, By: byLabel(r.ActorName, r.ActorHandle)}
 			if r.Status != "" {
 				st := r.Status
 				e.Status = &st
 			}
 			entries = append(entries, e)
-			entryIDs = append(entryIDs, r.ID)
+			entryIDs = append(entryIDs, r.EntryID)
 		case "comment":
-			commentIDs = append(commentIDs, r.ID)
+			commentIDs = append(commentIDs, r.CommentID)
 		}
 	}
 	if err := s.decorateLog(c, entries, entryIDs, member); err != nil {
@@ -196,14 +196,14 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 		}
 		switch r.Type {
 		case "entry":
-			it.Key = "entry-" + strconv.FormatInt(r.ID, 10)
-			we := workshopLogEntry{logEntryResponse: entries[entryAt[r.ID]], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetName: r.AssetName, AssetStatus: r.AssetStatus, CoverThumbURL: it.Asset.CoverThumbURL}
+			it.Key = "entry-" + strconv.FormatInt(r.EntryID, 10)
+			we := workshopLogEntry{logEntryResponse: entries[entryAt[r.EntryID]], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetName: r.AssetName, AssetStatus: r.AssetStatus, CoverThumbURL: it.Asset.CoverThumbURL}
 			it.Entry = &we
 		case "comment":
-			it.Key = "comment-" + strconv.FormatInt(r.ID, 10)
-			it.Comment = &feedComment{ID: r.ID, EntryID: r.EntryID, IsReply: r.ParentID != 0, Body: r.Body, Photos: photos[r.ID], Count: 1}
+			it.Key = "comment-" + strconv.FormatInt(r.CommentID, 10)
+			it.Comment = &feedComment{ID: r.CommentID, EntryID: r.EntryID, IsReply: r.ParentID != 0, Body: r.Body, Photos: photos[r.CommentID], Count: 1}
 		default:
-			it.Key = "item-" + strconv.FormatInt(r.ID, 10)
+			it.Key = "item-" + strconv.FormatInt(r.AssetID, 10)
 		}
 		out.Items = append(out.Items, it)
 	}

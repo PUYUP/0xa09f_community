@@ -10,6 +10,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Activity struct {
+	ID         int64       `json:"id"`
+	WorkshopID int64       `json:"workshop_id"`
+	AssetID    int64       `json:"asset_id"`
+	Type       string      `json:"type"`
+	EntryID    pgtype.Int8 `json:"entry_id"`
+	CommentID  pgtype.Int8 `json:"comment_id"`
+	ActorID    pgtype.Int8 `json:"actor_id"`
+	First      bool        `json:"first"`
+	CreatedAt  time.Time   `json:"created_at"`
+}
+
 type Asset struct {
 	ID           int64       `json:"id"`
 	WorkshopID   pgtype.Int8 `json:"workshop_id"`

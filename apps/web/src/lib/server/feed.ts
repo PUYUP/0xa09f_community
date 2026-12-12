@@ -4,6 +4,6 @@ export function feedQuery(url: URL): URLSearchParams {
 	const show = url.searchParams.get('show') ?? '';
 	if (show === 'entry' || show === 'comment') qs.set('show', show);
 	const before = url.searchParams.get('before') ?? '';
-	if (before && !Number.isNaN(Date.parse(before))) qs.set('before', before);
+	if (/^\d{1,18}$/.test(before)) qs.set('before', before); // the last activity shown
 	return qs;
 }
