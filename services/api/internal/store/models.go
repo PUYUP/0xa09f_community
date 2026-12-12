@@ -12,7 +12,7 @@ import (
 
 type Activity struct {
 	ID         int64       `json:"id"`
-	WorkshopID int64       `json:"workshop_id"`
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
 	AssetID    int64       `json:"asset_id"`
 	Type       string      `json:"type"`
 	EntryID    pgtype.Int8 `json:"entry_id"`
@@ -23,23 +23,26 @@ type Activity struct {
 }
 
 type Asset struct {
-	ID           int64       `json:"id"`
-	WorkshopID   pgtype.Int8 `json:"workshop_id"`
-	Kind         string      `json:"kind"`
-	Name         string      `json:"name"`
-	Brand        string      `json:"brand"`
-	Model        string      `json:"model"`
-	Year         pgtype.Int4 `json:"year"`
-	Serial       string      `json:"serial"`
-	Notes        string      `json:"notes"`
-	Status       pgtype.Text `json:"status"`
-	Quantity     pgtype.Int4 `json:"quantity"`
-	CreatedBy    pgtype.Int8 `json:"created_by"`
-	CreatedAt    time.Time   `json:"created_at"`
-	UpdatedAt    time.Time   `json:"updated_at"`
-	OwnerName    string      `json:"owner_name"`
-	OwnerAddress string      `json:"owner_address"`
-	OwnerContact string      `json:"owner_contact"`
+	ID           int64              `json:"id"`
+	WorkshopID   pgtype.Int8        `json:"workshop_id"`
+	Kind         string             `json:"kind"`
+	Name         string             `json:"name"`
+	Brand        string             `json:"brand"`
+	Model        string             `json:"model"`
+	Year         pgtype.Int4        `json:"year"`
+	Serial       string             `json:"serial"`
+	Notes        string             `json:"notes"`
+	Status       pgtype.Text        `json:"status"`
+	Quantity     pgtype.Int4        `json:"quantity"`
+	CreatedBy    pgtype.Int8        `json:"created_by"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+	OwnerName    string             `json:"owner_name"`
+	OwnerAddress string             `json:"owner_address"`
+	OwnerContact string             `json:"owner_contact"`
+	HelpWantedAt pgtype.Timestamptz `json:"help_wanted_at"`
+	HelpNote     string             `json:"help_note"`
+	HelpBy       pgtype.Int8        `json:"help_by"`
 }
 
 type AssetBom struct {

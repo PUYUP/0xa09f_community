@@ -52,7 +52,7 @@ type feedComment struct {
 type feedItem struct {
 	// entry: a logbook entry (first: the item was started with it);
 	// comment: one or more comments on one conversation; item: an item
-	// added without a logbook entry.
+	// added without a logbook entry; help: a repair or project asking for help.
 	Type     string            `json:"type"`
 	Key      string            `json:"key"`
 	At       time.Time         `json:"at"`
@@ -62,6 +62,7 @@ type feedItem struct {
 	Workshop feedWorkshop      `json:"workshop"`
 	Entry    *workshopLogEntry `json:"entry,omitempty"`
 	Comment  *feedComment      `json:"comment,omitempty"`
+	Help     *helpWanted       `json:"help,omitempty"`
 }
 
 type feedResponse struct {
@@ -202,6 +203,9 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 		case "comment":
 			it.Key = "comment-" + strconv.FormatInt(r.CommentID, 10)
 			it.Comment = &feedComment{ID: r.CommentID, EntryID: r.EntryID, IsReply: r.ParentID != 0, Body: r.Body, Photos: photos[r.CommentID], Count: 1}
+		case "help":
+			it.Key = "help-" + strconv.FormatInt(r.ActivityID, 10)
+			it.Help = &helpWanted{Note: r.Body, Since: r.CreatedAt}
 		default:
 			it.Key = "item-" + strconv.FormatInt(r.AssetID, 10)
 		}

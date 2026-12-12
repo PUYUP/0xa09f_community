@@ -489,3 +489,40 @@ WHERE s.short > 0
 GROUP BY a.id, a.name, a.quantity
 HAVING sum(s.short) > greatest(coalesce(a.quantity, 0), 0)
 ORDER BY a.name;
+
+-- ---- help wanted --------------------------------------------------------------------
+
+-- name: SetHelpWanted :exec
+-- Asking (again) keeps the time it was first asked; the note can change.
+UPDATE assets SET help_wanted_at = coalesce(help_wanted_at, now()), help_note = @note, help_by = coalesce(help_by, @by::bigint)
+WHERE id = @id;
+
+-- name: ClearHelpWanted :exec
+UPDATE assets SET help_wanted_at = NULL, help_note = '', help_by = NULL WHERE id = $1;
+
+-- name: ListHelpWanted :many
+-- Repairs and projects asking for help, newest first, in the workshops the
+-- viewer may see (public ones, "a09f members" ones when signed in, their
+-- own). kind: '' or 'device' or 'project'. before: the last one shown.
+SELECT a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, a.help_wanted_at::timestamptz AS help_wanted_at, a.help_note,
+       coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key,
+       w.slug AS workshop_slug, w.name AS workshop_name,
+       coalesce(p.handle, '')::text AS by_handle, coalesce(p.display_name, '')::text AS by_name,
+       (SELECT count(*) FROM comments c WHERE c.asset_id = a.id AND c.entry_id IS NULL AND c.deleted_at IS NULL AND c.hidden_at IS NULL)::int AS answers,
+       coalesce((SELECT max(c.created_at) FROM comments c WHERE c.asset_id = a.id AND c.entry_id IS NULL AND c.deleted_at IS NULL AND c.hidden_at IS NULL), a.help_wanted_at)::timestamptz AS last_answer_at
+FROM assets a
+JOIN workshops w ON w.id = a.workshop_id
+LEFT JOIN profiles p ON p.user_id = a.help_by
+WHERE a.help_wanted_at IS NOT NULL AND a.kind IN ('device', 'project')
+  AND (@kind::text = '' OR a.kind = @kind)
+  AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
+       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer))
+  AND (@before::bigint = 0 OR (a.help_wanted_at, a.id) < (SELECT b.help_wanted_at, b.id FROM assets b WHERE b.id = @before))
+ORDER BY a.help_wanted_at DESC, a.id DESC
+LIMIT @max_rows;
+
+-- name: CountHelpWanted :one
+SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
+WHERE a.help_wanted_at IS NOT NULL AND a.kind IN ('device', 'project')
+  AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
+       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer));

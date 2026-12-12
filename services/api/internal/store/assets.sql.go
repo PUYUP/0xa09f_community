@@ -337,6 +337,15 @@ func (q *Queries) ApplyStockDelta(ctx context.Context, arg ApplyStockDeltaParams
 	return quantity, err
 }
 
+const clearHelpWanted = `-- name: ClearHelpWanted :exec
+UPDATE assets SET help_wanted_at = NULL, help_note = '', help_by = NULL WHERE id = $1
+`
+
+func (q *Queries) ClearHelpWanted(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, clearHelpWanted, id)
+	return err
+}
+
 const clearLogEntryTools = `-- name: ClearLogEntryTools :exec
 DELETE FROM asset_log_tools WHERE entry_id = $1
 `
@@ -407,6 +416,20 @@ SELECT count(*)::int FROM asset_bom WHERE asset_id = $1
 
 func (q *Queries) CountBOM(ctx context.Context, assetID int64) (int32, error) {
 	row := q.db.QueryRow(ctx, countBOM, assetID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countHelpWanted = `-- name: CountHelpWanted :one
+SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
+WHERE a.help_wanted_at IS NOT NULL AND a.kind IN ('device', 'project')
+  AND (w.visibility = 'public' OR ($1::bigint <> 0 AND w.visibility = 'members')
+       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $1))
+`
+
+func (q *Queries) CountHelpWanted(ctx context.Context, viewer int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countHelpWanted, viewer)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -543,7 +566,7 @@ INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, 
                     owner_name, owner_address, owner_contact, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14)
-RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact
+RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, help_wanted_at, help_note, help_by
 `
 
 type CreateAssetParams struct {
@@ -599,6 +622,9 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset
 		&i.OwnerName,
 		&i.OwnerAddress,
 		&i.OwnerContact,
+		&i.HelpWantedAt,
+		&i.HelpNote,
+		&i.HelpBy,
 	)
 	return i, err
 }
@@ -756,7 +782,7 @@ func (q *Queries) DropFromBOM(ctx context.Context, arg DropFromBOMParams) error 
 }
 
 const getAsset = `-- name: GetAsset :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact FROM assets WHERE id = $1
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, help_wanted_at, help_note, help_by FROM assets WHERE id = $1
 `
 
 func (q *Queries) GetAsset(ctx context.Context, id int64) (Asset, error) {
@@ -780,12 +806,15 @@ func (q *Queries) GetAsset(ctx context.Context, id int64) (Asset, error) {
 		&i.OwnerName,
 		&i.OwnerAddress,
 		&i.OwnerContact,
+		&i.HelpWantedAt,
+		&i.HelpNote,
+		&i.HelpBy,
 	)
 	return i, err
 }
 
 const getAssetForUpdate = `-- name: GetAssetForUpdate :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact FROM assets WHERE id = $1 FOR UPDATE
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, help_wanted_at, help_note, help_by FROM assets WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetAssetForUpdate(ctx context.Context, id int64) (Asset, error) {
@@ -809,6 +838,9 @@ func (q *Queries) GetAssetForUpdate(ctx context.Context, id int64) (Asset, error
 		&i.OwnerName,
 		&i.OwnerAddress,
 		&i.OwnerContact,
+		&i.HelpWantedAt,
+		&i.HelpNote,
+		&i.HelpBy,
 	)
 	return i, err
 }
@@ -863,7 +895,7 @@ func (q *Queries) GetWorkshopDevice(ctx context.Context, arg GetWorkshopDevicePa
 }
 
 const getWorkshopPartForUpdate = `-- name: GetWorkshopPartForUpdate :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact FROM assets WHERE id = $1 AND workshop_id = $2 AND kind = 'part' FOR UPDATE
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, help_wanted_at, help_note, help_by FROM assets WHERE id = $1 AND workshop_id = $2 AND kind = 'part' FOR UPDATE
 `
 
 type GetWorkshopPartForUpdateParams struct {
@@ -893,6 +925,9 @@ func (q *Queries) GetWorkshopPartForUpdate(ctx context.Context, arg GetWorkshopP
 		&i.OwnerName,
 		&i.OwnerAddress,
 		&i.OwnerContact,
+		&i.HelpWantedAt,
+		&i.HelpNote,
+		&i.HelpBy,
 	)
 	return i, err
 }
@@ -1268,6 +1303,90 @@ func (q *Queries) ListBOM(ctx context.Context, assetID int64) ([]ListBOMRow, err
 			&i.Note,
 			&i.Used,
 			&i.Stock,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHelpWanted = `-- name: ListHelpWanted :many
+SELECT a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, a.help_wanted_at::timestamptz AS help_wanted_at, a.help_note,
+       coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key,
+       w.slug AS workshop_slug, w.name AS workshop_name,
+       coalesce(p.handle, '')::text AS by_handle, coalesce(p.display_name, '')::text AS by_name,
+       (SELECT count(*) FROM comments c WHERE c.asset_id = a.id AND c.entry_id IS NULL AND c.deleted_at IS NULL AND c.hidden_at IS NULL)::int AS answers,
+       coalesce((SELECT max(c.created_at) FROM comments c WHERE c.asset_id = a.id AND c.entry_id IS NULL AND c.deleted_at IS NULL AND c.hidden_at IS NULL), a.help_wanted_at)::timestamptz AS last_answer_at
+FROM assets a
+JOIN workshops w ON w.id = a.workshop_id
+LEFT JOIN profiles p ON p.user_id = a.help_by
+WHERE a.help_wanted_at IS NOT NULL AND a.kind IN ('device', 'project')
+  AND ($1::text = '' OR a.kind = $1)
+  AND (w.visibility = 'public' OR ($2::bigint <> 0 AND w.visibility = 'members')
+       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2))
+  AND ($3::bigint = 0 OR (a.help_wanted_at, a.id) < (SELECT b.help_wanted_at, b.id FROM assets b WHERE b.id = $3))
+ORDER BY a.help_wanted_at DESC, a.id DESC
+LIMIT $4
+`
+
+type ListHelpWantedParams struct {
+	Kind    string `json:"kind"`
+	Viewer  int64  `json:"viewer"`
+	Before  int64  `json:"before"`
+	MaxRows int32  `json:"max_rows"`
+}
+
+type ListHelpWantedRow struct {
+	ID            int64     `json:"id"`
+	Kind          string    `json:"kind"`
+	Name          string    `json:"name"`
+	Status        string    `json:"status"`
+	HelpWantedAt  time.Time `json:"help_wanted_at"`
+	HelpNote      string    `json:"help_note"`
+	CoverThumbKey string    `json:"cover_thumb_key"`
+	WorkshopSlug  string    `json:"workshop_slug"`
+	WorkshopName  string    `json:"workshop_name"`
+	ByHandle      string    `json:"by_handle"`
+	ByName        string    `json:"by_name"`
+	Answers       int32     `json:"answers"`
+	LastAnswerAt  time.Time `json:"last_answer_at"`
+}
+
+// Repairs and projects asking for help, newest first, in the workshops the
+// viewer may see (public ones, "a09f members" ones when signed in, their
+// own). kind: ” or 'device' or 'project'. before: the last one shown.
+func (q *Queries) ListHelpWanted(ctx context.Context, arg ListHelpWantedParams) ([]ListHelpWantedRow, error) {
+	rows, err := q.db.Query(ctx, listHelpWanted,
+		arg.Kind,
+		arg.Viewer,
+		arg.Before,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListHelpWantedRow{}
+	for rows.Next() {
+		var i ListHelpWantedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Name,
+			&i.Status,
+			&i.HelpWantedAt,
+			&i.HelpNote,
+			&i.CoverThumbKey,
+			&i.WorkshopSlug,
+			&i.WorkshopName,
+			&i.ByHandle,
+			&i.ByName,
+			&i.Answers,
+			&i.LastAnswerAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1754,7 +1873,7 @@ func (q *Queries) ListToolUsesPage(ctx context.Context, arg ListToolUsesPagePara
 }
 
 const listWorkshopAssets = `-- name: ListWorkshopAssets :many
-SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact,
+SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.help_wanted_at, a.help_note, a.help_by,
        coalesce((SELECT p.thumb_key FROM asset_photos p WHERE p.asset_id = a.id ORDER BY p.position, p.id LIMIT 1), '')::text AS cover_thumb_key,
        (SELECT count(*) FROM asset_photos p WHERE p.asset_id = a.id)::int AS photo_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
@@ -1794,28 +1913,31 @@ type ListWorkshopAssetsParams struct {
 }
 
 type ListWorkshopAssetsRow struct {
-	ID                    int64       `json:"id"`
-	WorkshopID            pgtype.Int8 `json:"workshop_id"`
-	Kind                  string      `json:"kind"`
-	Name                  string      `json:"name"`
-	Brand                 string      `json:"brand"`
-	Model                 string      `json:"model"`
-	Year                  pgtype.Int4 `json:"year"`
-	Serial                string      `json:"serial"`
-	Notes                 string      `json:"notes"`
-	Status                pgtype.Text `json:"status"`
-	Quantity              pgtype.Int4 `json:"quantity"`
-	CreatedBy             pgtype.Int8 `json:"created_by"`
-	CreatedAt             time.Time   `json:"created_at"`
-	UpdatedAt             time.Time   `json:"updated_at"`
-	OwnerName             string      `json:"owner_name"`
-	OwnerAddress          string      `json:"owner_address"`
-	OwnerContact          string      `json:"owner_contact"`
-	CoverThumbKey         string      `json:"cover_thumb_key"`
-	PhotoCount            int32       `json:"photo_count"`
-	UnitCount             int32       `json:"unit_count"`
-	UnitsNeedingAttention int32       `json:"units_needing_attention"`
-	TotalRows             int32       `json:"total_rows"`
+	ID                    int64              `json:"id"`
+	WorkshopID            pgtype.Int8        `json:"workshop_id"`
+	Kind                  string             `json:"kind"`
+	Name                  string             `json:"name"`
+	Brand                 string             `json:"brand"`
+	Model                 string             `json:"model"`
+	Year                  pgtype.Int4        `json:"year"`
+	Serial                string             `json:"serial"`
+	Notes                 string             `json:"notes"`
+	Status                pgtype.Text        `json:"status"`
+	Quantity              pgtype.Int4        `json:"quantity"`
+	CreatedBy             pgtype.Int8        `json:"created_by"`
+	CreatedAt             time.Time          `json:"created_at"`
+	UpdatedAt             time.Time          `json:"updated_at"`
+	OwnerName             string             `json:"owner_name"`
+	OwnerAddress          string             `json:"owner_address"`
+	OwnerContact          string             `json:"owner_contact"`
+	HelpWantedAt          pgtype.Timestamptz `json:"help_wanted_at"`
+	HelpNote              string             `json:"help_note"`
+	HelpBy                pgtype.Int8        `json:"help_by"`
+	CoverThumbKey         string             `json:"cover_thumb_key"`
+	PhotoCount            int32              `json:"photo_count"`
+	UnitCount             int32              `json:"unit_count"`
+	UnitsNeedingAttention int32              `json:"units_needing_attention"`
+	TotalRows             int32              `json:"total_rows"`
 }
 
 // One page of a workshop's inventory. kind ” means every kind the viewer
@@ -1861,6 +1983,9 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 			&i.OwnerName,
 			&i.OwnerAddress,
 			&i.OwnerContact,
+			&i.HelpWantedAt,
+			&i.HelpNote,
+			&i.HelpBy,
 			&i.CoverThumbKey,
 			&i.PhotoCount,
 			&i.UnitCount,
@@ -2175,6 +2300,25 @@ func (q *Queries) SetBOMQuantity(ctx context.Context, arg SetBOMQuantityParams) 
 	return result.RowsAffected(), nil
 }
 
+const setHelpWanted = `-- name: SetHelpWanted :exec
+
+UPDATE assets SET help_wanted_at = coalesce(help_wanted_at, now()), help_note = $1, help_by = coalesce(help_by, $2::bigint)
+WHERE id = $3
+`
+
+type SetHelpWantedParams struct {
+	Note string `json:"note"`
+	By   int64  `json:"by"`
+	ID   int64  `json:"id"`
+}
+
+// ---- help wanted --------------------------------------------------------------------
+// Asking (again) keeps the time it was first asked; the note can change.
+func (q *Queries) SetHelpWanted(ctx context.Context, arg SetHelpWantedParams) error {
+	_, err := q.db.Exec(ctx, setHelpWanted, arg.Note, arg.By, arg.ID)
+	return err
+}
+
 const setLogEntryStatus = `-- name: SetLogEntryStatus :exec
 UPDATE asset_log_entries SET status = $1, updated_at = now() WHERE id = $2 AND asset_id = $3
 `
@@ -2316,7 +2460,7 @@ SET name = $1, brand = $2, model = $3, year = $4, serial = $5,
     notes = $6, status = $7,
     owner_name = $8, owner_address = $9, owner_contact = $10, updated_at = now()
 WHERE id = $11
-RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact
+RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, help_wanted_at, help_note, help_by
 `
 
 type UpdateAssetParams struct {
@@ -2367,6 +2511,9 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Asset
 		&i.OwnerName,
 		&i.OwnerAddress,
 		&i.OwnerContact,
+		&i.HelpWantedAt,
+		&i.HelpNote,
+		&i.HelpBy,
 	)
 	return i, err
 }

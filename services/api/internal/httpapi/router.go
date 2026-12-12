@@ -61,6 +61,7 @@ func (s *Server) Router() *gin.Engine {
 	v1.GET("/workshops/:slug/log", s.listWorkshopLog)
 	v1.GET("/workshops/:slug/feed", s.listWorkshopFeed)
 	v1.GET("/feed", s.listGlobalFeed)
+	v1.GET("/help", s.listHelpWanted)
 	v1.GET("/workshops/:slug/logbook", s.listWorkshopLogbook)
 	v1.GET("/assets/:id/log", s.listAssetLog)
 	// Comments: an entry with its thread, or a thread (?entry=, 0: the item's discussion).
@@ -81,6 +82,8 @@ func (s *Server) Router() *gin.Engine {
 	authed.POST("/assets/:id/comments/photos/upload", s.presignCommentPhoto)
 	authed.POST("/assets/:id/log/:entry_id/like", s.likeEntry)
 	authed.PUT("/assets/:id/mute", s.muteThread)
+	authed.PUT("/assets/:id/help", s.setHelpWanted)
+	authed.DELETE("/assets/:id/help", s.clearHelpWanted)
 	authed.DELETE("/assets/:id/mute", s.muteThread)
 	authed.DELETE("/assets/:id/log/:entry_id/like", s.likeEntry)
 	authed.PATCH("/comments/:cid", s.editComment)

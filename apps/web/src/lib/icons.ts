@@ -98,3 +98,4 @@ export { default as Heart } from '@lucide/svelte/icons/heart';
 export { default as Send } from '@lucide/svelte/icons/send';
 export { default as Pin } from '@lucide/svelte/icons/pin';
 export { default as Flag } from '@lucide/svelte/icons/flag';
+export { default as HelpWanted } from '@lucide/svelte/icons/life-buoy';

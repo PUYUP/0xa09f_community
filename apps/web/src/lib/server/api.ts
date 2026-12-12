@@ -346,6 +346,8 @@ export type Asset = {
 	can_delete: boolean;
 	/** repairs and projects: comments in their discussion */
 	discussion?: number;
+	/** repairs and projects asking for help: what they are stuck on */
+	help?: HelpWanted;
 };
 
 export type AssetList = {
@@ -388,9 +390,25 @@ export type Thread = { comments: Comment[]; total: number; can_comment: boolean;
 
 export type TopComment = { id: number; author?: CommentAuthor; body: string; created_at: string; helped?: boolean; pinned?: boolean };
 
+export type HelpWanted = { note: string; since: string; by?: string };
+
+/** A repair or project on the Needs help list. */
+export type HelpItem = {
+	id: number;
+	kind: string;
+	name: string;
+	status?: string;
+	cover_thumb_url: string | null;
+	workshop: { slug: string; name: string; logo_url: string | null };
+	help: HelpWanted;
+	answers: number;
+	last_answer_at?: string;
+};
+export type HelpPage = { items: HelpItem[]; has_more: boolean; total: number };
+
 /** One row of a Feed (a workshop's, or everyone's on /explore). */
 export type FeedItem = {
-	type: 'entry' | 'comment' | 'item';
+	type: 'entry' | 'comment' | 'item' | 'help';
 	key: string;
 	at: string;
 	actor?: { handle: string; name: string };
@@ -408,5 +426,6 @@ export type FeedItem = {
 		others?: string[];
 		more_people?: number;
 	};
+	help?: HelpWanted;
 };
 export type FeedPage = { items: FeedItem[]; has_more: boolean; before?: string };

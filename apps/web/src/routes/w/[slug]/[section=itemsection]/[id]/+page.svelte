@@ -1,4 +1,5 @@
 <script lang="ts">
+	import HelpWantedBox from '#lib/components/help-wanted.svelte';
 	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -361,6 +362,11 @@
 				<div class="h-full rounded-full {step === STEPS.length - 1 ? 'bg-green-600' : 'bg-primary'}" style:width={`${progress}%`}></div>
 			</div>
 		</div>
+	{/if}
+
+	<!-- Repairs and projects: stuck? ask everyone (the Needs help list, the Feed). -->
+	{#if a.kind === 'device' || a.kind === 'project'}
+		<HelpWantedBox help={a.help} canEdit={a.can_edit} kind={a.kind} discussionHref={`${self}?tab=discussion`} {form} />
 	{/if}
 
 	{#if form?.error}<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>{/if}

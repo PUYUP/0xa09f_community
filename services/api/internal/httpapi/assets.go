@@ -314,6 +314,8 @@ type assetResponse struct {
 	CanDelete bool         `json:"can_delete"`
 	// Repairs and projects: comments in its discussion (visible ones).
 	Discussion *int32 `json:"discussion,omitempty"`
+	// Repairs and projects asking for help: what they are stuck on.
+	Help *helpWanted `json:"help,omitempty"`
 }
 
 type assetWorkshop struct {
@@ -335,6 +337,9 @@ func (s *Server) toAssetResponse(a store.Asset) assetResponse {
 	}
 	if a.Quantity.Valid {
 		r.Quantity = &a.Quantity.Int32
+	}
+	if a.HelpWantedAt.Valid && hasStatus(a.Kind) {
+		r.Help = &helpWanted{Note: a.HelpNote, Since: a.HelpWantedAt.Time}
 	}
 	return r
 }
@@ -516,6 +521,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 			ID: r.ID, WorkshopID: r.WorkshopID, Kind: r.Kind, Name: r.Name, Brand: r.Brand, Model: r.Model,
 			Year: r.Year, Serial: r.Serial, Notes: r.Notes, Status: r.Status, Quantity: r.Quantity,
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			HelpWantedAt: r.HelpWantedAt, HelpNote: r.HelpNote,
 		})
 		resp.PhotoCount = r.PhotoCount
 		if r.Kind == "tool" {
@@ -658,6 +664,11 @@ func (s *Server) getAsset(c *gin.Context) {
 			return
 		}
 		resp.Discussion = &n
+	}
+	if resp.Help != nil && ac.a.HelpBy.Valid {
+		if p, err := s.q.GetProfile(ctx, ac.a.HelpBy.Int64); err == nil {
+			resp.Help.By = byLabel(p.DisplayName, p.Handle)
+		}
 	}
 	if hasBOM(ac.a.Kind) && ac.role.Valid() { // the BOM lists parts: members only
 		lines, err := s.bom(c, ac.a.ID)

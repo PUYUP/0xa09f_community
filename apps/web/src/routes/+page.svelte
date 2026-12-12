@@ -6,6 +6,7 @@
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import FeedTimeline from '#lib/components/feed-timeline.svelte';
+	import HelpCard from '#lib/components/help-card.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -33,6 +34,21 @@
 	]}
 />
 
+<!-- Stuck repairs and projects first: the quickest way to take part. -->
+{#snippet needsHelp()}
+	{#if data.help.items.length}
+		<section class="mt-8 space-y-3 border-t pt-6" aria-labelledby="needs-help-title">
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<h2 id="needs-help-title" class="flex items-center gap-2 text-xl font-semibold sm:text-2xl"><Icon.HelpWanted class="size-6 text-amber-600" aria-hidden="true" />Needs help</h2>
+				<a href="/help" class="text-base font-medium">See all {data.help.total}</a>
+			</div>
+			<ul class="grid gap-3 lg:grid-cols-3">
+				{#each data.help.items as it (it.id)}<li><HelpCard item={it} /></li>{/each}
+			</ul>
+		</section>
+	{/if}
+{/snippet}
+
 {#snippet nothing()}
 	<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
 		<Icon.Feed class="mx-auto size-10" aria-hidden="true" />
@@ -46,8 +62,11 @@
 		<div class="flex flex-wrap gap-3">
 			<Button href="/workshops" size="lg"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Your workshops</Button>
 			<Button href="/workshops/discover" size="lg" variant="outline"><Icon.Discover data-icon="inline-start" class="size-5" aria-hidden="true" /> Discover workshops</Button>
+			<Button href="/help" size="lg" variant="outline"><Icon.HelpWanted data-icon="inline-start" class="size-5" aria-hidden="true" /> Needs help{#if data.help.total}{' '}({data.help.total}){/if}</Button>
 		</div>
 	</section>
+
+	{@render needsHelp()}
 
 	<!-- What happens across a09f: your workshops and the open ones, newest first. -->
 	<section class="mt-8 border-t pt-6" aria-labelledby="feed-title">
@@ -69,6 +88,8 @@
 			<Button href="/login" size="lg" variant="outline"><Icon.LogIn data-icon="inline-start" class="size-5" aria-hidden="true" /> I already have an account</Button>
 		</div>
 	</section>
+
+	{@render needsHelp()}
 
 	<!-- Visitors see the community at work: what happens in the open workshops. -->
 	<section class="border-t py-10" aria-labelledby="feed-title">

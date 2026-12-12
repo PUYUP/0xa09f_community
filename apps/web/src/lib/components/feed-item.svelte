@@ -33,6 +33,7 @@
 		return n === 1 ? ` and ${c.others[0]}` : ` and ${n} others`;
 	});
 	const verb = $derived.by(() => {
+		if (it.type === 'help') return 'asked for help with';
 		if (it.type === 'item') return `added ${kind.label === 'Tool' ? 'a tool' : `a ${job}`}`;
 		if (it.type === 'comment') {
 			if (c?.entry_id) return c.is_reply && !others ? 'replied on a logbook entry of' : 'commented on a logbook entry of';
@@ -73,6 +74,14 @@
 
 		{#if it.type === 'entry' && it.entry}
 			<LogEntryCard entry={it.entry} slug={it.workshop.slug} />
+		{:else if it.type === 'help' && it.help}
+			<div class="space-y-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 sm:p-4">
+				<a href={href} class="flex items-center gap-2 text-sm font-medium text-amber-900 no-underline hover:underline dark:text-amber-200">
+					<Icon.HelpWanted class="size-4" aria-hidden="true" />Help wanted · {it.asset.name}
+				</a>
+				<p class="line-clamp-6 text-base whitespace-pre-line break-words">{it.help.note}</p>
+				<a href={`${href}?tab=discussion`} class="inline-flex items-center gap-1.5 text-sm font-medium"><Icon.Comment class="size-4" aria-hidden="true" />Help in the discussion</a>
+			</div>
 		{:else if it.type === 'comment' && c}
 			<div class="space-y-2 rounded-lg border p-3 sm:p-4">
 				<a href={conversation} class="text-muted-foreground flex items-center gap-2 text-sm no-underline hover:underline">

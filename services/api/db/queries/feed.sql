@@ -3,13 +3,14 @@
 -- name: ListFeed :many
 -- One timeline of a workshop (workshop_id), or of every workshop the viewer
 -- may see (workshop_id 0: public ones, "a09f members" ones when signed in,
--- and their own). kind: '' (all), 'entry' (with items added) or 'comment'.
+-- and their own). kind: '' (all), 'entry' (with items added) or 'comment'
+-- (with help wanted).
 -- before: the last activity shown (0: from the newest). Removed or hidden
 -- comments are left out.
 SELECT act.id AS activity_id, act.type, act.created_at, act.asset_id, act.first,
        coalesce(act.entry_id, 0)::bigint AS entry_id, coalesce(act.comment_id, 0)::bigint AS comment_id,
        coalesce(act.actor_id, 0)::bigint AS actor_id,
-       coalesce(CASE act.type WHEN 'entry' THEN e.body WHEN 'comment' THEN c.body END, '')::text AS body,
+       coalesce(CASE act.type WHEN 'entry' THEN e.body WHEN 'comment' THEN c.body WHEN 'help' THEN a.help_note END, '')::text AS body,
        coalesce(CASE WHEN act.type = 'entry' THEN e.status END, '')::text AS status,
        coalesce(c.parent_id, 0)::bigint AS parent_id,
        a.kind AS asset_kind, a.name AS asset_name, coalesce(a.status, '')::text AS asset_status,
@@ -27,7 +28,7 @@ WHERE (CASE WHEN @workshop_id::bigint = 0
                  OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer)
             ELSE act.workshop_id = @workshop_id END)
   AND (act.type <> 'comment' OR (c.deleted_at IS NULL AND c.hidden_at IS NULL))
-  AND (@kind::text = '' OR act.type = @kind OR (@kind = 'entry' AND act.type = 'item'))
+  AND (@kind::text = '' OR act.type = @kind OR (@kind = 'entry' AND act.type = 'item') OR (@kind = 'comment' AND act.type = 'help'))
   AND (@before::bigint = 0 OR (act.created_at, act.id) < (SELECT b.created_at, b.id FROM activities b WHERE b.id = @before))
 ORDER BY act.created_at DESC, act.id DESC
 LIMIT @max_rows;

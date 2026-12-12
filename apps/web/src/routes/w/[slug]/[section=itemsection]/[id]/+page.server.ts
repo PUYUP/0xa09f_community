@@ -69,6 +69,19 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 export const actions: Actions = {
 	// Comments (the Discussion tab) and ❤ on its logbook entries.
 	...commentActions,
+	// Help wanted: ask (or change what is asked), and solved.
+	askHelp: async ({ request, locals, params, cookies }) => {
+		const note = String((await request.formData()).get('note') ?? '').trim();
+		if (!note) return fail(400, { helpError: 'Say what you are stuck on, so people know how to help.', helpNote: note });
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/help`, { method: 'PUT', body: { note } }));
+		if (!r.ok) return fail(r.status, { helpError: r.message, helpNote: note });
+		flash(cookies, 'Asked for help. It is on the Needs help list now.');
+	},
+	solveHelp: async ({ locals, params, cookies }) => {
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/help`, { method: 'DELETE' }));
+		if (!r.ok) return fail(r.status, { error: r.message });
+		flash(cookies, 'Marked as solved. Well done!');
+	},
 	// Parts: "Add" or "Use" a number of them, with an optional reason.
 	stock: async ({ request, locals, params }) => {
 		const data = await request.formData();

@@ -7,7 +7,7 @@ import type { RequestHandler } from './$types';
 // "<kind>-<n>.xml" with up to 40,000 public workshops, profiles or items.
 type SitemapPage = { path: string; updated_at: string };
 
-const STATIC = ['/', '/workshops/discover', '/terms'];
+const STATIC = ['/', '/workshops/discover', '/help', '/terms'];
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export const GET: RequestHandler = async ({ url, locals, params }) => {
