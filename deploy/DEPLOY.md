@@ -37,17 +37,24 @@ Hostnames:
 1. **Resend**: Domains → Add `a09f.com` → add the DNS records it shows
    (in Cloudflare DNS, "DNS only") → wait for *Verified*. API Keys → create a
    *Sending access* key for that domain. That key is `EMAIL_HOST_PASSWORD`.
-2. **R2**: create a bucket **`a09f-media`** for production (keep the
-   development bucket separate).
-   - Settings → Custom domains → `media.a09f.com`.
+2. **R2**: production uses the bucket that already exists, **`a09f-media`**,
+   on `media.a09f.com`. It has been the development bucket until now, so
+   before launch:
+   - point development elsewhere first (the local SeaweedFS in
+     `deploy/compose.yml`, or a bucket of its own such as `a09f-media-dev`),
+     because the smoke tests create workshops, photos and logos;
+   - empty the bucket of what development left (R2 → bucket → select all →
+     Delete), together with a fresh production database;
+   - check Settings → Custom domains still shows `media.a09f.com`.
    - Settings → CORS policy:
      ```json
      [{ "AllowedOrigins": ["https://a09f.com"], "AllowedMethods": ["PUT"], "AllowedHeaders": ["*"], "MaxAgeSeconds": 3600 }]
      ```
    - Settings → Object lifecycle rules → delete objects with prefix `tmp/`
      after 1 day.
-   - R2 → Manage API tokens → *Object Read & Write*, this bucket only → the
-     access key and secret are `S3_ACCESS_KEY` / `S3_SECRET_KEY`. The endpoint
+   - R2 → Manage API tokens → a **new** token for production, *Object Read &
+     Write*, this bucket only → `S3_ACCESS_KEY` / `S3_SECRET_KEY` (not the
+     development token; revoke that one once development has moved). The endpoint
      `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` is `S3_ENDPOINT`.
    - Optional, for off-site backups: a second, private bucket
      `a09f-backups` with its own token (`BACKUP_S3_*`).
