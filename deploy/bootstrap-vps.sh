@@ -6,7 +6,7 @@
 # - installs Docker Engine + the compose plugin (Docker's own apt repository)
 # - firewall: only SSH in (ufw); the site is reached through Cloudflare Tunnel
 # - automatic security updates (unattended-upgrades)
-# - a 2 GB swap file when the machine has less than 4 GB of RAM (image builds)
+# - a 2 GB swap file when the machine has less than 4 GB of RAM and no swap yet
 # - a daily database backup at 03:30 server time (deploy/backup.sh)
 # Safe to run again.
 set -euo pipefail
@@ -45,7 +45,8 @@ dpkg-reconfigure -f noninteractive unattended-upgrades
 
 echo "== swap"
 mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
-if [ "$mem_kb" -lt 4000000 ] && ! swapon --show | grep -q /swapfile; then
+# Only when the machine has no swap at all (Ubuntu images often come with /swap.img).
+if [ "$mem_kb" -lt 4000000 ] && [ -z "$(swapon --show --noheadings)" ]; then
 	fallocate -l 2G /swapfile
 	chmod 600 /swapfile
 	mkswap /swapfile
