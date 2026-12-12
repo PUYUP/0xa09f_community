@@ -5,6 +5,7 @@
   asset_id). Posts to `action`; the server adds the entry to the item.
 -->
 <script lang="ts">
+	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -44,10 +45,6 @@
 	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
 	const statuses = $derived(statusesFor(a.kind)); // devices: repair, projects: build
 	const rowButton = 'h-10 w-32 shrink-0 justify-center px-2 text-sm sm:w-36 sm:px-3 sm:text-base'; // the buttons at the end of each row
-	function grow(el: HTMLTextAreaElement) {
-		el.style.height = 'auto';
-		el.style.height = `${el.scrollHeight}px`;
-	}
 	const textareaClass =
 		'border-input focus-visible:ring-ring/50 bg-background w-full resize-none overflow-hidden rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none';
 </script>

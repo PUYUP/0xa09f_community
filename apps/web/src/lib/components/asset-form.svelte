@@ -5,6 +5,7 @@
   API ignores the ones that do not apply.
 -->
 <script lang="ts">
+	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
 	import { onMount, tick, untrack } from 'svelte';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -75,10 +76,6 @@
 		removing = null;
 	}
 
-	function grow(el: HTMLTextAreaElement) {
-		el.style.height = 'auto';
-		el.style.height = `${el.scrollHeight}px`;
-	}
 	$effect.pre(() => {
 		kind = asset?.kind ?? ((values?.kind as AssetKind) || initialKind);
 	});

@@ -6,6 +6,7 @@
   JavaScript.
 -->
 <script lang="ts">
+	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -106,10 +107,6 @@
 		new Date(iso).toLocaleString('en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 	const edited = (e: LogEntry) => new Date(e.updated_at).getTime() - new Date(e.created_at).getTime() > 60_000;
 
-	function grow(el: HTMLTextAreaElement) {
-		el.style.height = 'auto';
-		el.style.height = `${el.scrollHeight}px`;
-	}
 	const textareaClass =
 		'border-input focus-visible:ring-ring/50 bg-background w-full resize-none overflow-hidden rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none';
 

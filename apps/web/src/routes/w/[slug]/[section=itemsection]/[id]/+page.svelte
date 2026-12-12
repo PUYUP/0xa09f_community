@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import Seo from '#lib/components/seo.svelte';
@@ -48,10 +49,6 @@
 	// Stock form: the amount between the - and + buttons, and a reason box that
 	// grows with what is typed. After a change, back to 1 and an empty reason.
 	let amount = $state(1);
-	function grow(t: HTMLTextAreaElement) {
-		t.style.height = 'auto';
-		t.style.height = `${t.scrollHeight + 2}px`;
-	}
 	// "Used for", when using parts: from ?for= (opened from a job's parts or the shopping list), else none.
 	type UsedFor = { id: number; name: string; status: string; kind?: string };
 	let usedFor = $derived<UsedFor | null>(data.usedFor); // writable: the picker changes it

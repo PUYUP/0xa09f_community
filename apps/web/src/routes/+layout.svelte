@@ -13,6 +13,7 @@
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import BusyIndicator from '#lib/components/busy-indicator.svelte';
 	import { keepQueryOnSubmit } from '#lib/client/keep-query.js';
+	import { autogrowTextareas } from '#lib/client/autogrow.js';
 	import { isTheme, type Theme } from '#lib/theme.js';
 	import type { LayoutProps } from './$types';
 
@@ -67,7 +68,8 @@
 	let lastShown = '';
 	onMount(() => {
 		mounted = true;
-		return keepQueryOnSubmit(); // after a form: same tab, same filters
+		const stops = [keepQueryOnSubmit(), autogrowTextareas()]; // same tab after a form; textareas grow
+		return () => stops.forEach((stop) => stop());
 	});
 	let logoutForm: HTMLFormElement | undefined = $state();
 	$effect(() => {

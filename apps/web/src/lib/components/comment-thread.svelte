@@ -132,7 +132,7 @@
 			required
 			value={text}
 			placeholder={parent ? 'Write a reply…' : placeholder}
-			class="border-input focus-visible:ring-ring/50 bg-background w-full resize-y rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none"
+			class="border-input focus-visible:ring-ring/50 bg-background w-full resize-none rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none"
 		></textarea>
 		{#if errorFor(parent)}<p class="text-destructive text-sm">{errorFor(parent)}</p>{/if}
 		<div class="flex flex-wrap items-center gap-2">
@@ -197,7 +197,7 @@
 				<form method="POST" action={`${action}?/editComment`} use:enhance={keepOpen} class="mt-2 space-y-2">
 					<input type="hidden" name="comment_id" value={c.id} />
 					<label for={`edit-${c.id}`} class="sr-only">Edit your comment</label>
-					<textarea id={`edit-${c.id}`} name="body" rows="3" maxlength="5000" required value={c.body} class="border-input bg-background w-full resize-y rounded-md border px-3 py-2.5 text-base"></textarea>
+					<textarea id={`edit-${c.id}`} name="body" rows="3" maxlength="5000" required value={c.body} class="border-input bg-background w-full resize-none rounded-md border px-3 py-2.5 text-base"></textarea>
 					{#if errorFor(c.id)}<p class="text-destructive text-sm">{errorFor(c.id)}</p>{/if}
 					<div class="flex gap-2">
 						<Button type="submit" class="h-10 text-base"><Icon.Save data-icon="inline-start" class="size-4" aria-hidden="true" /> Save</Button>
