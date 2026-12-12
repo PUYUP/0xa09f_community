@@ -11,6 +11,7 @@
 	import logo from '#lib/assets/logo.svg';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
+	import BusyIndicator from '#lib/components/busy-indicator.svelte';
 	import { isTheme, type Theme } from '#lib/theme.js';
 	import type { LayoutProps } from './$types';
 
@@ -74,6 +75,8 @@
 </script>
 
 <!-- Big, centred, below the header and slow: people should not miss that something worked. -->
+<!-- Every submit and page load shows that something is happening. -->
+<BusyIndicator />
 <Toaster
 	{theme}
 	position="top-center"

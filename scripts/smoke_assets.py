@@ -651,7 +651,7 @@ check("web: a viewer is sent away from the add page", st == 303 and loc.endswith
 st, loc, _ = vb.get(f"{REP}/{wdev['id']}/edit")
 check("web: ...and from the edit page", st == 303, (st, loc))
 st, loc, _ = mb.post(f"{INV}/new?/save", kind="tool", name="Weller WECP-20", brand="Weller", year="", serial="", notes="", status="", quantity="")
-check("web: a member adds a tool from the form (no JavaScript)", st == 303 and loc.endswith("/edit"), (st, loc))
+check("web: a member adds a tool from the form (no JavaScript), landing on its page", st == 303 and re.search(r"/inventory/\d+$", loc) is not None, (st, loc))
 st, loc, _ = mb.post(f"{INV}/new?/save", kind="tool", name="Hameg HM203", brand="Hameg", year="", notes="",
                      unit_label=["Bench", ""], unit_serial=["A1", "A2"], unit_condition=["working", "needs_calibration"], unit_note=["", "Drifts"])
 st, _, html = mb.get(loc.removesuffix("/edit"))
