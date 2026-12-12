@@ -6,27 +6,27 @@ for each release after that. Read `SECURITY.md` alongside it.
 ## What runs where
 
 ```
-Browser ──► example.com          SvelteKit on Cloudflare Workers (SSR)
+Browser ──► a09f.com          SvelteKit on Cloudflare Workers (SSR)
                │  HTTPS, X-A09f-Internal header
                ▼
-            Cloudflare Tunnel ──► auth.example.com  → auth (Django, gunicorn)
-            (outbound from VPS)   api.example.com   → api  (Go)
+            Cloudflare Tunnel ──► auth.a09f.com  → auth (Django, gunicorn)
+            (outbound from VPS)   api.a09f.com   → api  (Go)
                                                       │
 VPS (Docker Compose, no open ports except SSH)        ▼
             postgres · auth · api · cloudflared    Postgres 17 (volume)
 
-media.example.com ──► Cloudflare R2 bucket (photos, logos, documents)
+media.a09f.com ──► Cloudflare R2 bucket (photos, logos, documents)
 Email ──► Resend (SMTP) — login codes, notifications
 ```
 
-Hostnames used below (replace `example.com` with your domain):
+Hostnames:
 
 | Hostname | Points to | Set up in |
 |---|---|---|
-| `example.com` | the web Worker | Workers → Settings → Domains & Routes |
-| `auth.example.com` | `http://auth:8000` | Zero Trust → Tunnels → Public hostnames |
-| `api.example.com` | `http://api:8080` | Zero Trust → Tunnels → Public hostnames |
-| `media.example.com` | R2 bucket `a09f-media` | R2 → bucket → Settings → Custom domains |
+| `a09f.com` | the web Worker | Workers → Settings → Domains & Routes |
+| `auth.a09f.com` | `http://auth:8000` | Zero Trust → Tunnels → Public hostnames |
+| `api.a09f.com` | `http://api:8080` | Zero Trust → Tunnels → Public hostnames |
+| `media.a09f.com` | R2 bucket `a09f-media` | R2 → bucket → Settings → Custom domains |
 
 ---
 
@@ -34,15 +34,15 @@ Hostnames used below (replace `example.com` with your domain):
 
 ### 1. Accounts and services
 
-1. **Resend**: Domains → Add `example.com` → add the DNS records it shows
+1. **Resend**: Domains → Add `a09f.com` → add the DNS records it shows
    (in Cloudflare DNS, "DNS only") → wait for *Verified*. API Keys → create a
    *Sending access* key for that domain. That key is `EMAIL_HOST_PASSWORD`.
 2. **R2**: create a bucket **`a09f-media`** for production (keep the
    development bucket separate).
-   - Settings → Custom domains → `media.example.com`.
+   - Settings → Custom domains → `media.a09f.com`.
    - Settings → CORS policy:
      ```json
-     [{ "AllowedOrigins": ["https://example.com"], "AllowedMethods": ["PUT"], "AllowedHeaders": ["*"], "MaxAgeSeconds": 3600 }]
+     [{ "AllowedOrigins": ["https://a09f.com"], "AllowedMethods": ["PUT"], "AllowedHeaders": ["*"], "MaxAgeSeconds": 3600 }]
      ```
    - Settings → Object lifecycle rules → delete objects with prefix `tmp/`
      after 1 day.
@@ -54,11 +54,11 @@ Hostnames used below (replace `example.com` with your domain):
 3. **Cloudflare Tunnel**: Zero Trust → Networks → Tunnels → Create a tunnel →
    *Cloudflared* → name it `a09f` → copy the token (`CLOUDFLARE_TUNNEL_TOKEN`).
    Skip the install step (the container runs it). Add two public hostnames:
-   `auth.example.com` → HTTP `auth:8000`, `api.example.com` → HTTP `api:8080`.
+   `auth.a09f.com` → HTTP `auth:8000`, `api.a09f.com` → HTTP `api:8080`.
 4. **Cloudflare Access** in front of the Django admin: `SECURITY.md` §2.
 5. **Google sign-in**: Google Cloud Console → APIs & Services → Credentials →
    the OAuth client → *Authorized JavaScript origins*: add
-   `https://example.com`. Copy the client ID and secret.
+   `https://a09f.com`. Copy the client ID and secret.
 
 ### 2. Prepare the VPS
 
@@ -112,18 +112,18 @@ Then create the staff account and its authenticator (`SECURITY.md` §3):
 
 ```sh
 $C run --rm auth python manage.py createsuperuser
-$C run --rm auth python manage.py totp_setup you@example.com
+$C run --rm auth python manage.py totp_setup you@a09f.com
 ```
 
-Check from your own computer: `https://auth.example.com/healthz` and
-`https://api.example.com/healthz` answer `{"status":"ok"}`.
+Check from your own computer: `https://auth.a09f.com/healthz` and
+`https://api.a09f.com/healthz` answer `{"status":"ok"}`.
 
 ### 5. The website (Cloudflare Workers)
 
 On your computer, in `apps/web`:
 
-1. In `wrangler.jsonc`, set `vars`: `AUTH_URL` = `https://auth.example.com`,
-   `API_URL` = `https://api.example.com`, `SITE_URL` = `https://example.com`,
+1. In `wrangler.jsonc`, set `vars`: `AUTH_URL` = `https://auth.a09f.com`,
+   `API_URL` = `https://api.a09f.com`, `SITE_URL` = `https://a09f.com`,
    `GOOGLE_CLIENT_ID`.
 2. Secrets (the same `INTERNAL_SECRET` as in `.env.prod`):
    ```sh
@@ -132,15 +132,15 @@ On your computer, in `apps/web`:
    npx wrangler secret put GOOGLE_CLIENT_SECRET
    ```
 3. Deploy: `npm run build && npx wrangler deploy`.
-4. Workers → `a09f-web` → Settings → Domains & Routes → add `example.com`.
+4. Workers → `a09f-web` → Settings → Domains & Routes → add `a09f.com`.
 
-Open `https://example.com`: sign up with your email (the code comes through
+Open `https://a09f.com`: sign up with your email (the code comes through
 Resend), create a workshop, upload a photo (R2), sign in with Google.
 
 ### 6. Cloudflare settings worth turning on
 
 - Rate limiting for `/workshops/discover` and `/sitemap.xml` (`SECURITY.md` §7).
-- WAF rule blocking `/tmp/*` on `media.example.com` (`SECURITY.md` §6).
+- WAF rule blocking `/tmp/*` on `media.a09f.com` (`SECURITY.md` §6).
 - SSL/TLS → Edge Certificates → *Always Use HTTPS*.
 
 ---
@@ -181,10 +181,10 @@ an older API.
 
 | Symptom | Look at |
 |---|---|
-| Site shows an error page | Workers → `a09f-web` → Logs; `curl https://api.example.com/healthz` |
+| Site shows an error page | Workers → `a09f-web` → Logs; `curl https://api.a09f.com/healthz` |
 | `auth` keeps restarting | `$C logs auth`: a dev value or a short secret in `.env.prod` stops it on purpose |
 | `api` keeps restarting | `$C logs api`: `DATABASE_URL`/S3 dev values, or the JWT public key not readable |
 | No login code arrives | Resend → Logs; the domain must be *Verified*; `DEFAULT_FROM_EMAIL` on that domain |
-| Uploads fail | R2 CORS (origin `https://example.com`, method `PUT`), the token's bucket |
+| Uploads fail | R2 CORS (origin `https://a09f.com`, method `PUT`), the token's bucket |
 | Google sign-in fails | the origin in Google Cloud Console; the same client ID in `.env.prod` and `wrangler.jsonc` |
 | 502 on auth/api hostnames | `$C logs cloudflared`; the tunnel's public hostnames (`auth:8000`, `api:8080`) |

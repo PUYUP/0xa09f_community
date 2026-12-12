@@ -20,11 +20,14 @@
 	// site's own address. Secrets are not here: `npx wrangler secret put
 	// INTERNAL_SECRET` (and GOOGLE_CLIENT_SECRET). See deploy/DEPLOY.md.
 	"vars": {
-		"AUTH_URL": "https://auth.a09f.example",
-		"API_URL": "https://api.a09f.example",
-		"SITE_URL": "https://a09f.example",
-		"GOOGLE_CLIENT_ID": ""
+		"AUTH_URL": "https://auth.a09f.com",
+		"API_URL": "https://api.a09f.com",
+		"SITE_URL": "https://a09f.com",
+		"GOOGLE_CLIENT_ID": "812814339103-fv4j77a8jb78bp751fnqb7vani7t4918.apps.googleusercontent.com"
 	},
+	// The site's address: `wrangler deploy` attaches it as a Custom Domain
+	// (the DNS record and certificate are made by Cloudflare).
+	"routes": [{ "pattern": "a09f.com", "custom_domain": true }],
 	"workers_dev": true,
 	"preview_urls": false,
 	"observability": {
