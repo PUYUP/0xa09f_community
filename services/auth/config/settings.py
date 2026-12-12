@@ -69,6 +69,8 @@ MIDDLEWARE = [
     # itself: there is no web server in front of it, only the tunnel.
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "accounts.middleware.InternalOnlyMiddleware",
+    # A failed email (signup code, login code, reset): a clear 503, not a 500.
+    "accounts.middleware.MailFailureMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -108,6 +110,9 @@ DATABASES = {
         "PASSWORD": env("DB_PASSWORD", "a09f_auth" if DEBUG else None),
         "OPTIONS": {"options": "-c search_path=auth"},
         "CONN_MAX_AGE": 60,
+        # Each request in one transaction: a sign-up whose code email fails
+        # leaves no half-made account behind (see MailFailureMiddleware).
+        "ATOMIC_REQUESTS": True,
     },
     # The Go API's tables, for Django Admin (appdata), through the a09f_admin
     # role: reads everything, may update only the columns that are safe to
@@ -266,6 +271,7 @@ JWT_AUDIENCE = env("JWT_AUDIENCE", "a09f-api")
 
 HEADLESS_FRONTEND_URLS = {
     "account_confirm_email": f"{FRONTEND_URL}/signup/verify?key={{key}}",
+    "account_reset_password": f"{FRONTEND_URL}/reset-password",
     "account_reset_password_from_key": f"{FRONTEND_URL}/login?reset={{key}}",
     "account_signup": f"{FRONTEND_URL}/signup",
     "socialaccount_login_error": f"{FRONTEND_URL}/login?error=social",
