@@ -77,10 +77,12 @@ export const actions: Actions = {
 		if (!r.ok) return fail(r.status, { helpError: r.message, helpNote: note });
 		flash(cookies, 'Asked for help. It is on the Needs help list now.');
 	},
-	solveHelp: async ({ locals, params, cookies }) => {
-		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/help`, { method: 'DELETE' }));
+	// Closing it: solved, or no longer needed (withdrawn). It stays in the history.
+	solveHelp: async ({ request, locals, params, cookies }) => {
+		const outcome = (await request.formData()).get('outcome') === 'withdrawn' ? 'withdrawn' : 'solved';
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/help?outcome=${outcome}`, { method: 'DELETE' }));
 		if (!r.ok) return fail(r.status, { error: r.message });
-		flash(cookies, 'Marked as solved. Well done!');
+		flash(cookies, outcome === 'solved' ? 'Marked as solved. Well done!' : 'No longer asking for help.');
 	},
 	// Parts: "Add" or "Use" a number of them, with an optional reason.
 	stock: async ({ request, locals, params }) => {

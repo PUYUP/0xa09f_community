@@ -34,6 +34,7 @@
 	});
 	const verb = $derived.by(() => {
 		if (it.type === 'help') return 'asked for help with';
+		if (it.type === 'solved') return 'solved a problem on';
 		if (it.type === 'item') return `added ${kind.label === 'Tool' ? 'a tool' : `a ${job}`}`;
 		if (it.type === 'comment') {
 			if (c?.entry_id) return c.is_reply && !others ? 'replied on a logbook entry of' : 'commented on a logbook entry of';
@@ -81,6 +82,15 @@
 				</a>
 				<p class="line-clamp-6 text-base whitespace-pre-line break-words">{it.help.note}</p>
 				<a href={`${href}?tab=discussion`} class="inline-flex items-center gap-1.5 text-sm font-medium"><Icon.Comment class="size-4" aria-hidden="true" />Help in the discussion</a>
+			</div>
+		{:else if it.type === 'solved' && it.help}
+			<div class="space-y-2 rounded-lg border border-green-600/30 bg-green-600/5 p-3 sm:p-4">
+				<a href={href} class="flex items-center gap-2 text-sm font-medium text-green-800 no-underline hover:underline dark:text-green-300">
+					<Icon.Selected class="size-4" aria-hidden="true" />Solved{#if it.helped}{' '}with help from {it.helped.by}{/if} · {it.asset.name}
+				</a>
+				<p class="text-muted-foreground line-clamp-3 text-sm whitespace-pre-line break-words">{it.help.note}</p>
+				{#if it.helped?.body}<p class="line-clamp-4 text-base break-words">“{it.helped.body}”</p>{/if}
+				{#if it.helped}<a href={it.helped.url} class="inline-flex items-center gap-1.5 text-sm font-medium"><Icon.Comment class="size-4" aria-hidden="true" />See the answer</a>{/if}
 			</div>
 		{:else if it.type === 'comment' && c}
 			<div class="space-y-2 rounded-lg border p-3 sm:p-4">

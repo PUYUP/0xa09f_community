@@ -348,6 +348,7 @@ export type Asset = {
 	discussion?: number;
 	/** repairs and projects asking for help: what they are stuck on */
 	help?: HelpWanted;
+	help_history?: HelpHistoryItem[];
 };
 
 export type AssetList = {
@@ -390,10 +391,15 @@ export type Thread = { comments: Comment[]; total: number; can_comment: boolean;
 
 export type TopComment = { id: number; author?: CommentAuthor; body: string; created_at: string; helped?: boolean; pinned?: boolean };
 
-export type HelpWanted = { note: string; since: string; by?: string };
+export type HelpWanted = { note: string; since?: string; by?: string };
+/** The comment that solved a help request (body empty when removed since). */
+export type HelpAnswer = { comment_id: number; body: string; by: string; handle?: string; url: string };
+/** An earlier help request of an item, and how it ended. */
+export type HelpHistoryItem = { id: number; note: string; asked_at: string; asked_by?: string; closed_at: string; outcome: 'solved' | 'withdrawn'; helped?: HelpAnswer };
 
 /** A repair or project on the Needs help list. */
 export type HelpItem = {
+	request_id: number;
 	id: number;
 	kind: string;
 	name: string;
@@ -402,13 +408,14 @@ export type HelpItem = {
 	workshop: { slug: string; name: string; logo_url: string | null };
 	help: HelpWanted;
 	answers: number;
-	last_answer_at?: string;
+	solved_at?: string;
+	helped?: HelpAnswer;
 };
-export type HelpPage = { items: HelpItem[]; has_more: boolean; total: number };
+export type HelpPage = { items: HelpItem[]; has_more: boolean; total: number; solved_total: number };
 
 /** One row of a Feed (a workshop's, or everyone's on /explore). */
 export type FeedItem = {
-	type: 'entry' | 'comment' | 'item' | 'help';
+	type: 'entry' | 'comment' | 'item' | 'help' | 'solved';
 	key: string;
 	at: string;
 	actor?: { handle: string; name: string };
@@ -427,5 +434,6 @@ export type FeedItem = {
 		more_people?: number;
 	};
 	help?: HelpWanted;
+	helped?: HelpAnswer;
 };
 export type FeedPage = { items: FeedItem[]; has_more: boolean; before?: string };

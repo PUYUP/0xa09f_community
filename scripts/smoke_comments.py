@@ -204,6 +204,10 @@ owner.api("PUT", f"{D}/help", {"note": "Hum is back after recapping. B+ ripple 2
 check("changing what is asked tells nobody again", len(helps(member)) == 1, len(helps(member)))
 check("a repair asks for help, with what is stuck", st == 204 and item.get("help", {}).get("note", "").startswith("Hum is back") and item["help"].get("by"), (st, item.get("help")))
 st, lst = call("GET", API + "/v1/help")
+mine0 = [i for i in lst["items"] if i["id"] == dev["id"]]
+check("...answers count only what came after asking", mine0 and mine0[0]["answers"] == 0, mine0)
+outsider.api("POST", C, {"body": "Check the 47 µF after the rectifier, and its ground return."})
+st, lst = call("GET", API + "/v1/help")
 mine = [i for i in lst["items"] if i["id"] == dev["id"]]
 check("...and is on the Needs help list for everyone", st == 200 and mine and mine[0]["workshop"]["slug"] == slug and lst["total"] >= 1, mine)
 check("...with its answers counted (its discussion)", mine and mine[0]["answers"] >= 1, mine)
@@ -217,14 +221,25 @@ st, r = owner.api("POST", f"/v1/workshops/{pw['slug']}/assets", {"kind": "device
 owner.api("PUT", f"/v1/assets/{r['id']}/help", {"note": "secret"})
 check("private workshops stay off the list for others", not any(i["id"] == r["id"] for i in call("GET", API + "/v1/help")[1]["items"]), st)
 check("...but their people see them", any(i["id"] == r["id"] for i in owner.api("GET", "/v1/help")[1]["items"]), st)
-st, r = owner.api("DELETE", f"{D}/help")
-check("solved: off the list and out of the Feed", st == 204 and not call("GET", API + D)[1].get("help")
+st, r = owner.api("DELETE", f"{D}/help?outcome=withdrawn")
+item = call("GET", API + D)[1]
+check("no longer needed: off the list, kept in the item's help history", st == 204 and not item.get("help")
       and not any(i["id"] == dev["id"] for i in call("GET", API + "/v1/help")[1]["items"])
-      and not any(i["type"] == "help" and i["asset"]["id"] == dev["id"] for i in call("GET", API + f"/v1/workshops/{slug}/feed")[1]["items"]), st)
+      and [h["outcome"] for h in item.get("help_history", [])] == ["withdrawn"], (st, item.get("help_history")))
+check("...and its \"asked for help\" stays in the Feed as history", any(i["type"] == "help" and i["asset"]["id"] == dev["id"] for i in call("GET", API + f"/v1/workshops/{slug}/feed")[1]["items"]), st)
 
 owner.api("PUT", f"{D}/help", {"note": "Still humming."})
 st, r = owner.api("POST", f"/v1/comments/{d1['id']}/helped")
-check("marking the comment that helped solves the help request", st == 200 and r.get("help_solved") is True and not call("GET", API + D)[1].get("help"), (st, r))
+item = call("GET", API + D)[1]
+hist = item.get("help_history", [])
+check("marking the comment that helped solves the help request", st == 200 and r.get("help_solved") is True and not item.get("help"), (st, r))
+check("...kept in the history with that comment and who wrote it", len(hist) == 2 and hist[0]["outcome"] == "solved" and hist[0]["note"] == "Still humming."
+      and hist[0].get("helped", {}).get("comment_id") == d1["id"] and hist[0]["helped"]["by"] and "#comment-" in hist[0]["helped"]["url"], hist)
+st, sl = call("GET", API + "/v1/help?show=solved")
+mine = [i for i in sl["items"] if i["id"] == dev["id"]]
+check("...and on the Solved list, with the answer", st == 200 and mine and mine[0].get("solved_at") and mine[0]["helped"]["comment_id"] == d1["id"] and sl["solved_total"] >= 1, mine)
+fs = [i for i in call("GET", API + f"/v1/workshops/{slug}/feed")[1]["items"] if i["type"] == "solved" and i["asset"]["id"] == dev["id"]]
+check("...and in the Feed: solved, with help from whom", fs and fs[0]["helped"]["comment_id"] == d1["id"] and fs[0]["help"]["note"] == "Still humming.", fs)
 owner.api("DELETE", f"/v1/comments/{d1['id']}/helped")
 st, r = owner.api("POST", f"/v1/comments/{d1['id']}/helped")
 check("...and without one it is just marked", st == 204, st)

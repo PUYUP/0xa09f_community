@@ -56,7 +56,10 @@ const listFeed = `-- name: ListFeed :many
 SELECT act.id AS activity_id, act.type, act.created_at, act.asset_id, act.first,
        coalesce(act.entry_id, 0)::bigint AS entry_id, coalesce(act.comment_id, 0)::bigint AS comment_id,
        coalesce(act.actor_id, 0)::bigint AS actor_id,
-       coalesce(CASE act.type WHEN 'entry' THEN e.body WHEN 'comment' THEN c.body WHEN 'help' THEN a.help_note END, '')::text AS body,
+       coalesce(CASE act.type WHEN 'entry' THEN e.body WHEN 'comment' THEN c.body WHEN 'help' THEN hr.note WHEN 'solved' THEN hr.note END, '')::text AS body,
+       coalesce(hr.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(hc.entry_id, 0)::bigint AS helped_entry_id,
+       coalesce(CASE WHEN hc.deleted_at IS NULL AND hc.hidden_at IS NULL THEN hc.body END, '')::text AS helped_body,
+       coalesce(hp.handle, '')::text AS helper_handle, coalesce(hp.display_name, '')::text AS helper_name,
        coalesce(CASE WHEN act.type = 'entry' THEN e.status END, '')::text AS status,
        coalesce(c.parent_id, 0)::bigint AS parent_id,
        a.kind AS asset_kind, a.name AS asset_name, coalesce(a.status, '')::text AS asset_status,
@@ -69,12 +72,15 @@ JOIN workshops w ON w.id = act.workshop_id
 LEFT JOIN asset_log_entries e ON e.id = act.entry_id AND act.type = 'entry'
 LEFT JOIN comments c ON c.id = act.comment_id
 LEFT JOIN profiles p ON p.user_id = act.actor_id
+LEFT JOIN help_requests hr ON hr.id = act.help_request_id
+LEFT JOIN comments hc ON hc.id = hr.helped_comment_id
+LEFT JOIN profiles hp ON hp.user_id = hc.author_id
 WHERE (CASE WHEN $1::bigint = 0
             THEN w.visibility = 'public' OR ($2::bigint <> 0 AND w.visibility = 'members')
                  OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2)
             ELSE act.workshop_id = $1 END)
   AND (act.type <> 'comment' OR (c.deleted_at IS NULL AND c.hidden_at IS NULL))
-  AND ($3::text = '' OR act.type = $3 OR ($3 = 'entry' AND act.type = 'item') OR ($3 = 'comment' AND act.type = 'help'))
+  AND ($3::text = '' OR act.type = $3 OR ($3 = 'entry' AND act.type = 'item') OR ($3 = 'comment' AND act.type IN ('help', 'solved')))
   AND ($4::bigint = 0 OR (act.created_at, act.id) < (SELECT b.created_at, b.id FROM activities b WHERE b.id = $4))
 ORDER BY act.created_at DESC, act.id DESC
 LIMIT $5
@@ -98,6 +104,11 @@ type ListFeedRow struct {
 	CommentID       int64     `json:"comment_id"`
 	ActorID         int64     `json:"actor_id"`
 	Body            string    `json:"body"`
+	HelpedCommentID int64     `json:"helped_comment_id"`
+	HelpedEntryID   int64     `json:"helped_entry_id"`
+	HelpedBody      string    `json:"helped_body"`
+	HelperHandle    string    `json:"helper_handle"`
+	HelperName      string    `json:"helper_name"`
 	Status          string    `json:"status"`
 	ParentID        int64     `json:"parent_id"`
 	AssetKind       string    `json:"asset_kind"`
@@ -115,7 +126,7 @@ type ListFeedRow struct {
 // One timeline of a workshop (workshop_id), or of every workshop the viewer
 // may see (workshop_id 0: public ones, "a09f members" ones when signed in,
 // and their own). kind: ” (all), 'entry' (with items added) or 'comment'
-// (with help wanted).
+// (with help asked and solved).
 // before: the last activity shown (0: from the newest). Removed or hidden
 // comments are left out.
 func (q *Queries) ListFeed(ctx context.Context, arg ListFeedParams) ([]ListFeedRow, error) {
@@ -143,6 +154,11 @@ func (q *Queries) ListFeed(ctx context.Context, arg ListFeedParams) ([]ListFeedR
 			&i.CommentID,
 			&i.ActorID,
 			&i.Body,
+			&i.HelpedCommentID,
+			&i.HelpedEntryID,
+			&i.HelpedBody,
+			&i.HelperHandle,
+			&i.HelperName,
 			&i.Status,
 			&i.ParentID,
 			&i.AssetKind,

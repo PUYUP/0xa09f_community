@@ -11,38 +11,36 @@ import (
 )
 
 type Activity struct {
-	ID         int64       `json:"id"`
-	WorkshopID pgtype.Int8 `json:"workshop_id"`
-	AssetID    int64       `json:"asset_id"`
-	Type       string      `json:"type"`
-	EntryID    pgtype.Int8 `json:"entry_id"`
-	CommentID  pgtype.Int8 `json:"comment_id"`
-	ActorID    pgtype.Int8 `json:"actor_id"`
-	First      bool        `json:"first"`
-	CreatedAt  time.Time   `json:"created_at"`
+	ID            int64       `json:"id"`
+	WorkshopID    pgtype.Int8 `json:"workshop_id"`
+	AssetID       int64       `json:"asset_id"`
+	Type          string      `json:"type"`
+	EntryID       pgtype.Int8 `json:"entry_id"`
+	CommentID     pgtype.Int8 `json:"comment_id"`
+	ActorID       pgtype.Int8 `json:"actor_id"`
+	First         bool        `json:"first"`
+	CreatedAt     time.Time   `json:"created_at"`
+	HelpRequestID pgtype.Int8 `json:"help_request_id"`
 }
 
 type Asset struct {
-	ID           int64              `json:"id"`
-	WorkshopID   pgtype.Int8        `json:"workshop_id"`
-	Kind         string             `json:"kind"`
-	Name         string             `json:"name"`
-	Brand        string             `json:"brand"`
-	Model        string             `json:"model"`
-	Year         pgtype.Int4        `json:"year"`
-	Serial       string             `json:"serial"`
-	Notes        string             `json:"notes"`
-	Status       pgtype.Text        `json:"status"`
-	Quantity     pgtype.Int4        `json:"quantity"`
-	CreatedBy    pgtype.Int8        `json:"created_by"`
-	CreatedAt    time.Time          `json:"created_at"`
-	UpdatedAt    time.Time          `json:"updated_at"`
-	OwnerName    string             `json:"owner_name"`
-	OwnerAddress string             `json:"owner_address"`
-	OwnerContact string             `json:"owner_contact"`
-	HelpWantedAt pgtype.Timestamptz `json:"help_wanted_at"`
-	HelpNote     string             `json:"help_note"`
-	HelpBy       pgtype.Int8        `json:"help_by"`
+	ID           int64       `json:"id"`
+	WorkshopID   pgtype.Int8 `json:"workshop_id"`
+	Kind         string      `json:"kind"`
+	Name         string      `json:"name"`
+	Brand        string      `json:"brand"`
+	Model        string      `json:"model"`
+	Year         pgtype.Int4 `json:"year"`
+	Serial       string      `json:"serial"`
+	Notes        string      `json:"notes"`
+	Status       pgtype.Text `json:"status"`
+	Quantity     pgtype.Int4 `json:"quantity"`
+	CreatedBy    pgtype.Int8 `json:"created_by"`
+	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+	OwnerName    string      `json:"owner_name"`
+	OwnerAddress string      `json:"owner_address"`
+	OwnerContact string      `json:"owner_contact"`
 }
 
 type AssetBom struct {
@@ -192,6 +190,18 @@ type EntryLike struct {
 	EntryID   int64     `json:"entry_id"`
 	UserID    int64     `json:"user_id"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type HelpRequest struct {
+	ID              int64              `json:"id"`
+	AssetID         int64              `json:"asset_id"`
+	Note            string             `json:"note"`
+	AskedBy         pgtype.Int8        `json:"asked_by"`
+	AskedAt         time.Time          `json:"asked_at"`
+	ClosedAt        pgtype.Timestamptz `json:"closed_at"`
+	ClosedBy        pgtype.Int8        `json:"closed_by"`
+	Outcome         pgtype.Text        `json:"outcome"`
+	HelpedCommentID pgtype.Int8        `json:"helped_comment_id"`
 }
 
 type Notification struct {

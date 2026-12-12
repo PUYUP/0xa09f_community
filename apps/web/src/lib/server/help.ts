@@ -1,6 +1,7 @@
-/** The API's query for a Needs help page: ?kind=repairs|projects and ?before=<item id>. */
+/** The API's query for a Needs help page: ?show=solved, ?kind=repairs|projects and ?before=<request id>. */
 export function helpQuery(url: URL): URLSearchParams {
 	const qs = new URLSearchParams();
+	if (url.searchParams.get('show') === 'solved') qs.set('show', 'solved');
 	const kind = url.searchParams.get('kind');
 	if (kind === 'repairs') qs.set('kind', 'device');
 	if (kind === 'projects') qs.set('kind', 'project');
