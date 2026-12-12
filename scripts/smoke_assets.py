@@ -699,7 +699,7 @@ st, _, _ = mb.post(f"{REP}/{wdev['id']}?/addLog", body="Dial lamp replaced.", st
 st, _, html = anon.get(f"{REP}/{wdev['id']}")
 check("web: a logbook entry written from the page (no JavaScript) shows to visitors", "Dial lamp replaced." in html and "Status: In repair" in html and "Add to logbook" not in html, st)
 st, _, html = anon.get(f"/w/{slug}")
-check("web: the feed shows the logbook entry", "Dial lamp replaced." in html and "Status set to In repair" in html, st)
+check("web: the feed shows the logbook entry", "Dial lamp replaced." in html and "Repair status: In repair" in html and "updated the status of" in html, st)
 st, loc, _ = mb.post(f"{INV}/{wpart['id']}?/stock", amount="1", direction="out", reason="", device_id=str(wdev["id"]))
 st, _, html = mb.get(f"{REP}/{wdev['id']}?tab=parts")
 check("web: parts used from the part page (no JavaScript) show on the device's Parts used tab", "Parts used" in html and "ECC83" in html, st)

@@ -10,7 +10,7 @@
 	import RichText from '#lib/components/rich-text.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
 	import LogEntryCard from '#lib/components/log-entry-card.svelte';
-	import { itemHref, jobLabel, kindOf, statusLabel } from '#lib/assets.js';
+	import { itemHref, jobLabel, kindOf } from '#lib/assets.js';
 	import { timeAgo } from '#lib/format.js';
 	import type { FeedItem } from '#lib/server/api.js';
 
@@ -40,7 +40,7 @@
 		}
 		if (it.first) return it.asset.kind === 'project' ? 'started a project' : it.asset.kind === 'device' ? 'took in a repair' : 'added a tool';
 		if (finished) return it.asset.kind === 'project' ? 'got a project working' : 'finished a repair';
-		if (status) return `set ${statusLabel(status)} on`;
+		if (status) return 'updated the status of';
 		return 'added a logbook entry to';
 	});
 	const names = $derived((it.actor?.name || it.actor?.handle || '?').slice(0, 1).toUpperCase());
