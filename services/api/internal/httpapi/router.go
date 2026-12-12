@@ -75,6 +75,7 @@ func (s *Server) Router() *gin.Engine {
 	authed := v1.Group("", authn.Required())
 	authed.GET("/me", s.getMe)
 	authed.PATCH("/me", s.updateMe)
+	authed.POST("/me/digest", s.sendMyDigest)
 
 	authed.GET("/workshops", s.listMyWorkshops)
 	authed.POST("/workshops", s.createWorkshop)

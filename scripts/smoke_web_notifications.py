@@ -51,7 +51,7 @@ check("a notification can never redirect to another site", st == 303 and loc.end
 st, _, html = b.get("/settings/notifications")
 check("settings page lists the kinds, invitations always sent",
       "Your role changes" in html and "(always sent)" in html, st)
-st, _, html = b.post("/settings/notifications", **{"email:workshop.role_changed": "on"})
+st, _, html = b.post("/settings/notifications?/save", **{"email:workshop.role_changed": "on"})
 check("saving settings confirms", st == 200 and "Email settings saved." in html, st)
 _, r = alice.api("GET", "/v1/notification-settings")
 on = {s["kind"]: s["email_enabled"] for s in r["settings"]}

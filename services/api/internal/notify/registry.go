@@ -35,6 +35,7 @@ const (
 	CommentMention               = "comment.mention"
 	CommentHelped                = "comment.helped"
 	HelpAsked                    = "help.asked"
+	DigestWeekly                 = "digest.weekly"
 )
 
 // View is what a renderer sees: the stored row plus who did it, and for
@@ -292,6 +293,17 @@ var kinds = []Kind{
 			return text, v.itemURL()
 		},
 		Emailable: true, EmailDefault: true,
+	},
+	{
+		// Not a notification: the weekly summary email (package digest), off
+		// unless chosen. Listed here so it is chosen on the Email settings page.
+		Key:         DigestWeekly,
+		Label:       "Weekly summary",
+		Description: "Once a week, on Monday: what happened in your workshops, who needs help and what was solved.",
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s, here is your week on a09f.", v.actor()), "/"
+		},
+		Emailable: true,
 	},
 }
 

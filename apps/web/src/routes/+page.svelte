@@ -5,6 +5,7 @@
 	import { personName } from '#lib/people.js';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { enhance } from '$app/forms';
 	import FeedTimeline from '#lib/components/feed-timeline.svelte';
 	import HelpCard from '#lib/components/help-card.svelte';
 	import type { PageProps } from './$types';
@@ -65,6 +66,14 @@
 			<Button href="/help" size="lg" variant="outline"><Icon.HelpWanted data-icon="inline-start" class="size-5" aria-hidden="true" /> Needs help{#if data.help.total}{' '}({data.help.total}){/if}</Button>
 		</div>
 	</section>
+
+	{#if data.offerWeekly}
+		<!-- One line: the weekly summary by email (off unless chosen). -->
+		<form method="POST" action="?/weeklyOn" use:enhance class="mt-6 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed px-3 py-2">
+			<p class="text-muted-foreground text-sm"><Icon.Email class="mr-1 inline size-4 align-[-3px]" aria-hidden="true" />Get a weekly summary by email: your workshops, who needs help, what was solved.</p>
+			<Button type="submit" variant="outline" class="h-10 text-base"><Icon.Email data-icon="inline-start" class="size-4" aria-hidden="true" /> Turn on</Button>
+		</form>
+	{/if}
 
 	{@render needsHelp()}
 

@@ -64,7 +64,7 @@ func run() error {
 	}
 
 	// Background jobs (emails) run in this same process.
-	queue, err := jobs.NewClient(pool, mail.New(cfg.SMTP))
+	queue, err := jobs.NewClient(pool, mail.New(cfg.SMTP), cfg.FrontendURL)
 	if err != nil {
 		return err
 	}

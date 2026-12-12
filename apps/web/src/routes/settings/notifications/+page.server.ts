@@ -10,7 +10,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ request, locals, cookies }) => {
+	save: async ({ request, locals, cookies }) => {
 		const data = await request.formData();
 		const current = await api<{ settings: NotificationSetting[] }>(locals, '/v1/notification-settings');
 		// An unticked checkbox is simply absent from the form, so every
@@ -22,5 +22,12 @@ export const actions: Actions = {
 		const r = await tryApi(() => api(locals, '/v1/notification-settings', { method: 'PUT', body: { email } }));
 		if (!r.ok) return fail(r.status, { error: r.message });
 		flash(cookies, 'Email settings saved.');
+	},
+	// The weekly summary, now: to see what it looks like.
+	sendDigest: async ({ locals, cookies }) => {
+		const r = await tryApi(() => api<{ sent: boolean }>(locals, '/v1/me/digest', { method: 'POST' }));
+		if (!r.ok) return fail(r.status, { digestError: r.message });
+		if (!r.value.sent) return { digestNote: 'Nothing happened in your workshops this week, so there is nothing to send yet.' };
+		flash(cookies, "This week's summary is on its way to your inbox.");
 	}
 };

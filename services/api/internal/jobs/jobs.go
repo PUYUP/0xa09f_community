@@ -17,7 +17,9 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
 
+	"a09f/api/internal/digest"
 	"a09f/api/internal/mail"
+	"a09f/api/internal/store"
 )
 
 type Client = river.Client[pgx.Tx]
@@ -95,14 +97,18 @@ func (w *threadDigestWorker) Work(ctx context.Context, job *river.Job[ThreadDige
 
 // NewClient builds the queue client with every worker registered. Call
 // Start to begin working jobs; inserting works without starting.
-func NewClient(pool *pgxpool.Pool, sender *mail.Sender) (*Client, error) {
+func NewClient(pool *pgxpool.Pool, sender *mail.Sender, frontendURL string) (*Client, error) {
+	q := store.New(pool)
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &sendEmailWorker{sender: sender})
 	river.AddWorker(workers, &threadDigestWorker{pool: pool, sender: sender})
+	river.AddWorker(workers, &digest.AllWorker{Q: q})
+	river.AddWorker(workers, &digest.Worker{Q: q, Sender: sender, FrontendURL: frontendURL})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
-		Workers: workers,
-		Logger:  slog.Default(),
+		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
+		Workers:      workers,
+		PeriodicJobs: []*river.PeriodicJob{digest.PeriodicJob()},
+		Logger:       slog.Default(),
 	})
 }
 
