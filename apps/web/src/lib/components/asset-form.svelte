@@ -265,8 +265,25 @@
 
 	<div class="space-y-2">
 		<Label for="notes" class="text-base" optional>Notes</Label>
-		<Textarea id="notes" name="notes" rows={5} maxlength={5000} value={v('notes')} placeholder={kind === 'device' ? 'Its story, the fault, what you have tried…' : kind === 'project' ? 'What it does, the board, the pins, a link to the code…' : 'Anything worth knowing'} class="text-base" />
+		<Textarea id="notes" name="notes" rows={5} maxlength={5000} value={v('notes')} placeholder={kind === 'device' ? 'Its story: where it comes from, its past repairs…' : kind === 'project' ? 'What it does, the board, the pins, a link to the code…' : 'Anything worth knowing'} class="text-base" />
 	</div>
+
+	{#if !asset && (kind === 'device' || kind === 'project')}
+		<!-- Adding a repair or project starts its logbook (with the status above); this is its text. -->
+		<div class="space-y-2">
+			<Label for="first_entry" class="text-base" optional>First logbook entry</Label>
+			<Textarea
+				id="first_entry"
+				name="first_entry"
+				rows={3}
+				maxlength={5000}
+				value={v('first_entry')}
+				placeholder={kind === 'device' ? 'How it came in: no sound, dial lamp out. The owner says it worked last year.' : 'Where it starts: ESP32 and a BME280, readings on an OLED.'}
+				class="text-base"
+			/>
+			<p class="text-muted-foreground text-sm">The logbook starts today with the status chosen above, and this text with it. Anyone who can see this {kind === 'device' ? 'device' : 'project'} can read it, so leave out the owner's details.</p>
+		</div>
+	{/if}
 
 	<div class="flex flex-col gap-3 sm:flex-row">
 		<Button type="submit" class="h-11 w-full text-base sm:w-auto"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> {submitLabel}</Button>

@@ -81,6 +81,9 @@ type assetInput struct {
 	Condition string `json:"condition"`
 	// Devices: whose it is (shown only to the workshop's people).
 	Owner deviceOwner `json:"owner"`
+	// Repairs and projects, when adding: the text of the first logbook entry
+	// (optional; the entry, with the starting status, is made either way).
+	FirstEntry string `json:"first_entry"`
 }
 
 // deviceOwner is who a device under repair belongs to. Personal data: only
@@ -539,6 +542,11 @@ func (s *Server) createAsset(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
+	firstEntry, msg := cleanLogBody(in.FirstEntry)
+	if msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid", msg)
+		return
+	}
 	ctx := c.Request.Context()
 	var a store.Asset
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
@@ -552,6 +560,15 @@ func (s *Server) createAsset(c *gin.Context) {
 		})
 		if err != nil {
 			return err
+		}
+		// Repairs and projects start their logbook: received (or idea), when,
+		// by whom, and what was found if it was written.
+		if hasStatus(in.Kind) && a.Status.Valid {
+			if _, err := q.AddAssetLogEntry(ctx, store.AddAssetLogEntryParams{
+				AssetID: a.ID, Body: firstEntry, Status: a.Status, CreatedBy: pgtype.Int8{Int64: wc.user.UserID, Valid: true},
+			}); err != nil {
+				return err
+			}
 		}
 		if in.Kind == "tool" && len(in.UnitList) > 0 { // each unit as described
 			for i, u := range in.UnitList {

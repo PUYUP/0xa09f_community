@@ -28,6 +28,8 @@ export function assetBody(data: FormData) {
 		serial: text('serial'),
 		notes: text('notes'),
 		status: text('status') || undefined,
+		// adding a repair or project: the text of its first logbook entry
+		first_entry: text('first_entry') || undefined,
 		quantity: quantity ? Number(quantity) : undefined,
 		units: units ? Number(units) : undefined,
 		unit_list: unitList.length ? unitList : undefined,

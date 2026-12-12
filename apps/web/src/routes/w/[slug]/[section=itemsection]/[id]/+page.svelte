@@ -144,19 +144,18 @@
 	);
 	// Brand/model and badges run under the cover on phones.
 	const textSpan = $derived(photos[0] ? 'col-span-2 col-start-1 lg:col-span-1' : 'col-start-1');
-	// Brand, model and year run under the name, each with its label; the
-	// serial number (seldom needed) stays in the side column.
+	// Brand, model, year and serial run under the name, each with its label.
 	const make = $derived(
 		[
 			['Brand', a.brand],
 			['Model', a.model],
-			['Year', a.year ? String(a.year) : '']
+			['Year', a.year ? String(a.year) : ''],
+			['Serial', a.serial]
 		].filter(([, v]) => v)
 	);
-	const facts = $derived([['Serial number', a.serial]].filter(([, v]) => v));
-	// The side column beside a tab: the repair or build status and the serial (the cover is in the header).
 	const UNITS_SHOWN = 3; // the rest behind "Show more units"
-	const hasAside = $derived((STEPS.length > 0 && step >= 0) || facts.length > 0);
+	// The side column beside a tab: the repair or build status (the cover is in the header).
+	const hasAside = $derived(STEPS.length > 0 && step >= 0);
 </script>
 
 <!-- Devices and tools of public workshops are indexed; parts never are (members only). -->
@@ -395,7 +394,7 @@
 	{/if}
 
 	<!-- Logbook / Stock and Photos: the tab on the left, the item at a glance
-	     on the right (repair or build status, serial; below the tab on phones).
+	     on the right (the repair or build status; below the tab on phones).
 	     min-w-0: long one-line texts (truncated) must not widen the page. -->
 	{#if tab === 'logbook' || tab === 'photos' || tab === 'stock' || tab === 'used'}
 		<!-- The Photos tab is the photos alone, full width; the others have the item at a glance beside them. -->
@@ -604,13 +603,6 @@
 							{/each}
 						</ol>
 					</section>
-				{/if}
-				{#if facts.length}
-					<dl class="divide-y rounded-lg border">
-						{#each facts as [label, value] (label)}
-							<div class="flex justify-between gap-4 p-3 text-base"><dt class="text-muted-foreground">{label}</dt><dd class="text-right font-medium">{value}</dd></div>
-						{/each}
-					</dl>
 				{/if}
 
 			</aside>

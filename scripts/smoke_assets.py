@@ -43,6 +43,15 @@ st, tool = member.api("POST", A, {"kind": "tool", "name": "Tektronix 465", "bran
 check("a tool has neither a status nor a quantity", st == 201 and "status" not in tool and "quantity" not in tool, tool)
 st, part = member.api("POST", A, {"kind": "part", "name": "Capacitor 47µF 400V", "quantity": 12})
 check("a part starts with its quantity", st == 201 and part["quantity"] == 12 and "status" not in part, part)
+st, fe = member.api("POST", A, {"kind": "device", "name": "Philips BX998A", "status": "diagnosing", "first_entry": "  No sound, dial lamp out.  "})
+fl = member.api("GET", f"/v1/assets/{fe['id']}")[1].get("log", [])
+check("adding a repair starts its logbook: the chosen status and the first entry's text", st == 201 and [(e["status"], e["body"]) for e in fl] == [("diagnosing", "No sound, dial lamp out.")], fl)
+st, fp = member.api("POST", A, {"kind": "project", "name": "Soil sensor"})
+fl = member.api("GET", f"/v1/assets/{fp['id']}")[1].get("log", [])
+check("...a project's starts at idea, with no text", st == 201 and [(e["status"], e["body"]) for e in fl] == [("idea", "")], fl)
+fl = member.api("GET", f"/v1/assets/{tool['id']}")[1].get("log", [])
+check("...tools start with an empty logbook", fl == [], fl)
+member.api("DELETE", f"/v1/assets/{fe['id']}"); member.api("DELETE", f"/v1/assets/{fp['id']}")
 
 for body, why in [({"kind": "lamp", "name": "x"}, "an unknown kind"), ({"kind": "device", "name": "  "}, "an empty name"),
                   ({"kind": "device", "name": "x", "year": 1700}, "a year before 1800"),
@@ -155,7 +164,8 @@ check("a viewer cannot edit", st == 403, st)
 # --- logbook ------------------------------------------------------------------------------------
 L = f"/v1/assets/{dev['id']}/log"
 st, r = member.api("GET", f"/v1/assets/{dev['id']}")
-check("logbook: a status change from the edit form is logged by itself", [(e["status"], e["body"]) for e in r.get("log", [])] == [("in_repair", "")], r.get("log"))
+check("logbook: it starts when the device is added (received), and a status change from the edit form is logged by itself",
+      [(e["status"], e["body"]) for e in r.get("log", [])] == [("in_repair", ""), ("received", "")], r.get("log"))
 st, e1 = member.api("POST", L, {"body": "Replaced C12. Hum gone."})
 check("logbook: a member writes an entry", st == 201 and e1["body"] == "Replaced C12. Hum gone." and "status" not in e1, (st, e1))
 st, e2 = member.api("POST", L, {"body": "Aligned the IF.", "status": "testing"})
@@ -252,19 +262,19 @@ st, pp = member.api("POST", A, {"kind": "part", "name": "Paging test resistor", 
 made = [member.api("POST", PL, {"body": f"Step {i}", "parts": [{"part_id": pp["id"], "quantity": 1}]})[1]["id"] for i in range(25)]
 st, d = member.api("GET", f"/v1/assets/{pd['id']}")
 check("paging: the item comes with the 20 newest logbook entries, the total and that more remain",
-      len(d["log"]) == 20 and d["log_total"] == 25 and d.get("log_has_more") is True and d["log"][0]["body"] == "Step 24", (len(d["log"]), d.get("log_total"), d.get("log_has_more")))
+      len(d["log"]) == 20 and d["log_total"] == 26 and d.get("log_has_more") is True and d["log"][0]["body"] == "Step 24", (len(d["log"]), d.get("log_total"), d.get("log_has_more")))
 st, nxt = member.api("GET", f"{PL}?before={d['log'][-1]['id']}")
-check("paging: the next page is the 5 older ones, none twice, and no more after them",
-      [e["body"] for e in nxt["entries"]] == [f"Step {i}" for i in range(4, -1, -1)] and nxt["has_more"] is False, [e["body"] for e in nxt["entries"]])
+check("paging: the next page is the 6 older ones (the first is the device being added), none twice, and no more after them",
+      [e["body"] for e in nxt["entries"]] == [f"Step {i}" for i in range(4, -1, -1)] + [""] and nxt["has_more"] is False, [e["body"] for e in nxt["entries"]])
 member.api("POST", PL, {"body": "A new one meanwhile"})
 st, nxt2 = member.api("GET", f"{PL}?before={d['log'][-1]['id']}")
 check("paging: an entry added meanwhile does not shift the next page", [e["body"] for e in nxt2["entries"]] == [e["body"] for e in nxt["entries"]], [e["body"] for e in nxt2["entries"]])
 st, fr = member.api("GET", f"{PL}?from={made[2]}")
-check("paging: a link to an old entry starts at it", [e["body"] for e in fr["entries"]] == ["Step 2", "Step 1", "Step 0"], [e["body"] for e in fr["entries"]])
+check("paging: a link to an old entry starts at it", [e["body"] for e in fr["entries"]] == ["Step 2", "Step 1", "Step 0", ""], [e["body"] for e in fr["entries"]])
 st, r = call("GET", API + f"{PL}?before=abc")
 check("paging: a bad cursor is refused", st == 400, st)
 st, r = call("GET", API + f"{PL}?limit=500")
-check("paging: visitors page through a public logbook too; at most 200 at once", st == 200 and len(r["entries"]) == 26, len(r.get("entries", [])))
+check("paging: visitors page through a public logbook too; at most 200 at once", st == 200 and len(r["entries"]) == 27, len(r.get("entries", [])))
 st, d = member.api("GET", f"/v1/assets/{pd['id']}")
 check("paging: parts used come with their totals and a first page", d["parts_used_uses"] == 25 and d["parts_used_pieces"] == 25 and len(d["parts_used"]) == 20 and d.get("parts_used_has_more") is True,
       (d.get("parts_used_uses"), d.get("parts_used_pieces"), len(d.get("parts_used", []))))
@@ -652,6 +662,10 @@ st, loc, _ = vb.get(f"{REP}/{wdev['id']}/edit")
 check("web: ...and from the edit page", st == 303, (st, loc))
 st, loc, _ = mb.post(f"{INV}/new?/save", kind="tool", name="Weller WECP-20", brand="Weller", year="", serial="", notes="", status="", quantity="")
 check("web: a member adds a tool from the form (no JavaScript), landing on its page", st == 303 and re.search(r"/inventory/\d+$", loc) is not None, (st, loc))
+st, loc, _ = mb.post(f"{REP}/new?/save", kind="device", name="Sansui AU-555", brand="Sansui", year="", serial="SN-9921", notes="", status="received", first_entry="Left channel dead, hum on both.")
+st2, _, html = mb.get(loc)
+check("web: adding a repair from the form lands on its page, its logbook started with the first entry", st == 303 and re.search(r"/repairs/\d+$", loc) and "Left channel dead, hum on both." in html, (st, loc))
+check("web: ...the serial shows under the name, no side box for it", re.search(r"<dt[^>]*>Serial</dt>\s*<dd[^>]*>SN-9921</dd>", html) is not None and "Serial number" not in html, st2)
 st, loc, _ = mb.post(f"{INV}/new?/save", kind="tool", name="Hameg HM203", brand="Hameg", year="", notes="",
                      unit_label=["Bench", ""], unit_serial=["A1", "A2"], unit_condition=["working", "needs_calibration"], unit_note=["", "Drifts"])
 st, _, html = mb.get(loc.removesuffix("/edit"))
