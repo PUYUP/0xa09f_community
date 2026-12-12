@@ -2,7 +2,7 @@ package httpapi
 
 // The Feed: one timeline, the way social networks show it. A workshop's
 // (GET /v1/workshops/:slug/feed) and everyone's (GET /v1/feed: the public
-// workshops, and "a09f members" ones when signed in).
+// workshops, "a09f members" ones when signed in, and one's own).
 //
 // Read from the logbook entries, comments and items themselves rather than
 // from a separate activity log, so a deleted or hidden comment, a removed
@@ -102,7 +102,7 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 	viewer, _ := authn.FromContext(c)
 	ctx := c.Request.Context()
 	rows, err := s.q.ListFeed(ctx, store.ListFeedParams{
-		WorkshopID: workshopID, SignedIn: viewer.UserID != 0, Kind: show, Before: before, MaxRows: feedPageSize + 1,
+		WorkshopID: workshopID, Viewer: viewer.UserID, Kind: show, Before: before, MaxRows: feedPageSize + 1,
 	})
 	if err != nil {
 		internalError(c, err)

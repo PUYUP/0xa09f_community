@@ -5,6 +5,7 @@
 	import { personName } from '#lib/people.js';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import FeedTimeline from '#lib/components/feed-timeline.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -32,17 +33,27 @@
 	]}
 />
 
+{#snippet nothing()}
+	<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
+		<Icon.Feed class="mx-auto size-10" aria-hidden="true" />
+		<p>Nothing to show yet. <a class="underline" href="/workshops/discover">Discover workshops</a></p>
+	</div>
+{/snippet}
+
 {#if data.me}
 	<section class="space-y-3">
 		<h1 class="text-2xl font-bold sm:text-3xl">Hi, {personName(data.me)}</h1>
-		<p class="text-muted-foreground">
-			You are logged in. Your feed and log books will appear here.
-		</p>
 		<div class="flex flex-wrap gap-3">
-			<Button href="/workshops" size="lg"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Go to your workshops</Button>
+			<Button href="/workshops" size="lg"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Your workshops</Button>
 			<Button href="/workshops/discover" size="lg" variant="outline"><Icon.Discover data-icon="inline-start" class="size-5" aria-hidden="true" /> Discover workshops</Button>
 		</div>
-		<p class="text-muted-foreground text-sm">Member ID: {data.me.user_id}</p>
+	</section>
+
+	<!-- What happens across a09f: your workshops and the open ones, newest first. -->
+	<section class="mt-8 border-t pt-6" aria-labelledby="feed-title">
+		<h2 id="feed-title" class="mb-1 text-xl font-semibold sm:text-2xl">What's happening</h2>
+		<p class="text-muted-foreground mb-3 text-base">Repairs, projects and discussions in your workshops and the ones open to everyone.</p>
+		<FeedTimeline feed={data.feed} more="/feed" showWorkshop empty={nothing} />
 	</section>
 {:else}
 	<section class="space-y-5 py-10">
@@ -59,11 +70,13 @@
 		</div>
 	</section>
 
-	<section class="space-y-3 border-t py-10" aria-labelledby="discover-title">
-		<h2 id="discover-title" class="text-xl font-semibold sm:text-2xl">See what others are working on</h2>
-		<p class="text-muted-foreground max-w-2xl text-lg">
-			Look around the workshops people have opened to everyone: their benches, their projects, their log books.
+	<!-- Visitors see the community at work: what happens in the open workshops. -->
+	<section class="border-t py-10" aria-labelledby="feed-title">
+		<h2 id="feed-title" class="mb-1 text-xl font-semibold sm:text-2xl">See what others are working on</h2>
+		<p class="text-muted-foreground mb-3 max-w-2xl text-lg">
+			The latest from workshops opened to everyone: their repairs, their projects, their discussions.
+			<a href="/workshops/discover" class="whitespace-nowrap underline">Discover workshops</a>
 		</p>
-		<Button href="/workshops/discover" size="lg" variant="outline"><Icon.Discover data-icon="inline-start" class="size-5" aria-hidden="true" /> Discover workshops</Button>
+		<FeedTimeline feed={data.feed} more="/feed" showWorkshop empty={nothing} />
 	</section>
 {/if}

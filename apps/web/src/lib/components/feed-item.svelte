@@ -59,10 +59,10 @@
 	<div class="min-w-0 flex-1 space-y-2 pb-6">
 		<p class="text-sm leading-snug">
 			{#if it.actor?.handle}<a href={`/u/${it.actor.handle}`} class="text-foreground font-semibold no-underline hover:underline">{who}</a>{:else}<span class="font-semibold">{who}</span>{/if}<span class="text-muted-foreground">{others}</span>
-			<span class="text-muted-foreground">{verb}</span>
+			<span class="text-muted-foreground">{' '}{verb}{' '}</span>
 			{#if it.type !== 'entry' || !it.first}<a href={it.type === 'comment' ? conversation : href} class="text-foreground font-medium no-underline hover:underline">{it.asset.name}</a>{/if}
-			{#if showWorkshop}<span class="text-muted-foreground"> in </span><a href={`/w/${it.workshop.slug}`} class="text-foreground font-medium no-underline hover:underline">{it.workshop.name}</a>{/if}
-			<span class="text-muted-foreground"> · <time datetime={it.at}>{timeAgo(it.at)}</time></span>
+			{#if showWorkshop}<span class="text-muted-foreground">{' in '}</span><a href={`/w/${it.workshop.slug}`} class="text-foreground font-medium no-underline hover:underline">{it.workshop.name}</a>{/if}
+			<span class="text-muted-foreground">{' · '}<time datetime={it.at}>{timeAgo(it.at)}</time></span>
 		</p>
 
 		{#if finished}

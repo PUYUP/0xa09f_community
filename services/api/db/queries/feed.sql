@@ -2,8 +2,8 @@
 
 -- name: ListFeed :many
 -- One timeline of a workshop (workshop_id), or of every workshop the viewer
--- may see without being a member (workshop_id 0: public ones, and "a09f
--- members" ones when signed in): logbook entries (the first one of an item
+-- may see (workshop_id 0: public ones, "a09f members" ones when signed in,
+-- and their own workshops): logbook entries (the first one of an item
 -- is when it was started), comments (not removed or hidden) and items that
 -- have no logbook entry. Repairs, projects and tools: parts are for members.
 -- kind: '' (all), 'entry' or 'comment'. before: older than this (the last
@@ -33,7 +33,8 @@ JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = nullif(f.actor_id, 0)
 WHERE a.kind IN ('device', 'tool', 'project')
   AND (CASE WHEN @workshop_id::bigint = 0
-            THEN w.visibility = 'public' OR (@signed_in::boolean AND w.visibility = 'members')
+            THEN w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
+                 OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer)
             ELSE w.id = @workshop_id END)
   AND (@kind::text = '' OR f.type = @kind OR (@kind = 'entry' AND f.type = 'item'))
   AND f.created_at < @before::timestamptz
