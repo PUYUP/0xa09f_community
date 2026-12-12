@@ -75,7 +75,7 @@
 			<a
 				href={tab.href}
 				aria-current={active ? 'page' : undefined}
-				class="inline-flex flex-1 flex-col items-center gap-1 border-b-2 px-3 py-2 text-sm font-medium sm:flex-none sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-base {active
+				class="inline-flex flex-1 flex-col items-center gap-1 border-b-2 px-3 py-2 text-xs font-medium sm:flex-none sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-base {active
 					? 'border-primary text-foreground'
 					: 'text-muted-foreground hover:text-foreground border-transparent'}"
 			>

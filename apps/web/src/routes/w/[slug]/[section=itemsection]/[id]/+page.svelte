@@ -379,7 +379,7 @@
 					href={t.value === tabs[0].value ? `${self}` : `${self}?tab=${t.value}`}
 					aria-current={active ? 'page' : undefined}
 					data-sveltekit-reset="false"
-					class="relative flex min-w-0 flex-col items-center gap-0.5 rounded-lg border px-0.5 py-2 text-center text-sm leading-tight font-medium sm:h-10 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3.5 sm:py-0 {active
+					class="relative flex min-w-0 flex-col items-center gap-0.5 rounded-lg border px-0.5 py-2 text-center text-xs leading-tight font-medium sm:h-10 sm:text-sm sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3.5 sm:py-0 {active
 						? 'bg-primary text-primary-foreground border-primary'
 						: 'hover:bg-muted'}"
 				>
