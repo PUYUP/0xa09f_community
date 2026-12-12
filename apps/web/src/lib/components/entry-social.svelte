@@ -65,7 +65,7 @@
 		<a {href} onclick={toggle} class="bg-muted/40 hover:bg-muted/70 block rounded-md border px-3 py-2 text-sm no-underline">
 			<span class="text-foreground font-semibold">{t.author?.name || (t.author ? `@${t.author.handle}` : 'Someone')}</span>
 			{#if t.helped}<span class="ml-1 inline-flex items-center gap-0.5 text-xs font-medium text-green-700 dark:text-green-400"><Icon.Selected class="size-3" aria-hidden="true" />Helped</span>{:else if t.pinned}<span class="text-muted-foreground ml-1 inline-flex items-center gap-0.5 text-xs"><Icon.Pin class="size-3" aria-hidden="true" />Pinned</span>{/if}
-			<span class="text-muted-foreground block break-words">{short(t.body)}</span>
+			<span class="text-muted-foreground block break-words">{#if t.body}{short(t.body)}{:else}<Icon.Image class="mr-1 inline size-4 align-text-bottom" aria-hidden="true" />Photo{/if}</span>
 		</a>
 	{/if}
 </div>

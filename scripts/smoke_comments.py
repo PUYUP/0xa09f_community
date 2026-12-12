@@ -142,6 +142,12 @@ check("...except when @mentioned", unread() == ["comment.mention"], unread())
 st, r = joiner.api("DELETE", f"{D}/mute?entry={entry['id']}")
 check("...and can unmute it", st == 204 and not joiner.api("GET", f"{C}?entry={entry['id']}")[1].get("muted"), st)
 
+# --- photos in comments ----------------------------------------------------------------------
+st, r = joiner.api("POST", f"{C}/photos/upload", {"content_type": "image/png", "size": 1000})
+check("new accounts add photos to comments from their second day", st == 403 and r.get("error") == "too_new", (st, r))
+st, r = joiner.api("POST", C, {"entry_id": entry["id"], "body": "x", "photo_keys": ["k"] * 5})
+check("a comment has at most 4 photos", st == 400, (st, r))
+
 # --- the discussion of a repair or project ---------------------------------------------------
 st, d1 = outsider.api("POST", C, {"body": "Do you have the schematic for this one?"})
 st2, th = call("GET", API + C)

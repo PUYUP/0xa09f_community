@@ -799,11 +799,20 @@ func (s *Server) deleteAssetLogEntry(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	commentKeys, err := s.q.ListCommentPhotoKeysOfEntry(c.Request.Context(), pgtype.Int8{Int64: e.ID, Valid: true})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	if _, err := s.q.DeleteAssetLogEntry(c.Request.Context(), store.DeleteAssetLogEntryParams{ID: e.ID, AssetID: ac.a.ID}); err != nil {
 		internalError(c, err)
 		return
 	}
 	for _, k := range keys {
+		s.deleteQuietly(k.Key)
+		s.deleteQuietly(k.ThumbKey)
+	}
+	for _, k := range commentKeys {
 		s.deleteQuietly(k.Key)
 		s.deleteQuietly(k.ThumbKey)
 	}
@@ -897,6 +906,12 @@ type storedPhoto struct {
 // with the photos themselves it answers the request and returns ok=false;
 // nothing is left behind either way.
 func (s *Server) storeLogPhotos(c *gin.Context, assetID int64, keys []string) ([]storedPhoto, bool) {
+	return s.storePhotos(c, tmpLogPhotoPrefix(assetID), fmt.Sprintf("logs/%d/", assetID), keys)
+}
+
+// storePhotos turns uploads under tmpPrefix into final files under prefix
+// (resized, metadata removed): as storeLogPhotos, for any kind of photo.
+func (s *Server) storePhotos(c *gin.Context, tmpPrefix, prefix string, keys []string) ([]storedPhoto, bool) {
 	ctx := c.Request.Context()
 	var done []storedPhoto
 	undo := func() {
@@ -906,7 +921,7 @@ func (s *Server) storeLogPhotos(c *gin.Context, assetID int64, keys []string) ([
 		}
 	}
 	for _, k := range keys {
-		if !strings.HasPrefix(k, tmpLogPhotoPrefix(assetID)) || strings.Contains(k, "..") || len(k) > 200 {
+		if !strings.HasPrefix(k, tmpPrefix) || strings.Contains(k, "..") || len(k) > 200 {
 			undo()
 			apiError(c, http.StatusBadRequest, "invalid_key", "Upload the photos first.")
 			return nil, false
@@ -930,7 +945,7 @@ func (s *Server) storeLogPhotos(c *gin.Context, assetID int64, keys []string) ([
 			}
 			return nil, false
 		}
-		base := fmt.Sprintf("logs/%d/%s", assetID, randomHex(8))
+		base := prefix + randomHex(8)
 		p := storedPhoto{key: base + ".jpg", thumb: base + "-thumb.jpg", width: int32(photo.Width), height: int32(photo.Height)}
 		if err := s.store.Put(ctx, p.key, "image/jpeg", photo.Large); err != nil {
 			undo()

@@ -361,8 +361,11 @@ export type AssetList = {
 export type CommentAuthor = { handle: string; name: string; badge?: string };
 
 /** A comment and (top-level only) its replies; see the Go API's commentResponse. */
+export type CommentPhoto = { id: number; url: string; thumb_url: string; width: number; height: number; caption: string };
+
 export type Comment = {
 	id: number;
+	photos?: CommentPhoto[];
 	parent_id?: number;
 	author?: CommentAuthor;
 	body: string;

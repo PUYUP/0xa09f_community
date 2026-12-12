@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"regexp"
 	"sort"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"a09f/api/internal/imaging"
 	"a09f/api/internal/notify"
 	"a09f/api/internal/store"
 	"a09f/api/internal/workshop"
@@ -55,6 +57,7 @@ type commentResponse struct {
 	CanHelp   bool               `json:"can_help,omitempty"`
 	CanPin    bool               `json:"can_pin,omitempty"`
 	CanHide   bool               `json:"can_hide,omitempty"`
+	Photos    []logPhoto         `json:"photos,omitempty"`
 	Replies   []*commentResponse `json:"replies,omitempty"`
 }
 
@@ -148,6 +151,14 @@ func (s *Server) thread(ctx context.Context, ac assetCtx, e store.AssetLogEntry,
 			roles[m.UserID] = m.Role
 		}
 	}
+	photoRows, err := s.q.ListThreadPhotos(ctx, store.ListThreadPhotosParams{AssetID: ac.a.ID, EntryID: entryID})
+	if err != nil {
+		return threadResponse{}, err
+	}
+	photos := map[int64][]logPhoto{}
+	for _, p := range photoRows {
+		photos[p.CommentID] = append(photos[p.CommentID], logPhoto{ID: p.ID, URL: s.store.URL(p.Key), ThumbURL: s.store.URL(p.ThumbKey), Width: p.Width, Height: p.Height})
+	}
 	author := threadAuthor(ac, e, entryID)
 	moderator := ac.mayModerate()
 	me := ac.user.UserID
@@ -177,6 +188,9 @@ func (s *Server) thread(ctx context.Context, ac assetCtx, e store.AssetLogEntry,
 			}
 		default:
 			total++
+		}
+		if !cr.Removed {
+			cr.Photos = photos[r.ID]
 		}
 		if !cr.Removed && ac.mayComment() {
 			cr.CanEdit = mine
@@ -260,17 +274,21 @@ func (s *Server) addComment(c *gin.Context) {
 		return
 	}
 	var in struct {
-		EntryID  int64  `json:"entry_id"`
-		ParentID int64  `json:"parent_id"`
-		Body     string `json:"body"`
+		EntryID   int64    `json:"entry_id"`
+		ParentID  int64    `json:"parent_id"`
+		Body      string   `json:"body"`
+		PhotoKeys []string `json:"photo_keys"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
 		return
 	}
 	body, msg := cleanLogBody(in.Body)
-	if msg == "" && body == "" {
+	if msg == "" && body == "" && len(in.PhotoKeys) == 0 {
 		msg = "Write something first."
+	}
+	if len(in.PhotoKeys) > maxCommentPhotos {
+		msg = fmt.Sprintf("A comment can have at most %d photos.", maxCommentPhotos)
 	}
 	if msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
@@ -304,6 +322,10 @@ func (s *Server) addComment(c *gin.Context) {
 		apiError(c, http.StatusTooManyRequests, "too_many", msg)
 		return
 	}
+	stored, ok := s.storePhotos(c, tmpCommentPhotoPrefix(ac.a.ID, ac.user.UserID), fmt.Sprintf("comments/%d/", ac.a.ID), in.PhotoKeys)
+	if !ok {
+		return
+	}
 	var created store.Comment
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		var err error
@@ -314,9 +336,20 @@ func (s *Server) addComment(c *gin.Context) {
 		if err != nil {
 			return err
 		}
+		for _, p := range stored {
+			if err := q.AddCommentPhoto(ctx, store.AddCommentPhotoParams{
+				CommentID: created.ID, AssetID: ac.a.ID, Key: p.key, ThumbKey: p.thumb, Width: p.width, Height: p.height,
+			}); err != nil {
+				return err
+			}
+		}
 		return s.notifyComment(ctx, tx, q, ac, e, entryID, created, parentAuthor)
 	})
 	if err != nil {
+		for _, p := range stored {
+			s.deleteQuietly(p.key)
+			s.deleteQuietly(p.thumb)
+		}
 		internalError(c, err)
 		return
 	}
@@ -501,6 +534,15 @@ func (s *Server) deleteComment(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	keys, err := s.q.DeleteCommentPhotos(ctx, cm.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	for _, k := range keys {
+		s.deleteQuietly(k.Key)
+		s.deleteQuietly(k.ThumbKey)
+	}
 	n, err := s.q.CountReplies(ctx, pgtype.Int8{Int64: cm.ID, Valid: true})
 	if err == nil {
 		if n > 0 {
@@ -668,6 +710,54 @@ func (s *Server) likeEntry(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// maxCommentPhotos: photos one comment may carry.
+const maxCommentPhotos = 4
+
+// Each person's uploads have their own folder: a comment takes only its author's.
+func tmpCommentPhotoPrefix(assetID, userID int64) string {
+	return fmt.Sprintf("tmp/comment-photo/%d/%d/", assetID, userID)
+}
+
+// POST /v1/assets/:id/comments/photos/upload {content_type, size} -> a
+// presigned PUT. Whoever may comment; accounts from their second day on.
+func (s *Server) presignCommentPhoto(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok {
+		return
+	}
+	if !ac.mayComment() {
+		apiError(c, http.StatusForbidden, "forbidden", "You cannot comment here.")
+		return
+	}
+	ctx := c.Request.Context()
+	if p, err := s.q.GetProfile(ctx, ac.user.UserID); err == nil && time.Since(p.CreatedAt) < 24*time.Hour {
+		apiError(c, http.StatusForbidden, "too_new", "New accounts can add photos to comments from their second day. Text works now.")
+		return
+	}
+	var in struct {
+		ContentType string `json:"content_type"`
+		Size        int64  `json:"size"`
+	}
+	if c.ShouldBindJSON(&in) != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	if !logoTypes[in.ContentType] {
+		apiError(c, http.StatusBadRequest, "invalid_type", "Choose a PNG, JPEG or WebP photo.")
+		return
+	}
+	if in.Size <= 0 || in.Size > imaging.MaxPhotoBytes {
+		apiError(c, http.StatusBadRequest, "too_large", "A photo can be at most 15 MB.")
+		return
+	}
+	up, err := s.store.PresignPut(ctx, tmpCommentPhotoPrefix(ac.a.ID, ac.user.UserID)+randomHex(16), in.ContentType, in.Size)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, up)
 }
 
 // PUT / DELETE /v1/assets/:id/mute?entry=: mute (or unmute) a conversation's

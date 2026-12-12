@@ -13,6 +13,8 @@
 	import { page } from '$app/state';
 	import * as Icon from '#lib/icons.js';
 	import RichText from '#lib/components/rich-text.svelte';
+	import CommentPhotos from '#lib/components/comment-photos.svelte';
+	import EntryPhotos from '#lib/components/entry-photos.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -59,6 +61,8 @@
 	const errorFor = (id: number) =>
 		localError ? (localError.for === id ? localError.message : '') : form?.commentError && Number(form?.commentFor ?? 0) === id ? String(form.commentError) : '';
 
+	// Each comment box's photo picker, by the box's id (to add pasted pictures).
+	let pickers = $state<Record<string, CommentPhotos>>({});
 	let replyTo = $state<number | null>(null); // the top-level comment a reply goes under
 	let replyText = $state('');
 	let editing = $state<number | null>(null);
@@ -129,14 +133,22 @@
 			name="body"
 			rows={parent ? 2 : 3}
 			maxlength="5000"
-			required
 			value={text}
+			onpaste={(e) => {
+				const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
+				if (files.length && pickers[id]) {
+					e.preventDefault();
+					pickers[id].add(files);
+				}
+			}}
 			placeholder={parent ? 'Write a reply…' : placeholder}
 			class="border-input focus-visible:ring-ring/50 bg-background w-full resize-none rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none"
 		></textarea>
+		<CommentPhotos bind:this={pickers[id]} {assetId} inputId={`${id}-photos`} />
 		{#if errorFor(parent)}<p class="text-destructive text-sm">{errorFor(parent)}</p>{/if}
 		<div class="flex flex-wrap items-center gap-2">
 			<Button type="submit" class="h-10 px-4 text-base"><Icon.Send data-icon="inline-start" class="size-4" aria-hidden="true" /> {parent ? 'Reply' : 'Post'}</Button>
+			<Button type="button" variant="outline" class="h-10 px-3 text-base" onclick={() => document.getElementById(`${id}-photos`)?.click()}><Icon.AddPhotos data-icon="inline-start" class="size-4" aria-hidden="true" /> Photo</Button>
 			{#if onCancel}<Button type="button" variant="ghost" class="h-10 text-base" onclick={onCancel}><Icon.Cancel data-icon="inline-start" class="size-4" aria-hidden="true" /> Cancel</Button>{/if}
 			<span class="text-muted-foreground text-xs">Put code between two lines of ``` to keep its layout.</span>
 		</div>
@@ -204,8 +216,11 @@
 						<Button type="button" variant="ghost" class="h-10 text-base" onclick={() => (editing = null)}><Icon.Cancel data-icon="inline-start" class="size-4" aria-hidden="true" /> Cancel</Button>
 					</div>
 				</form>
-			{:else if !c.removed}
+			{:else if !c.removed && c.body}
 				<div class="mt-0.5 text-base leading-snug break-words"><RichText text={c.body} /></div>
+			{/if}
+			{#if !c.removed && c.photos?.length}
+				<EntryPhotos photos={c.photos} label={`comment by ${c.author?.name || c.author?.handle || 'someone'}`} />
 			{/if}
 			{#if !c.removed}
 				<div class="text-muted-foreground mt-1 -ml-2.5 flex items-center gap-0.5">

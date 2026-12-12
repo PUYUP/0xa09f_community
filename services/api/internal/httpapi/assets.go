@@ -857,6 +857,11 @@ func (s *Server) deleteAsset(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	commentKeys, err := s.q.ListCommentPhotoKeysOfAsset(ctx, ac.a.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	if err := s.q.DeleteAsset(ctx, ac.a.ID); err != nil {
 		internalError(c, err)
 		return
@@ -869,6 +874,10 @@ func (s *Server) deleteAsset(c *gin.Context) {
 		s.deleteQuietly(k)
 	}
 	for _, k := range logKeys {
+		s.deleteQuietly(k.Key)
+		s.deleteQuietly(k.ThumbKey)
+	}
+	for _, k := range commentKeys {
 		s.deleteQuietly(k.Key)
 		s.deleteQuietly(k.ThumbKey)
 	}

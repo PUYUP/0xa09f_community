@@ -33,11 +33,12 @@ export const commentActions: Record<string, Action> = {
 		const data = await request.formData();
 		const body = String(data.get('body') ?? '').trim();
 		const parent = id(data, 'parent_id');
-		if (!body) return fail(400, { commentError: 'Write something first.', commentFor: parent, body } satisfies CommentFormState);
+		const photoKeys = data.getAll('photo_key').map(String).filter(Boolean);
+		if (!body && !photoKeys.length) return fail(400, { commentError: 'Write something first.', commentFor: parent, body } satisfies CommentFormState);
 		const r = await tryApi(() =>
 			api(locals, `/v1/assets/${id(data, 'asset_id')}/comments`, {
 				method: 'POST',
-				body: { entry_id: id(data, 'entry_id'), parent_id: parent, body }
+				body: { entry_id: id(data, 'entry_id'), parent_id: parent, body, photo_keys: photoKeys }
 			})
 		);
 		if (!r.ok) return fail(r.status, { commentError: r.message, commentFor: parent, body } satisfies CommentFormState);

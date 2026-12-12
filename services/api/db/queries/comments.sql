@@ -111,3 +111,25 @@ INSERT INTO comment_mutes (user_id, asset_id, entry_id) VALUES ($1, $2, $3) ON C
 
 -- name: UnmuteThread :exec
 DELETE FROM comment_mutes WHERE user_id = $1 AND asset_id = $2 AND entry_id = $3;
+
+-- ---- photos in comments -----------------------------------------------------------
+
+-- name: AddCommentPhoto :exec
+INSERT INTO comment_photos (comment_id, asset_id, key, thumb_key, width, height)
+VALUES (@comment_id, @asset_id, @key, @thumb_key, @width, @height);
+
+-- name: ListThreadPhotos :many
+-- The photos of one thread's comments (entry_id 0: the item's discussion).
+SELECT p.id, p.comment_id, p.key, p.thumb_key, p.width, p.height
+FROM comment_photos p JOIN comments c ON c.id = p.comment_id
+WHERE c.asset_id = @asset_id AND ((@entry_id::bigint = 0 AND c.entry_id IS NULL) OR c.entry_id = @entry_id)
+ORDER BY p.comment_id, p.id;
+
+-- name: DeleteCommentPhotos :many
+DELETE FROM comment_photos WHERE comment_id = $1 RETURNING key, thumb_key;
+
+-- name: ListCommentPhotoKeysOfAsset :many
+SELECT key, thumb_key FROM comment_photos WHERE asset_id = $1;
+
+-- name: ListCommentPhotoKeysOfEntry :many
+SELECT p.key, p.thumb_key FROM comment_photos p JOIN comments c ON c.id = p.comment_id WHERE c.entry_id = $1;

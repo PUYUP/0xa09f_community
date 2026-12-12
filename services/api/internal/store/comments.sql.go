@@ -54,6 +54,34 @@ func (q *Queries) AddComment(ctx context.Context, arg AddCommentParams) (Comment
 	return i, err
 }
 
+const addCommentPhoto = `-- name: AddCommentPhoto :exec
+
+INSERT INTO comment_photos (comment_id, asset_id, key, thumb_key, width, height)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type AddCommentPhotoParams struct {
+	CommentID int64  `json:"comment_id"`
+	AssetID   int64  `json:"asset_id"`
+	Key       string `json:"key"`
+	ThumbKey  string `json:"thumb_key"`
+	Width     int32  `json:"width"`
+	Height    int32  `json:"height"`
+}
+
+// ---- photos in comments -----------------------------------------------------------
+func (q *Queries) AddCommentPhoto(ctx context.Context, arg AddCommentPhotoParams) error {
+	_, err := q.db.Exec(ctx, addCommentPhoto,
+		arg.CommentID,
+		arg.AssetID,
+		arg.Key,
+		arg.ThumbKey,
+		arg.Width,
+		arg.Height,
+	)
+	return err
+}
+
 const addCommentReport = `-- name: AddCommentReport :exec
 INSERT INTO comment_reports (comment_id, reporter_id, reason) VALUES ($1, $2, $3)
 ON CONFLICT (comment_id, reporter_id) DO NOTHING
@@ -101,6 +129,35 @@ func (q *Queries) CountReplies(ctx context.Context, parentID pgtype.Int8) (int32
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const deleteCommentPhotos = `-- name: DeleteCommentPhotos :many
+DELETE FROM comment_photos WHERE comment_id = $1 RETURNING key, thumb_key
+`
+
+type DeleteCommentPhotosRow struct {
+	Key      string `json:"key"`
+	ThumbKey string `json:"thumb_key"`
+}
+
+func (q *Queries) DeleteCommentPhotos(ctx context.Context, commentID int64) ([]DeleteCommentPhotosRow, error) {
+	rows, err := q.db.Query(ctx, deleteCommentPhotos, commentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DeleteCommentPhotosRow{}
+	for rows.Next() {
+		var i DeleteCommentPhotosRow
+		if err := rows.Scan(&i.Key, &i.ThumbKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteCommentRow = `-- name: DeleteCommentRow :exec
@@ -323,6 +380,64 @@ func (q *Queries) LikeEntry(ctx context.Context, arg LikeEntryParams) error {
 	return err
 }
 
+const listCommentPhotoKeysOfAsset = `-- name: ListCommentPhotoKeysOfAsset :many
+SELECT key, thumb_key FROM comment_photos WHERE asset_id = $1
+`
+
+type ListCommentPhotoKeysOfAssetRow struct {
+	Key      string `json:"key"`
+	ThumbKey string `json:"thumb_key"`
+}
+
+func (q *Queries) ListCommentPhotoKeysOfAsset(ctx context.Context, assetID int64) ([]ListCommentPhotoKeysOfAssetRow, error) {
+	rows, err := q.db.Query(ctx, listCommentPhotoKeysOfAsset, assetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCommentPhotoKeysOfAssetRow{}
+	for rows.Next() {
+		var i ListCommentPhotoKeysOfAssetRow
+		if err := rows.Scan(&i.Key, &i.ThumbKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCommentPhotoKeysOfEntry = `-- name: ListCommentPhotoKeysOfEntry :many
+SELECT p.key, p.thumb_key FROM comment_photos p JOIN comments c ON c.id = p.comment_id WHERE c.entry_id = $1
+`
+
+type ListCommentPhotoKeysOfEntryRow struct {
+	Key      string `json:"key"`
+	ThumbKey string `json:"thumb_key"`
+}
+
+func (q *Queries) ListCommentPhotoKeysOfEntry(ctx context.Context, entryID pgtype.Int8) ([]ListCommentPhotoKeysOfEntryRow, error) {
+	rows, err := q.db.Query(ctx, listCommentPhotoKeysOfEntry, entryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCommentPhotoKeysOfEntryRow{}
+	for rows.Next() {
+		var i ListCommentPhotoKeysOfEntryRow
+		if err := rows.Scan(&i.Key, &i.ThumbKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listThreadComments = `-- name: ListThreadComments :many
 
 SELECT c.id, c.parent_id, c.author_id, c.body, c.helped_at, c.pinned_at, c.hidden_at, c.deleted_at, c.edited_at, c.created_at,
@@ -386,6 +501,55 @@ func (q *Queries) ListThreadComments(ctx context.Context, arg ListThreadComments
 			&i.AuthorName,
 			&i.Likes,
 			&i.Liked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listThreadPhotos = `-- name: ListThreadPhotos :many
+SELECT p.id, p.comment_id, p.key, p.thumb_key, p.width, p.height
+FROM comment_photos p JOIN comments c ON c.id = p.comment_id
+WHERE c.asset_id = $1 AND (($2::bigint = 0 AND c.entry_id IS NULL) OR c.entry_id = $2)
+ORDER BY p.comment_id, p.id
+`
+
+type ListThreadPhotosParams struct {
+	AssetID int64 `json:"asset_id"`
+	EntryID int64 `json:"entry_id"`
+}
+
+type ListThreadPhotosRow struct {
+	ID        int64  `json:"id"`
+	CommentID int64  `json:"comment_id"`
+	Key       string `json:"key"`
+	ThumbKey  string `json:"thumb_key"`
+	Width     int32  `json:"width"`
+	Height    int32  `json:"height"`
+}
+
+// The photos of one thread's comments (entry_id 0: the item's discussion).
+func (q *Queries) ListThreadPhotos(ctx context.Context, arg ListThreadPhotosParams) ([]ListThreadPhotosRow, error) {
+	rows, err := q.db.Query(ctx, listThreadPhotos, arg.AssetID, arg.EntryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListThreadPhotosRow{}
+	for rows.Next() {
+		var i ListThreadPhotosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CommentID,
+			&i.Key,
+			&i.ThumbKey,
+			&i.Width,
+			&i.Height,
 		); err != nil {
 			return nil, err
 		}

@@ -146,6 +146,17 @@ type CommentMute struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type CommentPhoto struct {
+	ID        int64     `json:"id"`
+	CommentID int64     `json:"comment_id"`
+	AssetID   int64     `json:"asset_id"`
+	Key       string    `json:"key"`
+	ThumbKey  string    `json:"thumb_key"`
+	Width     int32     `json:"width"`
+	Height    int32     `json:"height"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type CommentReport struct {
 	ID         int64              `json:"id"`
 	CommentID  int64              `json:"comment_id"`
