@@ -99,6 +99,8 @@ export type Workshop = {
 	my_role: Role | null;
 	permissions: Permission[];
 	member_count?: number;
+	/** parts on the shopping list (members) */
+	to_buy_count?: number;
 	/** null: show the initials badge */
 	logo_url: string | null;
 	/** only for people who manage members */
@@ -191,6 +193,7 @@ export type StockMovement = {
 	/** parts used for this device */
 	device_id?: number;
 	device_name?: string;
+	device_kind?: string; // device or project
 };
 
 /** Parts used on a device (members only). */
@@ -221,6 +224,8 @@ export type LogEntry = {
 	parts?: { part_id: number; part_name: string; quantity: number; stock: number }[];
 	/** tools used in it */
 	tools?: { tool_id: number; tool_name: string }[];
+	/** parts it found needed (members only); they went onto the item's parts needed */
+	needed?: { part_id: number; part_name: string; quantity: number; note?: string }[];
 	/** photos of what was found or done */
 	photos?: { id: number; url: string; thumb_url: string; width: number; height: number; caption: string }[];
 };
@@ -261,10 +266,12 @@ export type WorkshopLogbookEntry = LogEntry & {
 };
 
 /** One part of a project's bill of materials (members only). */
-export type BomLine = { id: number; part_id: number; part_name: string; needed: number; used: number; stock: number; missing: number };
+export type BomLine = { id: number; part_id: number; part_name: string; note: string; needed: number; used: number; stock: number; missing: number };
 
 /** A part the open projects still need beyond the stock. */
-export type ShoppingItem = { part_id: number; part_name: string; stock: number; needed: number; to_buy: number; projects: string };
+/** A job (an open repair or project) that still needs a part, and how many. */
+export type ShoppingFor = { id: number; kind: 'device' | 'project'; name: string; short: number };
+export type ShoppingItem = { part_id: number; part_name: string; stock: number; needed: number; to_buy: number; for: ShoppingFor[] };
 
 export type DeviceOwner = { name: string; address: string; contact: string };
 

@@ -1,22 +1,25 @@
 <!--
-  "Used for" on a part's page: which device the parts went into, picked in a
-  dialog with a search box (results as you type) over the workshop's devices,
-  open jobs and done ones alike. Sends device_id (empty: no particular
-  device). Without JavaScript the parts are used without a device.
+  "Used for" on a part's page: which repair (device) or project the parts went
+  into, picked in a dialog with a search box (results as you type) over the
+  workshop's devices and projects, open and finished alike. Sends device_id
+  (empty: none in particular); a project's BOM counts them as used. Without
+  JavaScript the parts are used without one.
 -->
 <script lang="ts">
 	import * as Icon from '#lib/icons.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { statusLabel } from '#lib/assets.js';
+	import { jobLabel, statusLabel } from '#lib/assets.js';
 
-	type Device = { id: number; name: string; status: string };
+	type Device = { id: number; name: string; status: string; kind?: string };
 	let { slug, id = 'device-select', chosen = $bindable(null) }: { slug: string; id?: string; chosen?: Device | null } = $props();
 
 	let open = $state(false);
 	let q = $state('');
 	let found = $state<Device[]>([]);
+	const NONE = 'No repair or project';
+	const ChosenIcon = $derived(chosen?.kind === 'project' ? Icon.Project : Icon.Device);
 	let total = $state(0);
 	let loading = $state(false);
 	let failed = $state('');
@@ -31,7 +34,7 @@
 			const res = await fetch(`/workshops/${slug}/inventory/devices?q=${encodeURIComponent(q.trim())}`);
 			const data = (await res.json()) as { devices?: Device[]; total?: number; message?: string };
 			if (mine !== latest) return;
-			if (!res.ok) throw new Error(data.message ?? 'The devices could not be loaded.');
+			if (!res.ok) throw new Error(data.message ?? 'The repairs and projects could not be loaded.');
 			found = data.devices ?? [];
 			total = data.total ?? 0;
 		} catch (e) {
@@ -62,7 +65,7 @@
 	}}
 >
 	<span class="flex min-w-0 items-center gap-2">
-		<Icon.Device class="size-5 shrink-0" aria-hidden="true" /><span class="truncate">{chosen ? chosen.name : 'No particular device'}</span>
+		<ChosenIcon class="size-5 shrink-0" aria-hidden="true" /><span class="truncate">{chosen ? chosen.name : NONE}</span>
 	</span>
 	<Icon.Expand class="size-4 shrink-0" aria-hidden="true" />
 </Button>
@@ -71,11 +74,11 @@
 	<Dialog.Content showCloseButton={false} class="flex max-h-[85svh] flex-col gap-3 p-4 sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title class="text-xl">Used for</Dialog.Title>
-			<Dialog.Description class="text-base">Which device or project did these parts go into? It is shown on its page.</Dialog.Description>
+			<Dialog.Description class="text-base">Which repair or project did these parts go into? It shows on its page, and a project’s BOM counts them as used.</Dialog.Description>
 		</Dialog.Header>
 		<div class="relative">
 			<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
-			<label for={`${id}-search`} class="sr-only">Search devices</label>
+			<label for={`${id}-search`} class="sr-only">Search repairs and projects</label>
 			<Input id={`${id}-search`} type="search" bind:value={q} oninput={typed} placeholder="Search: Grundig, weather station…" autocomplete="off" class="h-11 pl-10 text-base" />
 		</div>
 		<div class="min-h-40 flex-1 overflow-y-auto rounded-lg border" aria-busy={loading}>
@@ -83,7 +86,7 @@
 				<li>
 					<button type="button" class="hover:bg-muted flex w-full items-center gap-3 p-3 text-left" onclick={() => pick(null)}>
 						<Icon.Selected class="size-5 shrink-0 {chosen ? 'invisible' : ''}" aria-hidden="true" />
-						<span class="text-base">No particular device</span>
+						<span class="text-base">{NONE}</span>
 					</button>
 				</li>
 				{#if failed}
@@ -97,7 +100,7 @@
 							<Icon.Selected class="size-5 shrink-0 {chosen?.id === d.id ? '' : 'invisible'}" aria-hidden="true" />
 							<span class="min-w-0">
 								<span class="block text-base break-words">{d.name}</span>
-								{#if d.status}<span class="text-muted-foreground block text-sm">{statusLabel(d.status)}</span>{/if}
+								<span class="text-muted-foreground block text-sm">{jobLabel(d.kind ?? 'device')}{#if d.status}{' '}· {statusLabel(d.status)}{/if}</span>
 							</span>
 						</button>
 					</li>

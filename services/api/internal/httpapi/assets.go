@@ -35,7 +35,7 @@ const (
 )
 
 var assetKinds = map[string]bool{"device": true, "tool": true, "part": true, "project": true}
-var deviceStatuses = map[string]bool{"received": true, "diagnosing": true, "in_repair": true, "testing": true, "done": true}
+var deviceStatuses = map[string]bool{"received": true, "diagnosing": true, "waiting_parts": true, "in_repair": true, "testing": true, "done": true}
 
 // projectStatuses: a build, from the idea to working ("waiting_parts" can
 // come at any time, the parts often take a while).
@@ -243,6 +243,7 @@ type stockMovementResponse struct {
 	By         string    `json:"by"`
 	DeviceID   *int64    `json:"device_id,omitempty"` // used for this device
 	DeviceName string    `json:"device_name,omitempty"`
+	DeviceKind string    `json:"device_kind,omitempty"` // device or project
 }
 
 // partUsedResponse is one use of parts for a device, on the device's page.
@@ -626,7 +627,7 @@ func (s *Server) getAsset(c *gin.Context) {
 	resp := s.toAssetResponse(ac.a)
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
 	ac.withOwner(&resp, ac.a)
-	if ac.a.Kind == "project" && ac.role.Valid() { // the BOM lists parts: members only
+	if hasBOM(ac.a.Kind) && ac.role.Valid() { // the BOM lists parts: members only
 		lines, err := s.bom(c, ac.a.ID)
 		if err != nil {
 			internalError(c, err)

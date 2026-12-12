@@ -1,7 +1,8 @@
 <!--
   The parts picked for a logbook entry (see <PartsPicker>): each with how
   many (− n +), what that leaves in stock (or a warning that the stock will
-  go below zero) and Remove (asks first). Sends part_id / part_qty pairs.
+  go below zero) and Remove (asks first). Sends part_id / part_qty pairs
+  (field="needed": needed_id / needed_qty, with needed_note from "Where").
 -->
 <script lang="ts">
 	import * as Icon from '#lib/icons.js';
@@ -10,7 +11,21 @@
 	import type { PickedPart } from '#lib/components/parts-picker.svelte';
 
 	// using: parts taken from stock now (the logbook); otherwise only listed (a BOM).
-	let { picked = $bindable([]), using = true }: { picked: PickedPart[]; using?: boolean } = $props();
+	let {
+		picked = $bindable([]),
+		using = true,
+		field = 'part',
+		where = false,
+		label = 'Parts used'
+	}: {
+		picked: PickedPart[];
+		using?: boolean;
+		/** the form fields' prefix: part (used) or needed */
+		field?: string;
+		/** a "Where" box for each (C12, C13) */
+		where?: boolean;
+		label?: string;
+	} = $props();
 
 	// Removing a picked part asks first, like every removal.
 	let removing = $state<PickedPart | null>(null);
@@ -21,13 +36,13 @@
 </script>
 
 	{#if picked.length}
-		<ul class="divide-y rounded-lg border" aria-label="Parts used">
+		<ul class="divide-y rounded-lg border" aria-label={label}>
 			{#each picked as p (p.id)}
 				<!-- Name with the stock just under it on the left; how many and Remove on the right. -->
 				<li class="flex items-start justify-between gap-3 p-3">
-					<input type="hidden" name="part_id" value={p.id} />
-					<input type="hidden" name="part_qty" value={p.qty} />
-					<div class="min-w-0 space-y-0.5">
+					<input type="hidden" name={`${field}_id`} value={p.id} />
+					<input type="hidden" name={`${field}_qty`} value={p.qty} />
+					<div class="min-w-0 flex-1 space-y-0.5">
 						<p class="text-base font-medium break-words">{p.name}</p>
 						{#if !using}
 							<span class="text-muted-foreground block text-sm">{p.stock} in stock</span>
@@ -37,6 +52,10 @@
 							</span>
 						{:else}
 							<span class="text-muted-foreground block text-sm">{p.stock - p.qty} left in stock after this</span>
+						{/if}
+						{#if where}
+							<label for={`${field}-where-${p.id}`} class="sr-only">Where {p.name} goes</label>
+							<input id={`${field}-where-${p.id}`} name={`${field}_note`} bind:value={p.note} maxlength="200" placeholder="Where: C12, C13 (optional)" autocomplete="off" class="border-input mt-1 h-9 w-full max-w-60 rounded-md border bg-transparent px-2.5 text-sm" />
 						{/if}
 					</div>
 					<div class="flex shrink-0 flex-col items-end gap-1">

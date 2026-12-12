@@ -36,16 +36,14 @@
 
 	let picked = $state<PickedPart[]>([]); // parts used in the entry being written
 	let pickedTools = $state<PickedTool[]>([]); // its tools
+	let pickedNeeded = $state<PickedPart[]>([]); // parts it found needed (repairs, projects)
+	const withNeeded = $derived(!!a.workshop && !!a.bom); // members, repairs and projects: those with a list of parts
 	let newUploads = $state<LogUpload[]>([]); // its photos
 	let adding = $state(false); // saving can take a few seconds (photos are processed then)
 	const uploading = (list: LogUpload[]) => list.some((u) => !u.key && !u.error);
 	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
 	const statuses = $derived(statusesFor(a.kind)); // devices: repair, projects: build
-	// Projects: the BOM's parts not all in yet, one tap each (how many are still to go in).
-	const fromBom = $derived((a.bom ?? []).filter((l) => l.needed > l.used && !picked.some((p) => p.id === l.part_id)));
-	function addFromBom(l: BomLine) {
-		picked = [...picked, { id: l.part_id, name: l.part_name, stock: l.stock, qty: l.needed - l.used }];
-	}
+	const rowButton = 'h-10 w-32 shrink-0 justify-center px-2 text-sm sm:w-36 sm:px-3 sm:text-base'; // the buttons at the end of each row
 	function grow(el: HTMLTextAreaElement) {
 		el.style.height = 'auto';
 		el.style.height = `${el.scrollHeight}px`;
@@ -65,6 +63,7 @@
 			if (result.type === 'success') {
 				picked = [];
 				pickedTools = [];
+				pickedNeeded = [];
 				newUploads = [];
 				onsaved?.();
 			}
@@ -89,49 +88,49 @@
 			<p class="text-muted-foreground flex items-center gap-1.5 text-sm"><Icon.Code class="size-4 shrink-0" aria-hidden="true" />Code: put it between two lines of ``` to keep its layout.</p>
 		{/if}
 	</div>
-	<!-- Parts used and the repair status side by side (half each); the
-	     picked parts below, full width. -->
-	<!-- Devices: half each; tools have no status, so the parts take the whole row. -->
-<div class="grid items-end gap-3 {statuses.length ? 'grid-cols-2' : 'grid-cols-1'}">
-		{#if a.workshop}
-			<div class="min-w-0 space-y-1.5">
-				<Label for="parts-select" class="block text-base leading-snug" optional>Parts used</Label>
-				<PartsPicker slug={a.workshop.slug} bind:picked />
-			</div>
-		{/if}
-		{#if statuses.length}
-			<div class="min-w-0 space-y-1.5">
-				<Label for="log-status" class="block text-base leading-snug">{statusTitle(a.kind)}</Label>
-				<select id="log-status" name="status" class="border-input bg-background h-11 w-full rounded-md border px-3 text-base">
-					{#each statuses as st (st.value)}<option value={st.value} selected={a.status === st.value}>{st.label}</option>{/each}
-				</select>
-			</div>
-		{/if}
-	</div>
-	<noscript><p class="text-muted-foreground text-sm">Selecting parts here needs JavaScript; you can also use them from the part's own page.</p></noscript>
-	{#if fromBom.length}
-		<div class="flex flex-wrap items-center gap-2">
-			<span class="text-muted-foreground text-sm">From the BOM:</span>
-			{#each fromBom as l (l.id)}
-				<button type="button" class="hover:bg-muted inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border px-3 text-sm font-medium" onclick={() => addFromBom(l)}>
-					<Icon.Create class="size-4 shrink-0" aria-hidden="true" /><span class="truncate">{l.part_name}</span><span class="text-muted-foreground shrink-0 font-normal tabular-nums">{l.needed - l.used} to go</span>
-				</button>
-			{/each}
+	<!-- Each part of the entry as one row, [label]   [button]; a line saying what
+	     it is for while it is empty. The status first, photos last. -->
+	{#if statuses.length}
+		<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3 pt-2">
+			<Label for="log-status" class="text-base">{statusTitle(a.kind)}</Label>
+			<select id="log-status" name="status" class="border-input bg-background h-10 w-36 shrink-0 rounded-md border px-2 text-sm sm:px-3 sm:text-base">
+				{#each statuses as st (st.value)}<option value={st.value} selected={a.status === st.value}>{st.label}</option>{/each}
+			</select>
 		</div>
 	{/if}
-	<PickedParts bind:picked />
-	<!-- Tools used: each tool keeps the list of jobs it was used on. -->
 	{#if a.workshop}
-		<div class="space-y-1.5 pt-3">
-			<Label for="tools-select" class="block text-base leading-snug" optional>Tools used</Label>
-			<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={pickedTools} />
+		<div class="space-y-2 pt-2">
+			<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+				<Label for="parts-select" class="text-base" optional>Parts used</Label>
+				<PartsPicker slug={a.workshop.slug} bind:picked buttonClass={rowButton} needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} />
+			</div>
+			{#if !picked.length}<p class="text-muted-foreground text-sm">No parts. The ones you pick come off the stock.</p>{/if}
+			<noscript><p class="text-muted-foreground text-sm">Selecting parts here needs JavaScript; you can also use them from the part's own page.</p></noscript>
+			<PickedParts bind:picked />
+		</div>
+		{#if withNeeded}
+			<!-- Parts needed: found broken or missing; they go onto the item's parts needed (and the shopping list). -->
+			<div class="space-y-2 pt-2">
+				<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+					<Label for="needed-select" class="text-base" optional>Parts needed</Label>
+					<PartsPicker slug={a.workshop.slug} bind:picked={pickedNeeded} buttonId="needed-select" buttonClass={rowButton} purpose="needed" />
+				</div>
+				{#if !pickedNeeded.length}<p class="text-muted-foreground text-sm">None. Parts found broken or missing go onto its parts needed, and the shopping list when out of stock.</p>{/if}
+				<PickedParts bind:picked={pickedNeeded} using={false} field="needed" where label="Parts needed" />
+			</div>
+		{/if}
+		<!-- Tools used: each tool keeps the list of jobs it was used on. -->
+		<div class="space-y-2 pt-2">
+			<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+				<Label for="tools-select" class="text-base" optional>Tools used</Label>
+				<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={pickedTools} buttonClass={rowButton} />
+			</div>
+			{#if !pickedTools.length}<p class="text-muted-foreground text-sm">No tools. Each tool you pick keeps this job in its history.</p>{/if}
 			<PickedTools bind:picked={pickedTools} />
 		</div>
 	{/if}
-	<!-- Photos last; a little more room before Tools and Photos (each has its label). -->
-	<div class="space-y-1.5 pt-3">
-		<p class="text-base font-medium">Photos <span class="text-muted-foreground font-normal">(optional)</span></p>
-		<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={newUploads} />
+	<div class="pt-2">
+		<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={newUploads} empty="No photos. Up to 6, to show what you found or did." />
 	</div>
 	<p class="text-muted-foreground flex items-start gap-1.5 text-sm"><Icon.Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />Anyone who can see this {kindName} can read its logbook.</p>
 	<Button type="submit" class="h-11 w-full text-base sm:w-auto" disabled={adding || uploading(newUploads)} aria-live="polite">

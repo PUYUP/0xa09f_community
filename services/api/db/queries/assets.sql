@@ -309,7 +309,7 @@ SELECT count(*)::int FROM asset_log_photos WHERE asset_id = $1;
 
 -- name: ListStockMovementsPage :many
 SELECT m.id, m.delta, m.reason, m.created_at, m.device_id,
-       coalesce(d.name, '')::text AS device_name,
+       coalesce(d.name, '')::text AS device_name, coalesce(d.kind, '')::text AS device_kind,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM stock_movements m
 LEFT JOIN assets d ON d.id = m.device_id
@@ -410,7 +410,7 @@ WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
 
 -- name: ListBOM :many
 -- A project's parts: how many it needs, how many went into it so far and the stock.
-SELECT b.id, b.part_id, a.name AS part_name, b.quantity AS needed,
+SELECT b.id, b.part_id, a.name AS part_name, b.quantity AS needed, b.note,
        coalesce((SELECT sum(-m.delta) FROM stock_movements m WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0)::int AS used,
        coalesce(a.quantity, 0)::int AS stock
 FROM asset_bom b JOIN assets a ON a.id = b.part_id
@@ -419,12 +419,48 @@ ORDER BY a.name, b.id;
 
 -- name: SetBOMLine :one
 -- Add a part to a project's BOM, or set how many it needs.
-INSERT INTO asset_bom (asset_id, part_id, quantity) VALUES (@asset_id, @part_id, @quantity)
-ON CONFLICT (asset_id, part_id) DO UPDATE SET quantity = EXCLUDED.quantity
+INSERT INTO asset_bom (asset_id, part_id, quantity, note) VALUES (@asset_id, @part_id, @quantity, @note)
+ON CONFLICT (asset_id, part_id) DO UPDATE SET quantity = EXCLUDED.quantity,
+    note = CASE WHEN EXCLUDED.note = '' THEN asset_bom.note ELSE EXCLUDED.note END
 RETURNING id;
 
 -- name: SetBOMQuantity :execrows
 UPDATE asset_bom SET quantity = @quantity WHERE id = @id AND asset_id = @asset_id;
+
+-- name: SetBOMNote :execrows
+UPDATE asset_bom SET note = @note WHERE id = @id AND asset_id = @asset_id;
+
+-- name: AddToBOM :exec
+-- A logbook entry found parts needed: they add to the item's list (a new
+-- line, or more of one already there; its note gains the entry's).
+INSERT INTO asset_bom (asset_id, part_id, quantity, note) VALUES (@asset_id, @part_id, @quantity, @note)
+ON CONFLICT (asset_id, part_id) DO UPDATE SET
+    quantity = least(asset_bom.quantity + EXCLUDED.quantity, 100000),
+    note = CASE WHEN EXCLUDED.note = '' OR position(EXCLUDED.note IN asset_bom.note) > 0 THEN asset_bom.note
+                WHEN asset_bom.note = '' THEN EXCLUDED.note
+                ELSE left(asset_bom.note || ', ' || EXCLUDED.note, 200) END;
+
+-- name: TakeFromBOM :execrows
+-- An entry's parts needed were changed or taken off: fewer on the list...
+UPDATE asset_bom SET quantity = quantity - @quantity
+WHERE asset_id = @asset_id AND part_id = @part_id AND quantity > @quantity;
+
+-- name: DropFromBOM :exec
+-- ...or, when none would be left, the line goes.
+DELETE FROM asset_bom WHERE asset_id = @asset_id AND part_id = @part_id AND quantity <= @quantity;
+
+-- name: ListLogEntryNeeded :many
+-- The parts found needed in logbook entries (members only), with the part's name.
+SELECT n.entry_id, n.part_id, a.name AS part_name, n.quantity, n.note
+FROM asset_log_needed n JOIN assets a ON a.id = n.part_id
+WHERE n.entry_id = ANY(@entry_ids::bigint[])
+ORDER BY n.entry_id, n.id;
+
+-- name: AddLogEntryNeeded :exec
+INSERT INTO asset_log_needed (entry_id, asset_id, part_id, quantity, note) VALUES (@entry_id, @asset_id, @part_id, @quantity, @note);
+
+-- name: DeleteLogEntryNeeded :exec
+DELETE FROM asset_log_needed WHERE entry_id = $1;
 
 -- name: DeleteBOMLine :execrows
 DELETE FROM asset_bom WHERE id = @id AND asset_id = @asset_id;
@@ -433,19 +469,21 @@ DELETE FROM asset_bom WHERE id = @id AND asset_id = @asset_id;
 SELECT count(*)::int FROM asset_bom WHERE asset_id = $1;
 
 -- name: ShoppingList :many
--- What to buy for the workshop's open projects (not working yet): per part,
--- what they still need (needed minus already used, per project) against the
--- stock; only parts that fall short.
+-- What to buy for the workshop's open jobs (repairs not done, projects not
+-- working yet): per part, what they still need (needed minus already used,
+-- per job) against the stock; only parts that fall short. for_items: the jobs
+-- that still need it, as JSON [{id, kind, name, short}].
 WITH still AS (
     SELECT b.part_id, b.asset_id,
            greatest(b.quantity - coalesce((SELECT sum(-m.delta) FROM stock_movements m
                                            WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0), 0) AS short
     FROM asset_bom b JOIN assets p ON p.id = b.asset_id
-    WHERE p.workshop_id = @workshop_id AND p.kind = 'project' AND p.status <> 'working'
+    WHERE p.workshop_id = @workshop_id
+      AND ((p.kind = 'project' AND p.status <> 'working') OR (p.kind = 'device' AND p.status <> 'done'))
 )
 SELECT a.id AS part_id, a.name AS part_name, coalesce(a.quantity, 0)::int AS stock,
        sum(s.short)::int AS needed, (sum(s.short) - greatest(coalesce(a.quantity, 0), 0))::int AS to_buy,
-       string_agg(DISTINCT pr.name, ', ' ORDER BY pr.name) AS projects
+       json_agg(json_build_object('id', pr.id, 'kind', pr.kind, 'name', pr.name, 'short', s.short) ORDER BY pr.name)::text AS for_items
 FROM still s JOIN assets a ON a.id = s.part_id JOIN assets pr ON pr.id = s.asset_id
 WHERE s.short > 0
 GROUP BY a.id, a.name, a.quantity

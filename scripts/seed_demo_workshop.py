@@ -11,6 +11,7 @@ electronics bench, about a year of activity. Development databases only.
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --documents
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --tools-used
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --projects
+    uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --parts-needed
 
 - the parts' uses linked to the devices they went into (and to the logbook
   entry nearest in time, which then lists them);
@@ -506,6 +507,41 @@ def seed_projects(db, workshop_id, owner, rng) -> int:
     return made
 
 
+# Open repairs and the parts they still need (their "Parts needed"): some in
+# stock, some short, so the shopping list has repairs on it too.
+PARTS_NEEDED = {
+    "Collins R-390A": [("Electrolytic capacitor 47µF 400V", 6), ("Can capacitor 50+50µF 450V", 2), ("Valve 6V6GT", 1)],
+    "Hewlett-Packard 8640B": [("Electrolytic capacitor 1000µF 25V", 4), ("Regulator LM317T", 2)],
+    "McIntosh C28": [("Film capacitor 0.1µF 630V", 10), ("Contact cleaner, DeoxIT D5", 1), ("Dial lamp 8V 50mA (wedge)", 6)],
+    "Quad II": [("Valve EL34 / 6CA7", 4), ("Valve EZ80", 1), ("Electrolytic capacitor 22µF 450V", 4), ("X2 capacitor 0.1µF 275V", 1)],
+    "Revox A77": [("Drive belt 2.5mm square, assorted", 2), ("Electrolytic capacitor 470µF 63V", 4), ("Transistor 2SC1815", 6)],
+    "Sansui AU-717": [("Transistor 2SC5200", 2), ("Transistor 2SA1943", 2), ("Electrolytic capacitor 10µF 50V", 12), ("Fuse 1A slow-blow 5x20", 2)],
+    "Telefunken Opus 7": [("Valve ECH81", 1), ("Valve EZ80", 1), ("Dial cord, nylon 0.6mm (metres)", 2), ("Ceramic capacitor 0.01µF 1kV", 4)],
+    "Tektronix 465": [("Electrolytic capacitor 4.7µF 63V", 8), ("Transistor MJ15003", 1)],
+}
+
+
+def seed_parts_needed(db, workshop_id) -> int:
+    """(Re)set the parts needed of the demo devices that are not done yet."""
+    now = db.execute("SELECT now()").fetchone()[0]
+    rows = db.execute(
+        """SELECT id, name, kind, status FROM assets WHERE workshop_id = %s AND kind IN ('device', 'part')
+           AND (extract(microseconds FROM created_at)::bigint %% 1000000) = %s""", [workshop_id, MARK_US]).fetchall()
+    parts = {name: aid for aid, name, kind, _ in rows if kind == "part"}
+    devices = {name: (aid, status) for aid, name, kind, status in rows if kind == "device"}
+    made = 0
+    for name, lines in PARTS_NEEDED.items():
+        if name not in devices or devices[name][1] == "done":
+            continue
+        did = devices[name][0]
+        db.execute("DELETE FROM asset_bom WHERE asset_id = %s", [did])
+        for part_name, n in lines:
+            if part_name in parts:
+                db.execute("INSERT INTO asset_bom (asset_id, part_id, quantity, created_at) VALUES (%s,%s,%s,%s)", [did, parts[part_name], n, now])
+                made += 1
+    return made
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("slug")
@@ -517,6 +553,7 @@ def main():
     ap.add_argument("--documents", action="store_true", help="(re)set the document links of the demo items only")
     ap.add_argument("--tools-used", action="store_true", help="(re)set the tools used in the demo logbook only")
     ap.add_argument("--projects", action="store_true", help="add the demo maker parts and projects only (once)")
+    ap.add_argument("--parts-needed", action="store_true", help="(re)set the parts needed of the demo repairs only")
     args = ap.parse_args()
 
     with psycopg.connect(database_url(), options="-c search_path=app") as db:
@@ -546,6 +583,10 @@ def main():
         if args.units:
             n = seed_units(db, existing)
             print(f"Set {n} units on the demo tools of {args.slug}.")
+            return
+        if args.parts_needed:
+            n = seed_parts_needed(db, workshop_id)
+            print(f"Set {n} parts needed on the open demo repairs of {args.slug}.")
             return
         if args.projects:
             n = seed_projects(db, workshop_id, owner, random.Random(f"a09f-projects-{args.slug}"))
@@ -657,6 +698,7 @@ def main():
         seed_documents(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()], owner, rng)
         seed_tools_used(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
         seed_projects(db, workshop_id, owner, rng)
+        seed_parts_needed(db, workshop_id)
         print(f"Seeded {args.slug}: {len(DEVICES)} devices {statuses}, {len(TOOLS)} tools, "
               f"{len(PARTS)} parts ({out_of_stock} out of stock, {movements} stock movements).")
 

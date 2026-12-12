@@ -23,6 +23,8 @@
 			{ href: `${base}/projects`, label: 'Projects', icon: Icon.Project, show: true },
 			// ...and what it uses: tools and parts.
 			{ href: `${base}/inventory`, label: 'Inventory', icon: Icon.Inventory, show: true },
+			// What the open repairs and projects still need to buy (members: parts are).
+			{ href: `${base}/shopping`, label: 'Shopping', icon: Icon.Shopping, count: w.to_buy_count, show: !!w.my_role },
 			{ href: `${base}/members`, label: 'People', icon: Icon.People, count: w.member_count, show: !!w.my_role },
 			{
 				href: `${base}/invitations`,

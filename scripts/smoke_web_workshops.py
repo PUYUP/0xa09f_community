@@ -51,8 +51,8 @@ path = urllib.parse.urlparse(loc).path
 st, _, html = o.get(path)
 desc_at, nav_at = html.find("Weekend radio projects"), html.find('aria-label="Workshop sections"')
 check("the description sits under the name, above the tabs (not in Overview)", 0 < desc_at < nav_at, (desc_at, nav_at))
-check("owner sees the sections (Feed, Logbook, Repairs, Projects, Inventory, People, Invitations) and a Settings button",
-      st == 200 and "Restoration Bench" in html and tabs(html) == ["Feed", "Logbook", "Repairs", "Projects", "Inventory", "People 1", "Invitations"] and f'href="{path}/settings"' in html, tabs(html))
+check("owner sees the sections (Feed, Logbook, Repairs, Projects, Inventory, Shopping, People, Invitations) and a Settings button",
+      st == 200 and "Restoration Bench" in html and tabs(html) == ["Feed", "Logbook", "Repairs", "Projects", "Inventory", "Shopping", "People 1", "Invitations"] and f'href="{path}/settings"' in html, tabs(html))
 flash_text = html.split("data-flash", 1)[-1][:300] if "data-flash" in html else ""
 check("a success message confirms the new workshop", "Restoration Bench" in flash_text and "created." in flash_text, flash_text)
 st, _, html = o.get(path)
@@ -62,7 +62,7 @@ st, _, html = o.post(path + "/invitations?/invite", email=invitee.email, role="m
 check("owner invites by email, with a confirmation", st == 200 and "Invitation sent to " + invitee.email in html, st)
 st, _, html = o.get(path + "/members")
 plain = re.sub(r"<!--.*?-->", "", html)
-check("counts live in the tabs: People 1, Invitations with 1 pending", tabs(html)[5:7] == ["People 1", "Invitations (1 pending)"], tabs(html))
+check("counts live in the tabs: People 1, Invitations with 1 pending", tabs(html)[6:8] == ["People 1", "Invitations (1 pending)"], tabs(html))
 check("no count heading inside the tab any more", "People (1)" not in plain, st)
 visible = re.sub(r"<script.*?</script>", "", html, flags=re.S)  # ignore SvelteKit's hydration data
 check("the People tab does not list invitations", invitee.email not in visible, st)
@@ -87,7 +87,7 @@ st, _, html = i.get(path)
 check("...and confirms it", "You joined Restoration Bench." in html, st)
 
 st, _, html = i.get(path)
-check("invitee is a member, without Invitations or Settings tabs", "You are member" in html and tabs(html) == ["Feed", "Logbook", "Repairs", "Projects", "Inventory", "People 2"], tabs(html))
+check("invitee is a member, without Invitations or Settings tabs", "You are member" in html and tabs(html) == ["Feed", "Logbook", "Repairs", "Projects", "Inventory", "Shopping", "People 2"], tabs(html))
 check("the header says who owns it, linked to their profile", "by " + owner.name in " ".join(re.sub(r"<!--.*?-->|<[^>]+>", "", html).split()) and 'href="/u/%s"' % owner.handle in html, st)
 st, _, html = i.get("/workshops")
 check("the workshop card says who owns it", "by " + owner.name in html, st)

@@ -36,6 +36,7 @@ type AssetBom struct {
 	PartID    int64     `json:"part_id"`
 	Quantity  int32     `json:"quantity"`
 	CreatedAt time.Time `json:"created_at"`
+	Note      string    `json:"note"`
 }
 
 type AssetDocument struct {
@@ -57,6 +58,16 @@ type AssetLogEntry struct {
 	CreatedBy pgtype.Int8 `json:"created_by"`
 	CreatedAt time.Time   `json:"created_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
+}
+
+type AssetLogNeeded struct {
+	ID        int64     `json:"id"`
+	EntryID   int64     `json:"entry_id"`
+	AssetID   int64     `json:"asset_id"`
+	PartID    int64     `json:"part_id"`
+	Quantity  int32     `json:"quantity"`
+	Note      string    `json:"note"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type AssetLogPhoto struct {

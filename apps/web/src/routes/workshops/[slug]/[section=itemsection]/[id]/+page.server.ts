@@ -1,8 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { api, tryApi, type LogEntry, type LogPhoto, type PartUsed, type StockMovement, type ToolUse } from '#lib/server/api.js';
+import { api, tryApi, type Asset, type LogEntry, type LogPhoto, type PartUsed, type StockMovement, type ToolUse } from '#lib/server/api.js';
 import { loadAsset } from '#lib/server/asset-load.js';
 import { flash } from '#lib/server/flash.js';
-import { logEntryBody } from '#lib/server/log-form.js';
+import { logEntryBody, neededOf } from '#lib/server/log-form.js';
 import { inSection } from '#lib/server/item-section.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -46,7 +46,16 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		const r = await page<{ used_in: ToolUse[] }>('used-in', { before: usedBefore });
 		if (r.ok) [asset.used_in, asset.used_in_has_more, older.used] = [r.value.used_in, r.value.has_more, true];
 	}
-	return { asset, older };
+	// A part opened from a job's list of parts or the shopping list (?for=<id>):
+	// "Used for" starts at that repair or project.
+	let usedFor: { id: number; name: string; status: string; kind: string } | null = null;
+	const forId = asset.kind === 'part' ? idParam('for') : '';
+	if (forId) {
+		const r = await tryApi(() => api<Asset>(locals, `/v1/assets/${forId}`));
+		if (r.ok && r.value.workshop?.slug === params.slug && (r.value.kind === 'device' || r.value.kind === 'project'))
+			usedFor = { id: r.value.id, name: r.value.name, status: r.value.status ?? '', kind: r.value.kind };
+	}
+	return { asset, older, usedFor };
 };
 
 export const actions: Actions = {
@@ -89,7 +98,7 @@ export const actions: Actions = {
 		if (!r.ok) return fail(r.status, { unitError: r.message, unitId: id });
 	},
 
-	// Projects: the bill of materials.
+	// Repairs and projects: the parts they need (a project's BOM, a repair's parts needed).
 	addBom: async ({ request, locals, params, cookies }) => {
 		const data = await request.formData();
 		const qty = data.getAll('part_qty').map(Number);
@@ -99,17 +108,33 @@ export const actions: Actions = {
 			.filter((p) => Number.isInteger(p.part_id) && p.part_id > 0);
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/bom`, { method: 'POST', body: { lines } }));
 		if (!r.ok) return fail(r.status, { bomError: r.message });
-		flash(cookies, lines.length === 1 ? 'Added to the bill of materials.' : `${lines.length} parts added to the bill of materials.`);
+		flash(cookies, lines.length === 1 ? 'Added to the list of parts.' : `${lines.length} parts added to the list.`);
 	},
 
 	setBom: async ({ request, locals, params, cookies }) => {
 		const data = await request.formData();
 		const id = Number(data.get('line_id'));
-		// The stepper's - / + buttons send step (-1 / 1) without JavaScript.
-		const quantity = Math.max(1, Math.trunc(Number(data.get('quantity'))) + (Number(data.get('step')) || 0));
-		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/bom/${id}`, { method: 'PATCH', body: { quantity } }));
+		// Where it goes (its own little form), or how many: the stepper's - / + send step (-1 / 1) without JavaScript.
+		const body = data.has('note')
+			? { note: String(data.get('note') ?? '').trim() }
+			: { quantity: Math.max(1, Math.trunc(Number(data.get('quantity'))) + (Number(data.get('step')) || 0)) };
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/bom/${id}`, { method: 'PATCH', body }));
 		if (!r.ok) return fail(r.status, { bomError: r.message, bomLine: id });
 		flash(cookies, 'Saved.');
+	},
+
+	// From a job's list of parts: "Use N", taken from the stock for this repair or project.
+	usePart: async ({ request, locals, params, cookies }) => {
+		const data = await request.formData();
+		const part = Number(data.get('part_id'));
+		const amount = Number(data.get('amount'));
+		if (!Number.isInteger(part) || part <= 0) return fail(400, { bomError: 'Choose a part.' });
+		if (!Number.isInteger(amount) || amount <= 0) return fail(400, { bomError: 'Enter how many, a whole number above 0.' });
+		const r = await tryApi(() =>
+			api<{ quantity: number }>(locals, `/v1/assets/${part}/stock`, { method: 'POST', body: { delta: -amount, reason: '', device_id: Number(params.id) } })
+		);
+		if (!r.ok) return fail(r.status, { bomError: r.message });
+		flash(cookies, `Used ${amount}. ${r.value.quantity} left in stock.`);
 	},
 
 	// From the BOM: a part's stock, in a dialog (Add or Take out).
@@ -130,7 +155,7 @@ export const actions: Actions = {
 		const id = Number((await request.formData()).get('line_id'));
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/bom/${id}`, { method: 'DELETE' }));
 		if (!r.ok) return fail(r.status, { bomError: r.message });
-		flash(cookies, 'Removed from the bill of materials.');
+		flash(cookies, 'Removed from the list of parts.');
 	},
 
 	// Documents: a link (uploads go through ./documents).
@@ -183,7 +208,9 @@ export const actions: Actions = {
 									.map((id, i) => ({ part_id: Number(id), quantity: Number(data.getAll('part_qty')[i]) }))
 									.filter((p) => Number.isInteger(p.part_id) && p.part_id > 0)
 							}
-						: {})
+						: {}),
+					// all the parts it found needed, when the editor showed them
+					...(data.has('needed_edited') ? { needed: neededOf(data) } : {})
 				}
 			})
 		);

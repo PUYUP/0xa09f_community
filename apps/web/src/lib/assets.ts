@@ -5,7 +5,7 @@
 import * as Icon from '#lib/icons.js';
 
 export type AssetKind = 'device' | 'project' | 'tool' | 'part';
-export type DeviceStatus = 'received' | 'diagnosing' | 'in_repair' | 'testing' | 'done';
+export type DeviceStatus = 'received' | 'diagnosing' | 'waiting_parts' | 'in_repair' | 'testing' | 'done';
 export type ProjectStatus = 'idea' | 'waiting_parts' | 'breadboard' | 'building' | 'testing' | 'working';
 
 export const KINDS: { value: AssetKind; label: string; plural: string; hint: string; icon: typeof Icon.Device }[] = [
@@ -26,15 +26,16 @@ export const jobLabel = (k: string) => ({ device: 'Repair', project: 'Project', 
 export const STATUSES: { value: DeviceStatus; label: string }[] = [
 	{ value: 'received', label: 'Received' },
 	{ value: 'diagnosing', label: 'Diagnosing' },
+	{ value: 'waiting_parts', label: 'Awaiting parts' },
 	{ value: 'in_repair', label: 'In repair' },
 	{ value: 'testing', label: 'Testing' },
 	{ value: 'done', label: 'Done' }
 ];
 
-/** A project's build ("Waiting for parts" can come at any time: parts often take a while). */
+/** A project's build ("Awaiting parts" can come at any time: parts often take a while). */
 export const PROJECT_STATUSES: { value: ProjectStatus; label: string }[] = [
 	{ value: 'idea', label: 'Idea' },
-	{ value: 'waiting_parts', label: 'Waiting for parts' },
+	{ value: 'waiting_parts', label: 'Awaiting parts' },
 	{ value: 'breadboard', label: 'Breadboard' },
 	{ value: 'building', label: 'Building' },
 	{ value: 'testing', label: 'Testing' },

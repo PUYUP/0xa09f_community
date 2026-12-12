@@ -34,7 +34,7 @@
 	</header>
 	{#if e.status}<Badge variant="secondary">{statusTitle(e.asset_kind)}: {statusLabel(e.status)}</Badge>{/if}
 	{#if e.body}<div class="text-base break-words"><RichText text={e.body} /></div>{/if}
-	{#if e.parts?.length || e.tools?.length}
+	{#if e.parts?.length || e.tools?.length || e.needed?.length}
 		<div class="grid gap-2 sm:grid-cols-2">
 			{#if e.parts?.length}
 				<div class="bg-muted/40 rounded-md border px-3 py-2">
@@ -42,6 +42,16 @@
 					<ul class="mt-1 space-y-1 text-sm">
 						{#each e.parts as p (p.part_id)}
 							<li class="flex items-baseline gap-2"><span class="w-9 shrink-0 text-right font-semibold tabular-nums">{p.quantity}×</span><a href={`/workshops/${slug}/inventory/${p.part_id}`} class="min-w-0 break-words underline">{p.part_name}</a></li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+			{#if e.needed?.length}
+				<div class="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2">
+					<p class="flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300"><Icon.Shopping class="size-3.5" aria-hidden="true" />Parts needed</p>
+					<ul class="mt-1 space-y-1 text-sm">
+						{#each e.needed as n (n.part_id)}
+							<li class="flex items-baseline gap-2"><span class="w-9 shrink-0 text-right font-semibold tabular-nums">{n.quantity}×</span><span class="min-w-0"><a href={`/workshops/${slug}/inventory/${n.part_id}?for=${e.asset_id}`} class="break-words underline">{n.part_name}</a>{#if n.note}<span class="text-muted-foreground">{' · '}{n.note}</span>{/if}</span></li>
 						{/each}
 					</ul>
 				</div>

@@ -167,6 +167,29 @@ func (q *Queries) AddAssetUnit(ctx context.Context, arg AddAssetUnitParams) (Ass
 	return i, err
 }
 
+const addLogEntryNeeded = `-- name: AddLogEntryNeeded :exec
+INSERT INTO asset_log_needed (entry_id, asset_id, part_id, quantity, note) VALUES ($1, $2, $3, $4, $5)
+`
+
+type AddLogEntryNeededParams struct {
+	EntryID  int64  `json:"entry_id"`
+	AssetID  int64  `json:"asset_id"`
+	PartID   int64  `json:"part_id"`
+	Quantity int32  `json:"quantity"`
+	Note     string `json:"note"`
+}
+
+func (q *Queries) AddLogEntryNeeded(ctx context.Context, arg AddLogEntryNeededParams) error {
+	_, err := q.db.Exec(ctx, addLogEntryNeeded,
+		arg.EntryID,
+		arg.AssetID,
+		arg.PartID,
+		arg.Quantity,
+		arg.Note,
+	)
+	return err
+}
+
 const addLogEntryPhoto = `-- name: AddLogEntryPhoto :one
 INSERT INTO asset_log_photos (entry_id, asset_id, key, thumb_key, width, height, caption, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -265,6 +288,34 @@ func (q *Queries) AddStockMovement(ctx context.Context, arg AddStockMovementPara
 		&i.LogEntryID,
 	)
 	return i, err
+}
+
+const addToBOM = `-- name: AddToBOM :exec
+INSERT INTO asset_bom (asset_id, part_id, quantity, note) VALUES ($1, $2, $3, $4)
+ON CONFLICT (asset_id, part_id) DO UPDATE SET
+    quantity = least(asset_bom.quantity + EXCLUDED.quantity, 100000),
+    note = CASE WHEN EXCLUDED.note = '' OR position(EXCLUDED.note IN asset_bom.note) > 0 THEN asset_bom.note
+                WHEN asset_bom.note = '' THEN EXCLUDED.note
+                ELSE left(asset_bom.note || ', ' || EXCLUDED.note, 200) END
+`
+
+type AddToBOMParams struct {
+	AssetID  int64  `json:"asset_id"`
+	PartID   int64  `json:"part_id"`
+	Quantity int32  `json:"quantity"`
+	Note     string `json:"note"`
+}
+
+// A logbook entry found parts needed: they add to the item's list (a new
+// line, or more of one already there; its note gains the entry's).
+func (q *Queries) AddToBOM(ctx context.Context, arg AddToBOMParams) error {
+	_, err := q.db.Exec(ctx, addToBOM,
+		arg.AssetID,
+		arg.PartID,
+		arg.Quantity,
+		arg.Note,
+	)
+	return err
 }
 
 const applyStockDelta = `-- name: ApplyStockDelta :one
@@ -649,6 +700,15 @@ func (q *Queries) DeleteBOMLine(ctx context.Context, arg DeleteBOMLineParams) (i
 	return result.RowsAffected(), nil
 }
 
+const deleteLogEntryNeeded = `-- name: DeleteLogEntryNeeded :exec
+DELETE FROM asset_log_needed WHERE entry_id = $1
+`
+
+func (q *Queries) DeleteLogEntryNeeded(ctx context.Context, entryID int64) error {
+	_, err := q.db.Exec(ctx, deleteLogEntryNeeded, entryID)
+	return err
+}
+
 const deleteLogEntryPhoto = `-- name: DeleteLogEntryPhoto :one
 DELETE FROM asset_log_photos WHERE id = $1 AND entry_id = $2 RETURNING key, thumb_key
 `
@@ -676,6 +736,22 @@ DELETE FROM stock_movements WHERE id = $1
 
 func (q *Queries) DeleteStockMovement(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, deleteStockMovement, id)
+	return err
+}
+
+const dropFromBOM = `-- name: DropFromBOM :exec
+DELETE FROM asset_bom WHERE asset_id = $1 AND part_id = $2 AND quantity <= $3
+`
+
+type DropFromBOMParams struct {
+	AssetID  int64 `json:"asset_id"`
+	PartID   int64 `json:"part_id"`
+	Quantity int32 `json:"quantity"`
+}
+
+// ...or, when none would be left, the line goes.
+func (q *Queries) DropFromBOM(ctx context.Context, arg DropFromBOMParams) error {
+	_, err := q.db.Exec(ctx, dropFromBOM, arg.AssetID, arg.PartID, arg.Quantity)
 	return err
 }
 
@@ -1155,7 +1231,7 @@ func (q *Queries) ListAssetUnits(ctx context.Context, assetID int64) ([]AssetUni
 
 const listBOM = `-- name: ListBOM :many
 
-SELECT b.id, b.part_id, a.name AS part_name, b.quantity AS needed,
+SELECT b.id, b.part_id, a.name AS part_name, b.quantity AS needed, b.note,
        coalesce((SELECT sum(-m.delta) FROM stock_movements m WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0)::int AS used,
        coalesce(a.quantity, 0)::int AS stock
 FROM asset_bom b JOIN assets a ON a.id = b.part_id
@@ -1168,6 +1244,7 @@ type ListBOMRow struct {
 	PartID   int64  `json:"part_id"`
 	PartName string `json:"part_name"`
 	Needed   int32  `json:"needed"`
+	Note     string `json:"note"`
 	Used     int32  `json:"used"`
 	Stock    int32  `json:"stock"`
 }
@@ -1188,6 +1265,7 @@ func (q *Queries) ListBOM(ctx context.Context, assetID int64) ([]ListBOMRow, err
 			&i.PartID,
 			&i.PartName,
 			&i.Needed,
+			&i.Note,
 			&i.Used,
 			&i.Stock,
 		); err != nil {
@@ -1222,6 +1300,48 @@ func (q *Queries) ListLogEntryMovements(ctx context.Context, logEntryID pgtype.I
 	for rows.Next() {
 		var i ListLogEntryMovementsRow
 		if err := rows.Scan(&i.ID, &i.AssetID, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLogEntryNeeded = `-- name: ListLogEntryNeeded :many
+SELECT n.entry_id, n.part_id, a.name AS part_name, n.quantity, n.note
+FROM asset_log_needed n JOIN assets a ON a.id = n.part_id
+WHERE n.entry_id = ANY($1::bigint[])
+ORDER BY n.entry_id, n.id
+`
+
+type ListLogEntryNeededRow struct {
+	EntryID  int64  `json:"entry_id"`
+	PartID   int64  `json:"part_id"`
+	PartName string `json:"part_name"`
+	Quantity int32  `json:"quantity"`
+	Note     string `json:"note"`
+}
+
+// The parts found needed in logbook entries (members only), with the part's name.
+func (q *Queries) ListLogEntryNeeded(ctx context.Context, entryIds []int64) ([]ListLogEntryNeededRow, error) {
+	rows, err := q.db.Query(ctx, listLogEntryNeeded, entryIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLogEntryNeededRow{}
+	for rows.Next() {
+		var i ListLogEntryNeededRow
+		if err := rows.Scan(
+			&i.EntryID,
+			&i.PartID,
+			&i.PartName,
+			&i.Quantity,
+			&i.Note,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1515,7 +1635,7 @@ func (q *Queries) ListSitemapAssets(ctx context.Context, arg ListSitemapAssetsPa
 
 const listStockMovementsPage = `-- name: ListStockMovementsPage :many
 SELECT m.id, m.delta, m.reason, m.created_at, m.device_id,
-       coalesce(d.name, '')::text AS device_name,
+       coalesce(d.name, '')::text AS device_name, coalesce(d.kind, '')::text AS device_kind,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM stock_movements m
 LEFT JOIN assets d ON d.id = m.device_id
@@ -1539,6 +1659,7 @@ type ListStockMovementsPageRow struct {
 	CreatedAt  time.Time   `json:"created_at"`
 	DeviceID   pgtype.Int8 `json:"device_id"`
 	DeviceName string      `json:"device_name"`
+	DeviceKind string      `json:"device_kind"`
 	ByName     string      `json:"by_name"`
 	ByHandle   string      `json:"by_handle"`
 }
@@ -1559,6 +1680,7 @@ func (q *Queries) ListStockMovementsPage(ctx context.Context, arg ListStockMovem
 			&i.CreatedAt,
 			&i.DeviceID,
 			&i.DeviceName,
+			&i.DeviceKind,
 			&i.ByName,
 			&i.ByHandle,
 		); err != nil {
@@ -1991,23 +2113,48 @@ func (q *Queries) SetAssetStatus(ctx context.Context, arg SetAssetStatusParams) 
 }
 
 const setBOMLine = `-- name: SetBOMLine :one
-INSERT INTO asset_bom (asset_id, part_id, quantity) VALUES ($1, $2, $3)
-ON CONFLICT (asset_id, part_id) DO UPDATE SET quantity = EXCLUDED.quantity
+INSERT INTO asset_bom (asset_id, part_id, quantity, note) VALUES ($1, $2, $3, $4)
+ON CONFLICT (asset_id, part_id) DO UPDATE SET quantity = EXCLUDED.quantity,
+    note = CASE WHEN EXCLUDED.note = '' THEN asset_bom.note ELSE EXCLUDED.note END
 RETURNING id
 `
 
 type SetBOMLineParams struct {
-	AssetID  int64 `json:"asset_id"`
-	PartID   int64 `json:"part_id"`
-	Quantity int32 `json:"quantity"`
+	AssetID  int64  `json:"asset_id"`
+	PartID   int64  `json:"part_id"`
+	Quantity int32  `json:"quantity"`
+	Note     string `json:"note"`
 }
 
 // Add a part to a project's BOM, or set how many it needs.
 func (q *Queries) SetBOMLine(ctx context.Context, arg SetBOMLineParams) (int64, error) {
-	row := q.db.QueryRow(ctx, setBOMLine, arg.AssetID, arg.PartID, arg.Quantity)
+	row := q.db.QueryRow(ctx, setBOMLine,
+		arg.AssetID,
+		arg.PartID,
+		arg.Quantity,
+		arg.Note,
+	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const setBOMNote = `-- name: SetBOMNote :execrows
+UPDATE asset_bom SET note = $1 WHERE id = $2 AND asset_id = $3
+`
+
+type SetBOMNoteParams struct {
+	Note    string `json:"note"`
+	ID      int64  `json:"id"`
+	AssetID int64  `json:"asset_id"`
+}
+
+func (q *Queries) SetBOMNote(ctx context.Context, arg SetBOMNoteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setBOMNote, arg.Note, arg.ID, arg.AssetID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setBOMQuantity = `-- name: SetBOMQuantity :execrows
@@ -2081,11 +2228,12 @@ WITH still AS (
            greatest(b.quantity - coalesce((SELECT sum(-m.delta) FROM stock_movements m
                                            WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0), 0) AS short
     FROM asset_bom b JOIN assets p ON p.id = b.asset_id
-    WHERE p.workshop_id = $1 AND p.kind = 'project' AND p.status <> 'working'
+    WHERE p.workshop_id = $1
+      AND ((p.kind = 'project' AND p.status <> 'working') OR (p.kind = 'device' AND p.status <> 'done'))
 )
 SELECT a.id AS part_id, a.name AS part_name, coalesce(a.quantity, 0)::int AS stock,
        sum(s.short)::int AS needed, (sum(s.short) - greatest(coalesce(a.quantity, 0), 0))::int AS to_buy,
-       string_agg(DISTINCT pr.name, ', ' ORDER BY pr.name) AS projects
+       json_agg(json_build_object('id', pr.id, 'kind', pr.kind, 'name', pr.name, 'short', s.short) ORDER BY pr.name)::text AS for_items
 FROM still s JOIN assets a ON a.id = s.part_id JOIN assets pr ON pr.id = s.asset_id
 WHERE s.short > 0
 GROUP BY a.id, a.name, a.quantity
@@ -2099,12 +2247,13 @@ type ShoppingListRow struct {
 	Stock    int32  `json:"stock"`
 	Needed   int32  `json:"needed"`
 	ToBuy    int32  `json:"to_buy"`
-	Projects []byte `json:"projects"`
+	ForItems string `json:"for_items"`
 }
 
-// What to buy for the workshop's open projects (not working yet): per part,
-// what they still need (needed minus already used, per project) against the
-// stock; only parts that fall short.
+// What to buy for the workshop's open jobs (repairs not done, projects not
+// working yet): per part, what they still need (needed minus already used,
+// per job) against the stock; only parts that fall short. for_items: the jobs
+// that still need it, as JSON [{id, kind, name, short}].
 func (q *Queries) ShoppingList(ctx context.Context, workshopID pgtype.Int8) ([]ShoppingListRow, error) {
 	rows, err := q.db.Query(ctx, shoppingList, workshopID)
 	if err != nil {
@@ -2120,7 +2269,7 @@ func (q *Queries) ShoppingList(ctx context.Context, workshopID pgtype.Int8) ([]S
 			&i.Stock,
 			&i.Needed,
 			&i.ToBuy,
-			&i.Projects,
+			&i.ForItems,
 		); err != nil {
 			return nil, err
 		}
@@ -2130,6 +2279,26 @@ func (q *Queries) ShoppingList(ctx context.Context, workshopID pgtype.Int8) ([]S
 		return nil, err
 	}
 	return items, nil
+}
+
+const takeFromBOM = `-- name: TakeFromBOM :execrows
+UPDATE asset_bom SET quantity = quantity - $1
+WHERE asset_id = $2 AND part_id = $3 AND quantity > $1
+`
+
+type TakeFromBOMParams struct {
+	Quantity int32 `json:"quantity"`
+	AssetID  int64 `json:"asset_id"`
+	PartID   int64 `json:"part_id"`
+}
+
+// An entry's parts needed were changed or taken off: fewer on the list...
+func (q *Queries) TakeFromBOM(ctx context.Context, arg TakeFromBOMParams) (int64, error) {
+	result, err := q.db.Exec(ctx, takeFromBOM, arg.Quantity, arg.AssetID, arg.PartID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const touchAsset = `-- name: TouchAsset :exec

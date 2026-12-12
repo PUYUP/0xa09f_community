@@ -93,7 +93,7 @@ func (s *Server) stockPage(c *gin.Context, ac assetCtx, before int64, size int32
 		sm := stockMovementResponse{ID: m.ID, Delta: m.Delta, Reason: m.Reason, CreatedAt: m.CreatedAt, By: byLabel(m.ByName, m.ByHandle)}
 		if m.DeviceID.Valid {
 			id := m.DeviceID.Int64
-			sm.DeviceID, sm.DeviceName = &id, m.DeviceName
+			sm.DeviceID, sm.DeviceName, sm.DeviceKind = &id, m.DeviceName, m.DeviceKind
 		}
 		out = append(out, sm)
 	}

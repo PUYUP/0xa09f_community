@@ -16,8 +16,9 @@
 		slug,
 		self = 0,
 		picked = $bindable([]),
-		buttonId = 'tools-select'
-	}: { slug: string; /** the item the entry is about */ self?: number; picked: PickedTool[]; buttonId?: string } = $props();
+		buttonId = 'tools-select',
+		buttonClass = 'h-11 w-full text-base'
+	}: { slug: string; /** the item the entry is about */ self?: number; picked: PickedTool[]; buttonId?: string; /** the Select tools button (full width by default) */ buttonClass?: string } = $props();
 
 	let open = $state(false);
 	let q = $state('');
@@ -59,7 +60,7 @@
 	id={buttonId}
 	type="button"
 	variant="outline"
-	class="h-11 w-full text-base"
+	class={buttonClass}
 	disabled={picked.length >= 20}
 	onclick={() => {
 		open = true;

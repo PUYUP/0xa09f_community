@@ -1,8 +1,11 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -11,11 +14,11 @@ import (
 	"a09f/api/internal/store"
 )
 
-// A project's bill of materials: the parts it needs and how many, against
-// what already went into it (parts used, from the logbook or a part's page)
-// and the stock. Parts are members only, so is the BOM; members who can edit
-// the project change it. The workshop's shopping list adds up what its open
-// projects still need beyond the stock.
+// The parts a job needs (a project's bill of materials, a repair's parts
+// needed) and how many, against what already went into it (parts used, from
+// the logbook or a part's page) and the stock. Parts are members only, so is
+// this list; members who can edit the item change it. The workshop's shopping
+// list adds up what its open jobs still need beyond the stock.
 
 const maxBOMLines = 200
 
@@ -23,6 +26,7 @@ type bomLine struct {
 	ID       int64  `json:"id"`
 	PartID   int64  `json:"part_id"`
 	PartName string `json:"part_name"`
+	Note     string `json:"note"` // where it goes ("C12, C13")
 	Needed   int32  `json:"needed"`
 	Used     int32  `json:"used"`  // already went into the project
 	Stock    int32  `json:"stock"` // the part's stock now
@@ -37,20 +41,23 @@ func (s *Server) bom(c *gin.Context, projectID int64) ([]bomLine, error) {
 	out := make([]bomLine, 0, len(rows))
 	for _, r := range rows {
 		still := max(r.Needed-r.Used, 0)
-		out = append(out, bomLine{ID: r.ID, PartID: r.PartID, PartName: r.PartName, Needed: r.Needed, Used: r.Used, Stock: r.Stock,
+		out = append(out, bomLine{ID: r.ID, PartID: r.PartID, PartName: r.PartName, Note: r.Note, Needed: r.Needed, Used: r.Used, Stock: r.Stock,
 			Missing: max(still-max(r.Stock, 0), 0)})
 	}
 	return out, nil
 }
 
-// loadProject is loadAsset for the BOM: a project the caller can edit.
+// hasBOM: the kinds that list the parts they need (repairs and projects).
+func hasBOM(kind string) bool { return kind == "device" || kind == "project" }
+
+// loadProject is loadAsset for the BOM: a repair or project the caller can edit.
 func (s *Server) loadProject(c *gin.Context) (assetCtx, bool) {
 	ac, ok := s.loadAsset(c)
 	if !ok || !requireAssetEdit(c, ac) {
 		return ac, false
 	}
-	if ac.a.Kind != "project" || ac.w == nil {
-		apiError(c, http.StatusBadRequest, "not_a_project", "Only projects of a workshop have a bill of materials.")
+	if !hasBOM(ac.a.Kind) || ac.w == nil {
+		apiError(c, http.StatusBadRequest, "no_bom", "Only repairs and projects of a workshop list the parts they need.")
 		return ac, false
 	}
 	return ac, true
@@ -63,13 +70,25 @@ func (s *Server) addBOMLines(c *gin.Context) {
 		return
 	}
 	var in struct {
-		Lines []partLine `json:"lines"`
+		Lines []neededLine `json:"lines"` // part_id, quantity, note (where it goes)
 	}
 	if c.ShouldBindJSON(&in) != nil || len(in.Lines) == 0 {
-		apiError(c, http.StatusBadRequest, "invalid", "Choose the parts the project needs.")
+		apiError(c, http.StatusBadRequest, "invalid", "Choose the parts it needs.")
 		return
 	}
-	ids, qty, ok := partLines(c, in.Lines)
+	plain := make([]partLine, 0, len(in.Lines))
+	notes := map[int64]string{}
+	for _, l := range in.Lines {
+		plain = append(plain, partLine{PartID: l.PartID, Quantity: l.Quantity})
+		if note := strings.TrimSpace(l.Note); note != "" {
+			if utf8.RuneCountInString(note) > 200 || strings.ContainsRune(note, 0) {
+				apiError(c, http.StatusBadRequest, "invalid", "Where it goes: at most 200 characters.")
+				return
+			}
+			notes[l.PartID] = note
+		}
+	}
+	ids, qty, ok := partLines(c, plain)
 	if !ok {
 		return
 	}
@@ -90,7 +109,7 @@ func (s *Server) addBOMLines(c *gin.Context) {
 			} else if err != nil {
 				return err
 			}
-			if _, err := q.SetBOMLine(ctx, store.SetBOMLineParams{AssetID: ac.a.ID, PartID: id, Quantity: qty[id]}); err != nil {
+			if _, err := q.SetBOMLine(ctx, store.SetBOMLineParams{AssetID: ac.a.ID, PartID: id, Quantity: qty[id], Note: notes[id]}); err != nil {
 				return err
 			}
 		}
@@ -120,7 +139,8 @@ func bomLineID(c *gin.Context) (int64, bool) {
 	return id, true
 }
 
-// PATCH /v1/assets/:id/bom/:line_id {"quantity"}
+// PATCH /v1/assets/:id/bom/:line_id {"quantity", "note"}: how many it needs,
+// where it goes (either or both).
 func (s *Server) setBOMQuantity(c *gin.Context) {
 	ac, ok := s.loadProject(c)
 	if !ok {
@@ -131,19 +151,41 @@ func (s *Server) setBOMQuantity(c *gin.Context) {
 		return
 	}
 	var in struct {
-		Quantity int32 `json:"quantity"`
+		Quantity *int32  `json:"quantity"`
+		Note     *string `json:"note"`
 	}
-	if c.ShouldBindJSON(&in) != nil || in.Quantity < 1 || in.Quantity > 100000 {
-		apiError(c, http.StatusBadRequest, "invalid", "Enter how many the project needs, from 1.")
+	if c.ShouldBindJSON(&in) != nil || (in.Quantity == nil && in.Note == nil) || (in.Quantity != nil && (*in.Quantity < 1 || *in.Quantity > 100000)) {
+		apiError(c, http.StatusBadRequest, "invalid", "Enter how many it needs, from 1.")
 		return
 	}
-	n, err := s.q.SetBOMQuantity(c.Request.Context(), store.SetBOMQuantityParams{ID: id, AssetID: ac.a.ID, Quantity: in.Quantity})
+	var note string
+	if in.Note != nil {
+		note = strings.TrimSpace(*in.Note)
+		if utf8.RuneCountInString(note) > 200 || strings.ContainsRune(note, 0) {
+			apiError(c, http.StatusBadRequest, "invalid", "Where it goes: at most 200 characters.")
+			return
+		}
+	}
+	ctx := c.Request.Context()
+	var n int64
+	err := s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
+		var err error
+		if in.Quantity != nil {
+			if n, err = q.SetBOMQuantity(ctx, store.SetBOMQuantityParams{ID: id, AssetID: ac.a.ID, Quantity: *in.Quantity}); err != nil {
+				return err
+			}
+		}
+		if in.Note != nil {
+			n, err = q.SetBOMNote(ctx, store.SetBOMNoteParams{ID: id, AssetID: ac.a.ID, Note: note})
+		}
+		return err
+	})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
 	if n == 0 {
-		apiError(c, http.StatusNotFound, "not_found", "Not on the bill of materials.")
+		apiError(c, http.StatusNotFound, "not_found", "Not on the list of parts.")
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -172,15 +214,22 @@ func (s *Server) deleteBOMLine(c *gin.Context) {
 }
 
 type shoppingItem struct {
-	PartID   int64  `json:"part_id"`
-	PartName string `json:"part_name"`
-	Stock    int32  `json:"stock"`
-	Needed   int32  `json:"needed"` // what the open projects still need
-	ToBuy    int32  `json:"to_buy"`
-	Projects string `json:"projects"`
+	PartID   int64         `json:"part_id"`
+	PartName string        `json:"part_name"`
+	Stock    int32         `json:"stock"`
+	Needed   int32         `json:"needed"` // what the open jobs still need
+	ToBuy    int32         `json:"to_buy"`
+	For      []shoppingFor `json:"for"` // the jobs that still need it
 }
 
-// GET /v1/workshops/:slug/shopping: the parts the open projects still need
+type shoppingFor struct {
+	ID    int64  `json:"id"`
+	Kind  string `json:"kind"` // device or project
+	Name  string `json:"name"`
+	Short int32  `json:"short"` // how many it still needs
+}
+
+// GET /v1/workshops/:slug/shopping: the parts the open repairs and projects still need
 // beyond the stock (members only, like parts).
 func (s *Server) shoppingList(c *gin.Context) {
 	wc, ok := s.loadWorkshop(c)
@@ -198,7 +247,12 @@ func (s *Server) shoppingList(c *gin.Context) {
 	}
 	out := make([]shoppingItem, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, shoppingItem{PartID: r.PartID, PartName: r.PartName, Stock: r.Stock, Needed: r.Needed, ToBuy: r.ToBuy, Projects: string(r.Projects)})
+		it := shoppingItem{PartID: r.PartID, PartName: r.PartName, Stock: r.Stock, Needed: r.Needed, ToBuy: r.ToBuy}
+		if err := json.Unmarshal([]byte(r.ForItems), &it.For); err != nil {
+			internalError(c, err)
+			return
+		}
+		out = append(out, it)
 	}
 	c.JSON(http.StatusOK, gin.H{"items": out})
 }

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -39,6 +40,15 @@ type logEntryResponse struct {
 	Photos []logPhoto `json:"photos,omitempty"`
 	// Tools used (each tool keeps the list of jobs it was used on).
 	Tools []logTool `json:"tools,omitempty"`
+	// Parts found needed (members only): they went onto the item's parts needed.
+	Needed []logNeeded `json:"needed,omitempty"`
+}
+
+type logNeeded struct {
+	PartID   int64  `json:"part_id"`
+	PartName string `json:"part_name"`
+	Quantity int32  `json:"quantity"`
+	Note     string `json:"note,omitempty"` // where it goes ("C12, C13")
 }
 
 type logPart struct {
@@ -127,6 +137,85 @@ func partLines(c *gin.Context, lines []partLine) ([]int64, map[int64]int32, bool
 		return nil, nil, false
 	}
 	return ids, qty, true
+}
+
+// neededLine is a part found needed (an entry's, or one added to a list of
+// parts needed): how many, and where it goes.
+type neededLine struct {
+	PartID   int64  `json:"part_id"`
+	Quantity int32  `json:"quantity"`
+	Note     string `json:"note"`
+}
+
+// neededLines checks parts needed (each part once, at most 20; notes trimmed,
+// at most 200 characters); on a problem it answers.
+func neededLines(c *gin.Context, lines []neededLine) ([]neededLine, bool) {
+	out := make([]neededLine, 0, len(lines))
+	seen := map[int64]bool{}
+	for _, l := range lines {
+		l.Note = strings.TrimSpace(l.Note)
+		switch {
+		case l.PartID <= 0 || l.Quantity < 1 || l.Quantity > 100000:
+			apiError(c, http.StatusBadRequest, "invalid", "Each part needed needs a number from 1.")
+			return nil, false
+		case utf8.RuneCountInString(l.Note) > 200 || strings.ContainsRune(l.Note, 0):
+			apiError(c, http.StatusBadRequest, "invalid", "Where it goes: at most 200 characters.")
+			return nil, false
+		case seen[l.PartID]:
+			apiError(c, http.StatusBadRequest, "invalid", "List each part needed once.")
+			return nil, false
+		}
+		seen[l.PartID] = true
+		out = append(out, l)
+	}
+	if len(out) > maxPartsPerEntry {
+		apiError(c, http.StatusBadRequest, "invalid", "An entry can list at most 20 parts needed.")
+		return nil, false
+	}
+	return out, true
+}
+
+// addNeeded records an entry's parts needed and adds them to the item's list.
+func addNeeded(ctx context.Context, c *gin.Context, q *store.Queries, ac assetCtx, entryID int64, lines []neededLine) ([]logNeeded, error) {
+	var out []logNeeded
+	for _, l := range lines {
+		part, err := q.GetWorkshopPartForUpdate(ctx, store.GetWorkshopPartForUpdateParams{ID: l.PartID, WorkshopID: pgtype.Int8{Int64: ac.w.ID, Valid: true}})
+		if isNotFound(err) {
+			apiError(c, http.StatusBadRequest, "unknown_part", "Choose parts of this workshop.")
+			return nil, errHandled{}
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err := q.AddLogEntryNeeded(ctx, store.AddLogEntryNeededParams{EntryID: entryID, AssetID: ac.a.ID, PartID: l.PartID, Quantity: l.Quantity, Note: l.Note}); err != nil {
+			return nil, err
+		}
+		if err := q.AddToBOM(ctx, store.AddToBOMParams{AssetID: ac.a.ID, PartID: l.PartID, Quantity: l.Quantity, Note: l.Note}); err != nil {
+			return nil, err
+		}
+		out = append(out, logNeeded{PartID: l.PartID, PartName: part.Name, Quantity: l.Quantity, Note: l.Note})
+	}
+	return out, nil
+}
+
+// takeNeeded undoes an entry's parts needed on the item's list (before they change).
+func takeNeeded(ctx context.Context, q *store.Queries, ac assetCtx, entryID int64) error {
+	old, err := q.ListLogEntryNeeded(ctx, []int64{entryID})
+	if err != nil {
+		return err
+	}
+	for _, o := range old {
+		n, err := q.TakeFromBOM(ctx, store.TakeFromBOMParams{AssetID: ac.a.ID, PartID: o.PartID, Quantity: o.Quantity})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			if err := q.DropFromBOM(ctx, store.DropFromBOMParams{AssetID: ac.a.ID, PartID: o.PartID, Quantity: o.Quantity}); err != nil {
+				return err
+			}
+		}
+	}
+	return q.DeleteLogEntryNeeded(ctx, entryID)
 }
 
 // stockReason: a part's history says where it went, the entry's first line.
@@ -245,6 +334,15 @@ func (s *Server) decorateLog(c *gin.Context, out []logEntryResponse, ids []int64
 				out[i].Parts = append(out[i].Parts, logPart{PartID: p.PartID, PartName: p.PartName, Quantity: p.Quantity, Stock: p.Stock})
 			}
 		}
+		needed, err := s.q.ListLogEntryNeeded(c.Request.Context(), ids)
+		if err != nil {
+			return err
+		}
+		for _, n := range needed {
+			if i, ok := at[n.EntryID]; ok {
+				out[i].Needed = append(out[i].Needed, logNeeded{PartID: n.PartID, PartName: n.PartName, Quantity: n.Quantity, Note: n.Note})
+			}
+		}
 	}
 	return nil
 }
@@ -275,9 +373,19 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		PhotoKeys     []string   `json:"photo_keys"`     // uploaded photos (tmp/log-photo/<id>/...)
 		PhotoCaptions []string   `json:"photo_captions"` // their captions, in the same order (optional)
 		ToolIDs       []int64    `json:"tool_ids"`       // tools used (the workshop\'s, not the item itself)
+		// Repairs, projects: parts found needed; they add to its parts needed.
+		Needed []neededLine `json:"needed"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	needed, ok := neededLines(c, in.Needed)
+	if !ok {
+		return
+	}
+	if len(needed) > 0 && (!hasBOM(ac.a.Kind) || ac.w == nil) {
+		apiError(c, http.StatusBadRequest, "no_bom", "Only repairs and projects of a workshop list the parts they need.")
 		return
 	}
 	body, msg := cleanLogBody(in.Body)
@@ -314,7 +422,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", "This item no longer belongs to a workshop with tools.")
 		return
 	}
-	if body == "" && !status.Valid && len(partIDs) == 0 && len(in.PhotoKeys) == 0 && len(toolIDs) == 0 {
+	if body == "" && !status.Valid && len(partIDs) == 0 && len(in.PhotoKeys) == 0 && len(toolIDs) == 0 && len(needed) == 0 {
 		apiError(c, http.StatusBadRequest, "empty", "Write what you did or found, change the status, or add parts or photos.")
 		return
 	}
@@ -372,6 +480,11 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		}
 		if len(toolIDs) > 0 {
 			if resp.Tools, err = s.setEntryTools(ctx, c, q, ac, e.ID, toolIDs); err != nil {
+				return err
+			}
+		}
+		if len(needed) > 0 {
+			if resp.Needed, err = addNeeded(ctx, c, q, ac, e.ID, needed); err != nil {
 				return err
 			}
 		}
@@ -455,6 +568,9 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		Status *string `json:"status"`
 		// The tools the entry used, all of them (absent: unchanged).
 		ToolIDs *[]int64 `json:"tool_ids"`
+		// The parts it found needed, all of them (absent: unchanged); the
+		// item's parts needed follow the difference.
+		Needed *[]neededLine `json:"needed"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -503,6 +619,25 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		}
 		toolsAfter = int(n)
 	}
+	var needed []neededLine
+	if in.Needed != nil {
+		if needed, ok = neededLines(c, *in.Needed); !ok {
+			return
+		}
+		if len(needed) > 0 && (!hasBOM(ac.a.Kind) || ac.w == nil) {
+			apiError(c, http.StatusBadRequest, "no_bom", "Only repairs and projects of a workshop list the parts they need.")
+			return
+		}
+	}
+	neededAfter := len(needed)
+	if in.Needed == nil {
+		had, err := s.q.ListLogEntryNeeded(ctx, []int64{e.ID})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		neededAfter = len(had)
+	}
 	status := e.Status
 	if in.Status != nil {
 		switch {
@@ -520,7 +655,7 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 	case msg != "":
 	case int(have)+len(in.PhotoKeys) > maxPhotosPerEntry:
 		msg = fmt.Sprintf("An entry can have at most %d photos.", maxPhotosPerEntry)
-	case body == "" && !status.Valid && have == 0 && len(in.PhotoKeys) == 0 && partsAfter == 0 && toolsAfter == 0:
+	case body == "" && !status.Valid && have == 0 && len(in.PhotoKeys) == 0 && partsAfter == 0 && toolsAfter == 0 && neededAfter == 0:
 		msg = "Write what you did or found."
 	}
 	if msg != "" {
@@ -554,6 +689,14 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		}
 		if in.ToolIDs != nil {
 			if _, err := s.setEntryTools(ctx, c, q, ac, e.ID, toolIDs); err != nil {
+				return err
+			}
+		}
+		if in.Needed != nil {
+			if err := takeNeeded(ctx, q, ac, e.ID); err != nil {
+				return err
+			}
+			if _, err := addNeeded(ctx, c, q, ac, e.ID, needed); err != nil {
 				return err
 			}
 		}

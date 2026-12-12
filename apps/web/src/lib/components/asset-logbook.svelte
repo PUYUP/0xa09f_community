@@ -82,12 +82,17 @@
 	const partsOf = (e: LogEntry): PickedPart[] =>
 		(e.parts ?? []).map((p) => ({ id: p.part_id, name: p.part_name, stock: p.stock + p.quantity, qty: p.quantity }));
 	let editTools = $state<Record<number, PickedTool[]>>({});
+	let editNeeded = $state<Record<number, PickedPart[]>>({});
+	const neededOf = (e: LogEntry): PickedPart[] =>
+		(e.needed ?? []).map((n) => ({ id: n.part_id, name: n.part_name, stock: 0, qty: n.quantity, note: n.note ?? '' }));
+	const withNeeded = $derived(!!a.workshop && !!a.bom); // members, repairs and projects
 	const toolsOf = (e: LogEntry): PickedTool[] => (e.tools ?? []).map((t) => ({ id: t.tool_id, name: t.tool_name }));
 	$effect.pre(() => {
 		for (const e of entries) {
 			if (!(e.id in editUploads)) editUploads[e.id] = [];
 			if (!(e.id in editPicked)) editPicked[e.id] = partsOf(e);
 			if (!(e.id in editTools)) editTools[e.id] = toolsOf(e);
+			if (!(e.id in editNeeded)) editNeeded[e.id] = neededOf(e);
 		}
 	});
 	const uploading = (list: LogUpload[] | undefined) => (list ?? []).some((u) => !u.key && !u.error);
@@ -129,8 +134,10 @@
 		if (entry) {
 			editPicked[id] = partsOf(entry);
 			editTools[id] = toolsOf(entry);
+			editNeeded[id] = neededOf(entry);
 		}
 	}
+	const rowButton = 'h-10 w-32 shrink-0 justify-center px-2 text-sm sm:w-36 sm:px-3 sm:text-base'; // the buttons at the end of each row
 </script>
 
 {#snippet entry(e: LogEntry)}
@@ -153,6 +160,20 @@
 						<li class="flex items-baseline gap-2">
 							<span class="w-9 shrink-0 text-right font-semibold tabular-nums">{p.quantity}×</span>
 							<a href={`/workshops/${a.workshop?.slug}/inventory/${p.part_id}`} class="min-w-0 break-words underline">{p.part_name}</a>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+		{#if e.needed?.length}
+			<!-- Parts found needed: they went onto the item's parts needed. -->
+			<div class="mt-2 max-w-md rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 group-has-[details[open]]/entry:hidden">
+				<p class="flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300"><Icon.Shopping class="size-3.5" aria-hidden="true" />Parts needed</p>
+				<ul class="mt-1 space-y-1 text-sm">
+					{#each e.needed as n (n.part_id)}
+						<li class="flex items-baseline gap-2">
+							<span class="w-9 shrink-0 text-right font-semibold tabular-nums">{n.quantity}×</span>
+							<span class="min-w-0"><a href={`/workshops/${a.workshop?.slug}/inventory/${n.part_id}?for=${a.id}`} class="break-words underline">{n.part_name}</a>{#if n.note}<span class="text-muted-foreground">{' · '}{n.note}</span>{/if}</span>
 						</li>
 					{/each}
 				</ul>
@@ -200,6 +221,7 @@
 								editUploads[e.id] = [];
 								delete editPicked[e.id];
 								delete editTools[e.id];
+								delete editNeeded[e.id];
 								formElement.closest('details')?.removeAttribute('open');
 							}
 						};
@@ -209,61 +231,73 @@
 					<input type="hidden" name="entry_id" value={e.id} />
 					<label for={`log-body-${e.id}`} class="sr-only">Entry text</label>
 					<textarea id={`log-body-${e.id}`} name="body" rows="2" maxlength="5000" value={e.body} defaultValue={e.body} oninput={(ev) => grow(ev.currentTarget)} class={textareaClass}></textarea>
-					<!-- As when writing: Parts used and the status side by side, the picked parts below.
-					     The device's status follows the latest entry that has one. -->
-					<!-- Devices: half each; tools have no status, so the parts take the whole row. -->
-<div class="grid items-end gap-3 {statusesFor(a.kind).length ? 'grid-cols-2' : 'grid-cols-1'}">
-						{#if a.workshop && editPicked[e.id]}
-							<div class="min-w-0 space-y-1.5">
-								<Label for={`parts-select-${e.id}`} class="block text-sm leading-snug" optional>Parts used</Label>
-								<PartsPicker slug={a.workshop.slug} bind:picked={editPicked[e.id]} buttonId={`parts-select-${e.id}`} />
-							</div>
-						{/if}
-						{#if statusesFor(a.kind).length}
-							<div class="min-w-0 space-y-1.5">
-								<Label for={`log-status-${e.id}`} class="block text-sm leading-snug">{statusTitle(a.kind)}</Label>
-								<select id={`log-status-${e.id}`} name="status" data-saved={e.status ?? ''} class="border-input bg-background h-11 w-full rounded-md border px-3 text-base">
-									<option value="" selected={!e.status}>No status change</option>
-									{#each statusesFor(a.kind) as st (st.value)}<option value={st.value} selected={e.status === st.value}>{st.label}</option>{/each}
-								</select>
-							</div>
-						{/if}
-					</div>
+					<!-- As when writing: one row each, [label]   [button]. The device's
+					     status follows the latest entry that has one. -->
+					{#if statusesFor(a.kind).length}
+						<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3 pt-2">
+							<Label for={`log-status-${e.id}`} class="text-base">{statusTitle(a.kind)}</Label>
+							<select id={`log-status-${e.id}`} name="status" data-saved={e.status ?? ''} class="border-input bg-background h-10 w-36 shrink-0 rounded-md border px-2 text-sm sm:px-3 sm:text-base">
+								<option value="" selected={!e.status}>No change</option>
+								{#each statusesFor(a.kind) as st (st.value)}<option value={st.value} selected={e.status === st.value}>{st.label}</option>{/each}
+							</select>
+						</div>
+					{/if}
 					{#if a.workshop && editPicked[e.id]}
-						<input type="hidden" name="parts_edited" value="1" />
-						<PickedParts bind:picked={editPicked[e.id]} />
+						<div class="space-y-2 pt-2">
+							<input type="hidden" name="parts_edited" value="1" />
+							<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+								<Label for={`parts-select-${e.id}`} class="text-base" optional>Parts used</Label>
+								<PartsPicker slug={a.workshop.slug} bind:picked={editPicked[e.id]} buttonId={`parts-select-${e.id}`} buttonClass={rowButton} needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} />
+							</div>
+							{#if !editPicked[e.id].length}<p class="text-muted-foreground text-sm">No parts. The ones you pick come off the stock.</p>{/if}
+							<PickedParts bind:picked={editPicked[e.id]} />
+						</div>
+					{/if}
+					{#if withNeeded && a.workshop && editNeeded[e.id]}
+						<div class="space-y-2 pt-2">
+							<input type="hidden" name="needed_edited" value="1" />
+							<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+								<Label for={`needed-select-${e.id}`} class="text-base" optional>Parts needed</Label>
+								<PartsPicker slug={a.workshop.slug} bind:picked={editNeeded[e.id]} buttonId={`needed-select-${e.id}`} buttonClass={rowButton} purpose="needed" />
+							</div>
+							{#if !editNeeded[e.id].length}<p class="text-muted-foreground text-sm">None. Parts found broken or missing go onto its parts needed.</p>{/if}
+							<PickedParts bind:picked={editNeeded[e.id]} using={false} field="needed" where label="Parts needed" />
+						</div>
 					{/if}
 					{#if a.workshop && editTools[e.id]}
-						<div class="space-y-1.5 pt-3">
+						<div class="space-y-2 pt-2">
 							<input type="hidden" name="tools_edited" value="1" />
-							<Label for={`tools-select-${e.id}`} class="block text-sm leading-snug" optional>Tools used</Label>
-							<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={editTools[e.id]} buttonId={`tools-select-${e.id}`} />
+							<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+								<Label for={`tools-select-${e.id}`} class="text-base" optional>Tools used</Label>
+								<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={editTools[e.id]} buttonId={`tools-select-${e.id}`} buttonClass={rowButton} />
+							</div>
+							{#if !editTools[e.id].length}<p class="text-muted-foreground text-sm">No tools. Each tool you pick keeps this job in its history.</p>{/if}
 							<PickedTools bind:picked={editTools[e.id]} />
 						</div>
 					{/if}
-					<!-- Photos last: those already in the entry (caption, Remove), then more. -->
-					<div class="space-y-2 pt-3">
-						<p class="text-sm font-medium">Photos <span class="text-muted-foreground font-normal">(optional)</span></p>
-						{#if e.photos?.length}
-							<ul class="divide-y rounded-lg border" aria-label="Photos of this entry">
-								{#each e.photos as p (p.id)}
-									<li class="flex gap-3 p-2.5">
-										<img src={p.thumb_url} alt="" class="bg-muted size-20 shrink-0 rounded-md border object-cover" />
-										<div class="min-w-0 flex-1 space-y-1">
-											<label for={`caption-${p.id}`} class="sr-only">Caption</label>
-											<Input id={`caption-${p.id}`} name={`caption_${p.id}`} value={p.caption} defaultValue={p.caption} maxlength={500} placeholder="Caption (optional)" class="h-10 text-base" />
-											<ConfirmSubmit form={`del-photo-${p.id}`} title="Remove this photo?" description="It is deleted from the entry for everyone. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive -ml-2 h-8 gap-1 px-2 text-sm">
-												<Icon.Delete class="size-4" aria-hidden="true" /> Remove
-											</ConfirmSubmit>
-										</div>
-									</li>
-								{/each}
-							</ul>
-						{/if}
-						{#if editUploads[e.id]}
-							<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={editUploads[e.id]} room={6 - (e.photos?.length ?? 0)} inputId={`log-photo-input-${e.id}`} />
-						{/if}
-					</div>
+					<!-- Photos last: those already in the entry (caption, Remove), then the new ones. -->
+					{#if editUploads[e.id]}
+						<div class="pt-2">
+							<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={editUploads[e.id]} room={6 - (e.photos?.length ?? 0)} inputId={`log-photo-input-${e.id}`} empty={e.photos?.length ? '' : 'No photos. Up to 6, to show what you found or did.'}>
+								{#if e.photos?.length}
+									<ul class="divide-y rounded-lg border" aria-label="Photos of this entry">
+										{#each e.photos as p (p.id)}
+											<li class="flex gap-3 p-2.5">
+												<img src={p.thumb_url} alt="" class="bg-muted size-20 shrink-0 rounded-md border object-cover" />
+												<div class="min-w-0 flex-1 space-y-1">
+													<label for={`caption-${p.id}`} class="sr-only">Caption</label>
+													<Input id={`caption-${p.id}`} name={`caption_${p.id}`} value={p.caption} defaultValue={p.caption} maxlength={500} placeholder="Caption (optional)" class="h-10 text-base" />
+													<ConfirmSubmit form={`del-photo-${p.id}`} title="Remove this photo?" description="It is deleted from the entry for everyone. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive -ml-2 h-8 gap-1 px-2 text-sm">
+														<Icon.Delete class="size-4" aria-hidden="true" /> Remove
+													</ConfirmSubmit>
+												</div>
+											</li>
+										{/each}
+									</ul>
+								{/if}
+							</LogPhotoUploader>
+						</div>
+					{/if}
 				</form>
 				<div class="mt-2 flex flex-wrap items-center justify-between gap-2">
 					<form method="POST" action="?/deleteLog" use:enhance>

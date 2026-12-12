@@ -19,7 +19,7 @@
 	import AssetBom from '#lib/components/asset-bom.svelte';
 	import { Paged } from '#lib/paged.svelte.js';
 	import { loadMore, type ListName } from '#lib/load-more.js';
-	import { assetSubtitle, CONDITIONS, conditionOf, isFinished, itemHref, kindOf, SECTION_LABEL, sectionOf, statusLabel, statusesFor, statusTitle } from '#lib/assets.js';
+	import { assetSubtitle, jobLabel, CONDITIONS, conditionOf, isFinished, itemHref, kindOf, SECTION_LABEL, sectionOf, statusLabel, statusesFor, statusTitle } from '#lib/assets.js';
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
 	import { inventoryListAddress } from '#lib/inventory-back.js';
 	import { compactCount } from '#lib/format.js';
@@ -51,12 +51,14 @@
 		t.style.height = 'auto';
 		t.style.height = `${t.scrollHeight + 2}px`;
 	}
-	let usedFor = $state<{ id: number; name: string; status: string } | null>(null); // "Used for", when using parts
+	// "Used for", when using parts: from ?for= (opened from a job's parts or the shopping list), else none.
+	type UsedFor = { id: number; name: string; status: string; kind?: string };
+	let usedFor = $derived<UsedFor | null>(data.usedFor); // writable: the picker changes it
 	const stockSubmit = ({ formElement }: { formElement: HTMLFormElement }) => async ({ result, update }: { result: { type: string }; update: (o?: { reset?: boolean }) => Promise<void> }) => {
 		await update({ reset: result.type === 'success' });
 		if (result.type === 'success') {
 			amount = 1;
-			usedFor = null;
+			usedFor = data.usedFor;
 			const reason = formElement.querySelector('textarea');
 			if (reason) reason.style.height = '';
 		}
@@ -106,17 +108,26 @@
 	// removing) for the workshop's people, who get those from the API.
 	const member = $derived(a.documents !== undefined);
 	const partsTotal = $derived(a.parts_used_pieces ?? 0);
-	const tabs = $derived([
+	// Parts: with a list of parts needed (repairs, projects), how many of them
+	// are all in ("3/5"), a dot when some must be bought; else the pieces used.
+	const bomIn = $derived((a.bom ?? []).filter((l) => l.used >= l.needed).length);
+	const partsBadge = $derived(a.bom?.length ? `${bomIn}/${a.bom.length}` : undefined);
+	type Tab = { value: string; label: string; icon: typeof Icon.Part; count: number; badge?: string; dot?: boolean; done?: boolean };
+	const tabs = $derived<Tab[]>([
 		...(a.kind === 'part'
 			? [{ value: 'stock', label: 'Stock', icon: Icon.Part, count: 0 }]
 			: [{ value: 'logbook', label: 'Logbook', icon: Icon.Logbook, count: a.log_total ?? 0 }]),
 		...(a.kind === 'tool' ? [{ value: 'used', label: 'Used in', icon: Icon.History, count: a.used_in_total ?? 0 }] : []),
-		...(a.kind === 'project' && a.bom ? [{ value: 'bom', label: 'BOM', icon: Icon.BOM, count: a.bom.length }] : []),
+		// Parts (members only): what the job needs (a repair's parts needed, a project's BOM) and what went in.
+		...(member && a.kind !== 'part'
+			? [{ value: 'parts', label: 'Parts', icon: Icon.Part, count: partsTotal, badge: partsBadge, dot: (a.bom ?? []).some((l) => l.missing > 0), done: !!a.bom?.length && bomIn === a.bom.length }]
+			: []),
 		{ value: 'photos', label: 'Photos', icon: Icon.Gallery, count: photoCount },
-		...(member && a.kind !== 'part' ? [{ value: 'parts', label: 'Parts used', icon: Icon.Part, count: partsTotal }] : []),
 		...(member || a.can_delete ? [{ value: 'details', label: 'Details', icon: Icon.Details, count: a.documents?.length ?? 0 }] : [])
 	]);
-	const tab = $derived(tabs.find((t) => t.value === page.url.searchParams.get('tab'))?.value ?? tabs[0].value);
+	// ?tab=bom: the old name of what is now in Parts.
+	const tabParam = $derived(((t) => (t === 'bom' ? 'parts' : t))(page.url.searchParams.get('tab')));
+	const tab = $derived(tabs.find((t) => t.value === tabParam)?.value ?? tabs[0].value);
 	// Repair progress: Received is the first fifth, Done the whole bar; and
 	// since when the device has its status (the logbook's last change to it).
 	const progress = $derived(step >= 0 ? Math.round(((step + 1) / STEPS.length) * 100) : 0);
@@ -125,7 +136,7 @@
 	const headerCols = $derived(
 		photos[0]
 			? a.can_edit
-				? 'grid-cols-[auto_1fr_auto] lg:grid-cols-[1fr_auto]'
+				? 'grid-cols-[auto_1fr_auto] lg:grid-cols-1'
 				: 'grid-cols-[auto_1fr] lg:grid-cols-1'
 			: a.can_edit
 				? 'grid-cols-[1fr_auto]'
@@ -133,14 +144,19 @@
 	);
 	// Brand/model and badges run under the cover on phones.
 	const textSpan = $derived(photos[0] ? 'col-span-2 col-start-1 lg:col-span-1' : 'col-start-1');
-	const facts = $derived(
+	// Brand, model and year run under the name, each with its label; the
+	// serial number (seldom needed) stays in the side column.
+	const make = $derived(
 		[
 			['Brand', a.brand],
 			['Model', a.model],
-			['Year', a.year ? String(a.year) : ''],
-			['Serial number', a.serial]
+			['Year', a.year ? String(a.year) : '']
 		].filter(([, v]) => v)
 	);
+	const facts = $derived([['Serial number', a.serial]].filter(([, v]) => v));
+	// The side column beside a tab: the repair or build status and the serial (the cover is in the header).
+	const UNITS_SHOWN = 3; // the rest behind "Show more units"
+	const hasAside = $derived((STEPS.length > 0 && step >= 0) || facts.length > 0);
 </script>
 
 <!-- Devices and tools of public workshops are indexed; parts never are (members only). -->
@@ -197,9 +213,64 @@
 	</div>
 {/snippet}
 
+{#snippet unitRow(u: NonNullable<typeof a.units>[number], i: number)}
+	{@const c = conditionOf(u.condition)}
+	<li class="p-3">
+			{#snippet summary()}
+				<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+					<span class="text-base font-medium">{u.label || `Unit ${i + 1}`}</span>
+					<span class="inline-flex items-center gap-1.5 text-sm"><span class="size-2.5 rounded-full {c.dot}" aria-hidden="true"></span>{c.label}</span>
+					{#if u.serial}<span class="text-muted-foreground text-sm">S/N {u.serial}</span>{/if}
+				</span>
+			{/snippet}
+			{#if a.can_edit}
+				<details class="group" open={form?.unitId === u.id && !!form?.unitError}>
+					<summary class="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+						{@render summary()}
+						<span class="text-muted-foreground inline-flex items-center gap-1 text-sm"><Icon.Edit class="size-4" aria-hidden="true" />Edit</span>
+					</summary>
+					<form id={`unit-${u.id}`} method="POST" action="?/updateUnit" use:enhance={() => async ({ update }) => update({ reset: false })} class="mt-3 space-y-3">
+						<input type="hidden" name="unit_id" value={u.id} />
+						{@render unitFields(u.id, u, (a.units?.length ?? 0) > 1)}
+					</form>
+					<!-- [Remove]            [Cancel] [Save]: one row, outside both forms
+					     (forms cannot nest); Save and Cancel belong to the edit form. -->
+					<div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+						{#if (a.units?.length ?? 0) > 1}
+							<form method="POST" action="?/deleteUnit" use:enhance>
+								<input type="hidden" name="unit_id" value={u.id} />
+								<ConfirmSubmit title={`Remove ${u.label || `unit ${i + 1}`}?`} description="This unit is removed from the tool. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-10 text-base">
+									<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Remove
+								</ConfirmSubmit>
+							</form>
+						{:else}
+							<span></span>
+						{/if}
+						<div class="flex gap-2">
+							<Button type="button" form={`unit-${u.id}`} variant="ghost" class="h-10 text-base" onclick={cancelUnit}><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
+							<Button type="submit" form={`unit-${u.id}`} class="h-10 text-base"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> Save</Button>
+						</div>
+					</div>
+				</details>
+			{:else}
+				<div class="flex items-center gap-2">{@render summary()}</div>
+			{/if}
+			{#if u.condition_note}<p class="text-muted-foreground mt-1.5 text-sm">{u.condition_note}</p>{/if}
+	</li>
+{/snippet}
+
+{#snippet itemActions()}
+	<Button href={`${self}/edit`} variant="outline" class="h-10 justify-start px-3 text-sm sm:order-last sm:h-11 sm:px-4 sm:text-base"><Icon.Edit data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Edit</Button>
+	<Button href={`${self}/label`} variant="outline" class="h-10 justify-start px-3 text-sm sm:h-11 sm:px-4 sm:text-base"><Icon.Label data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Print label</Button>
+{/snippet}
+
 <article class="space-y-6">
 	<a href={backHref || `${home}#asset-${a.id}`} class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />{SECTION_LABEL[sectionOf(a.kind)]}</a>
 
+	<!-- Wider screens: the name, its make, badges and description on the left, the
+	     cover on the right (opening the Photos tab), like a product page. -->
+	<div class="space-y-6 lg:grid lg:items-start lg:gap-x-8 lg:space-y-0 {photos[0] ? 'lg:grid-cols-[1fr_16rem]' : ''}">
+	<div class="min-w-0 space-y-6">
 	<!-- Phones: [cover][name][actions] in the first row; brand/model and the badges
 	     below, from the left edge (under the cover too), the actions alongside.
 	     Wider screens show the cover on the right, so: [name][actions]. -->
@@ -210,7 +281,13 @@
 			</a>
 		{/if}
 		<h2 class="row-start-1 min-w-0 self-center text-2xl font-bold break-words sm:text-3xl {photos[0] ? 'col-start-2 lg:col-start-1' : 'col-start-1'}">{a.name}</h2>
-		{#if assetSubtitle(a)}<p class="text-muted-foreground row-start-2 text-base sm:text-lg {textSpan}">{assetSubtitle(a)}</p>{/if}
+		{#if make.length}
+			<dl class="row-start-2 flex flex-wrap gap-x-4 gap-y-1 text-base sm:text-lg {textSpan}">
+				{#each make as [label, value] (label)}
+					<div class="flex items-baseline gap-1.5"><dt class="text-muted-foreground text-sm sm:text-base">{label}</dt><dd class="font-medium break-words">{value}</dd></div>
+				{/each}
+			</dl>
+		{/if}
 		<div class="row-start-3 flex flex-wrap gap-2 {textSpan}">
 				<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
 				{#if STEPS.length && a.status}<Badge variant={isFinished(a.status) ? 'default' : 'secondary'}>{statusLabel(a.status)}</Badge>{/if}
@@ -218,15 +295,61 @@
 				{#if a.kind === 'part' && a.quantity !== undefined}<Badge variant={a.quantity <= 0 ? 'destructive' : 'secondary'}>{a.quantity === 0 ? 'Out of stock' : a.quantity < 0 ? `${a.quantity} in stock: recount` : `${a.quantity} in stock`}</Badge>{/if}
 			</div>
 		{#if a.can_edit}
-			<div class="row-span-3 row-start-1 grid shrink-0 gap-2 sm:flex {photos[0] ? 'col-start-3 lg:col-start-2' : 'col-start-2'}">
-				<Button href={`${self}/edit`} variant="outline" class="h-10 justify-start px-3 text-sm sm:order-last sm:h-11 sm:px-4 sm:text-base"><Icon.Edit data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Edit</Button>
-				<Button href={`${self}/label`} variant="outline" class="h-10 justify-start px-3 text-sm sm:h-11 sm:px-4 sm:text-base"><Icon.Label data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Print label</Button>
+			<!-- With a cover, wider screens show these under it (the name keeps the room). -->
+			<div class="row-span-3 row-start-1 grid shrink-0 gap-2 sm:flex {photos[0] ? 'col-start-3 lg:hidden' : 'col-start-2'}">
+				{@render itemActions()}
 			</div>
 		{/if}
 	</header>
 
 	<!-- The description: a few lines with "Show more"; its web addresses are links. -->
 	{#if a.notes}<ExpandableText text={a.notes} class="max-w-prose" />{/if}
+	<!-- Tools: their units under the description (the Logbook tab keeps to the logbook). -->
+	{#if a.kind === 'tool' && a.units}
+			<!-- One entry, several physical units: each with its own serial and condition. -->
+			<section class="space-y-3" aria-label="Units">
+				{#if form?.unitError}<Alert variant="destructive"><AlertDescription>{form.unitError}</AlertDescription></Alert>{/if}
+				<ul class="divide-y rounded-lg border">
+					{#each a.units.slice(0, UNITS_SHOWN) as u, i (u.id)}{@render unitRow(u, i)}{/each}
+				</ul>
+				{#if a.units.length > UNITS_SHOWN}
+					{@const rest = a.units.length - UNITS_SHOWN}
+					<details class="group -mt-1" open={!!form?.unitError && a.units.findIndex((u) => u.id === form?.unitId) >= UNITS_SHOWN}>
+						<summary class="text-muted-foreground hover:text-foreground inline-flex h-10 cursor-pointer list-none items-center gap-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
+							<Icon.Expand class="size-4 transition-transform group-open:rotate-180" aria-hidden="true" /><span class="group-open:hidden">Show {rest} more {rest === 1 ? 'unit' : 'units'}</span><span class="hidden group-open:inline">Show fewer</span>
+						</summary>
+						<ul class="mt-1 divide-y rounded-lg border">
+							{#each a.units.slice(UNITS_SHOWN) as u, i (u.id)}{@render unitRow(u, i + UNITS_SHOWN)}{/each}
+						</ul>
+					</details>
+				{/if}
+				{#if a.can_edit}
+					<details class="rounded-lg border border-dashed p-3" open={form?.unitId === 0 && !!form?.unitError}>
+						<summary class="flex cursor-pointer list-none items-center gap-2 text-base font-medium [&::-webkit-details-marker]:hidden">
+							<Icon.Create class="size-5" aria-hidden="true" /> Add a unit
+						</summary>
+						<form method="POST" action="?/addUnit" use:enhance class="mt-3 space-y-3">
+							{@render unitFields(0, undefined, true)}
+							<div class="flex justify-end gap-2">
+								<Button type="button" variant="ghost" class="h-10 text-base" onclick={cancelUnit}><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
+								<Button type="submit" class="h-10 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add unit</Button>
+							</div>
+						</form>
+					</details>
+				{/if}
+			</section>
+		{/if}
+	</div>
+	{#if photos[0]}
+		<div class="hidden space-y-2 lg:block">
+		<a href={`${self}?tab=photos`} data-sveltekit-reset="false" class="group bg-muted relative block overflow-hidden rounded-lg border" aria-label={`Photos of ${a.name}`}>
+			<img src={photos[0].thumb_url} alt={photos[0].caption || a.name} class="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
+			<span class="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white"><Icon.Gallery class="size-3.5" aria-hidden="true" />{photoCount} {photoCount === 1 ? 'photo' : 'photos'}</span>
+		</a>
+		{#if a.can_edit}<div class="grid grid-cols-2 gap-2 [&>a]:justify-center">{@render itemActions()}</div>{/if}
+		</div>
+	{/if}
+	</div>
 
 	<!-- Phones: the repair progress in one line (the full steps are on the right on wider screens). -->
 	{#if STEPS.length && step >= 0}
@@ -261,103 +384,32 @@
 					<t.icon class="size-5 sm:size-4" aria-hidden="true" />
 					<!-- The count: a small badge in the corner on phones (the label stays on one
 					     line), next to the label on wider screens. -->
-					<span class="truncate">{t.label}{#if t.count}<span class="font-normal max-sm:sr-only {active ? 'opacity-80' : 'text-muted-foreground'}">{' '}{compactCount(t.count)}</span>{/if}</span>
-					{#if t.count}
-						<span class="absolute top-1 right-1 min-w-5 rounded-full px-1 text-[11px] leading-5 font-semibold tabular-nums sm:hidden {active ? 'text-primary bg-white' : 'bg-muted text-foreground'}" aria-hidden="true">{t.count > 99 ? '99+' : t.count}</span>
+					<span class="truncate">{t.label}{#if t.badge || t.count}<span class="font-normal max-sm:sr-only {active ? 'opacity-80' : t.done ? 'font-medium text-green-700 dark:text-green-400' : 'text-muted-foreground'}">{' '}{t.badge ?? compactCount(t.count)}</span>{/if}{#if t.badge}<span class="sr-only"> parts all in{t.dot ? ', some to buy' : ''}</span>{/if}</span>
+					{#if t.badge || t.count}
+						<span class="absolute top-1 right-1 min-w-5 rounded-full px-1 text-[11px] leading-5 font-semibold tabular-nums sm:hidden {active ? 'text-primary bg-white' : t.done ? 'bg-green-600/15 text-green-700' : 'bg-muted text-foreground'}" aria-hidden="true">{t.badge ?? (t.count > 99 ? '99+' : t.count)}</span>
 					{/if}
+					{#if t.dot}<span class="absolute top-1 left-1 size-2.5 rounded-full bg-amber-500 ring-2 sm:static sm:size-2 sm:ring-0 {active ? 'ring-primary' : 'ring-background'}" aria-hidden="true"></span>{/if}
 				</a>
 			{/each}
 		</nav>
 	{/if}
 
 	<!-- Logbook / Stock and Photos: the tab on the left, the item at a glance
-	     on the right (cover, repair status, facts; below the tab on phones).
+	     on the right (repair or build status, serial; below the tab on phones).
 	     min-w-0: long one-line texts (truncated) must not widen the page. -->
-	{#if tab === 'logbook' || tab === 'photos' || tab === 'stock' || tab === 'used' || tab === 'bom'}
+	{#if tab === 'logbook' || tab === 'photos' || tab === 'stock' || tab === 'used'}
 		<!-- The Photos tab is the photos alone, full width; the others have the item at a glance beside them. -->
-		<div class="grid gap-6 {tab === 'photos' ? '' : 'lg:grid-cols-[2fr_1fr]'}">
+		<div class="grid gap-6 {tab !== 'photos' && hasAside ? 'lg:grid-cols-[2fr_1fr]' : ''}">
 			<div class="min-w-0 space-y-6">
 				{#if tab === 'logbook'}
-					{#if a.kind === 'tool' && a.units}
-						<!-- One entry, several physical units: each with its own serial and condition. -->
-						<section class="space-y-3" aria-labelledby="units-title">
-							<h3 id="units-title" class="text-lg font-semibold">
-								Units <span class="text-muted-foreground font-normal">{a.units.length}</span>
-							</h3>
-							{#if form?.unitError}<Alert variant="destructive"><AlertDescription>{form.unitError}</AlertDescription></Alert>{/if}
-							<ul class="divide-y rounded-lg border">
-								{#each a.units as u, i (u.id)}
-									{@const c = conditionOf(u.condition)}
-									<li class="p-3">
-										{#snippet summary()}
-											<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-												<span class="text-base font-medium">{u.label || `Unit ${i + 1}`}</span>
-												<span class="inline-flex items-center gap-1.5 text-sm"><span class="size-2.5 rounded-full {c.dot}" aria-hidden="true"></span>{c.label}</span>
-												{#if u.serial}<span class="text-muted-foreground text-sm">S/N {u.serial}</span>{/if}
-											</span>
-										{/snippet}
-										{#if a.can_edit}
-											<details class="group" open={form?.unitId === u.id && !!form?.unitError}>
-												<summary class="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
-													{@render summary()}
-													<span class="text-muted-foreground inline-flex items-center gap-1 text-sm"><Icon.Edit class="size-4" aria-hidden="true" />Edit</span>
-												</summary>
-												<form id={`unit-${u.id}`} method="POST" action="?/updateUnit" use:enhance={() => async ({ update }) => update({ reset: false })} class="mt-3 space-y-3">
-													<input type="hidden" name="unit_id" value={u.id} />
-													{@render unitFields(u.id, u, (a.units?.length ?? 0) > 1)}
-												</form>
-												<!-- [Remove]            [Cancel] [Save]: one row, outside both forms
-												     (forms cannot nest); Save and Cancel belong to the edit form. -->
-												<div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-													{#if a.units.length > 1}
-														<form method="POST" action="?/deleteUnit" use:enhance>
-															<input type="hidden" name="unit_id" value={u.id} />
-															<ConfirmSubmit title={`Remove ${u.label || `unit ${i + 1}`}?`} description="This unit is removed from the tool. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-10 text-base">
-																<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Remove
-															</ConfirmSubmit>
-														</form>
-													{:else}
-														<span></span>
-													{/if}
-													<div class="flex gap-2">
-														<Button type="button" form={`unit-${u.id}`} variant="ghost" class="h-10 text-base" onclick={cancelUnit}><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
-														<Button type="submit" form={`unit-${u.id}`} class="h-10 text-base"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> Save</Button>
-													</div>
-												</div>
-											</details>
-										{:else}
-											<div class="flex items-center gap-2">{@render summary()}</div>
-										{/if}
-										{#if u.condition_note}<p class="text-muted-foreground mt-1.5 text-sm">{u.condition_note}</p>{/if}
-									</li>
-								{/each}
-							</ul>
-							{#if a.can_edit}
-								<details class="rounded-lg border border-dashed p-3" open={form?.unitId === 0 && !!form?.unitError}>
-									<summary class="flex cursor-pointer list-none items-center gap-2 text-base font-medium [&::-webkit-details-marker]:hidden">
-										<Icon.Create class="size-5" aria-hidden="true" /> Add a unit
-									</summary>
-									<form method="POST" action="?/addUnit" use:enhance class="mt-3 space-y-3">
-										{@render unitFields(0, undefined, true)}
-										<div class="flex justify-end gap-2">
-											<Button type="button" variant="ghost" class="h-10 text-base" onclick={cancelUnit}><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
-											<Button type="submit" class="h-10 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add unit</Button>
-										</div>
-									</form>
-								</details>
-							{/if}
-						</section>
-					{/if}
 					{#if a.can_edit || a.log?.length}
 						<AssetLogbook asset={a} {form} older={data.older.log} />
-					{:else if a.kind !== 'tool' || !a.units?.length}
+					{:else}
 						<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
 							<Icon.Logbook class="mx-auto size-10" aria-hidden="true" />
 							<p>No logbook entries yet.</p>
 						</div>
 					{/if}
-				{:else if tab === 'bom'}
-					<AssetBom asset={a} {form} />
 				{:else if tab === 'used'}
 					<!-- A tool's jobs: the logbook entries (of devices and other tools) it was used in. -->
 					<section aria-label="Used in">
@@ -489,8 +541,8 @@
 								{#each stockPages.items as m (m.id)}
 									<li class="flex items-baseline justify-between gap-3 py-2">
 										<span class="min-w-0"
-											><span class="block truncate">{m.reason || (m.delta > 0 ? 'Added' : 'Used')}</span>{#if m.device_id}<a href={`${base}/${m.device_id}`} class="flex items-center gap-1 truncate text-xs underline"
-													><Icon.Device class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{m.device_name}</span></a
+											><span class="block truncate">{m.reason || (m.delta > 0 ? 'Added' : 'Used')}</span>{#if m.device_id}{@const DK = m.device_kind === 'project' ? Icon.Project : Icon.Device}<a href={itemHref(w.slug, m.device_kind || 'device', m.device_id)} class="flex items-center gap-1 truncate text-xs underline"
+													><DK class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{m.device_name}</span></a
 												>{/if}<span class="text-muted-foreground text-xs">{fmt(m.created_at)}{m.by ? ` · ${m.by}` : ''}</span></span
 										>
 										<span class="shrink-0 font-semibold tabular-nums {m.delta > 0 ? 'text-green-700 dark:text-green-400' : ''}">{m.delta > 0 ? `+${m.delta}` : m.delta}</span>
@@ -506,15 +558,8 @@
 				{/if}
 			</div>
 
-			{#if tab !== 'photos'}
+			{#if tab !== 'photos' && hasAside}
 			<aside class="min-w-0 space-y-6">
-				<!-- The cover, opening the Photos tab (on phones it sits by the name). -->
-				{#if photos[0]}
-					<a href={`${self}?tab=photos`} data-sveltekit-reset="false" class="group bg-muted relative hidden overflow-hidden rounded-lg border lg:block" aria-label={`Photos of ${a.name}`}>
-						<img src={photos[0].thumb_url} alt={photos[0].caption || a.name} class="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
-						<span class="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white"><Icon.Gallery class="size-3.5" aria-hidden="true" />{photoCount} {photoCount === 1 ? 'photo' : 'photos'}</span>
-					</a>
-				{/if}
 				<!-- Repair status as a progress: a bar, then the steps on a line that
 				     fills up to where the device is now, with since when. -->
 				{#if STEPS.length && step >= 0}
@@ -572,10 +617,13 @@
 			{/if}
 		</div>
 	{:else if tab === 'parts'}
-		<!-- Parts that went into this device (members only: parts are). Wide, so the reasons show in full. -->
-		<!-- The tab already says "Parts used" and how many: no heading of its own. -->
-		<section aria-label="Parts used">
-			{#if data.older.parts}<p class="text-muted-foreground mb-3 text-sm">Older uses. <a href={`${self}?tab=parts`} class="underline">Back to the newest</a></p>{/if}
+		<!-- Parts (members only: parts are): what the job needs, with what to buy on
+		     top (repairs, projects), then the parts that went in. Wide, so the reasons show in full. -->
+		<div class="space-y-8">
+		{#if a.bom}<AssetBom asset={a} {form} />{/if}
+		<section class="space-y-3" aria-labelledby="parts-used-title">
+			<h3 id="parts-used-title" class="flex items-baseline gap-2 text-lg font-semibold">Parts used <span class="text-muted-foreground text-base font-normal">{partsTotal} {partsTotal === 1 ? 'piece' : 'pieces'}</span></h3>
+			{#if data.older.parts}<p class="text-muted-foreground text-sm">Older uses. <a href={`${self}?tab=parts`} class="underline">Back to the newest</a></p>{/if}
 			{#if partsPages.items.length}
 				<ul class="divide-y rounded-lg border">
 					{#each partsPages.items as u (u.id)}
@@ -590,15 +638,16 @@
 					{/each}
 				</ul>
 				{#if partsPages.hasMore}
-					<div class="mt-3"><ShowOlder href={`?tab=parts&parts_before=${partsPages.lastId}`} label="Show older uses" loading={partsPages.loading} error={partsPages.error} onclick={partsPages.next} /></div>
+					<div><ShowOlder href={`?tab=parts&parts_before=${partsPages.lastId}`} label="Show older uses" loading={partsPages.loading} error={partsPages.error} onclick={partsPages.next} /></div>
 				{/if}
 			{:else}
 				<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
 					<Icon.Part class="mx-auto size-10" aria-hidden="true" />
-					<p>No parts used yet. Add them to a logbook entry with “Use parts”{#if a.kind !== 'tool'}, or choose this {kind.label.toLowerCase()} under “Used for” on a part's page{/if}.</p>
+					<p>No parts used yet. Add them to a logbook entry with “Select parts”{#if a.kind !== 'tool'}, or choose this {jobLabel(a.kind).toLowerCase()} under “Used for” on a part's page{/if}.</p>
 				</div>
 			{/if}
 		</section>
+		</div>
 	{:else if tab === 'details'}
 		<!-- Rarely needed: whose device it is, its documents, removing it. -->
 		<div class="grid items-start gap-6 lg:grid-cols-2">

@@ -205,12 +205,6 @@
 			{/each}
 		</section>
 		<div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-			{#if 'part' in counts && section !== 'repairs'}
-				<!-- Members (who see parts): what the open projects still need to buy. -->
-				<Button href={`/workshops/${slug}/projects/shopping`} variant="outline" class="h-11 w-full text-base sm:w-auto">
-					<Icon.Shopping data-icon="inline-start" class="size-5" aria-hidden="true" /> Shopping list
-				</Button>
-			{/if}
 			{#if data.list.can_add}
 				<!-- Labels with QR codes for the items shown, on A4 label sheets. -->
 				<Button href={labelsHref} variant="outline" class="h-11 w-full text-base sm:w-auto">

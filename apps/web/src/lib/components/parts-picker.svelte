@@ -1,6 +1,8 @@
 <!--
   "Select parts" in a logbook entry: the button and its dialog, a search box
-  (results as you type) over the workshop's parts with their stock. What is
+  (results as you type) over the workshop's parts with their stock. For a
+  repair or project, the parts its list still needs come first ("Needed for
+  this repair"), each added with how many are still to go in one tap. What is
   picked is shown and sent by <PickedParts> (same `picked`). Using more than
   the stock says is allowed (someone forgot to add them). Needs JavaScript
   (without it, use parts from the part's page).
@@ -11,10 +13,31 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 
-	export type PickedPart = { id: number; name: string; stock: number; qty: number };
+	export type PickedPart = { id: number; name: string; stock: number; qty: number; /** where it goes (parts needed) */ note?: string };
 	type Found = { id: number; name: string; quantity: number };
+	type Needed = { part_id: number; part_name: string; needed: number; used: number; stock: number };
 
-	let { slug, picked = $bindable([]), buttonId = 'parts-select' }: { slug: string; picked: PickedPart[]; buttonId?: string } = $props();
+	let {
+		slug,
+		picked = $bindable([]),
+		buttonId = 'parts-select',
+		buttonClass = 'h-11 w-full text-base',
+		needed = [],
+		job = '',
+		purpose = 'used'
+	}: {
+		slug: string;
+		picked: PickedPart[];
+		buttonId?: string;
+		/** the Select parts button (full width by default) */
+		buttonClass?: string;
+		/** the job's list of parts (a repair's parts needed, a project's BOM): those still to go in come first */
+		needed?: Needed[];
+		/** "repair" or "project", for the heading of those */
+		job?: string;
+		/** what the parts are for: used now (taken from stock) or needed (to get) */
+		purpose?: 'used' | 'needed';
+	} = $props();
 
 	let open = $state(false);
 	let q = $state('');
@@ -54,6 +77,18 @@
 	}
 
 	const countOf = (id: number) => picked.find((p) => p.id === id)?.qty ?? 0;
+	// Still to go in, matching the search; the other parts below them (each part once).
+	const toGo = $derived(
+		needed.filter((l) => l.needed > l.used && (!q.trim() || l.part_name.toLowerCase().includes(q.trim().toLowerCase())))
+	);
+	const others = $derived(found.filter((f) => !toGo.some((l) => l.part_id === f.id)));
+
+	function addNeeded(l: Needed) {
+		const go = l.needed - l.used;
+		const p = picked.find((x) => x.id === l.part_id);
+		if (p) p.qty = Math.max(p.qty, go);
+		else if (picked.length < 20) picked.push({ id: l.part_id, name: l.part_name, stock: l.stock, qty: go });
+	}
 
 	function add(f: Found) {
 		const p = picked.find((x) => x.id === f.id);
@@ -62,32 +97,92 @@
 	}
 
 
+	// Nothing called that yet: add it to the inventory (none in stock) and pick it.
+	const term = $derived(q.trim());
+	const canCreate = $derived(!!term && !found.some((f) => f.name.toLowerCase() === term.toLowerCase()));
+	let creating = $state(false);
+	async function createPart() {
+		if (creating) return;
+		creating = true;
+		failed = '';
+		try {
+			// The search first (it may still be on its way): no second part of the same name.
+			clearTimeout(timer);
+			await search();
+			const same = found.find((f) => f.name.toLowerCase() === term.toLowerCase());
+			if (same) {
+				add(same);
+				return;
+			}
+			const res = await fetch(`/workshops/${slug}/inventory/parts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: term }) });
+			const data = (await res.json()) as Found & { message?: string };
+			if (!res.ok) throw new Error(data.message ?? 'The part could not be added.');
+			add(data);
+			q = '';
+			search();
+		} catch (e) {
+			failed = e instanceof Error ? e.message : String(e);
+		} finally {
+			creating = false;
+		}
+	}
+
 	const stockText = (n: number) => (n > 0 ? `${n} in stock` : n === 0 ? 'Out of stock' : `${n} in stock (recount)`);
 </script>
 
-<Button id={buttonId} type="button" variant="outline" class="h-11 w-full text-base" onclick={openDialog} disabled={picked.length >= 20}>
+<Button id={buttonId} type="button" variant="outline" class={buttonClass} onclick={openDialog} disabled={picked.length >= 20}>
 	<Icon.Part data-icon="inline-start" class="size-5" aria-hidden="true" /> {picked.length ? 'Select more' : 'Select parts'}
 </Button>
 
 <Dialog.Root bind:open>
 	<Dialog.Content showCloseButton={false} class="flex max-h-[85svh] flex-col gap-3 p-4 sm:max-w-lg">
 		<Dialog.Header>
-			<Dialog.Title class="text-xl">Select parts</Dialog.Title>
-			<Dialog.Description class="text-base">Find the parts you used and add them. You set how many in the entry.</Dialog.Description>
+			<Dialog.Title class="text-xl">{purpose === 'needed' ? 'Parts needed' : 'Select parts'}</Dialog.Title>
+			<Dialog.Description class="text-base">{purpose === 'needed' ? 'Find the parts it needs, or add one the inventory does not have yet. You set how many and where they go in the entry.' : 'Find the parts you used and add them. You set how many in the entry.'}</Dialog.Description>
 		</Dialog.Header>
 		<div class="relative">
 			<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
 			<label for={`${buttonId}-search`} class="sr-only">Search parts</label>
-			<Input id={`${buttonId}-search`} type="search" bind:value={q} oninput={typed} placeholder="Search parts: ECC83, 100µF…" autocomplete="off" class="h-11 pl-10 text-base" />
+			<Input id={`${buttonId}-search`} type="search" bind:value={q} oninput={typed} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (canCreate) createPart(); } }} placeholder={purpose === 'needed' ? 'Search or name a new part: BC550C…' : 'Search parts: ECC83, 100µF…'} autocomplete="off" class="h-11 pl-10 text-base" />
 		</div>
 		<div class="min-h-40 flex-1 overflow-y-auto rounded-lg border" aria-busy={loading}>
+			<!-- A part the inventory does not have: as soon as its name is typed (Enter adds it too); the matches below guard against a second one. -->
+			{#if canCreate}
+				<button type="button" class="hover:bg-muted flex w-full items-center gap-3 border-b p-3 text-left disabled:opacity-50" disabled={creating || picked.length >= 20} onclick={createPart}>
+					<span class="bg-primary/10 text-primary grid size-9 shrink-0 place-items-center rounded-full"><Icon.Create class="size-5" aria-hidden="true" /></span>
+					<span class="min-w-0">
+						<span class="block text-base font-medium break-words">{creating ? 'Adding…' : `Add “${term}” as a new part`}</span>
+						<span class="text-muted-foreground block text-sm">None in stock yet. Press Enter to add it.</span>
+					</span>
+				</button>
+			{/if}
+			{#if toGo.length}
+				<p class="text-muted-foreground bg-muted/40 border-b px-3 py-2 text-sm font-medium">Needed for this {job || 'job'} <span class="font-normal">{toGo.length}</span></p>
+				<ul class="divide-y border-b">
+					{#each toGo as l (l.part_id)}
+						{@const n = countOf(l.part_id)}
+						{@const go = l.needed - l.used}
+						<li class="flex items-center justify-between gap-3 p-3">
+							<span class="min-w-0">
+								<span class="block text-base break-words">{l.part_name}</span>
+								<span class="text-muted-foreground block text-sm"><span class="text-foreground font-medium">{go} to go</span> · <span class={l.stock < go ? 'text-destructive' : ''}>{stockText(l.stock)}</span></span>
+							</span>
+							<Button type="button" variant={n >= go ? 'secondary' : 'outline'} class="h-10 shrink-0 text-base" onclick={() => addNeeded(l)} disabled={!n && picked.length >= 20}>
+								<Icon.Create data-icon="inline-start" class="size-4" aria-hidden="true" />
+								{n ? `Added ${n}` : `Add ${go}`}
+							</Button>
+						</li>
+					{/each}
+				</ul>
+				{#if others.length}<p class="text-muted-foreground bg-muted/40 border-b px-3 py-2 text-sm font-medium">{q.trim() ? 'Other parts' : 'All parts'}</p>{/if}
+			{/if}
 			{#if failed}
 				<p class="text-destructive p-4 text-base">{failed}</p>
-			{:else if !found.length && !loading}
-				<p class="text-muted-foreground p-4 text-base">{q.trim() ? 'No parts match.' : 'This workshop has no parts yet.'}</p>
+			{:else if !others.length && !loading}
+				{#if !toGo.length}<p class="text-muted-foreground p-4 text-base">{q.trim() ? 'No parts match.' : 'This workshop has no parts yet. Type a name to add one.'}</p>{/if}
 			{:else}
 				<ul class="divide-y">
-					{#each found as f (f.id)}
+					{#each others as f (f.id)}
 						{@const n = countOf(f.id)}
 						<li class="flex items-center justify-between gap-3 p-3">
 							<span class="min-w-0">

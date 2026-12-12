@@ -2,11 +2,11 @@
   Update a part's stock without leaving the page (from a project's BOM): how
   many, an optional reason, then Add (bought, found) or Take out (lost, given
   away); opened from - or + the matching button leads. Parts used for the project go in a logbook entry instead, so the BOM
-  counts them. Posts ?tab=bom&/partStock; closes and the page reloads its data
+  counts them. Posts ?tab=parts&/partStock; closes and the page reloads its data
   on success (the toast says the new stock).
 -->
 <script lang="ts" module>
-	export type StockPart = { id: number; name: string; stock: number; direction?: 'in' | 'out' };
+	export type StockPart = { id: number; name: string; stock: number; direction?: 'in' | 'out'; /** how many to start with (1) */ amount?: number };
 </script>
 
 <script lang="ts">
@@ -17,7 +17,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 
-	let { part = $bindable(null) }: { part: StockPart | null } = $props();
+	let { part = $bindable(null), action = '?tab=parts&/partStock' }: { part: StockPart | null; /** the form action that updates the stock */ action?: string } = $props();
 
 	const MAX = 100000;
 	let open = $state(false);
@@ -31,7 +31,7 @@
 	$effect(() => {
 		if (part) {
 			shown = part;
-			amount = 1;
+			amount = part.amount ?? 1;
 			reason = '';
 			error = '';
 			open = true;
@@ -53,7 +53,7 @@
 		</Dialog.Header>
 		<form
 			method="POST"
-			action="?tab=bom&/partStock"
+			{action}
 			class="space-y-4"
 			use:enhance={() => {
 				busy = true;
@@ -101,7 +101,7 @@
 				<Button type="submit" name="direction" value="out" variant={out ? 'default' : 'outline'} class="h-11 text-base" disabled={busy}><Icon.StockOut data-icon="inline-start" class="size-5" aria-hidden="true" /> Take out</Button>
 			</div>
 			<p class="text-muted-foreground text-sm">
-				Add makes it <span class="text-foreground font-medium tabular-nums">{after(1)}</span>, Take out <span class="font-medium tabular-nums {after(-1) < 0 ? 'text-destructive' : 'text-foreground'}">{after(-1)}</span>. Parts used for this project go in a logbook entry, so the BOM counts them.
+				Add makes it <span class="text-foreground font-medium tabular-nums">{after(1)}</span>, Take out <span class="font-medium tabular-nums {after(-1) < 0 ? 'text-destructive' : 'text-foreground'}">{after(-1)}</span>. Parts used for a repair or project go in a logbook entry (or “Used for” on the part's page), so its list counts them.
 			</p>
 		</form>
 	</Dialog.Content>

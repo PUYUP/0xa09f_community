@@ -5,6 +5,8 @@
   the server processes them then. Remove asks first. Needs JavaScript.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Icon from '#lib/icons.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -17,8 +19,20 @@
 		assetId,
 		uploads = $bindable([]),
 		room = 6,
-		inputId = 'log-photo-input'
-	}: { slug: string; assetId: number; uploads: LogUpload[]; room?: number; inputId?: string } = $props();
+		inputId = 'log-photo-input',
+		empty = '',
+		children
+	}: {
+		slug: string;
+		assetId: number;
+		uploads: LogUpload[];
+		room?: number;
+		inputId?: string;
+		/** shown while there are no photos (none new, none already in the entry) */
+		empty?: string;
+		/** the entry's photos already saved (when editing), between the heading and the new ones */
+		children?: Snippet;
+	} = $props();
 
 	const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 	const MAX_BYTES = 15 * 1024 * 1024;
@@ -82,7 +96,16 @@
 	}
 </script>
 
+<!-- [Photos (optional)]              [Add photos] -->
 <div class="space-y-2">
+	<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+		<Label for={inputId} class="text-base" optional>Photos</Label>
+		<Button type="button" variant="outline" class="h-10 w-32 shrink-0 justify-center px-2 text-sm sm:w-36 sm:px-3 sm:text-base" disabled={left <= 0} onclick={() => input?.click()}>
+			<Icon.AddPhotos data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> {uploads.length ? 'Add more' : 'Add photos'}
+		</Button>
+	</div>
+	{@render children?.()}
+	{#if empty && !uploads.length}<p class="text-muted-foreground text-sm">{empty}</p>{/if}
 	{#if uploads.length}
 		<!-- One row per photo: the picture, its caption, Remove. -->
 		<ul class="divide-y rounded-lg border" aria-label="Photos for this entry">
@@ -117,9 +140,6 @@
 	{/if}
 	{#if note}<p class="text-muted-foreground text-sm">{note}</p>{/if}
 	<input bind:this={input} id={inputId} type="file" accept={TYPES.join(',')} multiple class="sr-only" onchange={choose} />
-	<Button type="button" variant="outline" class="h-11 w-full text-base" disabled={left <= 0} onclick={() => input?.click()}>
-		<Icon.AddPhotos data-icon="inline-start" class="size-5" aria-hidden="true" /> {uploads.length ? 'Add more photos' : 'Add photos'}
-	</Button>
 </div>
 
 <AlertDialog.Root open={removing !== null} onOpenChange={(o) => !o && (removing = null)}>

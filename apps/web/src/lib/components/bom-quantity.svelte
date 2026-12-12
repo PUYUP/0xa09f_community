@@ -37,7 +37,7 @@
 <form
 	bind:this={form}
 	method="POST"
-	action="?tab=bom&/setBom"
+	action="?tab=parts&/setBom"
 	use:enhance={() => async ({ update }) => update({ reset: false, invalidateAll: true })}
 >
 	<input type="hidden" name="line_id" value={lineId} />
