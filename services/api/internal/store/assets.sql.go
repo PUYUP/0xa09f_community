@@ -953,6 +953,41 @@ func (q *Queries) GetWorkshopTool(ctx context.Context, arg GetWorkshopToolParams
 	return i, err
 }
 
+const helpAudience = `-- name: HelpAudience :many
+SELECT m.user_id FROM workshop_members m WHERE m.workshop_id = $1
+UNION
+SELECT c.author_id::bigint FROM comments c
+WHERE c.asset_id = $2 AND c.author_id IS NOT NULL AND c.deleted_at IS NULL AND $3::boolean
+`
+
+type HelpAudienceParams struct {
+	WorkshopID     int64 `json:"workshop_id"`
+	AssetID        int64 `json:"asset_id"`
+	WithCommenters bool  `json:"with_commenters"`
+}
+
+// Who hears that a repair or project asks for help: its workshop's people,
+// and whoever commented on it (unless the workshop is private: its people only).
+func (q *Queries) HelpAudience(ctx context.Context, arg HelpAudienceParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, helpAudience, arg.WorkshopID, arg.AssetID, arg.WithCommenters)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var user_id int64
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const latestLogStatus = `-- name: LatestLogStatus :one
 SELECT status::text FROM asset_log_entries
 WHERE asset_id = $1 AND status IS NOT NULL

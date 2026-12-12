@@ -599,9 +599,17 @@ func (s *Server) helpedComment(c *gin.Context) {
 		return
 	}
 	helped := c.Request.Method != http.MethodDelete
+	// A comment that helped solves the item's help request (when marked by
+	// someone who may change the item).
+	solves := helped && ac.a.HelpWantedAt.Valid && ac.canEdit
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		if err := q.SetCommentHelped(ctx, store.SetCommentHelpedParams{ID: cm.ID, Helped: helped, By: ac.user.UserID}); err != nil {
 			return err
+		}
+		if solves {
+			if err := q.ClearHelpWanted(ctx, ac.a.ID); err != nil {
+				return err
+			}
 		}
 		if !helped || !cm.AuthorID.Valid || cm.AuthorID.Int64 == ac.user.UserID || cm.HelpedAt.Valid {
 			return nil
@@ -611,6 +619,10 @@ func (s *Server) helpedComment(c *gin.Context) {
 	})
 	if err != nil {
 		internalError(c, err)
+		return
+	}
+	if solves {
+		c.JSON(http.StatusOK, gin.H{"help_solved": true})
 		return
 	}
 	c.Status(http.StatusNoContent)

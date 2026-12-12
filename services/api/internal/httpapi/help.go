@@ -3,18 +3,24 @@ package httpapi
 // Help wanted: a repair or project its people are stuck on ("No sound after
 // recapping, the bias reads 0 V"). Anyone who may see it finds it on the
 // Needs help list across workshops and in the Feed, and answers in its
-// discussion. Its people clear it when solved, or when no longer needed.
+// discussion. Its workshop's people and whoever commented on it are told.
+// Its people clear it when solved (marking a comment as the one that helped
+// does it too), or when no longer needed.
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 
 	"a09f/api/internal/authn"
+	"a09f/api/internal/notify"
 	"a09f/api/internal/store"
+	"a09f/api/internal/workshop"
 )
 
 const (
@@ -54,11 +60,54 @@ func (s *Server) setHelpWanted(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", "Keep it under 1000 characters; details can go in the discussion.")
 		return
 	}
-	if err := s.q.SetHelpWanted(c.Request.Context(), store.SetHelpWantedParams{ID: ac.a.ID, Note: note, By: ac.user.UserID}); err != nil {
+	ctx := c.Request.Context()
+	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		if err := q.SetHelpWanted(ctx, store.SetHelpWantedParams{ID: ac.a.ID, Note: note, By: ac.user.UserID}); err != nil {
+			return err
+		}
+		if ac.a.HelpWantedAt.Valid || ac.w == nil {
+			return nil // a changed note: nobody is told again
+		}
+		return s.notifyHelpAsked(ctx, tx, q, ac, note)
+	})
+	if err != nil {
 		internalError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// notifyHelpAsked tells the workshop's people and whoever commented on the
+// item (not who muted its discussion, never the asker).
+func (s *Server) notifyHelpAsked(ctx context.Context, tx pgx.Tx, q *store.Queries, ac assetCtx, note string) error {
+	people, err := q.HelpAudience(ctx, store.HelpAudienceParams{
+		WorkshopID: ac.w.ID, AssetID: ac.a.ID, WithCommenters: workshop.Visibility(ac.w.Visibility) != workshop.Private,
+	})
+	if err != nil {
+		return err
+	}
+	short := note
+	if r := []rune(short); len(r) > 140 {
+		short = strings.TrimSpace(string(r[:140])) + "\u2026"
+	}
+	data := workshopData(*ac.w, "item_name", ac.a.Name, "item_section", itemSection(ac.a.Kind),
+		"item_id", strconv.FormatInt(ac.a.ID, 10), "note", short)
+	for _, to := range people {
+		if to == ac.user.UserID {
+			continue
+		}
+		muted, err := q.IsThreadMuted(ctx, store.IsThreadMutedParams{UserID: to, AssetID: ac.a.ID, EntryID: 0})
+		if err != nil {
+			return err
+		}
+		if muted {
+			continue
+		}
+		if err := s.notify.Add(ctx, tx, notify.Input{Recipient: to, Kind: notify.HelpAsked, Actor: ac.user.UserID, ItemID: ac.a.ID, Data: data}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DELETE /v1/assets/:id/help: solved, or no longer needed.

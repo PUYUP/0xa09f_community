@@ -63,7 +63,14 @@ export const commentActions: Record<string, Action> = {
 	},
 
 	likeComment: toggle('like'),
-	helpedComment: toggle('helped'),
+	// Marking what helped also solves the item's Help wanted (the API says so).
+	helpedComment: async ({ request, locals, cookies }) => {
+		const data = await request.formData();
+		const cid = id(data, 'comment_id');
+		const r = await tryApi(() => api<{ help_solved?: boolean } | null>(locals, `/v1/comments/${cid}/helped`, { method: on(data) ? 'POST' : 'DELETE' }));
+		if (!r.ok) return fail(r.status, { commentError: r.message, commentFor: cid } satisfies CommentFormState);
+		if (r.value?.help_solved) flash(cookies, 'Marked as helped. The help request is solved, well done!');
+	},
 	pinComment: toggle('pin'),
 
 	hideComment: async (event) => {

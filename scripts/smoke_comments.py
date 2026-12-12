@@ -196,6 +196,12 @@ st, r = owner.api("PUT", f"/v1/assets/{tool['id']}/help", {"note": "x"})
 check("tools do not ask for help", st == 400, st)
 st, r = owner.api("PUT", f"{D}/help", {"note": "Hum is back after recapping. B+ ripple 2 V p-p."})
 st2, item = call("GET", API + D)
+helps = lambda m: [n for n in m.api("GET", "/v1/notifications?filter=all")[1]["notifications"] if n["kind"] == "help.asked"]
+check("the workshop's people hear that it asks for help", len(helps(member)) == 1 and "Hum is back" in helps(member)[0]["text"], helps(member))
+check("...and so do people who commented on it", len(helps(outsider)) == 1 and helps(outsider)[0]["url"] == f"/w/{slug}/repairs/{dev['id']}", helps(outsider))
+check("...never who asked", helps(owner) == [], helps(owner))
+owner.api("PUT", f"{D}/help", {"note": "Hum is back after recapping. B+ ripple 2 V p-p. Scope shots in the discussion."})
+check("changing what is asked tells nobody again", len(helps(member)) == 1, len(helps(member)))
 check("a repair asks for help, with what is stuck", st == 204 and item.get("help", {}).get("note", "").startswith("Hum is back") and item["help"].get("by"), (st, item.get("help")))
 st, lst = call("GET", API + "/v1/help")
 mine = [i for i in lst["items"] if i["id"] == dev["id"]]
@@ -215,6 +221,13 @@ st, r = owner.api("DELETE", f"{D}/help")
 check("solved: off the list and out of the Feed", st == 204 and not call("GET", API + D)[1].get("help")
       and not any(i["id"] == dev["id"] for i in call("GET", API + "/v1/help")[1]["items"])
       and not any(i["type"] == "help" and i["asset"]["id"] == dev["id"] for i in call("GET", API + f"/v1/workshops/{slug}/feed")[1]["items"]), st)
+
+owner.api("PUT", f"{D}/help", {"note": "Still humming."})
+st, r = owner.api("POST", f"/v1/comments/{d1['id']}/helped")
+check("marking the comment that helped solves the help request", st == 200 and r.get("help_solved") is True and not call("GET", API + D)[1].get("help"), (st, r))
+owner.api("DELETE", f"/v1/comments/{d1['id']}/helped")
+st, r = owner.api("POST", f"/v1/comments/{d1['id']}/helped")
+check("...and without one it is just marked", st == 204, st)
 
 # --- web: the entry's page, the discussion tab, no JavaScript ---------------------------------
 anon, ob = Browser(), Browser()

@@ -34,6 +34,7 @@ const (
 	CommentThread                = "comment.thread"
 	CommentMention               = "comment.mention"
 	CommentHelped                = "comment.helped"
+	HelpAsked                    = "help.asked"
 )
 
 // View is what a renderer sees: the stored row plus who did it, and for
@@ -93,6 +94,15 @@ func (v View) commentURL() string {
 		return "/w/" + slug + "/" + section + "/" + id + "/log/" + e + anchor
 	}
 	return "/w/" + slug + "/" + section + "/" + id + "?tab=discussion" + anchor
+}
+
+// itemURL opens the repair or project itself.
+func (v View) itemURL() string {
+	slug, section, id := v.Data["workshop_slug"], v.Data["item_section"], v.Data["item_id"]
+	if slug == "" || section == "" || id == "" {
+		return "/workshops"
+	}
+	return "/w/" + slug + "/" + section + "/" + id
 }
 
 func (v View) workshopURL(suffix string) string {
@@ -269,6 +279,19 @@ var kinds = []Kind{
 			return fmt.Sprintf("%s marked your comment on %s as helpful.", v.actor(), v.item()), v.commentURL()
 		},
 		Emailable: true,
+	},
+	{
+		Key:         HelpAsked,
+		Label:       "Help requests",
+		Description: "A repair or project in your workshops, or one you commented on, asks for help.",
+		Render: func(v View) (string, string) {
+			text := fmt.Sprintf("%s asked for help with %s.", v.actor(), v.item())
+			if n := v.Data["note"]; n != "" {
+				text = fmt.Sprintf("%s asked for help with %s: \u201c%s\u201d", v.actor(), v.item(), n)
+			}
+			return text, v.itemURL()
+		},
+		Emailable: true, EmailDefault: true,
 	},
 }
 

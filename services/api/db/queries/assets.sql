@@ -526,3 +526,11 @@ SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.help_wanted_at IS NOT NULL AND a.kind IN ('device', 'project')
   AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
        OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer));
+
+-- name: HelpAudience :many
+-- Who hears that a repair or project asks for help: its workshop's people,
+-- and whoever commented on it (unless the workshop is private: its people only).
+SELECT m.user_id FROM workshop_members m WHERE m.workshop_id = @workshop_id
+UNION
+SELECT c.author_id::bigint FROM comments c
+WHERE c.asset_id = @asset_id AND c.author_id IS NOT NULL AND c.deleted_at IS NULL AND @with_commenters::boolean;
