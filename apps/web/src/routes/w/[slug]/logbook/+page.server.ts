@@ -3,6 +3,7 @@ import { api, tryApi, workshopApi, type Asset, type AssetList, type WorkshopLogb
 import { flash } from '#lib/server/flash.js';
 import { logEntryBody } from '#lib/server/log-form.js';
 import { LOG_KINDS, type LogKind } from '#lib/assets.js';
+import { commentActions } from '#lib/server/comment-actions.js';
 import type { Actions, PageServerLoad } from './$types';
 
 type LogbookPage = { entries: WorkshopLogbookEntry[]; has_more: boolean; total: number; can_write: boolean };
@@ -56,6 +57,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 };
 
 export const actions: Actions = {
+	// ❤ and comments right on the entries of this list (the page stays).
+	...commentActions,
 	// A new entry for the item named by asset_id; back to the logbook (the form closes).
 	addLog: async ({ request, locals, params, cookies }) => {
 		const data = await request.formData();

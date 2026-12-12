@@ -27,7 +27,9 @@
 		action = '',
 		form = null,
 		title = 'Comments',
-		placeholder = 'Add a comment, a tip or a question…'
+		placeholder = 'Add a comment, a tip or a question…',
+		onchanged,
+		sortable = true
 	}: {
 		thread: Thread;
 		assetId: number;
@@ -38,6 +40,10 @@
 		form?: Record<string, unknown> | null;
 		title?: string;
 		placeholder?: string;
+		/** after any change (a comment, a like…): e.g. reload a thread shown inside a list */
+		onchanged?: () => void;
+		/** Top / Newest links (they change the page's address: not inside a list) */
+		sortable?: boolean;
 	} = $props();
 
 	const sortNew = $derived(page.url.searchParams.get('sort') === 'new');
@@ -48,7 +54,10 @@
 		return `${u.pathname}${u.search}`;
 	};
 	const loginHref = $derived(`/login?next=${encodeURIComponent(page.url.pathname + page.url.search)}`);
-	const errorFor = (id: number) => (form?.commentError && Number(form?.commentFor ?? 0) === id ? String(form.commentError) : '');
+	// This thread's own last error (several threads can be open in a list), else the page's (no JavaScript).
+	let localError = $state<{ for: number; message: string } | null>(null);
+	const errorFor = (id: number) =>
+		localError ? (localError.for === id ? localError.message : '') : form?.commentError && Number(form?.commentFor ?? 0) === id ? String(form.commentError) : '';
 
 	let replyTo = $state<number | null>(null); // the top-level comment a reply goes under
 	let replyText = $state('');
@@ -85,14 +94,28 @@
 	};
 	const initial = (c: Comment) => (c.author?.name || c.author?.handle || '?').slice(0, 1).toUpperCase();
 	const hue = (c: Comment) => [...(c.author?.handle ?? '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
-	const keepOpen = () => async ({ update, result }: { update: (o?: { reset?: boolean }) => Promise<void>; result: { type: string } }) => {
+	type Done = { update: (o?: { reset?: boolean }) => Promise<void>; result: { type: string; data?: Record<string, unknown> } };
+	// After every form here: show its error in this thread, or tidy up and tell the list.
+	async function settle({ update, result }: Done, after?: () => void) {
+		if (result.type === 'failure') {
+			localError = { for: Number(result.data?.commentFor ?? 0), message: String(result.data?.commentError ?? 'That did not work. Please try again.') };
+			await update({ reset: false });
+			return;
+		}
+		localError = null;
 		await update({ reset: result.type === 'success' });
 		if (result.type === 'success') {
+			after?.();
+			onchanged?.();
+		}
+	}
+	const keepOpen = () => async (d: Done) =>
+		settle(d, () => {
 			replyTo = null;
 			replyText = '';
 			editing = null;
-		}
-	};
+		});
+	const quiet = () => async (d: Done) => settle({ ...d, update: (o) => d.update({ ...o, reset: false }) });
 </script>
 
 {#snippet composer(parent: number, id: string, text: string, label: string, onCancel?: () => void)}
@@ -189,7 +212,7 @@
 			{#if !c.removed}
 				<div class="text-muted-foreground mt-1.5 flex items-center gap-1">
 					{#if thread.can_comment}
-						<form method="POST" action={`${action}?/likeComment`} use:enhance={() => async ({ update }) => update({ reset: false })}>
+						<form method="POST" action={`${action}?/likeComment`} use:enhance={quiet}>
 							<input type="hidden" name="comment_id" value={c.id} /><input type="hidden" name="on" value={c.liked ? '0' : '1'} />
 							<button type="submit" class="hover:bg-muted inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-sm {c.liked ? 'text-rose-600' : ''}" aria-pressed={!!c.liked} aria-label={`${c.liked ? 'Unlike' : 'Like'}${c.likes ? `, ${c.likes} likes` : ''}`}>
 								<Icon.Heart class="size-4 {c.liked ? 'fill-current' : ''}" aria-hidden="true" />{#if c.likes}<span class="tabular-nums">{c.likes}</span>{/if}
@@ -207,10 +230,10 @@
 	</article>
 {/snippet}
 
-<section class="space-y-4" aria-labelledby="comments-title">
+<section class="space-y-4" aria-labelledby={`comments-title-${entryId}`}>
 	<div class="flex flex-wrap items-center justify-between gap-2">
-		<h3 id="comments-title" class="flex items-center gap-2 text-lg font-semibold"><Icon.Comment class="text-muted-foreground size-5" aria-hidden="true" />{title} <span class="text-muted-foreground text-base font-normal">{thread.total}</span></h3>
-		{#if thread.comments.length > 1}
+		<h3 id={`comments-title-${entryId}`} class="flex items-center gap-2 text-lg font-semibold"><Icon.Comment class="text-muted-foreground size-5" aria-hidden="true" />{title} <span class="text-muted-foreground text-base font-normal">{thread.total}</span></h3>
+		{#if sortable && thread.comments.length > 1}
 			<nav class="flex gap-1 text-sm" aria-label="Order of comments">
 				<a href={sortHref(false)} data-sveltekit-reset="false" class="rounded-full px-3 py-1.5 no-underline {sortNew ? 'hover:bg-muted text-muted-foreground' : 'bg-muted text-foreground font-medium'}" aria-current={!sortNew ? 'true' : undefined}>Top</a>
 				<a href={sortHref(true)} data-sveltekit-reset="false" class="rounded-full px-3 py-1.5 no-underline {sortNew ? 'bg-muted text-foreground font-medium' : 'hover:bg-muted text-muted-foreground'}" aria-current={sortNew ? 'true' : undefined}>Newest</a>
@@ -247,7 +270,7 @@
 </section>
 
 <!-- The ⋯ menu's one-click actions (helped, pin, show again). -->
-<form bind:this={actForm} method="POST" action={`${action}?/${actName}`} use:enhance={() => async ({ update }) => update({ reset: false })} class="hidden" data-no-busy>
+<form bind:this={actForm} method="POST" action={`${action}?/${actName}`} use:enhance={quiet} class="hidden" data-no-busy>
 	<input type="hidden" name="comment_id" value={actId} />
 	<input type="hidden" name="on" value={actOn} />
 </form>
@@ -258,7 +281,7 @@
 			<AlertDialog.Title class="text-xl">Delete your comment?</AlertDialog.Title>
 			<AlertDialog.Description class="text-base">{deleting?.replies?.length ? 'It shows as "comment removed"; the replies under it stay.' : 'It is removed for everyone. This cannot be undone.'}</AlertDialog.Description>
 		</AlertDialog.Header>
-		<form method="POST" action={`${action}?/deleteComment`} use:enhance={() => async ({ update }) => { deleting = null; await update(); }}>
+		<form method="POST" action={`${action}?/deleteComment`} use:enhance={() => async (d) => { deleting = null; await settle(d); }}>
 			<input type="hidden" name="comment_id" value={deleting?.id ?? ''} />
 			<AlertDialog.Footer>
 				<AlertDialog.Cancel type="button" class="h-11 text-base">Cancel</AlertDialog.Cancel>
@@ -274,7 +297,7 @@
 			<AlertDialog.Title class="text-xl">Hide this comment?</AlertDialog.Title>
 			<AlertDialog.Description class="text-base">Only the workshop's admins will see it, marked as hidden. You can show it again.</AlertDialog.Description>
 		</AlertDialog.Header>
-		<form method="POST" action={`${action}?/hideComment`} use:enhance={() => async ({ update }) => { hiding = null; await update(); }}>
+		<form method="POST" action={`${action}?/hideComment`} use:enhance={() => async (d) => { hiding = null; await settle(d); }}>
 			<input type="hidden" name="comment_id" value={hiding?.id ?? ''} />
 			<input type="hidden" name="on" value="1" />
 			<AlertDialog.Footer>
@@ -291,7 +314,7 @@
 			<Dialog.Title class="text-xl">Report this comment</Dialog.Title>
 			<Dialog.Description class="text-base">The a09f team looks at every report. Spam, abuse, or something that should not be here?</Dialog.Description>
 		</Dialog.Header>
-		<form method="POST" action={`${action}?/reportComment`} use:enhance={() => async ({ update }) => { reporting = null; await update(); }} class="space-y-3">
+		<form method="POST" action={`${action}?/reportComment`} use:enhance={() => async (d) => { reporting = null; await settle(d); }} class="space-y-3">
 			<input type="hidden" name="comment_id" value={reporting?.id ?? ''} />
 			<label for="report-reason" class="text-sm font-medium">What is wrong with it? <span class="text-muted-foreground font-normal">(optional)</span></label>
 			<textarea id="report-reason" name="reason" rows="3" maxlength="500" class="border-input bg-background w-full rounded-md border px-3 py-2.5 text-base"></textarea>

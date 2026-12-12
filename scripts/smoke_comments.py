@@ -151,4 +151,11 @@ check("web: commenting from the page works without JavaScript", st in (200, 303)
 st, _, html = anon.get(f"/w/{slug}/repairs/{dev['id']}?tab=discussion")
 check("web: a repair's Discussion tab shows its comments", st == 200 and "Do you have the schematic for this one?" in html, st)
 
+st, _, _ = ob.post(f"/w/{slug}/logbook?/likeEntry", asset_id=str(dev["id"]), entry_id=str(entry["id"]), on="0")
+st2, _, _ = ob.post(f"/w/{slug}/logbook?/comment", asset_id=str(dev["id"]), entry_id=str(entry["id"]), body="From the logbook list.")
+check("web: the Logbook page takes likes and comments itself (no going to the entry's page)", st == 200 and st2 == 200, (st, st2))
+check("...the comment is on the entry", any(x["body"] == "From the logbook list." for x in call("GET", API + f"{C}?entry={entry['id']}")[1]["comments"]), st2)
+st, _, js = anon.get(f"/w/{slug}/repairs/{dev['id']}/log/{entry['id']}/thread")
+check("web: an entry's comments come as JSON for the list", st == 200 and '"comments"' in js, st)
+
 print("all comment checks passed")
