@@ -29,6 +29,8 @@
 	   passes WCAG AA: 4.95:1 (white on #00A3B4 is only 3.0:1). */
 	--primary: #007c89;
 	--primary-foreground: #ffffff;
+	/* Text links (underlined): the primary teal, 4.95:1 on white. */
+	--link: #007c89;
 	--secondary: oklch(0.97 0 0);
 	--secondary-foreground: oklch(0.205 0 0);
 	--muted: oklch(0.97 0 0);
@@ -70,6 +72,9 @@
 		/* Same teal and white text: 4.95:1, and the buttons stand out on the dark page. */
 		--primary: #007c89;
 		--primary-foreground: #ffffff;
+		/* Links: the logo's teal, which reads on the dark page and cards
+		   (about 5.9:1 on the cards; the button teal would be 3.7:1). */
+		--link: #00a3b4;
 		--secondary: oklch(0.269 0 0);
 		--secondary-foreground: oklch(0.985 0 0);
 		--muted: oklch(0.269 0 0);
@@ -255,4 +260,16 @@
 .pswp:not(.pswp--ui-visible) .pswp__caption {
 	opacity: 0;
 	transition: opacity 0.2s;
+}
+
+/* Every text link (an underlined <a>, the rich text's too) in the primary
+   colour, whatever its own text colour says. Outside the layers on purpose,
+   so it wins over the utilities. */
+a.underline {
+	color: var(--link);
+	text-decoration-color: color-mix(in oklab, var(--link) 55%, transparent);
+}
+a.underline:hover {
+	color: color-mix(in oklab, var(--link) 80%, var(--foreground));
+	text-decoration-color: currentColor;
 }

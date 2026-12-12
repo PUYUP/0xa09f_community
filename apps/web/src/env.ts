@@ -28,5 +28,10 @@ export const variables = defineEnvVars({
 		public: true,
 		schema: (value) => value ?? '',
 		description: 'Google Identity Services web client ID. Empty hides the Google button.'
+	},
+	GOOGLE_CLIENT_SECRET: {
+		schema: (value) => value ?? '',
+		description:
+			"The same OAuth client's secret. Set: the Google button uses the code flow (the server trades the code for an ID token). Empty: Google's own button does the work under ours."
 	}
 });

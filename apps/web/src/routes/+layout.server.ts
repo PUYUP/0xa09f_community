@@ -1,6 +1,7 @@
 import { api, ApiError, type Me } from '#lib/server/api.js';
 import { takeFlash } from '#lib/server/flash.js';
 import { needsProfileNudge } from '#lib/server/profile-nudge.js';
+import { GOOGLE_CLIENT_SECRET } from '$app/env/private';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ locals, cookies }) => {
@@ -8,7 +9,9 @@ export const load: LayoutServerLoad = async ({ locals, cookies }) => {
 	// exactly when a flash message is waiting.
 	const flash = takeFlash(cookies);
 	const theme = locals.theme;
-	if (!locals.accessToken) return { me: null, flash, theme };
+	// The Google button's code flow needs the client secret (server side only).
+	const googleCodeFlow = Boolean(GOOGLE_CLIENT_SECRET);
+	if (!locals.accessToken) return { me: null, flash, theme, googleCodeFlow };
 	try {
 		const [me, count] = await Promise.all([
 			api<Me>(locals, '/v1/me'),
@@ -16,7 +19,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies }) => {
 		]);
 		return { me, flash, theme, unreadNotifications: count.unread_count, profileNudge: needsProfileNudge(me, cookies) };
 	} catch (err) {
-		if (err instanceof ApiError && err.status === 401) return { me: null, flash, theme };
+		if (err instanceof ApiError && err.status === 401) return { me: null, flash, theme, googleCodeFlow };
 		throw err;
 	}
 };

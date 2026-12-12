@@ -8,6 +8,7 @@
  */
 import { fail, redirect, type Action, type Cookies } from '@sveltejs/kit';
 import { GOOGLE_CLIENT_ID } from '$app/env/public';
+import { GOOGLE_CLIENT_SECRET } from '$app/env/private';
 import {
 	allauth,
 	allErrors,
@@ -254,8 +255,25 @@ export const passwordReset = {
 
 // --- Google --------------------------------------------------------------------
 
+// Our own Google button: the popup gives an authorization code (code flow,
+// redirect_uri "postmessage"); trade it for the ID token the auth service checks.
+async function idTokenFromCode(code: string): Promise<string> {
+	const res = await fetch('https://oauth2.googleapis.com/token', {
+		method: 'POST',
+		headers: { 'content-type': 'application/x-www-form-urlencoded' },
+		body: new URLSearchParams({ code, client_id: GOOGLE_CLIENT_ID, client_secret: GOOGLE_CLIENT_SECRET, redirect_uri: 'postmessage', grant_type: 'authorization_code' })
+	}).catch(() => null);
+	if (!res?.ok) return '';
+	const data = (await res.json().catch(() => ({}))) as { id_token?: string };
+	return data.id_token ?? '';
+}
+
 export const google: Action = async ({ request, cookies }) => {
-	const credential = text(await request.formData(), 'credential');
+	const data = await request.formData();
+	// Google's own button posts the ID token (credential); ours, the code.
+	let credential = text(data, 'credential');
+	const code = text(data, 'code');
+	if (!credential && code && GOOGLE_CLIENT_SECRET) credential = await idTokenFromCode(code);
 	if (!credential || !GOOGLE_CLIENT_ID) {
 		return fail(400, { step: 'email', error: 'Google sign-in is not available.' } satisfies AuthFormState);
 	}
