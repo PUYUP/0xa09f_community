@@ -1,0 +1,102 @@
+<!--
+  One row of a Feed, the way social networks show it: who (initial), what
+  they did and when, then the thing itself. A logbook entry in full (with ❤
+  and comments in place), a comment (or several on one conversation: "Budi
+  and 2 others"), or an item added. A repair done or a project working is
+  celebrated. On everyone's feed the workshop is named too.
+-->
+<script lang="ts">
+	import * as Icon from '#lib/icons.js';
+	import RichText from '#lib/components/rich-text.svelte';
+	import EntryPhotos from '#lib/components/entry-photos.svelte';
+	import LogEntryCard from '#lib/components/log-entry-card.svelte';
+	import { itemHref, jobLabel, kindOf, statusLabel } from '#lib/assets.js';
+	import { timeAgo } from '#lib/format.js';
+	import type { FeedItem } from '#lib/server/api.js';
+
+	let { item: it, showWorkshop = false }: { item: FeedItem; showWorkshop?: boolean } = $props();
+
+	const kind = $derived(kindOf(it.asset.kind));
+	const job = $derived(jobLabel(it.asset.kind).toLowerCase());
+	const href = $derived(itemHref(it.workshop.slug, it.asset.kind, it.asset.id));
+	const who = $derived(it.actor?.name || (it.actor?.handle ? `@${it.actor.handle}` : 'Someone'));
+	const hue = $derived([...(it.actor?.handle ?? '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7));
+	const status = $derived(it.entry?.status ?? '');
+	const finished = $derived(status === 'done' || status === 'working');
+	const c = $derived(it.comment);
+	const conversation = $derived(
+		c ? (c.entry_id ? `${href}/log/${c.entry_id}#comment-${c.id}` : `${href}?tab=discussion#comment-${c.id}`) : href
+	);
+	const others = $derived.by(() => {
+		if (!c?.others?.length) return '';
+		const n = c.others.length + (c.more_people ?? 0);
+		return n === 1 ? ` and ${c.others[0]}` : ` and ${n} others`;
+	});
+	const verb = $derived.by(() => {
+		if (it.type === 'item') return `added ${kind.label === 'Tool' ? 'a tool' : `a ${job}`}`;
+		if (it.type === 'comment') {
+			if (c?.entry_id) return c.is_reply && !others ? 'replied on a logbook entry of' : 'commented on a logbook entry of';
+			return c?.is_reply && !others ? 'replied in the discussion of' : 'commented on';
+		}
+		if (it.first) return it.asset.kind === 'project' ? 'started a project' : it.asset.kind === 'device' ? 'took in a repair' : 'added a tool';
+		if (finished) return it.asset.kind === 'project' ? 'got a project working' : 'finished a repair';
+		if (status) return `set ${statusLabel(status)} on`;
+		return 'added a logbook entry to';
+	});
+	const names = $derived((it.actor?.name || it.actor?.handle || '?').slice(0, 1).toUpperCase());
+</script>
+
+<article class="flex gap-3">
+	<!-- Who: their initial; a thin line down to the next row, like a timeline. -->
+	<div class="flex flex-col items-center">
+		{#if it.actor?.handle}
+			<a href={`/u/${it.actor.handle}`} class="grid size-10 shrink-0 place-items-center rounded-full text-sm font-semibold text-white no-underline" style:background-color={`hsl(${hue} 45% 42%)`} aria-label={who}>{names}</a>
+		{:else}
+			<span class="bg-muted-foreground/40 grid size-10 shrink-0 place-items-center rounded-full text-sm font-semibold text-white" aria-hidden="true">?</span>
+		{/if}
+		<span class="bg-border mt-2 w-0.5 flex-1 rounded-full" aria-hidden="true"></span>
+	</div>
+	<div class="min-w-0 flex-1 space-y-2 pb-6">
+		<p class="text-sm leading-snug">
+			{#if it.actor?.handle}<a href={`/u/${it.actor.handle}`} class="text-foreground font-semibold no-underline hover:underline">{who}</a>{:else}<span class="font-semibold">{who}</span>{/if}<span class="text-muted-foreground">{others}</span>
+			<span class="text-muted-foreground">{verb}</span>
+			{#if it.type !== 'entry' || !it.first}<a href={it.type === 'comment' ? conversation : href} class="text-foreground font-medium no-underline hover:underline">{it.asset.name}</a>{/if}
+			{#if showWorkshop}<span class="text-muted-foreground"> in </span><a href={`/w/${it.workshop.slug}`} class="text-foreground font-medium no-underline hover:underline">{it.workshop.name}</a>{/if}
+			<span class="text-muted-foreground"> · <time datetime={it.at}>{timeAgo(it.at)}</time></span>
+		</p>
+
+		{#if finished}
+			<p class="inline-flex items-center gap-1.5 rounded-full bg-green-600/10 px-3 py-1 text-sm font-medium text-green-800 dark:text-green-300">
+				<Icon.Selected class="size-4" aria-hidden="true" />{it.asset.kind === 'project' ? 'It works!' : 'Fixed!'}
+			</p>
+		{/if}
+
+		{#if it.type === 'entry' && it.entry}
+			<LogEntryCard entry={it.entry} slug={it.workshop.slug} />
+		{:else if it.type === 'comment' && c}
+			<div class="space-y-2 rounded-lg border p-3 sm:p-4">
+				<a href={conversation} class="text-muted-foreground flex items-center gap-2 text-sm no-underline hover:underline">
+					<span class="bg-muted grid size-8 shrink-0 place-items-center overflow-hidden rounded border">
+						{#if it.asset.cover_thumb_url}<img src={it.asset.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-4" aria-hidden="true" />{/if}
+					</span>
+					<span class="truncate">{it.asset.name} · {c.entry_id ? 'Logbook entry' : 'Discussion'}</span>
+				</a>
+				{#if c.body}<div class="line-clamp-6 text-base leading-snug break-words"><RichText text={c.body} /></div>{/if}
+				{#if c.photos?.length}<EntryPhotos photos={c.photos} label={`comment by ${who}`} />{/if}
+				<a href={conversation} class="inline-flex items-center gap-1.5 text-sm font-medium">
+					<Icon.Comment class="size-4" aria-hidden="true" />{c.count > 1 ? `${c.count} comments · View conversation` : 'View conversation'}
+				</a>
+			</div>
+		{:else}
+			<a href={href} class="hover:bg-muted flex items-center gap-3 rounded-lg border p-3 no-underline">
+				<span class="bg-muted text-muted-foreground grid size-14 shrink-0 place-items-center overflow-hidden rounded-md border">
+					{#if it.asset.cover_thumb_url}<img src={it.asset.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-6" aria-hidden="true" />{/if}
+				</span>
+				<span class="min-w-0">
+					<span class="text-foreground block truncate text-base font-semibold">{it.asset.name}</span>
+					<span class="text-muted-foreground text-sm">{kind.label}</span>
+				</span>
+			</a>
+		{/if}
+	</div>
+</article>

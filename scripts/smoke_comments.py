@@ -168,6 +168,25 @@ check("outsiders cannot comment in a private workshop", st == 404, st)
 codes = [spammer.api("POST", C, {"body": f"Spam {i}"})[0] for i in range(6)]
 check("a new account can post 5 comments in its first hour, then waits", codes[:5] == [201] * 5 and codes[5] == 429, codes)
 
+# --- the Feed: a workshop's timeline, and everyone's ----------------------------------------
+st, feed = call("GET", API + f"/v1/workshops/{slug}/feed")
+types = [i["type"] for i in feed["items"]]
+check("a workshop's feed shows logbook entries, comments and items", st == 200 and {"entry", "comment", "item"} <= set(types), types)
+started = [i for i in feed["items"] if i["type"] == "entry" and i.get("first")]
+check("...the entry an item was started with is marked as its start", any(i["asset"]["id"] == dev["id"] for i in started), started)
+check("...comments in a row on one conversation are shown once, counted", any(i["type"] == "comment" and i["comment"]["count"] > 1 for i in feed["items"]), [(i["type"], (i.get("comment") or {}).get("count")) for i in feed["items"]])
+st, only = call("GET", API + f"/v1/workshops/{slug}/feed?show=comment")
+check("...filtered to discussions", st == 200 and only["items"] and all(i["type"] == "comment" for i in only["items"]), [i["type"] for i in only["items"]])
+owner.api("POST", f"/v1/comments/{c2['id']}/hide")
+st, feed2 = call("GET", API + f"/v1/workshops/{slug}/feed?show=comment")
+check("...hidden comments leave it", not any(i["comment"]["id"] == c2["id"] for i in feed2["items"]), [i["comment"]["id"] for i in feed2["items"]])
+owner.api("DELETE", f"/v1/comments/{c2['id']}/hide")
+st, everyone = call("GET", API + "/v1/feed")
+check("everyone's feed shows public workshops", st == 200 and any(i["workshop"]["slug"] == slug for i in everyone["items"]), st)
+check("...never private ones", not any(i["workshop"]["slug"] == pw["slug"] for i in everyone["items"]), st)
+st, r = call("GET", API + f"/v1/workshops/{pw['slug']}/feed")
+check("a private workshop's feed is for its people", st == 404, st)
+
 # --- web: the entry's page, the discussion tab, no JavaScript ---------------------------------
 anon, ob = Browser(), Browser()
 ob.login(outsider)

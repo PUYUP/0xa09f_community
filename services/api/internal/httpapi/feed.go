@@ -1,0 +1,220 @@
+package httpapi
+
+// The Feed: one timeline, the way social networks show it. A workshop's
+// (GET /v1/workshops/:slug/feed) and everyone's (GET /v1/feed: the public
+// workshops, and "a09f members" ones when signed in).
+//
+// Read from the logbook entries, comments and items themselves rather than
+// from a separate activity log, so a deleted or hidden comment, a removed
+// entry or a workshop made private leaves the feed at once. Comments in a
+// row on the same conversation are shown once ("Budi and 2 others
+// commented"), with the newest.
+
+import (
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"a09f/api/internal/authn"
+	"a09f/api/internal/store"
+)
+
+const feedPageSize = 20
+
+type feedWorkshop struct {
+	Slug    string  `json:"slug"`
+	Name    string  `json:"name"`
+	LogoURL *string `json:"logo_url"`
+}
+
+type feedAsset struct {
+	ID            int64   `json:"id"`
+	Kind          string  `json:"kind"`
+	Name          string  `json:"name"`
+	Status        string  `json:"status,omitempty"`
+	CoverThumbURL *string `json:"cover_thumb_url"`
+}
+
+type feedComment struct {
+	ID       int64      `json:"id"`
+	EntryID  int64      `json:"entry_id,omitempty"` // 0: the item's discussion
+	IsReply  bool       `json:"is_reply,omitempty"`
+	Body     string     `json:"body"`
+	Photos   []logPhoto `json:"photos,omitempty"`
+	Count    int        `json:"count"`            // comments in this group (>= 1)
+	Others   []string   `json:"others,omitempty"` // the other people who commented, newest first (up to 3)
+	MoreThan int        `json:"more_people,omitempty"`
+}
+
+type feedItem struct {
+	// entry: a logbook entry (first: the item was started with it);
+	// comment: one or more comments on one conversation; item: an item
+	// added without a logbook entry.
+	Type     string            `json:"type"`
+	Key      string            `json:"key"`
+	At       time.Time         `json:"at"`
+	Actor    *commentAuthor    `json:"actor,omitempty"`
+	First    bool              `json:"first,omitempty"`
+	Asset    feedAsset         `json:"asset"`
+	Workshop feedWorkshop      `json:"workshop"`
+	Entry    *workshopLogEntry `json:"entry,omitempty"`
+	Comment  *feedComment      `json:"comment,omitempty"`
+}
+
+type feedResponse struct {
+	Items   []feedItem `json:"items"`
+	HasMore bool       `json:"has_more"`
+	// The next page: ?before= this (the oldest row read).
+	Before *time.Time `json:"before,omitempty"`
+}
+
+// GET /v1/workshops/:slug/feed?show=entry|comment&before=<time>
+func (s *Server) listWorkshopFeed(c *gin.Context) {
+	wc, ok := s.loadWorkshop(c)
+	if !ok {
+		return
+	}
+	s.feed(c, wc.w.ID, wc.role.Valid())
+}
+
+// GET /v1/feed?show=&before=: what happens across a09f.
+func (s *Server) listGlobalFeed(c *gin.Context) {
+	s.feed(c, 0, false)
+}
+
+func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
+	show := c.Query("show")
+	if show != "" && show != "entry" && show != "comment" {
+		apiError(c, http.StatusBadRequest, "invalid", "Unknown filter.")
+		return
+	}
+	before := time.Now().Add(time.Hour)
+	if raw := c.Query("before"); raw != "" {
+		t, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			apiError(c, http.StatusBadRequest, "invalid", "Unknown page.")
+			return
+		}
+		before = t
+	}
+	viewer, _ := authn.FromContext(c)
+	ctx := c.Request.Context()
+	rows, err := s.q.ListFeed(ctx, store.ListFeedParams{
+		WorkshopID: workshopID, SignedIn: viewer.UserID != 0, Kind: show, Before: before, MaxRows: feedPageSize + 1,
+	})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	out := feedResponse{Items: []feedItem{}}
+	if len(rows) > feedPageSize {
+		rows, out.HasMore = rows[:feedPageSize], true
+	}
+	if out.HasMore {
+		last := rows[len(rows)-1].CreatedAt
+		out.Before = &last
+	}
+
+	// Logbook entries in full (photos, parts, likes, comments), as on the Logbook.
+	var entries []logEntryResponse
+	var entryIDs, commentIDs []int64
+	for _, r := range rows {
+		switch r.Type {
+		case "entry":
+			e := logEntryResponse{ID: r.ID, Body: r.Body, CreatedAt: r.CreatedAt, UpdatedAt: r.CreatedAt, By: byLabel(r.ActorName, r.ActorHandle)}
+			if r.Status != "" {
+				st := r.Status
+				e.Status = &st
+			}
+			entries = append(entries, e)
+			entryIDs = append(entryIDs, r.ID)
+		case "comment":
+			commentIDs = append(commentIDs, r.ID)
+		}
+	}
+	if err := s.decorateLog(c, entries, entryIDs, member); err != nil {
+		internalError(c, err)
+		return
+	}
+	entryAt := make(map[int64]int, len(entries))
+	for i, e := range entries {
+		entryAt[e.ID] = i
+	}
+	photos := map[int64][]logPhoto{}
+	if len(commentIDs) > 0 {
+		ps, err := s.q.ListCommentPhotosByIDs(ctx, commentIDs)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		for _, p := range ps {
+			photos[p.CommentID] = append(photos[p.CommentID], logPhoto{ID: p.ID, URL: s.store.URL(p.Key), ThumbURL: s.store.URL(p.ThumbKey), Width: p.Width, Height: p.Height})
+		}
+	}
+
+	for _, r := range rows {
+		var actor *commentAuthor
+		if r.ActorHandle != "" {
+			actor = &commentAuthor{Handle: r.ActorHandle, Name: r.ActorName}
+		}
+		// The next comment on the conversation just shown: one more in that group.
+		if r.Type == "comment" && len(out.Items) > 0 {
+			prev := &out.Items[len(out.Items)-1]
+			if prev.Type == "comment" && prev.Asset.ID == r.AssetID && prev.Comment.EntryID == r.EntryID {
+				prev.Comment.Count++
+				name := byLabel(r.ActorName, r.ActorHandle)
+				if name == "" {
+					name = "Someone"
+				}
+				if name != byLabel(prev.Actor.Name, prev.Actor.Handle) && !contains(prev.Comment.Others, name) {
+					if len(prev.Comment.Others) < 3 {
+						prev.Comment.Others = append(prev.Comment.Others, name)
+					} else {
+						prev.Comment.MoreThan++
+					}
+				}
+				continue
+			}
+		}
+		it := feedItem{
+			Type: r.Type, At: r.CreatedAt, Actor: actor, First: r.First,
+			Asset:    feedAsset{ID: r.AssetID, Kind: r.AssetKind, Name: r.AssetName, Status: r.AssetStatus},
+			Workshop: feedWorkshop{Slug: r.WorkshopSlug, Name: r.WorkshopName},
+		}
+		if it.Actor == nil {
+			it.Actor = &commentAuthor{}
+		}
+		if r.CoverThumbKey != "" {
+			u := s.store.URL(r.CoverThumbKey)
+			it.Asset.CoverThumbURL = &u
+		}
+		if r.WorkshopLogoKey != "" {
+			u := s.store.URL(r.WorkshopLogoKey)
+			it.Workshop.LogoURL = &u
+		}
+		switch r.Type {
+		case "entry":
+			it.Key = "entry-" + strconv.FormatInt(r.ID, 10)
+			we := workshopLogEntry{logEntryResponse: entries[entryAt[r.ID]], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetName: r.AssetName, AssetStatus: r.AssetStatus, CoverThumbURL: it.Asset.CoverThumbURL}
+			it.Entry = &we
+		case "comment":
+			it.Key = "comment-" + strconv.FormatInt(r.ID, 10)
+			it.Comment = &feedComment{ID: r.ID, EntryID: r.EntryID, IsReply: r.ParentID != 0, Body: r.Body, Photos: photos[r.ID], Count: 1}
+		default:
+			it.Key = "item-" + strconv.FormatInt(r.ID, 10)
+		}
+		out.Items = append(out.Items, it)
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}

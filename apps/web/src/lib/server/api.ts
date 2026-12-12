@@ -387,3 +387,26 @@ export type Comment = {
 export type Thread = { comments: Comment[]; total: number; can_comment: boolean; comment_hint?: string; muted?: boolean };
 
 export type TopComment = { id: number; author?: CommentAuthor; body: string; created_at: string; helped?: boolean; pinned?: boolean };
+
+/** One row of a Feed (a workshop's, or everyone's on /explore). */
+export type FeedItem = {
+	type: 'entry' | 'comment' | 'item';
+	key: string;
+	at: string;
+	actor?: { handle: string; name: string };
+	first?: boolean;
+	asset: { id: number; kind: string; name: string; status?: string; cover_thumb_url: string | null };
+	workshop: { slug: string; name: string; logo_url: string | null };
+	entry?: WorkshopLogbookEntry;
+	comment?: {
+		id: number;
+		entry_id?: number;
+		is_reply?: boolean;
+		body: string;
+		photos?: CommentPhoto[];
+		count: number;
+		others?: string[];
+		more_people?: number;
+	};
+};
+export type FeedPage = { items: FeedItem[]; has_more: boolean; before?: string };
