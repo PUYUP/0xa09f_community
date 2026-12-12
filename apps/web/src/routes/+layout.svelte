@@ -12,6 +12,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import BusyIndicator from '#lib/components/busy-indicator.svelte';
+	import { keepQueryOnSubmit } from '#lib/client/keep-query.js';
 	import { isTheme, type Theme } from '#lib/theme.js';
 	import type { LayoutProps } from './$types';
 
@@ -64,7 +65,10 @@
 	// toast; before hydration (or without JS) the same text is a banner.
 	let mounted = $state(false);
 	let lastShown = '';
-	onMount(() => (mounted = true));
+	onMount(() => {
+		mounted = true;
+		return keepQueryOnSubmit(); // after a form: same tab, same filters
+	});
 	let logoutForm: HTMLFormElement | undefined = $state();
 	$effect(() => {
 		const f = data.flash;
