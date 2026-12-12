@@ -144,24 +144,29 @@
 {/snippet}
 
 {#snippet item(c: Comment, root: Comment)}
-	<article id={`comment-${c.id}`} class="flex scroll-mt-24 gap-3 {c.hidden ? 'opacity-70' : ''}">
-		<span class="grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold text-white {c.removed ? 'bg-muted-foreground/40' : ''}" style:background-color={c.removed ? undefined : `hsl(${hue(c)} 45% 42%)`} aria-hidden="true">{c.removed ? '–' : initial(c)}</span>
-		<div class="min-w-0 flex-1">
-			<header class="flex items-start justify-between gap-2">
-				<p class="min-w-0 text-sm leading-tight">
-					{#if c.author}
-						<a href={`/u/${c.author.handle}`} class="text-foreground font-semibold no-underline hover:underline">{c.author.name || `@${c.author.handle}`}</a>
-						{#if badge(c.author.badge)}<span class="text-muted-foreground"> · {badge(c.author.badge)}</span>{/if}
-					{:else}
-						<span class="text-muted-foreground italic">{c.removed ? 'Comment removed' : 'Someone who left a09f'}</span>
-					{/if}
-					<span class="text-muted-foreground"> · <time datetime={c.created_at}>{when(c.created_at)}</time>{c.edited ? ' · edited' : ''}</span>
-				</p>
+	<!-- [avatar] | name · Author · 2h        [⋯]
+	              | the comment, right under the name -->
+	<article id={`comment-${c.id}`} class="relative flex scroll-mt-24 gap-3 {c.hidden ? 'opacity-70' : ''}">
+		<span class="grid shrink-0 place-items-center rounded-full font-semibold text-white {c.id === root.id ? 'size-9 text-sm' : 'size-8 text-xs'} {c.removed ? 'bg-muted-foreground/40' : ''}" style:background-color={c.removed ? undefined : `hsl(${hue(c)} 45% 42%)`} aria-hidden="true">{c.removed ? '–' : initial(c)}</span>
+		<div class="min-w-0 flex-1 pr-7">
+			<p class="text-sm leading-snug">
+				{#if c.author}
+					<a href={`/u/${c.author.handle}`} class="text-foreground font-semibold no-underline hover:underline">{c.author.name || `@${c.author.handle}`}</a>
+					{#if badge(c.author.badge)}<span class="text-muted-foreground"> · {badge(c.author.badge)}</span>{/if}
+				{:else}
+					<span class="text-muted-foreground italic">{c.removed ? 'Comment removed' : 'Someone who left a09f'}</span>
+				{/if}
+				<span class="text-muted-foreground"> · <time datetime={c.created_at}>{when(c.created_at)}</time>{c.edited ? ' · edited' : ''}</span>
+				{#if c.pinned}<span class="text-muted-foreground ml-1.5 inline-flex items-center gap-0.5 text-xs font-medium"><Icon.Pin class="size-3" aria-hidden="true" />Pinned</span>{/if}
+				{#if c.helped}<span class="ml-1.5 inline-flex items-center gap-0.5 text-xs font-medium text-green-700 dark:text-green-400"><Icon.Selected class="size-3" aria-hidden="true" />Helped</span>{/if}
+				{#if c.hidden}<span class="ml-1.5 inline-flex items-center gap-0.5 text-xs font-medium text-amber-800 dark:text-amber-300"><Icon.Hide class="size-3" aria-hidden="true" />Hidden from others</span>{/if}
+			</p>
+		<div class="absolute -top-1.5 -right-1.5">
 				{#if c.can_edit || c.can_help || c.can_pin || c.can_hide || (thread.can_comment && !c.removed)}
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger>
 							{#snippet child({ props })}
-								<button {...props} type="button" class="text-muted-foreground hover:bg-muted -mt-1 -mr-1 grid size-8 shrink-0 place-items-center rounded-full" aria-label="More for this comment"><Icon.More class="size-5" aria-hidden="true" /></button>
+								<button {...props} type="button" class="text-muted-foreground hover:bg-muted grid size-8 place-items-center rounded-full" aria-label="More for this comment"><Icon.More class="size-5" aria-hidden="true" /></button>
 							{/snippet}
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content align="end" class="min-w-52">
@@ -187,14 +192,7 @@
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
 				{/if}
-			</header>
-			{#if c.pinned || c.helped || c.hidden}
-				<p class="mt-1 flex flex-wrap gap-1.5 text-xs font-medium">
-					{#if c.pinned}<span class="bg-muted inline-flex items-center gap-1 rounded-full px-2 py-0.5"><Icon.Pin class="size-3" aria-hidden="true" />Pinned</span>{/if}
-					{#if c.helped}<span class="inline-flex items-center gap-1 rounded-full bg-green-600/10 px-2 py-0.5 text-green-700 dark:text-green-400"><Icon.Selected class="size-3" aria-hidden="true" />Helped</span>{/if}
-					{#if c.hidden}<span class="bg-amber-500/15 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-amber-800 dark:text-amber-300"><Icon.Hide class="size-3" aria-hidden="true" />Hidden from others</span>{/if}
-				</p>
-			{/if}
+		</div>
 			{#if editing === c.id}
 				<form method="POST" action={`${action}?/editComment`} use:enhance={keepOpen} class="mt-2 space-y-2">
 					<input type="hidden" name="comment_id" value={c.id} />
@@ -207,10 +205,10 @@
 					</div>
 				</form>
 			{:else if !c.removed}
-				<div class="mt-1 text-base break-words"><RichText text={c.body} /></div>
+				<div class="mt-0.5 text-base leading-snug break-words"><RichText text={c.body} /></div>
 			{/if}
 			{#if !c.removed}
-				<div class="text-muted-foreground mt-1.5 flex items-center gap-1">
+				<div class="text-muted-foreground mt-1 -ml-2.5 flex items-center gap-0.5">
 					{#if thread.can_comment}
 						<form method="POST" action={`${action}?/likeComment`} use:enhance={quiet}>
 							<input type="hidden" name="comment_id" value={c.id} /><input type="hidden" name="on" value={c.liked ? '0' : '1'} />
@@ -250,14 +248,28 @@
 	{#if thread.comments.length}
 		<ul class="space-y-5">
 			{#each thread.comments as c (c.id)}
+				{@const replies = c.replies ?? []}
+				{@const withForm = replyTo === c.id}
 				<li>
-					{@render item(c, c)}
-					{#if c.replies?.length || replyTo === c.id}
-						<!-- Replies, one step in along a line (like Threads). -->
-						<ul class="mt-3 ml-[17px] space-y-4 border-l-2 pl-5">
-							{#each c.replies ?? [] as r (r.id)}<li>{@render item(r, c)}</li>{/each}
-							{#if replyTo === c.id}
-								<li>{@render composer(c.id, `reply-${c.id}`, replyText, 'Write a reply', () => (replyTo = null))}</li>
+					<!-- Like Threads: a line runs down from the comment's avatar and curves into each reply's. -->
+					<div class="relative">
+						{#if replies.length || withForm}<span class="bg-border absolute top-11 -bottom-1 left-[calc(1.125rem-1px)] w-0.5 rounded-full" aria-hidden="true"></span>{/if}
+						{@render item(c, c)}
+					</div>
+					{#if replies.length || withForm}
+						<ul class="mt-1 space-y-3 pl-12">
+							{#each replies as r, i (r.id)}
+								<li class="relative">
+									<span class="border-border absolute top-0 -left-[calc(1.875rem+1px)] h-4 w-[1.6rem] rounded-bl-[0.9rem] border-b-2 border-l-2" aria-hidden="true"></span>
+									{#if i < replies.length - 1 || withForm}<span class="bg-border absolute top-0 -bottom-3 -left-[calc(1.875rem+1px)] w-0.5" aria-hidden="true"></span>{/if}
+									{@render item(r, c)}
+								</li>
+							{/each}
+							{#if withForm}
+								<li class="relative">
+									<span class="border-border absolute top-0 -left-[calc(1.875rem+1px)] h-5 w-[1.6rem] rounded-bl-[0.9rem] border-b-2 border-l-2" aria-hidden="true"></span>
+									{@render composer(c.id, `reply-${c.id}`, replyText, 'Write a reply', () => (replyTo = null))}
+								</li>
 							{/if}
 						</ul>
 					{/if}
