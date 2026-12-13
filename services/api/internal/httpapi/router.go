@@ -88,6 +88,7 @@ func (s *Server) Router() *gin.Engine {
 	authed.POST("/assets/:id/help", s.askHelp)
 	authed.POST("/assets/:id/notes", s.addDraftNote)
 	authed.PUT("/assets/:id/draft", s.saveDraftEntry)
+	authed.POST("/assets/:id/draft/lines", s.appendDraftLine)
 	authed.DELETE("/notes/:nid", s.deleteDraftNote)
 	authed.DELETE("/drafts/:did", s.discardDraft)
 	authed.PATCH("/help/:rid", s.editHelp)

@@ -61,3 +61,11 @@ JOIN workshop_members m ON m.workshop_id = w.id AND m.user_id = d.author_id AND 
 WHERE d.author_id = $1
 ORDER BY d.updated_at DESC
 LIMIT 30;
+
+-- name: AppendDraftLine :one
+-- One more line at the end of one's draft on an item (started if none).
+INSERT INTO log_drafts (asset_id, author_id, body) VALUES (@asset_id, @author_id, @line)
+ON CONFLICT (asset_id, author_id) DO UPDATE
+SET body = left(CASE WHEN log_drafts.body = '' THEN EXCLUDED.body ELSE log_drafts.body || E'\n' || EXCLUDED.body END, 5000),
+    updated_at = now()
+RETURNING *;

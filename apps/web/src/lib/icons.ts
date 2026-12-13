@@ -102,3 +102,4 @@ export { default as HelpWanted } from '@lucide/svelte/icons/life-buoy';
 export { default as Badge } from '@lucide/svelte/icons/award';
 export { default as Helped } from '@lucide/svelte/icons/heart-handshake';
 export { default as Likes } from '@lucide/svelte/icons/thumbs-up';
+export { default as Clock } from '@lucide/svelte/icons/clock';

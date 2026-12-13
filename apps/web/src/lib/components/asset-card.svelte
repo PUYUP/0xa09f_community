@@ -44,8 +44,8 @@
 			{:else if a.kind === 'part' && a.quantity !== undefined}
 				<Badge variant={a.quantity <= 0 ? 'destructive' : 'secondary'}>{a.quantity === 0 ? 'Out of stock' : a.quantity < 0 ? `${a.quantity} in stock: recount` : `${a.quantity} in stock`}</Badge>
 			{/if}
-			<!-- Someone's working notes are open on it: work in progress. -->
-			{#if a.notes_open}<Badge variant="outline" class="border-green-600/50 text-green-800 dark:text-green-300"><span class="size-2 rounded-full bg-green-600" aria-hidden="true"></span>Notes open</Badge>{/if}
+			<!-- Someone is writing an entry on it (a draft): work in progress. -->
+			{#if a.notes_open}<Badge variant="outline" class="border-green-600/50 text-green-800 dark:text-green-300"><span class="size-2 rounded-full bg-green-600" aria-hidden="true"></span>Being written</Badge>{/if}
 		</div>
 	</div>
 </a>

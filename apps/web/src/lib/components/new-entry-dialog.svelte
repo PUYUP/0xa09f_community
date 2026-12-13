@@ -110,11 +110,11 @@
 			const res = await fetch(`${itemHref(data.workshop, it.kind, it.id)}/note`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
-				body: JSON.stringify({ body: noteText })
+				body: JSON.stringify({ body: `${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} ${noteText.trim()}` })
 			});
 			const d = (await res.json().catch(() => ({}))) as { message?: string };
 			if (!res.ok) throw new Error(d.message ?? 'The note was not saved.');
-			toast.success(`Note saved in the working notes of ${it.name}.`);
+			toast.success(`Added to your notes on ${it.name}.`);
 			noteText = '';
 			noteFor = null;
 			load(data.workshop);
@@ -157,7 +157,7 @@
 			<form class="flex gap-2 px-3 pb-3" onsubmit={(e) => { e.preventDefault(); addNote(it); }} data-no-busy>
 				<label for={`quick-note-${it.id}`} class="sr-only">A working note on {it.name}</label>
 				<!-- svelte-ignore a11y_autofocus -->
-				<input id={`quick-note-${it.id}`} bind:value={noteText} maxlength="2000" autofocus placeholder="What now? Saved as a working note" class="border-input bg-background h-10 min-w-0 flex-1 rounded-md border px-3 text-base" />
+				<input id={`quick-note-${it.id}`} bind:value={noteText} maxlength="2000" autofocus placeholder="A line for your notes on it" class="border-input bg-background h-10 min-w-0 flex-1 rounded-md border px-3 text-base" />
 				<Button type="submit" class="h-10 shrink-0" disabled={noting || !noteText.trim()}><Icon.Create data-icon="inline-start" class="size-4" aria-hidden="true" /> Add</Button>
 			</form>
 		{/if}
@@ -196,7 +196,7 @@
 										<span class="mt-1.5 size-2.5 shrink-0 rounded-full bg-green-600" aria-hidden="true"></span>
 										<span class="min-w-0 flex-1">
 											<span class="block truncate text-base font-medium">{d.item.name}</span>
-											<span class="text-muted-foreground block text-sm">{d.workshop.name} · {d.notes ? `${d.notes} ${d.notes === 1 ? 'note' : 'notes'} · ` : ''}<time datetime={d.updated_at}>{timeAgo(d.updated_at)}</time></span>
+											<span class="text-muted-foreground block text-sm">{d.workshop.name} · {d.notes ? `${d.notes} ${d.notes === 1 ? 'photo' : 'photos'} · ` : ''}<time datetime={d.updated_at}>{timeAgo(d.updated_at)}</time></span>
 											{#if d.body || d.last_note}<span class="text-muted-foreground line-clamp-1 block text-sm">“{d.body || d.last_note}”</span>{/if}
 										</span>
 										<span class="text-primary shrink-0 pt-1 text-sm font-medium">Continue</span>

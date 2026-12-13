@@ -50,6 +50,36 @@ func (q *Queries) AddDraftNote(ctx context.Context, arg AddDraftNoteParams) (Log
 	return i, err
 }
 
+const appendDraftLine = `-- name: AppendDraftLine :one
+INSERT INTO log_drafts (asset_id, author_id, body) VALUES ($1, $2, $3)
+ON CONFLICT (asset_id, author_id) DO UPDATE
+SET body = left(CASE WHEN log_drafts.body = '' THEN EXCLUDED.body ELSE log_drafts.body || E'\n' || EXCLUDED.body END, 5000),
+    updated_at = now()
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status
+`
+
+type AppendDraftLineParams struct {
+	AssetID  int64  `json:"asset_id"`
+	AuthorID int64  `json:"author_id"`
+	Line     string `json:"line"`
+}
+
+// One more line at the end of one's draft on an item (started if none).
+func (q *Queries) AppendDraftLine(ctx context.Context, arg AppendDraftLineParams) (LogDraft, error) {
+	row := q.db.QueryRow(ctx, appendDraftLine, arg.AssetID, arg.AuthorID, arg.Line)
+	var i LogDraft
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.AuthorID,
+		&i.StartedAt,
+		&i.UpdatedAt,
+		&i.Body,
+		&i.Status,
+	)
+	return i, err
+}
+
 const countDraftNotes = `-- name: CountDraftNotes :one
 SELECT count(*)::int AS notes, count(photo_key)::int AS photos FROM log_draft_notes WHERE draft_id = $1
 `

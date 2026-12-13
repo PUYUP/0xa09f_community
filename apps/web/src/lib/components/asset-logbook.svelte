@@ -332,8 +332,8 @@
 	</h3>
 
 	<!-- Working notes: open ones (anyone who may see the item), one's own to add to. -->
-	{#if a.can_edit || a.drafts?.length}
-		<WorkingNotes assetId={a.id} slug={a.workshop?.slug ?? ''} drafts={a.drafts ?? []} canEdit={a.can_edit} {form} />
+	{#if a.drafts?.some((d) => !d.mine)}
+		<WorkingNotes assetId={a.id} slug={a.workshop?.slug ?? ''} drafts={(a.drafts ?? []).filter((d) => !d.mine)} canEdit={false} {form} />
 	{/if}
 	{#if a.can_edit}
 		<LogEntryForm asset={a} {form} draft={a.drafts?.find((d) => d.mine)} />

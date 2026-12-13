@@ -210,7 +210,7 @@ export const actions: Actions = {
 		const body = logEntryBody(await request.formData());
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/log`, { method: 'POST', body }));
 		if (!r.ok) return fail(r.status, { logError: r.message, logId: 0 });
-		flash(cookies, body.draft_id ? 'Your notes are in the logbook.' : 'Added to the logbook.');
+		flash(cookies, 'Saved to the logbook.');
 	},
 
 	// Working notes: one more line (and photo), take one back, discard them.

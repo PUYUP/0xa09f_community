@@ -35,6 +35,7 @@ const (
 
 type draftNote struct {
 	ID        int64     `json:"id"`
+	DraftID   int64     `json:"draft_id"`
 	Body      string    `json:"body"`
 	Photo     *logPhoto `json:"photo,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
@@ -53,7 +54,7 @@ type logDraft struct {
 }
 
 func (s *Server) toDraftNote(n store.LogDraftNote) draftNote {
-	out := draftNote{ID: n.ID, Body: n.Body, CreatedAt: n.CreatedAt}
+	out := draftNote{ID: n.ID, DraftID: n.DraftID, Body: n.Body, CreatedAt: n.CreatedAt}
 	if n.PhotoKey.Valid {
 		out.Photo = &logPhoto{URL: s.store.URL(n.PhotoKey.String), ThumbURL: s.store.URL(n.PhotoThumb.String), Width: n.PhotoW.Int32, Height: n.PhotoH.Int32, Caption: n.Body}
 	}
@@ -237,6 +238,40 @@ func (s *Server) saveDraftEntry(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"id": 0})
 			return
 		}
+	}
+	c.JSON(http.StatusOK, gin.H{"id": d.ID, "updated_at": d.UpdatedAt})
+}
+
+// POST /v1/assets/:id/draft/lines {line}: one more line at the end of one's
+// draft (a quick note from elsewhere: the header's New entry).
+func (s *Server) appendDraftLine(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return
+	}
+	if !hasLogbook(ac.a.Kind) {
+		apiError(c, http.StatusBadRequest, "no_logbook", "Parts have no logbook.")
+		return
+	}
+	var in struct {
+		Line string `json:"line"`
+	}
+	if c.ShouldBindJSON(&in) != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	line, msg := cleanLogBody(in.Line)
+	if msg == "" && line == "" {
+		msg = "Write something first."
+	}
+	if msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid", msg)
+		return
+	}
+	d, err := s.q.AppendDraftLine(c.Request.Context(), store.AppendDraftLineParams{AssetID: ac.a.ID, AuthorID: ac.user.UserID, Line: line})
+	if err != nil {
+		internalError(c, err)
+		return
 	}
 	c.JSON(http.StatusOK, gin.H{"id": d.ID, "updated_at": d.UpdatedAt})
 }

@@ -1,29 +1,39 @@
 <!--
-  Writing a logbook entry for an item: what was done or found, then one row
-  each, [label]  [Change / Add / Select] with what was chosen (or that none
-  is) under it: the status (repairs, projects; not set = no change), parts
-  used, parts needed, tools used, photos. Used on
-  the item's page and on the workshop's Logbook (which names the item with
-  asset_id). Posts to `action`; the server adds the entry to the item.
+  Writing a logbook entry: one place, always open.
+    Notes *                                   Draft saved · 22:07
+    [ what was done or found, line by line… ]
+    [photos]
+    ▸ More: status → Testing · 2 parts            (closed until wanted)
+    [🕒 Add time] [Photos]                        [Save]
+  Notes is a draft while it is written (the item's people see it as in
+  progress): saved on the server a moment after typing stops (and on this
+  device at once), its photos kept with it as they are added; any device
+  can go on with it, New entry lists it. Add time puts the time at the
+  cursor ("22:31 "), for notes taken as the work goes. More holds the
+  status (repairs, projects; not set = no change), parts used, parts needed
+  and tools. Save posts it to the logbook and ends the draft. Used on the
+  item's page and on the workshop's Logbook (which names the item with
+  asset_id). Posts to `action`.
 -->
 <script lang="ts">
 	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
+	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { toast } from 'svelte-sonner';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import PartsPicker, { type PickedPart } from '#lib/components/parts-picker.svelte';
 	import PickedParts from '#lib/components/picked-parts.svelte';
 	import ToolsPicker, { type PickedTool } from '#lib/components/tools-picker.svelte';
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import StatusPicker from '#lib/components/status-picker.svelte';
-	import { kindOf, statusesFor, statusTitle } from '#lib/assets.js';
-	import { onMount } from 'svelte';
-	import { page } from '$app/state';
-	import { toast } from 'svelte-sonner';
-	import type { BomLine, LogDraft } from '#lib/server/api.js';
+	import { kindOf, statusesFor, statusLabel, statusTitle } from '#lib/assets.js';
+	import type { BomLine, LogDraft, LogPhoto } from '#lib/server/api.js';
 
 	type Item = { id: number; kind: string; status?: string; workshop?: { slug: string }; bom?: BomLine[] };
 	let {
@@ -39,24 +49,23 @@
 		action?: string;
 		/** send asset_id (a page for several items) */
 		assetIdField?: boolean;
-		/** one's open working notes: this entry finishes them (they go first) */
+		/** one's open draft on the item: its text, status and photos */
 		draft?: LogDraft;
 		onsaved?: () => void;
 	} = $props();
 
-	let picked = $state<PickedPart[]>([]); // parts used in the entry being written
-	let pickedTools = $state<PickedTool[]>([]); // its tools
-	let pickedNeeded = $state<PickedPart[]>([]); // parts it found needed (repairs, projects)
-	const withNeeded = $derived(!!a.workshop && !!a.bom); // members, repairs and projects: those with a list of parts
-	let newUploads = $state<LogUpload[]>([]); // its photos
-	let adding = $state(false); // saving can take a few seconds (photos are processed then)
-	const uploading = (list: LogUpload[]) => list.some((u) => !u.key && !u.error);
+	let picked = $state<PickedPart[]>([]); // parts used
+	let pickedTools = $state<PickedTool[]>([]);
+	let pickedNeeded = $state<PickedPart[]>([]); // parts found needed (repairs, projects)
+	const withNeeded = $derived(!!a.workshop && !!a.bom);
+	let newUploads = $state<LogUpload[]>([]); // photos, when there is no workshop to keep a draft in
+	let adding = $state(false);
 	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
-	const statuses = $derived(statusesFor(a.kind)); // devices: repair, projects: build
-	const rowButton = 'h-9 w-24 shrink-0 justify-center px-2 text-sm'; // the button at the end of each row: Change, Add, Select (one width)
-	// The entry being written is a draft: saved on the server a moment after
-	// typing stops (any device can go on with it, New entry lists it), and on
-	// this device at once (a refresh or a lost connection loses nothing).
+	const statuses = $derived(statusesFor(a.kind));
+	const rowButton = 'h-9 w-24 shrink-0 justify-center px-2 text-sm';
+	const MAX_PHOTOS = 6;
+
+	// ---- the draft ----------------------------------------------------------------
 	let bodyText = $state('');
 	let statusValue = $state('');
 	let tz = $state('');
@@ -68,18 +77,33 @@
 	let mounted = $state(false);
 	let formEl: HTMLFormElement | undefined = $state();
 	let bodyEl: HTMLTextAreaElement | undefined = $state();
+	let moreOpen = $state(false);
+
+	// Its photos, kept on the server with it (a note each, without text).
+	type DraftPhoto = { id: number; photo: LogPhoto };
+	type Uploading = { key: number; preview: string; progress: number; error?: string };
+	let photos = $state<DraftPhoto[]>([]);
+	let uploadingPhotos = $state<Uploading[]>([]);
+	let fileInput: HTMLInputElement | undefined = $state();
+	let nextKey = 0;
+	const busy = $derived(uploadingPhotos.some((u) => !u.error) || newUploads.some((u) => !u.key && !u.error));
+
 	onMount(() => {
 		mounted = true;
 		draftId = draft?.id ?? 0;
 		bodyText = draft?.body || localStorage.getItem(storeKey) || '';
 		statusValue = draft?.status ?? '';
+		photos = (draft?.notes ?? []).filter((n) => n.photo).map((n) => ({ id: n.id, photo: n.photo! }));
 		lastSaved = JSON.stringify([draft?.body ?? '', draft?.status ?? '']);
-		if (draft?.body || draft?.status) savedAt = draft.updated_at;
+		if (draft) savedAt = draft.updated_at;
+		moreOpen = !!draft?.status;
 		tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
-		// From New entry (?write=1): the form in view, the cursor in the text.
+		// From New entry (?write=1): the form in view, the cursor at the end of the text.
 		if (page.url.searchParams.get('write') === '1' && !assetIdField) {
 			formEl?.scrollIntoView({ block: 'start' });
 			bodyEl?.focus({ preventScroll: true });
+			const end = bodyText.length;
+			bodyEl?.setSelectionRange(end, end);
 		}
 	});
 	$effect(() => {
@@ -87,9 +111,9 @@
 		if (bodyText) localStorage.setItem(storeKey, bodyText);
 		else localStorage.removeItem(storeKey);
 	});
-	async function saveDraft(say = false) {
+	async function saveDraft() {
 		const now = JSON.stringify([bodyText.trim(), statusValue]);
-		if (now === lastSaved && !say) return;
+		if (now === lastSaved) return;
 		savingDraft = true;
 		try {
 			const res = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/draft`, {
@@ -100,11 +124,10 @@
 			const d = (await res.json().catch(() => ({}))) as { id?: number; updated_at?: string; message?: string };
 			if (!res.ok) throw new Error(d.message ?? 'The draft was not saved.');
 			lastSaved = now;
-			draftId = d.id ?? 0;
+			if (d.id !== undefined && !(d.id === 0 && photos.length)) draftId = d.id;
 			savedAt = d.updated_at ?? '';
-			if (say) toast.success('Draft saved. Go on with it any time from New entry.');
-		} catch (e) {
-			if (say) toast.error(e instanceof Error ? e.message : String(e));
+		} catch {
+			// kept on this device meanwhile; the next change tries again
 		} finally {
 			savingDraft = false;
 		}
@@ -118,8 +141,127 @@
 		autosave = setTimeout(() => saveDraft(), 1500);
 		return () => clearTimeout(autosave);
 	});
-	const hhmm = (iso: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '');
-	const notePhotos = $derived(draft?.notes.filter((n) => n.photo).length ?? 0);
+	const hhmm = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+	// Add time: "22:31 " at the cursor, on a line of its own if the line has text.
+	function addTime() {
+		const el = bodyEl;
+		const stamp = `${hhmm(new Date())} `;
+		const at = el ? el.selectionStart : bodyText.length;
+		const before = bodyText.slice(0, at);
+		const after = bodyText.slice(el ? el.selectionEnd : at);
+		const lineStart = before.lastIndexOf('\n') + 1;
+		const insert = before.slice(lineStart).trim() ? `\n${stamp}` : stamp;
+		bodyText = before + insert + after;
+		const caret = before.length + insert.length;
+		queueMicrotask(() => {
+			el?.focus();
+			el?.setSelectionRange(caret, caret);
+			if (el) grow(el);
+		});
+	}
+
+	// Photos: straight to the store, then kept with the draft.
+	const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+	async function addPhotos() {
+		const files = Array.from(fileInput?.files ?? []);
+		if (fileInput) fileInput.value = '';
+		const room = MAX_PHOTOS - photos.length - uploadingPhotos.filter((u) => !u.error).length;
+		if (files.length > room) toast.error(room > 0 ? `You can add ${room} more photo${room === 1 ? '' : 's'} (at most ${MAX_PHOTOS}).` : `An entry can have ${MAX_PHOTOS} photos.`);
+		for (const f of files.slice(0, Math.max(0, room))) {
+			uploadingPhotos.push({ key: nextKey++, preview: URL.createObjectURL(f), progress: 0 });
+			const live = uploadingPhotos[uploadingPhotos.length - 1];
+			if (!TYPES.includes(f.type) || f.size > 15 * 1024 * 1024) {
+				live.error = 'A PNG, JPEG or WebP photo up to 15 MB.';
+				continue;
+			}
+			upload(f, live);
+		}
+	}
+	async function upload(f: File, u: Uploading) {
+		try {
+			const res = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/log-photos`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' },
+				body: JSON.stringify({ content_type: f.type, size: f.size })
+			});
+			const up = (await res.json().catch(() => ({}))) as { url: string; headers: Record<string, string>; key: string; message?: string };
+			if (!res.ok) throw new Error(up.message ?? 'The upload failed.');
+			await new Promise<void>((resolve, reject) => {
+				const xhr = new XMLHttpRequest();
+				xhr.open('PUT', up.url);
+				for (const [k, v] of Object.entries(up.headers)) xhr.setRequestHeader(k, v);
+				xhr.upload.onprogress = (e) => e.lengthComputable && (u.progress = Math.round((e.loaded / e.total) * 90));
+				xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error('The upload was refused.')));
+				xhr.onerror = () => reject(new Error('Network problem during the upload.'));
+				xhr.send(f);
+			});
+			u.progress = 95;
+			const kept = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/draft-photo`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
+				body: JSON.stringify({ photo_key: up.key })
+			});
+			const n = (await kept.json().catch(() => ({}))) as { id?: number; draft_id?: number; photo?: LogPhoto; message?: string };
+			if (!kept.ok || !n.photo || !n.id) throw new Error(n.message ?? 'The photo was not kept.');
+			photos.push({ id: n.id, photo: n.photo });
+			if (n.draft_id) draftId = n.draft_id;
+			URL.revokeObjectURL(u.preview);
+			uploadingPhotos = uploadingPhotos.filter((x) => x.key !== u.key);
+		} catch (e) {
+			u.error = e instanceof Error ? e.message : String(e);
+		}
+	}
+	let removing = $state<DraftPhoto | null>(null);
+	async function removePhoto() {
+		const p = removing;
+		removing = null;
+		if (!p) return;
+		const res = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/draft-photo?id=${p.id}`, { method: 'DELETE', headers: { 'x-a09f-draft': '1' } });
+		if (res.ok) photos = photos.filter((x) => x.id !== p.id);
+		else toast.error('The photo was not removed. Please try again.');
+	}
+
+	// Discard: the draft, its text and photos, gone (asks first).
+	let discarding = $state(false);
+	async function discard() {
+		discarding = false;
+		clearTimeout(autosave);
+		if (draftId) await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/discard?id=${draftId}`, { method: 'DELETE', headers: { 'x-a09f-draft': '1' } });
+		reset();
+		toast.success('Draft discarded.');
+	}
+	function reset() {
+		bodyText = '';
+		statusValue = '';
+		draftId = 0;
+		savedAt = '';
+		lastSaved = JSON.stringify(['', '']);
+		photos = [];
+		uploadingPhotos = [];
+		picked = [];
+		pickedTools = [];
+		pickedNeeded = [];
+		newUploads = [];
+		moreOpen = false;
+	}
+
+	// What More holds, in a few words.
+	const moreSummary = $derived(
+		[
+			statusValue ? `status → ${statusLabel(statusValue)}` : '',
+			picked.length ? `${picked.length} ${picked.length === 1 ? 'part' : 'parts'} used` : '',
+			pickedNeeded.length ? `${pickedNeeded.length} needed` : '',
+			pickedTools.length ? `${pickedTools.length} ${pickedTools.length === 1 ? 'tool' : 'tools'}` : ''
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
+	const moreLabel = $derived(
+		[statuses.length ? statusTitle(a.kind).toLowerCase() : '', a.workshop ? 'parts used' : '', withNeeded ? 'parts needed' : '', a.workshop ? 'tools' : '']
+			.filter(Boolean)
+			.join(', ')
+	);
 	const textareaClass =
 		'border-input focus-visible:ring-ring/50 bg-background w-full resize-none overflow-hidden rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none';
 </script>
@@ -136,15 +278,7 @@
 			adding = false;
 			if (result.type === 'success') {
 				clearTimeout(autosave);
-				bodyText = '';
-				statusValue = '';
-				draftId = 0;
-				savedAt = '';
-				lastSaved = JSON.stringify(['', '']);
-				picked = [];
-				pickedTools = [];
-				pickedNeeded = [];
-				newUploads = [];
+				reset();
 				onsaved?.();
 			}
 		};
@@ -152,81 +286,148 @@
 	class="bg-muted/40 scroll-mt-24 space-y-3 rounded-lg border p-4"
 >
 	{#if assetIdField}<input type="hidden" name="asset_id" value={a.id} />{/if}
-	<!-- The draft this entry finishes (its notes go first; it ends when posted). -->
+	<!-- The draft this entry ends (its photos join it). -->
 	{#if draftId}<input type="hidden" name="draft_id" value={draftId} /><input type="hidden" name="tz" value={tz} />{/if}
-	{#if draft?.notes.length}
-		<p class="flex items-start gap-2 rounded-md border border-green-600/40 bg-green-600/10 px-3 py-2 text-sm text-green-900 dark:text-green-200">
-			<Icon.Logbook class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-			<span>This entry finishes your working notes: their {draft.notes.length} {draft.notes.length === 1 ? 'line goes' : 'lines go'} first, each with its time{notePhotos ? `, with ${notePhotos} ${notePhotos === 1 ? 'photo' : 'photos'}` : ''}. Add the rest below and post.</span>
-		</p>
-	{/if}
 	{#if form?.logError && !form?.logId}<Alert variant="destructive"><AlertDescription>{form.logError}</AlertDescription></Alert>{/if}
+
 	<div class="space-y-1.5">
-		<Label for="log-body" class="text-base" optional={!!draft?.notes.length}>{draft?.notes.length ? 'Anything to add?' : 'What did you do or find?'}</Label>
+		<div class="flex items-baseline justify-between gap-2">
+			<Label for="log-body" class="text-base">Notes <span class="text-destructive">*</span></Label>
+			{#if a.workshop}<span class="text-muted-foreground text-xs" aria-live="polite">{savingDraft ? 'Saving draft…' : savedAt ? `Draft saved · ${hhmm(new Date(savedAt))}` : ''}</span>{/if}
+		</div>
 		<textarea
 			id="log-body"
 			name="body"
 			bind:this={bodyEl}
 			bind:value={bodyText}
-			rows="2"
+			rows="3"
 			maxlength="5000"
-			placeholder={{ device: 'Replaced C12 and C13. Hum gone, FM still weak.', project: 'Wired the DHT22 to D2: reads 23.5 °C. Next: the OLED.', tool: 'Calibrated against the reference. Within spec.' }[a.kind] ?? ''}
+			required
+			placeholder={{ device: 'What did you do or find? Replaced C12 and C13. Hum gone, FM still weak.', project: 'What did you do or find? Wired the DHT22 to D2: reads 23.5 °C.', tool: 'What did you do or find? Calibrated against the reference.' }[a.kind] ?? 'What did you do or find?'}
 			oninput={(ev) => grow(ev.currentTarget)}
 			class={textareaClass}
 		></textarea>
-		{#if a.kind === 'project'}
-			<p class="text-muted-foreground flex items-center gap-1.5 text-sm"><Icon.Code class="size-4 shrink-0" aria-hidden="true" />Code: put it between two lines of ``` to keep its layout.</p>
-		{/if}
+		<p class="text-muted-foreground text-xs">
+			{#if a.workshop}Saved as a draft while you write: come back to it any time.{/if}{#if a.kind === 'project'}{' '}Code: put it between two lines of ```.{/if}
+		</p>
 	</div>
-	<!-- Each part of the entry as one row, [label]   [button]; a line saying what
-	     it is for while it is empty. The status first, photos last. -->
-	{#if statuses.length}
-		<div class="pt-2"><StatusPicker {statuses} title={statusTitle(a.kind)} current={a.status ?? ''} value={draft?.status ?? ''} buttonClass={rowButton} onchange={(v) => (statusValue = v)} /></div>
-	{/if}
+
+	<!-- The photos, kept with the draft as they are added. -->
 	{#if a.workshop}
-		<div class="space-y-2 pt-2">
-			<div class="flex items-center justify-between gap-2">
-				<Label for="parts-select" class="text-base" optional>Parts used</Label>
-				<PartsPicker slug={a.workshop.slug} bind:picked buttonClass={rowButton} buttonLabel="Add" needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} />
-			</div>
-			{#if !picked.length}<p class="text-muted-foreground text-sm">No parts. The ones you pick come off the stock.</p>{/if}
-			<noscript><p class="text-muted-foreground text-sm">Selecting parts here needs JavaScript; you can also use them from the part's own page.</p></noscript>
-			<PickedParts bind:picked />
-		</div>
-		{#if withNeeded}
-			<!-- Parts needed: found broken or missing; they go onto the item's parts needed (and the shopping list). -->
-			<div class="space-y-2 pt-2">
-				<div class="flex items-center justify-between gap-2">
-					<Label for="needed-select" class="text-base" optional>Parts needed</Label>
-					<PartsPicker slug={a.workshop.slug} bind:picked={pickedNeeded} buttonId="needed-select" buttonClass={rowButton} buttonLabel="Add" purpose="needed" />
-				</div>
-				{#if !pickedNeeded.length}<p class="text-muted-foreground text-sm">None. Parts found broken or missing go onto its parts needed, and the shopping list when out of stock.</p>{/if}
-				<PickedParts bind:picked={pickedNeeded} using={false} field="needed" where label="Parts needed" />
-			</div>
+		{#if photos.length || uploadingPhotos.length}
+			<ul class="grid grid-cols-3 gap-2 sm:grid-cols-6" aria-label="Photos of this entry">
+				{#each photos as p (p.id)}
+					<li class="bg-muted relative aspect-square overflow-hidden rounded-md border">
+						<img src={p.photo.thumb_url} alt="" class="size-full object-cover" />
+						<button type="button" class="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80" aria-label="Remove this photo" onclick={() => (removing = p)}><Icon.Cancel class="size-4" aria-hidden="true" /></button>
+					</li>
+				{/each}
+				{#each uploadingPhotos as u (u.key)}
+					<li class="bg-muted relative aspect-square overflow-hidden rounded-md border border-dashed">
+						<img src={u.preview} alt="" class="size-full object-cover {u.error ? 'opacity-30' : 'opacity-60'}" />
+						{#if u.error}
+							<button type="button" class="text-destructive bg-background/90 absolute inset-x-1 bottom-1 rounded px-1 text-[11px] leading-tight" onclick={() => (uploadingPhotos = uploadingPhotos.filter((x) => x.key !== u.key))} title={u.error}>Failed · dismiss</button>
+						{:else}
+							<span class="absolute inset-0 grid place-items-center"><span class="border-primary size-5 animate-spin rounded-full border-2 border-t-transparent" aria-label="Uploading"></span></span>
+							<span class="absolute inset-x-1 bottom-1 h-1 overflow-hidden rounded-full bg-black/30"><span class="bg-primary block h-full" style:width={`${u.progress}%`}></span></span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
 		{/if}
-		<!-- Tools used: each tool keeps the list of jobs it was used on. -->
-		<div class="space-y-2 pt-2">
-			<div class="flex items-center justify-between gap-2">
-				<Label for="tools-select" class="text-base" optional>Tools used</Label>
-				<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={pickedTools} buttonClass={rowButton} buttonLabel="Select" />
-			</div>
-			{#if !pickedTools.length}<p class="text-muted-foreground text-sm">No tools. Each tool you pick keeps this job in its history.</p>{/if}
-			<PickedTools bind:picked={pickedTools} />
-		</div>
+		<input bind:this={fileInput} type="file" accept={TYPES.join(',')} multiple class="sr-only" tabindex="-1" onchange={addPhotos} />
+	{:else}
+		<LogPhotoUploader slug="" assetId={a.id} bind:uploads={newUploads} buttonClass={rowButton} buttonLabel="Add" empty="" />
 	{/if}
-	<div class="pt-2">
-		<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={newUploads} buttonClass={rowButton} buttonLabel="Add" empty="No photos. Up to 6, to show what you found or did." />
-	</div>
-	<p class="text-muted-foreground flex items-start gap-1.5 text-sm"><Icon.Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />Anyone who can see this {kindName} can read its logbook.</p>
-	<div class="flex flex-wrap items-center gap-2">
-		<Button type="submit" class="h-11 w-full text-base sm:w-auto" disabled={adding || uploading(newUploads)} aria-live="polite">
-			<Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> {adding ? 'Saving…' : uploading(newUploads) ? 'Uploading photos…' : draft?.notes.length ? 'Post notes to logbook' : 'Add to logbook'}
-		</Button>
-		{#if a.workshop}
-			<Button type="button" variant="outline" class="h-11 flex-1 text-base sm:flex-none" disabled={savingDraft || (!bodyText.trim() && !statusValue)} onclick={() => saveDraft(true)}>
-				<Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> Save as draft
+
+	<!-- More: what else the entry records, out of the way until wanted. -->
+	{#if moreLabel}
+		<details class="group bg-background/60 rounded-lg border" bind:open={moreOpen}>
+			<summary class="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm [&::-webkit-details-marker]:hidden">
+				<Icon.Expand class="text-muted-foreground size-4 shrink-0 -rotate-90 transition-transform group-open:rotate-0" aria-hidden="true" />
+				<span class="font-medium">More</span>
+				<span class="text-muted-foreground min-w-0 truncate">{moreSummary || moreLabel}</span>
+			</summary>
+			<div class="space-y-3 border-t px-3 pt-2 pb-3">
+				{#if statuses.length}
+					<StatusPicker {statuses} title={statusTitle(a.kind)} current={a.status ?? ''} value={draft?.status ?? ''} buttonClass={rowButton} onchange={(v) => (statusValue = v)} />
+				{/if}
+				{#if a.workshop}
+					<div class="space-y-2">
+						<div class="flex items-center justify-between gap-2">
+							<Label for="parts-select" class="text-base" optional>Parts used</Label>
+							<PartsPicker slug={a.workshop.slug} bind:picked buttonClass={rowButton} buttonLabel="Add" needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} />
+						</div>
+						{#if !picked.length}<p class="text-muted-foreground text-sm">The ones you pick come off the stock.</p>{/if}
+						<PickedParts bind:picked />
+					</div>
+					{#if withNeeded}
+						<div class="space-y-2">
+							<div class="flex items-center justify-between gap-2">
+								<Label for="needed-select" class="text-base" optional>Parts needed</Label>
+								<PartsPicker slug={a.workshop.slug} bind:picked={pickedNeeded} buttonId="needed-select" buttonClass={rowButton} buttonLabel="Add" purpose="needed" />
+							</div>
+							{#if !pickedNeeded.length}<p class="text-muted-foreground text-sm">Found broken or missing: they go onto its parts needed, and the shopping list.</p>{/if}
+							<PickedParts bind:picked={pickedNeeded} using={false} field="needed" where label="Parts needed" />
+						</div>
+					{/if}
+					<div class="space-y-2">
+						<div class="flex items-center justify-between gap-2">
+							<Label for="tools-select" class="text-base" optional>Tools used</Label>
+							<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={pickedTools} buttonClass={rowButton} buttonLabel="Select" />
+						</div>
+						{#if !pickedTools.length}<p class="text-muted-foreground text-sm">Each tool you pick keeps this job in its history.</p>{/if}
+						<PickedTools bind:picked={pickedTools} />
+					</div>
+				{/if}
+			</div>
+		</details>
+	{/if}
+
+	<!-- [Add time] [Photos]                [Save] -->
+	<div class="flex items-center justify-between gap-2">
+		<div class="flex flex-wrap items-center gap-2">
+			<Button type="button" variant="outline" class="h-11 px-3 text-base" onclick={addTime} title="Put the time at the cursor">
+				<Icon.Clock data-icon="inline-start" class="size-4" aria-hidden="true" /> Add time
 			</Button>
-			<span class="text-muted-foreground text-xs" aria-live="polite">{savingDraft ? 'Saving draft…' : savedAt ? `Draft saved · ${hhmm(savedAt)}` : ''}</span>
-		{/if}
+			{#if a.workshop}
+				<Button type="button" variant="outline" class="h-11 px-3 text-base" disabled={photos.length >= MAX_PHOTOS} onclick={() => fileInput?.click()}>
+					<Icon.AddPhotos data-icon="inline-start" class="size-4" aria-hidden="true" /> Photos
+				</Button>
+			{/if}
+		</div>
+		<Button type="submit" class="h-11 shrink-0 px-5 text-base" disabled={adding || busy} aria-live="polite">
+			<Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> {adding ? 'Saving…' : busy ? 'Uploading…' : 'Save'}
+		</Button>
 	</div>
+	<p class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+		<span class="inline-flex items-center gap-1"><Icon.Info class="size-3.5" aria-hidden="true" />Anyone who can see this {kindName} can read its logbook.</span>
+		{#if draftId}<button type="button" class="text-destructive underline-offset-2 hover:underline" onclick={() => (discarding = true)}>Discard draft</button>{/if}
+	</p>
 </form>
+
+<AlertDialog.Root open={removing !== null} onOpenChange={(o) => !o && (removing = null)}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title class="text-xl">Remove this photo?</AlertDialog.Title>
+			<AlertDialog.Description class="text-base">It is taken off the entry you are writing.</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel class="h-11 text-base">Cancel</AlertDialog.Cancel>
+			<AlertDialog.Action variant="destructive" class="h-11 text-base" onclick={removePhoto}><Icon.Delete class="size-5" aria-hidden="true" />Remove</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
+
+<AlertDialog.Root bind:open={discarding}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title class="text-xl">Discard this draft?</AlertDialog.Title>
+			<AlertDialog.Description class="text-base">Its notes and photos are removed and nothing goes into the logbook. This cannot be undone.</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel class="h-11 text-base">Cancel</AlertDialog.Cancel>
+			<AlertDialog.Action variant="destructive" class="h-11 text-base" onclick={discard}><Icon.Delete class="size-5" aria-hidden="true" />Discard</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

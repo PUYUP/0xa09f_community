@@ -473,8 +473,16 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 			return
 		}
 		draftID = d.ID
-		if len(draftNotes) > 0 {
-			text := draftText(draftNotes, in.TZ)
+		// Lines noted one by one (before Notes was the draft) go first; the
+		// draft's photos join the entry below.
+		var lines []store.LogDraftNote
+		for _, n := range draftNotes {
+			if !n.PhotoKey.Valid && n.Body != "" {
+				lines = append(lines, n)
+			}
+		}
+		if len(lines) > 0 {
+			text := draftText(lines, in.TZ)
 			if body != "" {
 				text += "\n\n" + body
 			}

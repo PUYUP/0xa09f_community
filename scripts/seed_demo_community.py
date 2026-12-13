@@ -16,8 +16,8 @@ Adds:
   discussions, likes, answers marked as helped;
 - help requests (threads in the discussion): solved by an answer, open with
   an answer, open with none; one on a demo person's bench solved too;
-- working notes still open: the owner's on one repair, one of a demo
-  person's;
+- drafts still being written (Notes with timed lines): the owner's on one
+  repair, one of a demo person's;
 everything dated over the last weeks. Only the workshop's demo items are
 touched (created by scripts/seed_demo_workshop.py: created_at microseconds
 424242); nothing real is changed. Rows added here carry their own mark
@@ -291,10 +291,10 @@ def main():
         for bench, model, author, notes in NOTES:
             asset = item(model) if bench is None else bench_items[(bench, model)][1]
             who = owner if author is None else P[author]
-            d = db.execute("INSERT INTO log_drafts (asset_id, author_id, started_at, updated_at) VALUES (%s, %s, %s, %s) RETURNING id",
-                           (asset, who, at(minutes=notes[0][0]), at(minutes=notes[-1][0]))).fetchone()[0]
-            for minutes, body in notes:
-                db.execute("INSERT INTO log_draft_notes (draft_id, body, created_at) VALUES (%s, %s, %s)", (d, body, at(minutes=minutes)))
+            # The entry being written: its Notes, a line each with the time it was added (UTC).
+            body = "\n".join(f"{at(minutes=minutes).strftime('%H:%M')} {text}" for minutes, text in notes)
+            db.execute("INSERT INTO log_drafts (asset_id, author_id, body, started_at, updated_at) VALUES (%s, %s, %s, %s, %s)",
+                       (asset, who, body, at(minutes=notes[0][0]), at(minutes=notes[-1][0])))
 
         conn.commit()
         print(f"Added {len(PEOPLE)} demo people, {len(BENCHES)} workshops of theirs, {n_comments} comments, "
