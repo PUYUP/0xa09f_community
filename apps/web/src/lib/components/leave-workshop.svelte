@@ -92,13 +92,13 @@
 					{#if w.permissions.includes('leave')}
 						<p class="text-muted-foreground text-base">
 							You can leave this workshop at any time. Anything you made here, such as log books and
-							photos, stays on a09f.
+							photos, stays, credited to you.
 						</p>
 						<form method="POST" action="?/leave" use:enhance>
 							<input type="hidden" name="workshop_name" value={w.name} />
 							<ConfirmSubmit
 								title={`Leave ${w.name}?`}
-								description="You will need a new invitation to come back. Anything you made here, such as log books and photos, stays on a09f."
+								description="You will need a new invitation to come back. Anything you made here, such as log books and photos, stays, credited to you."
 								confirmLabel="Leave workshop"
 								confirmIcon={Icon.Leave}
 								destructive

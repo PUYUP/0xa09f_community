@@ -20,7 +20,7 @@ export const leaveWorkshop: Action = async ({ request, locals, params, cookies }
 		api(locals, `${workshopApi(params.slug)}/members/${me.user_id}`, { method: 'DELETE' })
 	);
 	if (!r.ok) return fail(r.status, { error: r.message });
-	flash(cookies, `You left ${name}. What you made there stays on a09f.`);
+	flash(cookies, `You left ${name}. What you made there stays, credited to you.`);
 	redirect(303, '/workshops');
 };
 

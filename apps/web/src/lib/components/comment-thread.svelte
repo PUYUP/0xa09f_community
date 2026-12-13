@@ -275,7 +275,7 @@
 	{#if thread.can_comment}
 		{@render composer(0, `comment-new-${entryId}`, String(Number(form?.commentFor ?? -1) === 0 ? (form?.body ?? '') : ''), 'Write a comment')}
 	{:else if thread.comment_hint === 'sign_in'}
-		<p class="bg-muted/40 rounded-lg border px-4 py-3 text-base"><a href={loginHref} class="underline">Log in to comment</a> or ask a question. Anyone on a09f can.</p>
+		<p class="bg-muted/40 rounded-lg border px-4 py-3 text-base"><a href={loginHref} class="underline">Log in to comment</a> or ask a question. Anyone with an account can.</p>
 	{/if}
 
 	{#if thread.comments.length}
@@ -310,7 +310,7 @@
 			{/each}
 		</ul>
 	{:else}
-		<EmptyState compact icon={Icon.Comment} title="No comments yet" text={thread.can_comment ? 'Be the first: a tip, a question, a thank you. Stuck? “Ask for help” starts a thread everyone on a09f can answer.' : 'Questions, tips and answers show up here.'} />
+		<EmptyState compact icon={Icon.Comment} title="No comments yet" text={thread.can_comment ? 'Be the first: a tip, a question, a thank you. Stuck? “Ask for help” starts a thread anyone can answer.' : 'Questions, tips and answers show up here.'} />
 	{/if}
 </section>
 

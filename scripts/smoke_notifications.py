@@ -138,7 +138,7 @@ st, _ = owner.api("DELETE", W2, {"confirm_name": "Valve Shed"})
 check("owner deletes the workshop", st == 204, st)
 n = [x for x in notes(bob) if x["kind"] == "workshop.deleted"]
 check("every remaining member is told, and that content stays",
-      len(n) == 1 and n[0]["text"] == "%s deleted the workshop Valve Shed. Content made there stays on a09f." % owner.name, n)
+      len(n) == 1 and n[0]["text"] == "%s deleted the workshop Valve Shed. Content made there stays." % owner.name, n)
 check("the person who deleted it is not notified", not any(x["kind"] == "workshop.deleted" for x in notes(owner, "all")), notes(owner, "all"))
 check("someone who already left is not notified", not any(x["kind"] == "workshop.deleted" for x in notes(alice, "all")), notes(alice, "all"))
 wait_for_mail(bob.email, mails, "deleted")

@@ -77,7 +77,7 @@
 		{:else}
 			{#if !data.q}
 				<div class="sm:col-span-2">
-					<EmptyState icon={Icon.Workshop} title="No workshop yet" text="A workshop is your bench on a09f: your repairs, projects, tools and parts, alone or with friends.">
+					<EmptyState icon={Icon.Workshop} title="No workshop yet" text="A workshop is your bench: your repairs, projects, tools and parts, alone or with friends.">
 						<Button href="/workshops/new" class="h-11 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Create a workshop</Button>
 						<Button href="/workshops/discover" variant="outline" class="h-11 text-base"><Icon.Discover data-icon="inline-start" class="size-5" aria-hidden="true" /> Look around</Button>
 					</EmptyState>

@@ -1,5 +1,5 @@
 <!--
-  What a person did on a09f: repairs fixed, projects working, answers that
+  What a person did: repairs fixed, projects working, answers that
   helped (and the problems they solved), logbook entries, likes received,
   and the badges earned from those numbers (highest per track). On one's own
   profile: how far to the next badge on each track. Counted only in the
@@ -30,7 +30,7 @@
 </script>
 
 <section class="space-y-4" aria-labelledby="reputation-title">
-	<h2 id="reputation-title" class="sr-only">What they did on a09f</h2>
+	<h2 id="reputation-title" class="sr-only">What they did</h2>
 	{#if anything}
 		<dl class="grid grid-cols-2 gap-2 sm:grid-cols-3">
 			{#each tiles as t (t.label)}

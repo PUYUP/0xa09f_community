@@ -108,7 +108,7 @@
 		{#if solved}
 			<EmptyState icon={Icon.Selected} title="Nothing solved yet" text="When an answer helps someone, the problem and the answer show up here." />
 		{:else}
-			<EmptyState icon={Icon.HelpWanted} title="Nobody is stuck right now" text="Stuck on a repair or a project yourself? Open it and choose “Ask for help”: it reaches everyone on a09f.">
+			<EmptyState icon={Icon.HelpWanted} title="Nobody is stuck right now" text="Stuck on a repair or a project yourself? Open it and choose “Ask for help”: it reaches everyone.">
 				<Button href="/workshops" variant="outline" class="h-11 text-base"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Your workshops</Button>
 			</EmptyState>
 		{/if}

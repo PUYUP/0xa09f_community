@@ -359,7 +359,7 @@
 		<a href={modelHref} class="hover:bg-muted flex items-center gap-3 rounded-lg border px-3 py-2.5 no-underline">
 			<Icon.Discover class="text-primary size-5 shrink-0" aria-hidden="true" />
 			<span class="min-w-0 flex-1 text-sm">
-				<span class="text-foreground font-medium">{a.model_page.others} more {a.model_page.brand} {a.model_page.model} on a09f</span>
+				<span class="text-foreground font-medium">{a.model_page.others} more {a.model_page.brand} {a.model_page.model} to compare</span>
 				<span class="text-muted-foreground block">Their repairs, the problems people had and what fixed them</span>
 			</span>
 			<Icon.Next class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />

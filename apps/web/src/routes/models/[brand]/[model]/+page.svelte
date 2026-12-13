@@ -83,7 +83,7 @@
 	{/if}
 
 	<section class="space-y-3" aria-labelledby="items-title">
-		<h2 id="items-title" class="text-lg font-semibold sm:text-xl">On a09f</h2>
+		<h2 id="items-title" class="text-lg font-semibold sm:text-xl">Repairs and tools</h2>
 		<ul class="grid gap-3 sm:grid-cols-2">
 			{#each m.items as it (it.id)}
 				{@const kind = kindOf(it.kind)}

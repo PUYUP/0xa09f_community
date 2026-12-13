@@ -63,7 +63,7 @@
 								<input type="hidden" name="name" value={personName(m)} />
 								<ConfirmSubmit
 									title={`Remove ${personName(m)}?`}
-									description={`They lose access to ${w.name} straight away and are notified. Anything they made here stays on a09f.`}
+									description={`They lose access to ${w.name} straight away and are notified. Anything they made here stays, credited to them.`}
 									confirmLabel="Remove"
 									confirmIcon={Icon.Remove}
 									destructive

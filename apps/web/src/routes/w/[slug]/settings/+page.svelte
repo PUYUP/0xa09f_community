@@ -95,7 +95,7 @@
 					</span>
 					<span class="block">
 						<strong class="text-foreground">Content made in this workshop is not deleted.</strong>
-						Assets, log books, photos and comments stay on a09f, credited to the people who made them,
+						Assets, log books, photos and comments stay, credited to the people who made them,
 						but no longer belong to any workshop. See the <a class="underline" href="/terms#workshops">Terms</a>.
 					</span>
 				</Card.Description>
@@ -112,7 +112,7 @@
 					<!-- Typing the name, then a last warning (every removal asks first). -->
 					<ConfirmSubmit
 						title={`Delete ${w.name}?`}
-						description="The workshop, its member list and its invitations are removed for everyone, and members are notified. Content made in it stays on a09f. This cannot be undone."
+						description="The workshop, its member list and its invitations are removed for everyone, and members are notified. Content made in it stays. This cannot be undone."
 						confirmLabel="Delete workshop"
 						confirmIcon={Icon.Delete}
 						destructive

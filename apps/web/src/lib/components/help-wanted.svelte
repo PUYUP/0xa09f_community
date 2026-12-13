@@ -76,7 +76,7 @@
 	</section>
 {:else if canEdit}
 	<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed px-3 py-2">
-		<p class="text-muted-foreground text-sm">Stuck? Ask everyone on a09f: it starts a thread in the discussion and goes on the Needs help list.</p>
+		<p class="text-muted-foreground text-sm">Stuck? Ask for help: it starts a thread in the discussion and goes on the Needs help list, for everyone to see.</p>
 		<Button type="button" variant="outline" class="h-10 text-base" onclick={() => (editing = { id: 0, note: '' })}><Icon.HelpWanted data-icon="inline-start" class="size-4" aria-hidden="true" /> Ask for help</Button>
 	</div>
 {/if}

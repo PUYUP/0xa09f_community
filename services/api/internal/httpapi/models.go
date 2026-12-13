@@ -108,7 +108,7 @@ type modelResponse struct {
 func (s *Server) getModel(c *gin.Context) {
 	bk, mk := modelKey(c.Param("brand")), modelKey(c.Param("model"))
 	if bk == "" || mk == "" || !modelKeyPattern.MatchString(bk) || !modelKeyPattern.MatchString(mk) {
-		apiError(c, http.StatusNotFound, "not_found", "No repairs of that model on a09f yet.")
+		apiError(c, http.StatusNotFound, "not_found", "No repairs of that model yet.")
 		return
 	}
 	viewer, _ := authn.FromContext(c)
@@ -120,7 +120,7 @@ func (s *Server) getModel(c *gin.Context) {
 		return
 	}
 	if sum.Items == 0 {
-		apiError(c, http.StatusNotFound, "not_found", "No repairs of that model on a09f yet.")
+		apiError(c, http.StatusNotFound, "not_found", "No repairs of that model yet.")
 		return
 	}
 	out := modelResponse{Brand: sum.Brand, Model: sum.Model, BrandKey: bk, ModelKey: mk, Repairs: sum.Repairs, Fixed: sum.Fixed,

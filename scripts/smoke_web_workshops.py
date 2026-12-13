@@ -128,7 +128,7 @@ check("signed-out visitor can now see it, with Feed, Logbook, Repairs, Projects 
 st, loc, _ = i.post(path + "/members?/leave", workshop_name="Restoration Bench")
 check("a member leaves from People", st == 303 and loc.endswith("/workshops"), (st, loc))
 st, _, html = i.get("/workshops")
-check("...with a confirmation that their content stays", "You left Restoration Bench. What you made there stays on a09f." in html, st)
+check("...with a confirmation that their content stays", "You left Restoration Bench. What you made there stays, credited to you." in html, st)
 st, _, html = i.get(path)
 check("...and can no longer see the (public) workshop as a member", "You are visiting" in html, st)
 

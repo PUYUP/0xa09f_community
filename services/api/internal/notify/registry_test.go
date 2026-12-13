@@ -51,7 +51,7 @@ func TestRenderWording(t *testing.T) {
 		{WorkshopOwnershipTransferred, 0, "Budi made you the owner of Tube Lab."},
 		{WorkshopMemberLeft, 0, "Budi left Tube Lab."},
 		{WorkshopMemberLeft, 1, "Budi and 1 other left Tube Lab."},
-		{WorkshopDeleted, 0, "Budi deleted the workshop Tube Lab. Content made there stays on a09f."},
+		{WorkshopDeleted, 0, "Budi deleted the workshop Tube Lab. Content made there stays."},
 	}
 	for _, c := range cases {
 		got, _ := Get(c.kind).Render(View{Kind: c.kind, ActorName: "Budi", OtherActors: c.others, Data: data})

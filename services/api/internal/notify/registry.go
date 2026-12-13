@@ -216,10 +216,10 @@ var kinds = []Kind{
 	{
 		Key:          WorkshopDeleted,
 		Label:        "A workshop you are in is deleted",
-		Description:  "The owner deletes a workshop you are a member of. Content made there stays on a09f.",
+		Description:  "The owner deletes a workshop you are a member of. Content made there stays.",
 		EmailDefault: true,
 		Render: func(v View) (string, string) {
-			return fmt.Sprintf("%s deleted the workshop %s. Content made there stays on a09f.", v.actor(), v.workshop()), "/workshops"
+			return fmt.Sprintf("%s deleted the workshop %s. Content made there stays.", v.actor(), v.workshop()), "/workshops"
 		},
 		Emailable: true,
 	},
