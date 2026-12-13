@@ -94,7 +94,16 @@
 		timer = setTimeout(search, 250);
 	}
 
+	// The quick note's field takes the cursor as it appears (autofocus does not, once the page is loaded).
+	const focusNow = (el: HTMLInputElement) => {
+		requestAnimationFrame(() => el.focus());
+	};
+
+	// Going on to an item: the dialog does not give the cursor back to its
+	// button as it closes (the Notes field there takes it).
+	let leaving = false;
 	const write = (slug: string, it: { id: number; kind: string }) => {
+		leaving = true;
 		open = false;
 		goto(`${itemHref(slug, it.kind, it.id)}?write=1#log-entry-form`);
 	};
@@ -156,8 +165,7 @@
 		{#if noteFor === it.id}
 			<form class="flex gap-2 px-3 pb-3" onsubmit={(e) => { e.preventDefault(); addNote(it); }} data-no-busy>
 				<label for={`quick-note-${it.id}`} class="sr-only">A working note on {it.name}</label>
-				<!-- svelte-ignore a11y_autofocus -->
-				<input id={`quick-note-${it.id}`} bind:value={noteText} maxlength="2000" autofocus placeholder="A line for your notes on it" class="border-input bg-background h-10 min-w-0 flex-1 rounded-md border px-3 text-base" />
+				<input id={`quick-note-${it.id}`} bind:value={noteText} maxlength="2000" use:focusNow placeholder="A line for your notes on it" class="border-input bg-background h-10 min-w-0 flex-1 rounded-md border px-3 text-base" />
 				<Button type="submit" class="h-10 shrink-0" disabled={noting || !noteText.trim()}><Icon.Create data-icon="inline-start" class="size-4" aria-hidden="true" /> Add</Button>
 			</form>
 		{/if}
@@ -169,7 +177,14 @@
 </Button>
 
 <Dialog.Root bind:open>
-	<Dialog.Content showCloseButton={false} class="flex max-h-[88svh] flex-col gap-3 p-4 sm:max-w-lg">
+	<Dialog.Content
+		showCloseButton={false}
+		class="flex max-h-[88svh] flex-col gap-3 p-4 sm:max-w-lg"
+		onCloseAutoFocus={(e) => {
+			if (leaving) e.preventDefault();
+			leaving = false;
+		}}
+	>
 		<Dialog.Header>
 			<Dialog.Title class="text-xl">New entry</Dialog.Title>
 			<Dialog.Description class="text-base">Continue a draft, or choose what to write about.</Dialog.Description>

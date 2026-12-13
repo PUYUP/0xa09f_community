@@ -20,6 +20,7 @@
 	import { enhance } from '$app/forms';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -99,12 +100,22 @@
 		moreOpen = !!draft?.status;
 		tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
 		// From New entry (?write=1): the form in view, the cursor at the end of the text.
-		if (page.url.searchParams.get('write') === '1' && !assetIdField) {
+		if (page.url.searchParams.get('write') === '1' && !assetIdField) focusNotes();
+	});
+	// The form in view and the cursor at the end of Notes, ready to type: once
+	// the page has settled (after the jump to #log-entry-form), and again when
+	// the same page is opened anew from New entry.
+	function focusNotes() {
+		const go = () => {
 			formEl?.scrollIntoView({ block: 'start' });
 			bodyEl?.focus({ preventScroll: true });
-			const end = bodyText.length;
+			const end = bodyEl?.value.length ?? 0;
 			bodyEl?.setSelectionRange(end, end);
-		}
+		};
+		requestAnimationFrame(() => setTimeout(go, 60));
+	}
+	afterNavigate(({ from }) => {
+		if (from && page.url.searchParams.get('write') === '1' && !assetIdField) focusNotes();
 	});
 	$effect(() => {
 		if (!mounted) return;
