@@ -290,7 +290,7 @@
 				{/each}
 			</dl>
 		{/if}
-		<div class="row-start-3 flex flex-wrap gap-2 {textSpan}">
+		<div class="row-start-3 flex flex-wrap items-center gap-x-3 gap-y-2 {textSpan}">
 				<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
 				{#if STEPS.length && a.status}<StatusChip steps={STEPS} status={a.status} since={statusSince} title={statusTitle(a.kind)} />{/if}
 				{#if a.kind === 'tool' && a.unit_count}<Badge variant="secondary">{a.unit_count} {a.unit_count === 1 ? 'unit' : 'units'}</Badge>{/if}

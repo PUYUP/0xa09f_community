@@ -1,7 +1,8 @@
 <!--
-  Where a repair (or build) is now, in one chip: the step, since when, and
-  how far along as small segments (one per step, filled up to this one):
-    ( ● In repair · since Dec 6, 2026   ▰▰▰▰▱▱ )
+  Where a repair (or build) is now, in one line beside the item's badges
+  (no box of its own): the step, since when, and how far along as small
+  segments (one per step, filled up to this one):
+    ● In repair  since Dec 6, 2026  ▰▰▰▰▱▱
   Still going: a soft pulsing dot (amber while awaiting parts). Finished
   (done, working): green, with a check. The steps themselves stay out of
   the way; their count and this one's place are in the segments.
@@ -28,17 +29,11 @@
 	const finished = $derived(status === 'done' || status === 'working');
 	const waiting = $derived(status === 'waiting_parts');
 	const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-	const tone = $derived(
-		finished
-			? 'border-green-600/40 bg-green-600/10 text-green-900 dark:text-green-200'
-			: waiting
-				? 'border-amber-500/50 bg-amber-500/10 text-amber-900 dark:text-amber-200'
-				: 'border-primary/30 bg-primary/10 text-foreground'
-	);
+	const tone = $derived(finished ? 'text-green-800 dark:text-green-300' : waiting ? 'text-amber-800 dark:text-amber-300' : 'text-foreground');
 	const fill = $derived(finished ? 'bg-green-600' : waiting ? 'bg-amber-500' : 'bg-primary');
 </script>
 
-<span class="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-full border px-3 py-1 text-sm {tone}">
+<span class="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-sm {tone}">
 	{#if finished}
 		<Icon.Selected class="size-4 shrink-0 text-green-700 dark:text-green-400" aria-hidden="true" />
 	{:else}
