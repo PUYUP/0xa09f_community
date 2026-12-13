@@ -5,8 +5,8 @@
   - its repairs and projects still going, what one wrote about lately, and
     a search for any repair, project or tool.
   Choosing goes to the item's logbook with the form ready (?write=1: in view,
-  the cursor in the text). "Note" on a row adds a quick working note there
-  instead, without leaving the page.
+  the cursor in the text). "Note" on a row adds a timed line to its draft
+  first, then goes there the same way.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -117,7 +117,7 @@
 			toast.success(`Added to your notes on ${it.name}.`);
 			noteText = '';
 			noteFor = null;
-			load(data.workshop);
+			write(data.workshop, it); // on to its Notes, the line already there
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : String(e));
 		} finally {
