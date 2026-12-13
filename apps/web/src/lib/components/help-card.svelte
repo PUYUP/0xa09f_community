@@ -11,14 +11,15 @@
 	import { timeAgo } from '#lib/format.js';
 	import type { HelpItem } from '#lib/server/api.js';
 
-	let { item: it }: { item: HelpItem } = $props();
+	// plain: a normal card (on the Needs help page itself, where the colour says nothing new).
+	let { item: it, plain = false }: { item: HelpItem; plain?: boolean } = $props();
 	const kind = $derived(kindOf(it.kind));
 	const href = $derived(itemHref(it.workshop.slug, it.kind, it.id));
 </script>
 
 <!-- One height in a row of cards: the asker and "Help" always at the bottom. -->
-<!-- The card itself in the colour of its state: amber while asking, green once solved (no box in a box). -->
-<article class="flex h-full flex-col gap-3 rounded-lg border p-3 sm:p-4 {it.solved_at ? 'border-green-600/30 bg-green-600/5' : 'border-amber-500/40 bg-amber-500/10'}">
+<!-- The card itself in the colour of its state (amber while asking, green once solved), unless plain. -->
+<article class="flex h-full flex-col gap-3 rounded-lg border p-3 sm:p-4 {plain ? '' : it.solved_at ? 'border-green-600/30 bg-green-600/5' : 'border-amber-500/40 bg-amber-500/10'}">
 	<header class="flex items-center gap-3">
 		<a {href} class="bg-background text-muted-foreground grid size-14 shrink-0 place-items-center overflow-hidden rounded-md border" tabindex="-1" aria-hidden="true">
 			{#if it.cover_thumb_url}<img src={it.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-6" />{/if}
@@ -30,7 +31,7 @@
 	</header>
 	<p class="line-clamp-4 text-base whitespace-pre-line break-words">{it.help.note}</p>
 	{#if it.solved_at}
-		<div class="border-t border-green-600/20 pt-3 text-sm">
+		<div class="border-t pt-3 text-sm {plain ? '' : 'border-green-600/20'}">
 			<p class="font-medium text-green-800 dark:text-green-300"><Icon.Selected class="mr-1 inline size-4 align-[-3px]" aria-hidden="true" />Solved{#if it.helped}{' '}with help from {it.helped.by}{/if} · <time datetime={it.solved_at}>{timeAgo(it.solved_at)}</time></p>
 			{#if it.helped?.body}<p class="text-muted-foreground mt-1 line-clamp-4 break-words">“{it.helped.body}”</p>{/if}
 		</div>

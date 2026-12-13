@@ -101,7 +101,7 @@
 
 	{#if items.length}
 		<ul class="space-y-3">
-			{#each items as it (it.request_id)}<li><HelpCard item={it} /></li>{/each}
+			{#each items as it (it.request_id)}<li><HelpCard item={it} plain /></li>{/each}
 		</ul>
 		{#if hasMore}<ShowOlder href={olderHref} label="Show more" {loading} {error} onclick={loadOlder} />{/if}
 	{:else}
