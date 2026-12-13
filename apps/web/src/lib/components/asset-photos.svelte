@@ -221,7 +221,7 @@
 		</ul>
 	{/if}
 
-	<!-- [Add photos]                [Cancel] [Save], what photos are allowed under it. -->
+	<!-- [Add photos] (and the page's actions, if it gives them), what photos are allowed under it. -->
 	<div class="space-y-1.5 border-t pt-4">
 		<div class="flex items-center justify-between gap-2">
 			<input bind:this={input} id="asset-photos" type="file" accept={TYPES.join(',')} multiple class="sr-only" onchange={addFiles} disabled={busy} />

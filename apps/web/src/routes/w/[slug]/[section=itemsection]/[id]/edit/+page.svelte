@@ -35,13 +35,14 @@
 		</div>
 		<Card.Root>
 			<Card.Content>
-				<AssetPhotos asset={a} slug={w.slug} {form}>
-					{#snippet actions()}
-						<Button href={back} variant="ghost" class="h-11 text-base"><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
-						<Button type="submit" form="asset-form" class="h-11 text-base"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> Save</Button>
-					{/snippet}
-				</AssetPhotos>
+				<AssetPhotos asset={a} slug={w.slug} {form} />
 			</Card.Content>
 		</Card.Root>
 	</section>
+
+	<!-- One Save for the details and the captions (they belong to its form). -->
+	<div class="-mt-4 flex items-center justify-end gap-2">
+		<Button href={back} variant="ghost" class="h-11 text-base"><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
+		<Button type="submit" form="asset-form" class="h-11 text-base"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> Save</Button>
+	</div>
 </div>
