@@ -165,6 +165,7 @@
 				{#if c.author}
 					<a href={`/u/${c.author.handle}`} class="text-foreground font-semibold no-underline hover:underline">{c.author.name || `@${c.author.handle}`}</a>
 					{#if badge(c.author.badge)}<span class="text-muted-foreground"> · {badge(c.author.badge)}</span>{/if}
+					{#if c.author.helped}<span class="text-green-700 dark:text-green-400" title={`${c.author.helped} of their answers helped others`}> · <Icon.Helped class="inline size-3.5 align-[-2px]" aria-hidden="true" /> {c.author.helped} helped</span>{/if}
 				{:else}
 					<span class="text-muted-foreground italic">{c.removed ? 'Comment removed' : 'Someone who left a09f'}</span>
 				{/if}

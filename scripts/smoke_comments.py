@@ -257,6 +257,22 @@ c_comment = next(h["comment_id"] for h in call("GET", API + D)[1]["help_open"] i
 st, r = asker.api("DELETE", f"/v1/comments/{c_comment}")
 check("deleting a help thread's first comment takes the request back", st == 204 and not call("GET", API + D)[1].get("help_open"), st)
 
+# --- reputation: what people did, on their profile --------------------------------------------
+prof = lambda m, viewer=None: (viewer.api("GET", f"/v1/profiles/{m.handle}") if viewer else call("GET", API + f"/v1/profiles/{m.handle}"))[1]
+po = prof(outsider)
+check("a profile counts answers that helped, and the problems they solved", po["stats"]["helped"] >= 2 and po["stats"]["help_solved"] == 1, po["stats"])
+check("...and earns badges from it", any(b["track"] == "helper" and b["name"] == "Helpful" for b in po["badges"]), po["badges"])
+check("...the next badge only on one's own profile", "next" not in po and prof(outsider, outsider).get("next"), po.get("next"))
+owner.api("POST", f"{D}/log", {"body": "Works again, all bands.", "status": "done"})
+pw_owner = prof(owner)
+check("repairs fixed count, with the First fix badge", pw_owner["stats"]["repairs_done"] >= 1 and any(b["name"] == "First fix" for b in pw_owner["badges"]), pw_owner["stats"])
+owner.api("POST", f"/v1/assets/{pdev2['id']}/log", {"body": "Fixed it.", "status": "done"})
+check("private workshops' work counts only for their people", prof(owner)["stats"]["repairs_done"] == pw_owner["stats"]["repairs_done"]
+      and prof(owner, owner)["stats"]["repairs_done"] == pw_owner["stats"]["repairs_done"] + 1, (prof(owner)["stats"], prof(owner, owner)["stats"]))
+th = call("GET", API + C)[1]
+helped_marks = [x["author"].get("helped") for x in th["comments"] + [r for t in th["comments"] for r in t.get("replies", [])] if x.get("author") and x["author"]["handle"] == outsider.handle]
+check("comments say how often their author helped", helped_marks and all(n and n >= 2 for n in helped_marks), helped_marks)
+
 # --- web: the entry's page, the discussion tab, no JavaScript ---------------------------------
 anon, ob = Browser(), Browser()
 ob.login(outsider)

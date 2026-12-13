@@ -99,3 +99,6 @@ export { default as Send } from '@lucide/svelte/icons/send';
 export { default as Pin } from '@lucide/svelte/icons/pin';
 export { default as Flag } from '@lucide/svelte/icons/flag';
 export { default as HelpWanted } from '@lucide/svelte/icons/life-buoy';
+export { default as Badge } from '@lucide/svelte/icons/award';
+export { default as Helped } from '@lucide/svelte/icons/heart-handshake';
+export { default as Likes } from '@lucide/svelte/icons/thumbs-up';

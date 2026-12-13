@@ -38,6 +38,8 @@ type commentAuthor struct {
 	Name   string `json:"name"`
 	// "author" (wrote the entry, or added the item), else their workshop role.
 	Badge string `json:"badge,omitempty"`
+	// How many of their answers helped others (where the viewer may look).
+	Helped int32 `json:"helped,omitempty"`
 }
 
 type commentResponse struct {
@@ -181,6 +183,16 @@ func (s *Server) thread(ctx context.Context, ac assetCtx, e store.AssetLogEntry,
 			helpOf[h.CommentID] = &commentHelp{RequestID: h.ID, State: st, CanClose: h.Open && ac.canEdit}
 		}
 	}
+	var authorIDs []int64
+	for _, r := range rows {
+		if r.AuthorID.Valid {
+			authorIDs = append(authorIDs, r.AuthorID.Int64)
+		}
+	}
+	helpedBy, err := s.helpedCounts(ctx, authorIDs, ac.user.UserID)
+	if err != nil {
+		return threadResponse{}, err
+	}
 	author := threadAuthor(ac, e, entryID)
 	moderator := ac.mayModerate()
 	me := ac.user.UserID
@@ -197,7 +209,7 @@ func (s *Server) thread(ctx context.Context, ac assetCtx, e store.AssetLogEntry,
 			if r.AuthorID.Int64 == author {
 				badge = "author"
 			}
-			cr.Author = &commentAuthor{Handle: r.AuthorHandle, Name: r.AuthorName, Badge: badge}
+			cr.Author = &commentAuthor{Handle: r.AuthorHandle, Name: r.AuthorName, Badge: badge, Helped: helpedBy[r.AuthorID.Int64]}
 		}
 		mine := me != 0 && r.AuthorID.Valid && r.AuthorID.Int64 == me
 		switch {

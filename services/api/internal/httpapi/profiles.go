@@ -273,6 +273,11 @@ type publicProfileResponse struct {
 	JoinedAt    time.Time          `json:"joined_at"`
 	IsMe        bool               `json:"is_me"`
 	Workshops   []workshopResponse `json:"workshops"`
+	// Reputation: counted where the viewer may look; badges from it; and
+	// on one's own profile, the next badge on each track.
+	Stats  profileStats `json:"stats"`
+	Badges []badge      `json:"badges"`
+	Next   []nextBadge  `json:"next,omitempty"`
 }
 
 // GET /v1/profiles/:handle: what anyone may see about a person. Never the
@@ -311,6 +316,15 @@ func (s *Server) getPublicProfile(c *gin.Context) {
 		resp := s.toWorkshopResponse(w, "")
 		resp.Permissions = nil
 		out.Workshops = append(out.Workshops, resp)
+	}
+	if out.Stats, err = s.profileStats(ctx, prof.UserID, viewer.UserID); err != nil {
+		internalError(c, err)
+		return
+	}
+	var next []nextBadge
+	out.Badges, next = badgesFor(out.Stats)
+	if out.IsMe {
+		out.Next = next
 	}
 	c.JSON(http.StatusOK, out)
 }

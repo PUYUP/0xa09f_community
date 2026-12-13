@@ -182,7 +182,22 @@ export type PublicProfile = {
 	joined_at: string;
 	is_me: boolean;
 	workshops: Workshop[];
+	/** reputation, counted where the viewer may look */
+	stats: ProfileStats;
+	badges: ProfileBadge[];
+	/** own profile: the next badge on each track */
+	next?: { track: string; name: string; have: number; need: number; what: string }[];
 };
+export type ProfileStats = {
+	repairs_done: number;
+	projects_working: number;
+	entries: number;
+	comments: number;
+	helped: number;
+	help_solved: number;
+	likes_received: number;
+};
+export type ProfileBadge = { key: string; track: 'fixer' | 'maker' | 'helper' | 'writer'; name: string; description: string; level: number };
 
 /** One photo of an asset; the caption is optional and also the alt text. */
 export type AssetPhoto = { id: number; url: string; thumb_url: string; width: number; height: number; caption: string };
@@ -361,7 +376,7 @@ export type AssetList = {
 };
 
 /** Who wrote a comment; badge: "author" (of the entry or item) or their workshop role. */
-export type CommentAuthor = { handle: string; name: string; badge?: string };
+export type CommentAuthor = { handle: string; name: string; badge?: string; /** answers of theirs that helped others */ helped?: number };
 
 /** A comment and (top-level only) its replies; see the Go API's commentResponse. */
 export type CommentPhoto = { id: number; url: string; thumb_url: string; width: number; height: number; caption: string };

@@ -5,6 +5,7 @@
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import WorkshopCard from '#lib/components/workshop-card.svelte';
+	import ProfileReputation from '#lib/components/profile-reputation.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -78,6 +79,8 @@
 			</div>
 		{/if}
 	</header>
+
+	<ProfileReputation profile={p} />
 
 	<section class="space-y-4" aria-labelledby="workshops-title">
 		<h2 id="workshops-title" class="text-lg font-semibold sm:text-xl">Workshops</h2>
