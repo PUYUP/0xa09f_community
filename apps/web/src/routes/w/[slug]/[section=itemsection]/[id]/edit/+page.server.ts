@@ -20,22 +20,22 @@ const photoId = (data: FormData) => {
 };
 
 export const actions: Actions = {
+	// The details, and the photo captions that changed (they belong to the same form).
 	save: async ({ request, locals, params, cookies }) => {
-		const body = assetBody(await request.formData());
+		const data = await request.formData();
+		const body = assetBody(data);
 		const r = await tryApi(() => api<Asset>(locals, `/v1/assets/${params.id}`, { method: 'PATCH', body }));
 		if (!r.ok) return fail(r.status, { error: r.message, values: body });
+		for (const [name, value] of data) {
+			const m = /^caption:(\d{1,18})$/.exec(name);
+			if (!m) continue;
+			const caption = String(value).trim();
+			if (caption === String(data.get(`caption_was:${m[1]}`) ?? '').trim()) continue;
+			const c = await tryApi(() => api(locals, `/v1/assets/${params.id}/photos/${m[1]}`, { method: 'PATCH', body: { caption } }));
+			if (!c.ok) return fail(c.status, { photoError: c.message, photoId: Number(m[1]) });
+		}
 		flash(cookies, 'Saved.');
 		redirect(303, `/w/${params.slug}/${params.section}/${params.id}`);
-	},
-
-	caption: async ({ request, locals, params }) => {
-		const data = await request.formData();
-		const id = photoId(data);
-		const r = await tryApi(() =>
-			api(locals, `/v1/assets/${params.id}/photos/${id}`, { method: 'PATCH', body: { caption: String(data.get('caption') ?? '') } })
-		);
-		if (!r.ok) return fail(r.status, { photoError: r.message, photoId: id });
-		return { captionSaved: id };
 	},
 
 	cover: async ({ request, locals, params, cookies }) => {

@@ -27,7 +27,9 @@
 		submitLabel,
 		cancelHref,
 		canAddParts = true,
-		kinds = ['device', 'project', 'tool', 'part']
+		kinds = ['device', 'project', 'tool', 'part'],
+		formId = 'asset-form',
+		actions = true
 	}: {
 		/** editing this asset; absent when adding */
 		asset?: Asset;
@@ -38,6 +40,10 @@
 		submitLabel: string;
 		cancelHref: string;
 		canAddParts?: boolean;
+		/** its id: other fields (photo captions) can belong to it with form= */
+		formId?: string;
+		/** its own Save and Cancel at the end (off when the page puts them elsewhere) */
+		actions?: boolean;
 		/** the kinds this page adds (one: no choice shown) */
 		kinds?: AssetKind[];
 	} = $props();
@@ -84,7 +90,7 @@
 		'border-input bg-background h-11 w-full rounded-md border px-3 text-base focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none';
 </script>
 
-<form method="POST" action="?/save" use:enhance={() => async ({ update }) => update({ reset: false })} class="space-y-6">
+<form id={formId} method="POST" action="?/save" use:enhance={() => async ({ update }) => update({ reset: false })} class="space-y-6">
 	<RequiredNote />
 	{#if error}
 		<Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
@@ -282,8 +288,10 @@
 		</div>
 	{/if}
 
-	<div class="flex flex-col gap-3 sm:flex-row">
-		<Button type="submit" class="h-11 w-full text-base sm:w-auto"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> {submitLabel}</Button>
-		<Button href={cancelHref} variant="ghost" class="h-11 w-full text-base sm:w-auto"><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
-	</div>
+	{#if actions}
+		<div class="flex flex-col gap-3 sm:flex-row">
+			<Button type="submit" class="h-11 w-full text-base sm:w-auto"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> {submitLabel}</Button>
+			<Button href={cancelHref} variant="ghost" class="h-11 w-full text-base sm:w-auto"><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
+		</div>
+	{/if}
 </form>

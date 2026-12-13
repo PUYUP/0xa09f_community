@@ -4,6 +4,8 @@
 	import AssetPhotos from '#lib/components/asset-photos.svelte';
 	import { itemHref } from '#lib/assets.js';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Icon from '#lib/icons.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -19,7 +21,7 @@
 		<h2 id="details-title" class="text-xl font-semibold sm:text-2xl">Edit {a.name}</h2>
 		<Card.Root>
 			<Card.Content>
-				<AssetForm asset={a} error={form?.error ?? ''} values={form?.values} submitLabel="Save" cancelHref={back} />
+				<AssetForm asset={a} error={form?.error ?? ''} values={form?.values} submitLabel="Save" cancelHref={back} actions={false} />
 			</Card.Content>
 		</Card.Root>
 	</section>
@@ -28,12 +30,17 @@
 		<div class="space-y-1">
 			<h2 id="photos-title" class="text-xl font-semibold sm:text-2xl">Photos</h2>
 			<p class="text-muted-foreground text-base">
-				The first photo is the cover. Drag a photo by its Move handle to change the order, or use Set as cover. Add a caption to say what a photo shows, for example the ports on the rear panel.
+				The first photo is the cover. Drag a photo by its Move handle to change the order, or use Set as cover. Captions say what a photo shows, for example the ports on the rear panel; Save below saves them with the details.
 			</p>
 		</div>
 		<Card.Root>
 			<Card.Content>
-				<AssetPhotos asset={a} slug={w.slug} {form} />
+				<AssetPhotos asset={a} slug={w.slug} {form}>
+					{#snippet actions()}
+						<Button href={back} variant="ghost" class="h-11 text-base"><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>
+						<Button type="submit" form="asset-form" class="h-11 text-base"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> Save</Button>
+					{/snippet}
+				</AssetPhotos>
 			</Card.Content>
 		</Card.Root>
 	</section>

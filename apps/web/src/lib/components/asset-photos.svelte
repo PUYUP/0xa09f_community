@@ -7,6 +7,7 @@
   JavaScript); uploading and reordering need it, like the logo.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Sortable from 'sortablejs';
@@ -18,7 +19,21 @@
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import type { Asset } from '#lib/server/api.js';
 
-	let { asset: a, slug, form }: { asset: Asset; slug: string; form: Record<string, unknown> | null } = $props();
+	let {
+		asset: a,
+		slug,
+		form,
+		formId = 'asset-form',
+		actions
+	}: {
+		asset: Asset;
+		slug: string;
+		form: Record<string, unknown> | null;
+		/** the details form: captions are saved with it (one Save for everything) */
+		formId?: string;
+		/** the page's Cancel and Save, at the end beside Add photos */
+		actions?: Snippet;
+	} = $props();
 
 	const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 	const MAX_BYTES = 15 * 1024 * 1024;
@@ -149,13 +164,6 @@
 <div class="space-y-4">
 	{#if error}<Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>{/if}
 
-	<div class="flex flex-wrap items-center gap-3">
-		<input bind:this={input} id="asset-photos" type="file" accept={TYPES.join(',')} multiple class="sr-only" onchange={addFiles} disabled={busy} />
-		<Button type="button" class="h-11 text-base" disabled={busy || photos.length >= MAX_PHOTOS} onclick={() => input?.click()}>
-			<Icon.AddPhotos data-icon="inline-start" class="size-5" aria-hidden="true" /> {busy ? 'Uploading…' : 'Add photos'}
-		</Button>
-		<span class="text-muted-foreground text-sm">PNG, JPEG or WebP, up to 15 MB each · {photos.length} of {MAX_PHOTOS}</span>
-	</div>
 	<noscript><p class="text-muted-foreground text-sm">Adding photos needs JavaScript. Captions and the rest work without it.</p></noscript>
 
 	{#if queue.length}
@@ -188,15 +196,12 @@
 						{/if}
 					</div>
 					{#if form?.photoError && form?.photoId === p.id}<Alert variant="destructive"><AlertDescription>{form.photoError}</AlertDescription></Alert>{/if}
-					<form method="POST" action="?/caption" use:enhance={() => async ({ update }) => update({ reset: false })} class="space-y-2">
-						<input type="hidden" name="photo_id" value={p.id} />
+					<!-- The caption is part of the details form (form=): Save at the bottom saves it too. -->
+					<div class="space-y-2">
+						<input type="hidden" form={formId} name={`caption_was:${p.id}`} value={p.caption} />
 						<label for={`caption-${p.id}`} class="text-sm font-medium">Caption <span class="text-muted-foreground font-normal">(optional)</span></label>
-						<Textarea id={`caption-${p.id}`} name="caption" rows={2} maxlength={500} value={p.caption} placeholder="Rear panel: 2× BNC in, GPIB, fused power inlet" class="text-base" />
-						<div class="flex flex-wrap items-center gap-2">
-							<Button type="submit" variant="outline" size="sm" class="h-9"><Icon.Save data-icon="inline-start" class="size-4" aria-hidden="true" /> Save caption</Button>
-							{#if form?.captionSaved === p.id}<span class="text-muted-foreground text-sm" role="status">Saved</span>{/if}
-						</div>
-					</form>
+						<Textarea id={`caption-${p.id}`} form={formId} name={`caption:${p.id}`} rows={2} maxlength={500} value={p.caption} placeholder="Rear panel: 2× BNC in, GPIB, fused power inlet" class="text-base" />
+					</div>
 					<div class="flex flex-wrap gap-2 border-t pt-3">
 						{#if i > 0}
 							<form method="POST" action="?/cover" use:enhance>
@@ -215,4 +220,16 @@
 			{/each}
 		</ul>
 	{/if}
+
+	<!-- [Add photos]                [Cancel] [Save], what photos are allowed under it. -->
+	<div class="space-y-1.5 border-t pt-4">
+		<div class="flex items-center justify-between gap-2">
+			<input bind:this={input} id="asset-photos" type="file" accept={TYPES.join(',')} multiple class="sr-only" onchange={addFiles} disabled={busy} />
+			<Button type="button" variant="outline" class="h-11 text-base" disabled={busy || photos.length >= MAX_PHOTOS} onclick={() => input?.click()}>
+				<Icon.AddPhotos data-icon="inline-start" class="size-5" aria-hidden="true" /> {busy ? 'Uploading…' : 'Add photos'}
+			</Button>
+			{#if actions}<div class="flex items-center gap-2">{@render actions()}</div>{/if}
+		</div>
+		<p class="text-muted-foreground text-xs">PNG, JPEG or WebP, up to 15 MB · {photos.length} of {MAX_PHOTOS}</p>
+	</div>
 </div>
