@@ -28,3 +28,4 @@ apps/web/.dev.vars
 .idea/
 .vscode/*
 !.vscode/extensions.json
+services/api/seed-photos
