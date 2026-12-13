@@ -1,4 +1,5 @@
 <script lang="ts">
+	import StatusChip from '#lib/components/status-chip.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import HelpWantedBox from '#lib/components/help-wanted.svelte';
 	import { grow } from '#lib/client/autogrow.js';
@@ -23,7 +24,7 @@
 	import AssetBom from '#lib/components/asset-bom.svelte';
 	import { Paged } from '#lib/paged.svelte.js';
 	import { loadMore, type ListName } from '#lib/load-more.js';
-	import { assetSubtitle, jobLabel, CONDITIONS, conditionOf, isFinished, itemHref, kindOf, SECTION_LABEL, sectionOf, statusLabel, statusesFor, statusTitle } from '#lib/assets.js';
+	import { assetSubtitle, jobLabel, CONDITIONS, conditionOf, itemHref, kindOf, SECTION_LABEL, sectionOf, statusesFor, statusTitle } from '#lib/assets.js';
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
 	import { inventoryListAddress } from '#lib/inventory-back.js';
 	import { compactCount } from '#lib/format.js';
@@ -78,7 +79,6 @@
 	const fmt = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 	// The status steps of this kind (devices: repair, projects: build).
 	const STEPS = $derived(statusesFor(a.kind));
-	const step = $derived(STEPS.findIndex((s) => s.value === a.status));
 	/** A phone number or an email address as a link (call / write); anything else stays text. */
 	function contactHref(c: string): string {
 		const t = c.trim();
@@ -130,9 +130,7 @@
 	// ?tab=bom: the old name of what is now in Parts.
 	const tabParam = $derived(((t) => (t === 'bom' ? 'parts' : t))(page.url.searchParams.get('tab')));
 	const tab = $derived(tabs.find((t) => t.value === tabParam)?.value ?? tabs[0].value);
-	// Repair progress: Received is the first fifth, Done the whole bar; and
-	// since when the device has its status (the logbook's last change to it).
-	const progress = $derived(step >= 0 ? Math.round(((step + 1) / STEPS.length) * 100) : 0);
+	// Since when the item has its status (the logbook's last change to it), for the status chip.
 	const statusSince = $derived(a.log?.find((e) => e.status === a.status)?.created_at);
 	// Header grid columns (see the header): the cover only on phones; the
 	// actions (editors) beside the name from sm up, in a row of their own on
@@ -160,8 +158,6 @@
 	const UNITS_SHOWN = 3; // the rest behind "Show more units"
 	// Its model across a09f (devices and tools with a brand and model).
 	const modelHref = $derived(a.model_page ? `/models/${a.model_page.brand_key}/${a.model_page.model_key}` : '');
-	// The side column beside a tab: the repair or build status (the cover is in the header).
-	const hasAside = $derived(STEPS.length > 0 && step >= 0);
 </script>
 
 <!-- Devices and tools of public workshops are indexed; parts never are (members only). -->
@@ -296,7 +292,7 @@
 		{/if}
 		<div class="row-start-3 flex flex-wrap gap-2 {textSpan}">
 				<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
-				{#if STEPS.length && a.status}<Badge variant={isFinished(a.status) ? 'default' : 'secondary'}>{statusLabel(a.status)}</Badge>{/if}
+				{#if STEPS.length && a.status}<StatusChip steps={STEPS} status={a.status} since={statusSince} title={statusTitle(a.kind)} />{/if}
 				{#if a.kind === 'tool' && a.unit_count}<Badge variant="secondary">{a.unit_count} {a.unit_count === 1 ? 'unit' : 'units'}</Badge>{/if}
 				{#if a.kind === 'part' && a.quantity !== undefined}<Badge variant={a.quantity <= 0 ? 'destructive' : 'secondary'}>{a.quantity === 0 ? 'Out of stock' : a.quantity < 0 ? `${a.quantity} in stock: recount` : `${a.quantity} in stock`}</Badge>{/if}
 			</div>
@@ -357,18 +353,6 @@
 	{/if}
 	</div>
 
-	<!-- Phones: the repair progress in one line (the full steps are on the right on wider screens). -->
-	{#if STEPS.length && step >= 0}
-		<div class="space-y-1.5 rounded-lg border p-3 lg:hidden">
-			<div class="flex items-baseline justify-between gap-3 text-sm">
-				<span class="font-semibold">{statusLabel(a.status)}{#if statusSince}{' '}<span class="text-muted-foreground font-normal">· since {fmt(statusSince)}</span>{/if}</span>
-				<span class="text-muted-foreground">Step {step + 1} of {STEPS.length}</span>
-			</div>
-			<div class="bg-muted h-2 overflow-hidden rounded-full" role="progressbar" aria-label={a.kind === 'project' ? 'Build progress' : 'Repair progress'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-				<div class="h-full rounded-full {step === STEPS.length - 1 ? 'bg-green-600' : 'bg-primary'}" style:width={`${progress}%`}></div>
-			</div>
-		</div>
-	{/if}
 
 	<!-- Others with the same brand and model: their repairs, problems and fixes. -->
 	{#if a.model_page && a.model_page.others > 0}
@@ -422,7 +406,7 @@
 	     min-w-0: long one-line texts (truncated) must not widen the page. -->
 	{#if tab === 'logbook' || tab === 'photos' || tab === 'stock' || tab === 'used'}
 		<!-- The Photos tab is the photos alone, full width; the others have the item at a glance beside them. -->
-		<div class="grid gap-6 {tab !== 'photos' && hasAside ? 'lg:grid-cols-[2fr_1fr]' : ''}">
+		<div class="grid gap-6">
 			<div class="min-w-0 space-y-6">
 				{#if tab === 'logbook'}
 					{#if a.can_edit || a.log?.length}
@@ -575,56 +559,6 @@
 				{/if}
 			</div>
 
-			{#if tab !== 'photos' && hasAside}
-			<aside class="min-w-0 space-y-6">
-				<!-- Repair status as a progress: a bar, then the steps on a line that
-				     fills up to where the device is now, with since when. -->
-				{#if STEPS.length && step >= 0}
-					{@const last = STEPS.length - 1}
-					{@const done = step === last}
-					<section class="hidden space-y-4 rounded-lg border p-4 lg:block" aria-labelledby="status-title">
-						<div class="flex items-baseline justify-between gap-3">
-							<h3 id="status-title" class="text-lg font-semibold">{statusTitle(a.kind)}</h3>
-							<span class="text-muted-foreground text-sm">Step {step + 1} of {STEPS.length}</span>
-						</div>
-						<div class="bg-muted h-2.5 overflow-hidden rounded-full" role="progressbar" aria-label={a.kind === 'project' ? 'Build progress' : 'Repair progress'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-							<div class="h-full rounded-full transition-[width] duration-500 {done ? 'bg-green-600' : 'bg-primary'}" style:width={`${progress}%`}></div>
-						</div>
-						<ol>
-							{#each STEPS as st, i (st.value)}
-								{@const past = i < step || done}
-								<li class="relative flex gap-3 pb-4 last:pb-0" aria-current={i === step ? 'step' : undefined}>
-									{#if i < last}
-										<span class="absolute top-7 bottom-1 left-[13px] w-0.5 rounded-full {i < step ? (done ? 'bg-green-600' : 'bg-primary') : 'bg-border'}" aria-hidden="true"></span>
-									{/if}
-									<span
-										class="relative grid size-7 shrink-0 place-items-center rounded-full border-2 {past
-											? done
-												? 'border-green-600 bg-green-600 text-white'
-												: 'border-primary bg-primary text-primary-foreground'
-											: i === step
-												? 'border-primary bg-background ring-primary/20 ring-4'
-												: 'border-border bg-background'}"
-										aria-hidden="true"
-									>
-										{#if past}<Icon.Selected class="size-4" />{:else if i === step}<span class="bg-primary size-2.5 animate-pulse rounded-full"></span>{/if}
-									</span>
-									<span class="min-w-0 pt-0.5">
-										<span class="block text-base leading-tight {i === step ? 'font-semibold' : past ? '' : 'text-muted-foreground'}">{st.label}</span>
-										{#if i === step}
-											<span class="block text-sm {done ? 'text-green-700 dark:text-green-400' : 'text-primary'}">
-												{done ? 'Finished' : 'Now'}{#if statusSince}{' '}· since {fmt(statusSince)}{/if}
-											</span>
-										{/if}
-									</span>
-								</li>
-							{/each}
-						</ol>
-					</section>
-				{/if}
-
-			</aside>
-			{/if}
 		</div>
 	{:else if tab === 'parts'}
 		<!-- Parts (members only: parts are): what the job needs, with what to buy on
