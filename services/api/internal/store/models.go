@@ -202,6 +202,7 @@ type HelpRequest struct {
 	ClosedBy        pgtype.Int8        `json:"closed_by"`
 	Outcome         pgtype.Text        `json:"outcome"`
 	HelpedCommentID pgtype.Int8        `json:"helped_comment_id"`
+	CommentID       pgtype.Int8        `json:"comment_id"`
 }
 
 type Notification struct {

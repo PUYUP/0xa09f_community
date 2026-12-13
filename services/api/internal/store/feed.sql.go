@@ -57,7 +57,7 @@ SELECT act.id AS activity_id, act.type, act.created_at, act.asset_id, act.first,
        coalesce(act.entry_id, 0)::bigint AS entry_id, coalesce(act.comment_id, 0)::bigint AS comment_id,
        coalesce(act.actor_id, 0)::bigint AS actor_id,
        coalesce(CASE act.type WHEN 'entry' THEN e.body WHEN 'comment' THEN c.body WHEN 'help' THEN hr.note WHEN 'solved' THEN hr.note END, '')::text AS body,
-       coalesce(hr.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(hc.entry_id, 0)::bigint AS helped_entry_id,
+       coalesce(hr.comment_id, 0)::bigint AS help_comment_id, coalesce(hr.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(hc.entry_id, 0)::bigint AS helped_entry_id,
        coalesce(CASE WHEN hc.deleted_at IS NULL AND hc.hidden_at IS NULL THEN hc.body END, '')::text AS helped_body,
        coalesce(hp.handle, '')::text AS helper_handle, coalesce(hp.display_name, '')::text AS helper_name,
        coalesce(CASE WHEN act.type = 'entry' THEN e.status END, '')::text AS status,
@@ -79,7 +79,8 @@ WHERE (CASE WHEN $1::bigint = 0
             THEN w.visibility = 'public' OR ($2::bigint <> 0 AND w.visibility = 'members')
                  OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2)
             ELSE act.workshop_id = $1 END)
-  AND (act.type <> 'comment' OR (c.deleted_at IS NULL AND c.hidden_at IS NULL))
+  AND (act.type <> 'comment' OR (c.deleted_at IS NULL AND c.hidden_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM help_requests hx WHERE hx.comment_id = c.id)))
   AND ($3::text = '' OR act.type = $3 OR ($3 = 'entry' AND act.type = 'item') OR ($3 = 'comment' AND act.type IN ('help', 'solved')))
   AND ($4::bigint = 0 OR (act.created_at, act.id) < (SELECT b.created_at, b.id FROM activities b WHERE b.id = $4))
 ORDER BY act.created_at DESC, act.id DESC
@@ -104,6 +105,7 @@ type ListFeedRow struct {
 	CommentID       int64     `json:"comment_id"`
 	ActorID         int64     `json:"actor_id"`
 	Body            string    `json:"body"`
+	HelpCommentID   int64     `json:"help_comment_id"`
 	HelpedCommentID int64     `json:"helped_comment_id"`
 	HelpedEntryID   int64     `json:"helped_entry_id"`
 	HelpedBody      string    `json:"helped_body"`
@@ -154,6 +156,7 @@ func (q *Queries) ListFeed(ctx context.Context, arg ListFeedParams) ([]ListFeedR
 			&i.CommentID,
 			&i.ActorID,
 			&i.Body,
+			&i.HelpCommentID,
 			&i.HelpedCommentID,
 			&i.HelpedEntryID,
 			&i.HelpedBody,

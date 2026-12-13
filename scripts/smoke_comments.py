@@ -187,62 +187,75 @@ check("...never private ones", not any(i["workshop"]["slug"] == pw["slug"] for i
 st, r = call("GET", API + f"/v1/workshops/{pw['slug']}/feed")
 check("a private workshop's feed is for its people", st == 404, st)
 
-# --- help wanted: the Needs help list -------------------------------------------------------
-st, r = outsider.api("PUT", f"{D}/help", {"note": "Let me ask"})
+# --- help wanted: threads in the discussion, the Needs help list -------------------------------
+asker = Member("chelp")
+st, inv2 = owner.api("POST", f"/v1/workshops/{slug}/invitations", {"email": asker.email, "role": "member"})
+asker.api("POST", f"/v1/invitations/{inv2['id']}/accept")
+H = f"{D}/help"
+st, r = outsider.api("POST", H, {"note": "Let me ask"})
 check("only the item's people ask for help", st == 403, st)
-st, r = owner.api("PUT", f"{D}/help", {"note": "  "})
+st, r = asker.api("POST", H, {"note": "  "})
 check("asking for help says what is stuck", st == 400, st)
-st, r = owner.api("PUT", f"/v1/assets/{tool['id']}/help", {"note": "x"})
+st, r = owner.api("POST", f"/v1/assets/{tool['id']}/help", {"note": "x"})
 check("tools do not ask for help", st == 400, st)
-st, r = owner.api("PUT", f"{D}/help", {"note": "Hum is back after recapping. B+ ripple 2 V p-p."})
-st2, item = call("GET", API + D)
+
+before_member = len([n for n in member.api("GET", "/v1/notifications?filter=all")[1]["notifications"] if n["kind"] == "help.asked"])
+st, ha = asker.api("POST", H, {"note": "Hum is back after recapping. B+ ripple 2 V p-p."})
+check("a repair asks for help with one problem", st == 201 and ha.get("id"), (st, ha))
 helps = lambda m: [n for n in m.api("GET", "/v1/notifications?filter=all")[1]["notifications"] if n["kind"] == "help.asked"]
-check("the workshop's people hear that it asks for help", len(helps(member)) == 1 and "Hum is back" in helps(member)[0]["text"], helps(member))
-check("...and so do people who commented on it", len(helps(outsider)) == 1 and helps(outsider)[0]["url"] == f"/w/{slug}/repairs/{dev['id']}", helps(outsider))
-check("...never who asked", helps(owner) == [], helps(owner))
-owner.api("PUT", f"{D}/help", {"note": "Hum is back after recapping. B+ ripple 2 V p-p. Scope shots in the discussion."})
-check("changing what is asked tells nobody again", len(helps(member)) == 1, len(helps(member)))
-check("a repair asks for help, with what is stuck", st == 204 and item.get("help", {}).get("note", "").startswith("Hum is back") and item["help"].get("by"), (st, item.get("help")))
-st, lst = call("GET", API + "/v1/help")
-mine0 = [i for i in lst["items"] if i["id"] == dev["id"]]
-check("...answers count only what came after asking", mine0 and mine0[0]["answers"] == 0, mine0)
-outsider.api("POST", C, {"body": "Check the 47 µF after the rectifier, and its ground return."})
+check("the workshop's people hear that it asks for help", len(helps(member)) == before_member + 1 and "Hum is back" in helps(member)[0]["text"], helps(member))
+check("...and so do people who commented on it", helps(outsider) and helps(outsider)[0]["url"] == f"/w/{slug}/repairs/{dev['id']}", helps(outsider))
+check("...never who asked", helps(asker) == [], helps(asker))
+item = call("GET", API + D)[1]
+open_ = item.get("help_open", [])
+check("...it is a thread in the discussion, first while open", len(open_) == 1 and open_[0]["comment_id"]
+      and call("GET", API + C)[1]["comments"][0]["id"] == open_[0]["comment_id"]
+      and call("GET", API + C)[1]["comments"][0]["help"]["state"] == "open", open_)
+a_comment = open_[0]["comment_id"]
+st, r = asker.api("PATCH", f"/v1/help/{ha['id']}", {"note": "Hum is back after recapping. B+ ripple 2 V p-p. Scope shots below."})
+first = call("GET", API + C)[1]["comments"][0]
+check("changing what is asked changes its thread too, and tells nobody again", st == 204 and first["body"].endswith("Scope shots below.") and len(helps(member)) == before_member + 1, (st, first["body"]))
+st, ans = outsider.api("POST", C, {"parent_id": a_comment, "body": "Check the 47 µF after the rectifier, and its ground return."})
 st, lst = call("GET", API + "/v1/help")
 mine = [i for i in lst["items"] if i["id"] == dev["id"]]
-check("...and is on the Needs help list for everyone", st == 200 and mine and mine[0]["workshop"]["slug"] == slug and lst["total"] >= 1, mine)
-check("...with its answers counted (its discussion)", mine and mine[0]["answers"] >= 1, mine)
+check("...on the Needs help list for everyone, answers are its replies", mine and mine[0]["workshop"]["slug"] == slug and mine[0]["answers"] == 1 and mine[0]["help"]["comment_id"] == a_comment, mine)
 st, r = call("GET", API + "/v1/help?kind=project")
 check("...filtered by kind", not any(i["id"] == dev["id"] for i in r["items"]), st)
-st, feed3 = call("GET", API + f"/v1/workshops/{slug}/feed")
-check("...and in the Feed", any(i["type"] == "help" and i["asset"]["id"] == dev["id"] for i in feed3["items"]), [i["type"] for i in feed3["items"]])
-st, ws = owner.api("GET", f"/v1/workshops/{slug}/assets?kind=device")
-check("...and marked in the workshop's list", any(a["id"] == dev["id"] and a.get("help") for a in ws["assets"]), st)
-st, r = owner.api("POST", f"/v1/workshops/{pw['slug']}/assets", {"kind": "device", "name": "Private stuck radio"})
-owner.api("PUT", f"/v1/assets/{r['id']}/help", {"note": "secret"})
-check("private workshops stay off the list for others", not any(i["id"] == r["id"] for i in call("GET", API + "/v1/help")[1]["items"]), st)
-check("...but their people see them", any(i["id"] == r["id"] for i in owner.api("GET", "/v1/help")[1]["items"]), st)
-st, r = owner.api("DELETE", f"{D}/help?outcome=withdrawn")
-item = call("GET", API + D)[1]
-check("no longer needed: off the list, kept in the item's help history", st == 204 and not item.get("help")
-      and not any(i["id"] == dev["id"] for i in call("GET", API + "/v1/help")[1]["items"])
-      and [h["outcome"] for h in item.get("help_history", [])] == ["withdrawn"], (st, item.get("help_history")))
-check("...and its \"asked for help\" stays in the Feed as history", any(i["type"] == "help" and i["asset"]["id"] == dev["id"] for i in call("GET", API + f"/v1/workshops/{slug}/feed")[1]["items"]), st)
+feed3 = call("GET", API + f"/v1/workshops/{slug}/feed")[1]["items"]
+check("...in the Feed as asking for help (not again as a comment)", any(i["type"] == "help" and i["help"].get("comment_id") == a_comment for i in feed3)
+      and not any(i["type"] == "comment" and i["comment"]["id"] == a_comment for i in feed3), [i["type"] for i in feed3])
 
-owner.api("PUT", f"{D}/help", {"note": "Still humming."})
-st, r = owner.api("POST", f"/v1/comments/{d1['id']}/helped")
+st, hb = asker.api("POST", H, {"note": "Dial lamp flickers."})
+st, hc = asker.api("POST", H, {"note": "Tuning eye stays dark."})
+st, r = asker.api("POST", H, {"note": "A fourth one"})
+check("up to 3 open at once (separate problems, separate threads)", hb.get("id") and hc.get("id") and st == 409, st)
+st, ws = owner.api("GET", f"/v1/workshops/{slug}/assets?kind=device")
+check("...the workshop's list says how many", any(a["id"] == dev["id"] and a.get("help_count") == 3 for a in ws["assets"]), st)
+
+st, pdev2 = owner.api("POST", f"/v1/workshops/{pw['slug']}/assets", {"kind": "device", "name": "Private stuck radio"})
+owner.api("POST", f"/v1/assets/{pdev2['id']}/help", {"note": "secret"})
+check("private workshops stay off the list for others", not any(i["id"] == pdev2["id"] for i in call("GET", API + "/v1/help")[1]["items"]), st)
+check("...but their people see them", any(i["id"] == pdev2["id"] for i in owner.api("GET", "/v1/help")[1]["items"]), st)
+
+st, r = asker.api("DELETE", f"/v1/help/{hb['id']}?outcome=withdrawn")
+states = {x["id"]: x.get("help", {}).get("state") for x in call("GET", API + C)[1]["comments"]}
+check("no longer needed: off the list, its thread stays marked", st == 204 and len(call("GET", API + D)[1].get("help_open", [])) == 2 and "withdrawn" in states.values(), states)
+
+st, r = owner.api("POST", f"/v1/comments/{ans['id']}/helped")
 item = call("GET", API + D)[1]
-hist = item.get("help_history", [])
-check("marking the comment that helped solves the help request", st == 200 and r.get("help_solved") is True and not item.get("help"), (st, r))
-check("...kept in the history with that comment and who wrote it", len(hist) == 2 and hist[0]["outcome"] == "solved" and hist[0]["note"] == "Still humming."
-      and hist[0].get("helped", {}).get("comment_id") == d1["id"] and hist[0]["helped"]["by"] and "#comment-" in hist[0]["helped"]["url"], hist)
+thread_a = next(x for x in call("GET", API + C)[1]["comments"] if x["id"] == a_comment)
+check("marking the reply that helped solves that request (only that one)", st == 200 and r.get("help_solved") is True
+      and [h["id"] for h in item.get("help_open", [])] == [hc["id"]] and thread_a["help"]["state"] == "solved", (st, r, item.get("help_open")))
 st, sl = call("GET", API + "/v1/help?show=solved")
-mine = [i for i in sl["items"] if i["id"] == dev["id"]]
-check("...and on the Solved list, with the answer", st == 200 and mine and mine[0].get("solved_at") and mine[0]["helped"]["comment_id"] == d1["id"] and sl["solved_total"] >= 1, mine)
+mine = [i for i in sl["items"] if i["request_id"] == ha["id"]]
+check("...on the Solved list, with the answer and who wrote it", mine and mine[0].get("solved_at") and mine[0]["helped"]["comment_id"] == ans["id"] and mine[0]["helped"]["by"], mine)
 fs = [i for i in call("GET", API + f"/v1/workshops/{slug}/feed")[1]["items"] if i["type"] == "solved" and i["asset"]["id"] == dev["id"]]
-check("...and in the Feed: solved, with help from whom", fs and fs[0]["helped"]["comment_id"] == d1["id"] and fs[0]["help"]["note"] == "Still humming.", fs)
-owner.api("DELETE", f"/v1/comments/{d1['id']}/helped")
+check("...and in the Feed: solved, with help from whom", fs and fs[0]["helped"]["comment_id"] == ans["id"], fs)
 st, r = owner.api("POST", f"/v1/comments/{d1['id']}/helped")
-check("...and without one it is just marked", st == 204, st)
+check("a comment outside help threads is just marked", st == 204, st)
+c_comment = next(h["comment_id"] for h in call("GET", API + D)[1]["help_open"] if h["id"] == hc["id"])
+st, r = asker.api("DELETE", f"/v1/comments/{c_comment}")
+check("deleting a help thread's first comment takes the request back", st == 204 and not call("GET", API + D)[1].get("help_open"), st)
 
 # --- web: the entry's page, the discussion tab, no JavaScript ---------------------------------
 anon, ob = Browser(), Browser()

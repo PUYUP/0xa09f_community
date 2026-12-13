@@ -207,7 +207,7 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 			it.Comment = &feedComment{ID: r.CommentID, EntryID: r.EntryID, IsReply: r.ParentID != 0, Body: r.Body, Photos: photos[r.CommentID], Count: 1}
 		case "help", "solved":
 			it.Key = r.Type + "-" + strconv.FormatInt(r.ActivityID, 10)
-			it.Help = &helpWanted{Note: r.Body}
+			it.Help = &helpWanted{Note: r.Body, CommentID: r.HelpCommentID}
 			if r.Type == "solved" {
 				it.Helped = helpAnswerOf(r.WorkshopSlug, r.AssetKind, r.AssetID, r.HelpedCommentID, r.HelpedEntryID, r.HelpedBody, r.HelperHandle, r.HelperName)
 			}

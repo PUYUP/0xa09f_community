@@ -1760,7 +1760,7 @@ SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, 
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id
           AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention,
-       coalesce((SELECT h.note FROM help_requests h WHERE h.asset_id = a.id AND h.closed_at IS NULL), '')::text AS open_help_note,
+       (SELECT count(*) FROM help_requests h WHERE h.asset_id = a.id AND h.closed_at IS NULL)::int AS open_help,
        count(*) OVER ()::int AS total_rows
 FROM assets a
 WHERE a.workshop_id = $1
@@ -1816,7 +1816,7 @@ type ListWorkshopAssetsRow struct {
 	PhotoCount            int32       `json:"photo_count"`
 	UnitCount             int32       `json:"unit_count"`
 	UnitsNeedingAttention int32       `json:"units_needing_attention"`
-	OpenHelpNote          string      `json:"open_help_note"`
+	OpenHelp              int32       `json:"open_help"`
 	TotalRows             int32       `json:"total_rows"`
 }
 
@@ -1867,7 +1867,7 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 			&i.PhotoCount,
 			&i.UnitCount,
 			&i.UnitsNeedingAttention,
-			&i.OpenHelpNote,
+			&i.OpenHelp,
 			&i.TotalRows,
 		); err != nil {
 			return nil, err

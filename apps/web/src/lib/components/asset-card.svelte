@@ -35,7 +35,7 @@
 			<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
 			{#if (a.kind === 'device' || a.kind === 'project') && a.status}
 				<Badge variant={isFinished(a.status) ? 'default' : 'secondary'}>{statusLabel(a.status)}</Badge>
-				{#if a.help}<Badge variant="outline" class="border-amber-500/60 text-amber-900 dark:text-amber-200"><Icon.HelpWanted class="size-3.5" aria-hidden="true" />Help wanted</Badge>{/if}
+				{#if a.help_count}<Badge variant="outline" class="border-amber-500/60 text-amber-900 dark:text-amber-200"><Icon.HelpWanted class="size-3.5" aria-hidden="true" />Help wanted{a.help_count > 1 ? ` (${a.help_count})` : ''}</Badge>{/if}
 			{:else if a.kind === 'tool' && a.unit_count}
 				<Badge variant="secondary">{a.unit_count} {a.unit_count === 1 ? 'unit' : 'units'}</Badge>
 				{#if a.units_needing_attention}

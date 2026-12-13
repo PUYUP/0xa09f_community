@@ -314,10 +314,10 @@ type assetResponse struct {
 	CanDelete bool         `json:"can_delete"`
 	// Repairs and projects: comments in its discussion (visible ones).
 	Discussion *int32 `json:"discussion,omitempty"`
-	// Repairs and projects asking for help: what they are stuck on; and
-	// (detail only) the help asked before, and how it ended.
-	Help        *helpWanted       `json:"help,omitempty"`
-	HelpHistory []helpHistoryItem `json:"help_history,omitempty"`
+	// Repairs and projects asking for help: how many problems (lists), and
+	// what each is stuck on (detail; each a thread in the discussion).
+	HelpCount int32        `json:"help_count,omitempty"`
+	HelpOpen  []helpWanted `json:"help_open,omitempty"`
 }
 
 type assetWorkshop struct {
@@ -522,8 +522,8 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		})
 		resp.PhotoCount = r.PhotoCount
-		if r.OpenHelpNote != "" && hasStatus(r.Kind) {
-			resp.Help = &helpWanted{Note: r.OpenHelpNote}
+		if hasStatus(r.Kind) {
+			resp.HelpCount = r.OpenHelp
 		}
 		if r.Kind == "tool" {
 			n, bad := r.UnitCount, r.UnitsNeedingAttention

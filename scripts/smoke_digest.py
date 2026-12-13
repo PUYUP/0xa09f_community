@@ -15,7 +15,7 @@ from testkit import Member, check, count_mails, wait_for_mail  # noqa: E402
 a = Member("dga")
 st, w = a.api("POST", "/v1/workshops", {"name": "Digest Bench", "description": "", "visibility": "public"})
 st, dev = a.api("POST", f"/v1/workshops/{w['slug']}/assets", {"kind": "device", "name": "Grundig Satellit 2000", "first_entry": "FM dead, AM fine."})
-a.api("PUT", f"/v1/assets/{dev['id']}/help", {"note": "FM IF stage silent, 10.7 MHz filter?"})
+a.api("POST", f"/v1/assets/{dev['id']}/help", {"note": "FM IF stage silent, 10.7 MHz filter?"})
 
 st, s = a.api("GET", "/v1/notification-settings")
 row = [x for x in s["settings"] if x["kind"] == "digest.weekly"]

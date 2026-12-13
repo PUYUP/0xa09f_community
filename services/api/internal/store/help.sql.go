@@ -13,17 +13,23 @@ import (
 )
 
 const addHelpRequest = `-- name: AddHelpRequest :one
-INSERT INTO help_requests (asset_id, note, asked_by) VALUES ($1, $2, $3) RETURNING id, asset_id, note, asked_by, asked_at, closed_at, closed_by, outcome, helped_comment_id
+INSERT INTO help_requests (asset_id, note, asked_by, comment_id) VALUES ($1, $2, $3, $4) RETURNING id, asset_id, note, asked_by, asked_at, closed_at, closed_by, outcome, helped_comment_id, comment_id
 `
 
 type AddHelpRequestParams struct {
-	AssetID int64       `json:"asset_id"`
-	Note    string      `json:"note"`
-	AskedBy pgtype.Int8 `json:"asked_by"`
+	AssetID   int64       `json:"asset_id"`
+	Note      string      `json:"note"`
+	AskedBy   pgtype.Int8 `json:"asked_by"`
+	CommentID pgtype.Int8 `json:"comment_id"`
 }
 
 func (q *Queries) AddHelpRequest(ctx context.Context, arg AddHelpRequestParams) (HelpRequest, error) {
-	row := q.db.QueryRow(ctx, addHelpRequest, arg.AssetID, arg.Note, arg.AskedBy)
+	row := q.db.QueryRow(ctx, addHelpRequest,
+		arg.AssetID,
+		arg.Note,
+		arg.AskedBy,
+		arg.CommentID,
+	)
 	var i HelpRequest
 	err := row.Scan(
 		&i.ID,
@@ -35,6 +41,7 @@ func (q *Queries) AddHelpRequest(ctx context.Context, arg AddHelpRequestParams) 
 		&i.ClosedBy,
 		&i.Outcome,
 		&i.HelpedCommentID,
+		&i.CommentID,
 	)
 	return i, err
 }
@@ -42,23 +49,23 @@ func (q *Queries) AddHelpRequest(ctx context.Context, arg AddHelpRequestParams) 
 const closeHelpRequest = `-- name: CloseHelpRequest :execrows
 UPDATE help_requests SET closed_at = now(), closed_by = $1, outcome = $2,
        helped_comment_id = nullif($3::bigint, 0)
-WHERE asset_id = $4 AND closed_at IS NULL
+WHERE id = $4 AND closed_at IS NULL
 `
 
 type CloseHelpRequestParams struct {
 	ClosedBy        pgtype.Int8 `json:"closed_by"`
 	Outcome         pgtype.Text `json:"outcome"`
 	HelpedCommentID int64       `json:"helped_comment_id"`
-	AssetID         int64       `json:"asset_id"`
+	ID              int64       `json:"id"`
 }
 
-// Solved (maybe by a comment that helped) or withdrawn.
+// Solved (maybe by a reply that helped) or withdrawn.
 func (q *Queries) CloseHelpRequest(ctx context.Context, arg CloseHelpRequestParams) (int64, error) {
 	result, err := q.db.Exec(ctx, closeHelpRequest,
 		arg.ClosedBy,
 		arg.Outcome,
 		arg.HelpedCommentID,
-		arg.AssetID,
+		arg.ID,
 	)
 	if err != nil {
 		return 0, err
@@ -86,31 +93,24 @@ func (q *Queries) CountHelpRequests(ctx context.Context, arg CountHelpRequestsPa
 	return column_1, err
 }
 
-const getOpenHelpRequest = `-- name: GetOpenHelpRequest :one
-
-SELECT h.id, h.asset_id, h.note, h.asked_by, h.asked_at, h.closed_at, h.closed_by, h.outcome, h.helped_comment_id, coalesce(p.handle, '')::text AS asked_by_handle, coalesce(p.display_name, '')::text AS asked_by_name
-FROM help_requests h LEFT JOIN profiles p ON p.user_id = h.asked_by
-WHERE h.asset_id = $1 AND h.closed_at IS NULL
+const countOpenHelp = `-- name: CountOpenHelp :one
+SELECT count(*)::int FROM help_requests WHERE asset_id = $1 AND closed_at IS NULL
 `
 
-type GetOpenHelpRequestRow struct {
-	ID              int64              `json:"id"`
-	AssetID         int64              `json:"asset_id"`
-	Note            string             `json:"note"`
-	AskedBy         pgtype.Int8        `json:"asked_by"`
-	AskedAt         time.Time          `json:"asked_at"`
-	ClosedAt        pgtype.Timestamptz `json:"closed_at"`
-	ClosedBy        pgtype.Int8        `json:"closed_by"`
-	Outcome         pgtype.Text        `json:"outcome"`
-	HelpedCommentID pgtype.Int8        `json:"helped_comment_id"`
-	AskedByHandle   string             `json:"asked_by_handle"`
-	AskedByName     string             `json:"asked_by_name"`
+func (q *Queries) CountOpenHelp(ctx context.Context, assetID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countOpenHelp, assetID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
-// ---- help requests (help wanted, and their history) --------------------------------
-func (q *Queries) GetOpenHelpRequest(ctx context.Context, assetID int64) (GetOpenHelpRequestRow, error) {
-	row := q.db.QueryRow(ctx, getOpenHelpRequest, assetID)
-	var i GetOpenHelpRequestRow
+const getHelpRequest = `-- name: GetHelpRequest :one
+SELECT id, asset_id, note, asked_by, asked_at, closed_at, closed_by, outcome, helped_comment_id, comment_id FROM help_requests WHERE id = $1
+`
+
+func (q *Queries) GetHelpRequest(ctx context.Context, id int64) (HelpRequest, error) {
+	row := q.db.QueryRow(ctx, getHelpRequest, id)
+	var i HelpRequest
 	err := row.Scan(
 		&i.ID,
 		&i.AssetID,
@@ -121,8 +121,29 @@ func (q *Queries) GetOpenHelpRequest(ctx context.Context, assetID int64) (GetOpe
 		&i.ClosedBy,
 		&i.Outcome,
 		&i.HelpedCommentID,
-		&i.AskedByHandle,
-		&i.AskedByName,
+		&i.CommentID,
+	)
+	return i, err
+}
+
+const getOpenHelpByComment = `-- name: GetOpenHelpByComment :one
+SELECT id, asset_id, note, asked_by, asked_at, closed_at, closed_by, outcome, helped_comment_id, comment_id FROM help_requests WHERE comment_id = $1 AND closed_at IS NULL
+`
+
+func (q *Queries) GetOpenHelpByComment(ctx context.Context, commentID pgtype.Int8) (HelpRequest, error) {
+	row := q.db.QueryRow(ctx, getOpenHelpByComment, commentID)
+	var i HelpRequest
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.Note,
+		&i.AskedBy,
+		&i.AskedAt,
+		&i.ClosedAt,
+		&i.ClosedBy,
+		&i.Outcome,
+		&i.HelpedCommentID,
+		&i.CommentID,
 	)
 	return i, err
 }
@@ -162,59 +183,33 @@ func (q *Queries) HelpAudience(ctx context.Context, arg HelpAudienceParams) ([]i
 	return items, nil
 }
 
-const listHelpHistory = `-- name: ListHelpHistory :many
-SELECT h.id, h.note, h.asked_at, h.closed_at::timestamptz AS closed_at, h.outcome::text AS outcome,
-       coalesce(h.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(c.entry_id, 0)::bigint AS helped_entry_id,
-       coalesce(CASE WHEN c.deleted_at IS NULL AND c.hidden_at IS NULL THEN c.body END, '')::text AS helped_body,
-       coalesce(hp.handle, '')::text AS helper_handle, coalesce(hp.display_name, '')::text AS helper_name,
-       coalesce(ap.handle, '')::text AS asked_by_handle, coalesce(ap.display_name, '')::text AS asked_by_name
-FROM help_requests h
-LEFT JOIN comments c ON c.id = h.helped_comment_id
-LEFT JOIN profiles hp ON hp.user_id = c.author_id
-LEFT JOIN profiles ap ON ap.user_id = h.asked_by
-WHERE h.asset_id = $1 AND h.closed_at IS NOT NULL
-ORDER BY h.closed_at DESC, h.id DESC
-LIMIT 50
+const listHelpByAsset = `-- name: ListHelpByAsset :many
+SELECT id, comment_id::bigint AS comment_id, (closed_at IS NULL)::boolean AS open, coalesce(outcome, '')::text AS outcome
+FROM help_requests WHERE asset_id = $1 AND comment_id IS NOT NULL
 `
 
-type ListHelpHistoryRow struct {
-	ID              int64     `json:"id"`
-	Note            string    `json:"note"`
-	AskedAt         time.Time `json:"asked_at"`
-	ClosedAt        time.Time `json:"closed_at"`
-	Outcome         string    `json:"outcome"`
-	HelpedCommentID int64     `json:"helped_comment_id"`
-	HelpedEntryID   int64     `json:"helped_entry_id"`
-	HelpedBody      string    `json:"helped_body"`
-	HelperHandle    string    `json:"helper_handle"`
-	HelperName      string    `json:"helper_name"`
-	AskedByHandle   string    `json:"asked_by_handle"`
-	AskedByName     string    `json:"asked_by_name"`
+type ListHelpByAssetRow struct {
+	ID        int64  `json:"id"`
+	CommentID int64  `json:"comment_id"`
+	Open      bool   `json:"open"`
+	Outcome   string `json:"outcome"`
 }
 
-// An item's earlier help requests, newest first, with the comment that helped.
-func (q *Queries) ListHelpHistory(ctx context.Context, assetID int64) ([]ListHelpHistoryRow, error) {
-	rows, err := q.db.Query(ctx, listHelpHistory, assetID)
+// Every help request of an item that has a thread (for its discussion).
+func (q *Queries) ListHelpByAsset(ctx context.Context, assetID int64) ([]ListHelpByAssetRow, error) {
+	rows, err := q.db.Query(ctx, listHelpByAsset, assetID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListHelpHistoryRow{}
+	items := []ListHelpByAssetRow{}
 	for rows.Next() {
-		var i ListHelpHistoryRow
+		var i ListHelpByAssetRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.Note,
-			&i.AskedAt,
-			&i.ClosedAt,
+			&i.CommentID,
+			&i.Open,
 			&i.Outcome,
-			&i.HelpedCommentID,
-			&i.HelpedEntryID,
-			&i.HelpedBody,
-			&i.HelperHandle,
-			&i.HelperName,
-			&i.AskedByHandle,
-			&i.AskedByName,
 		); err != nil {
 			return nil, err
 		}
@@ -227,12 +222,12 @@ func (q *Queries) ListHelpHistory(ctx context.Context, assetID int64) ([]ListHel
 }
 
 const listHelpRequests = `-- name: ListHelpRequests :many
-SELECT h.id AS request_id, h.note, h.asked_at, coalesce(h.closed_at, h.asked_at)::timestamptz AS closed_at,
+SELECT h.id AS request_id, h.note, h.asked_at, coalesce(h.closed_at, h.asked_at)::timestamptz AS closed_at, coalesce(h.comment_id, 0)::bigint AS comment_id,
        a.id, a.kind, a.name, coalesce(a.status, '')::text AS status,
        coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce(ap.handle, '')::text AS asked_by_handle, coalesce(ap.display_name, '')::text AS asked_by_name,
-       (SELECT count(*) FROM comments cc WHERE cc.asset_id = a.id AND cc.entry_id IS NULL AND cc.deleted_at IS NULL AND cc.hidden_at IS NULL AND cc.created_at >= h.asked_at)::int AS answers,
+       (SELECT count(*) FROM comments cc WHERE cc.parent_id = h.comment_id AND cc.deleted_at IS NULL AND cc.hidden_at IS NULL)::int AS answers,
        coalesce(h.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(c.entry_id, 0)::bigint AS helped_entry_id,
        coalesce(CASE WHEN c.deleted_at IS NULL AND c.hidden_at IS NULL THEN c.body END, '')::text AS helped_body,
        coalesce(hp.handle, '')::text AS helper_handle, coalesce(hp.display_name, '')::text AS helper_name
@@ -266,6 +261,7 @@ type ListHelpRequestsRow struct {
 	Note            string    `json:"note"`
 	AskedAt         time.Time `json:"asked_at"`
 	ClosedAt        time.Time `json:"closed_at"`
+	CommentID       int64     `json:"comment_id"`
 	ID              int64     `json:"id"`
 	Kind            string    `json:"kind"`
 	Name            string    `json:"name"`
@@ -307,6 +303,7 @@ func (q *Queries) ListHelpRequests(ctx context.Context, arg ListHelpRequestsPara
 			&i.Note,
 			&i.AskedAt,
 			&i.ClosedAt,
+			&i.CommentID,
 			&i.ID,
 			&i.Kind,
 			&i.Name,
@@ -322,6 +319,56 @@ func (q *Queries) ListHelpRequests(ctx context.Context, arg ListHelpRequestsPara
 			&i.HelpedBody,
 			&i.HelperHandle,
 			&i.HelperName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenHelp = `-- name: ListOpenHelp :many
+
+SELECT h.id, h.note, h.asked_at, coalesce(h.comment_id, 0)::bigint AS comment_id,
+       coalesce(p.handle, '')::text AS asked_by_handle, coalesce(p.display_name, '')::text AS asked_by_name,
+       (SELECT count(*) FROM comments r WHERE r.parent_id = h.comment_id AND r.deleted_at IS NULL AND r.hidden_at IS NULL)::int AS answers
+FROM help_requests h LEFT JOIN profiles p ON p.user_id = h.asked_by
+WHERE h.asset_id = $1 AND h.closed_at IS NULL
+ORDER BY h.asked_at, h.id
+`
+
+type ListOpenHelpRow struct {
+	ID            int64     `json:"id"`
+	Note          string    `json:"note"`
+	AskedAt       time.Time `json:"asked_at"`
+	CommentID     int64     `json:"comment_id"`
+	AskedByHandle string    `json:"asked_by_handle"`
+	AskedByName   string    `json:"asked_by_name"`
+	Answers       int32     `json:"answers"`
+}
+
+// ---- help requests: threads in an item's discussion (up to 3 open) ------------------
+// An item's open help requests, oldest first, with their answers (replies).
+func (q *Queries) ListOpenHelp(ctx context.Context, assetID int64) ([]ListOpenHelpRow, error) {
+	rows, err := q.db.Query(ctx, listOpenHelp, assetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOpenHelpRow{}
+	for rows.Next() {
+		var i ListOpenHelpRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Note,
+			&i.AskedAt,
+			&i.CommentID,
+			&i.AskedByHandle,
+			&i.AskedByName,
+			&i.Answers,
 		); err != nil {
 			return nil, err
 		}

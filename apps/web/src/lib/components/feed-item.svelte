@@ -81,7 +81,7 @@
 					<Icon.HelpWanted class="size-4" aria-hidden="true" />Help wanted · {it.asset.name}
 				</a>
 				<p class="line-clamp-6 text-base whitespace-pre-line break-words">{it.help.note}</p>
-				<a href={`${href}?tab=discussion`} class="inline-flex items-center gap-1.5 text-sm font-medium"><Icon.Comment class="size-4" aria-hidden="true" />Help in the discussion</a>
+				<a href={`${href}?tab=discussion${it.help.comment_id ? `#comment-${it.help.comment_id}` : ''}`} class="inline-flex items-center gap-1.5 text-sm font-medium"><Icon.Comment class="size-4" aria-hidden="true" />Help in its thread</a>
 			</div>
 		{:else if it.type === 'solved' && it.help}
 			<div class="space-y-2 rounded-lg border border-green-600/30 bg-green-600/5 p-3 sm:p-4">

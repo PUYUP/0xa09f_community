@@ -58,7 +58,15 @@ type commentResponse struct {
 	CanPin    bool               `json:"can_pin,omitempty"`
 	CanHide   bool               `json:"can_hide,omitempty"`
 	Photos    []logPhoto         `json:"photos,omitempty"`
+	Help      *commentHelp       `json:"help,omitempty"` // the first comment of a help thread
 	Replies   []*commentResponse `json:"replies,omitempty"`
+}
+
+// commentHelp marks a help thread: open, solved or withdrawn.
+type commentHelp struct {
+	RequestID int64  `json:"request_id"`
+	State     string `json:"state"`               // open, solved, withdrawn
+	CanClose  bool   `json:"can_close,omitempty"` // the item's people, while open
 }
 
 type threadResponse struct {
@@ -159,6 +167,20 @@ func (s *Server) thread(ctx context.Context, ac assetCtx, e store.AssetLogEntry,
 	for _, p := range photoRows {
 		photos[p.CommentID] = append(photos[p.CommentID], logPhoto{ID: p.ID, URL: s.store.URL(p.Key), ThumbURL: s.store.URL(p.ThumbKey), Width: p.Width, Height: p.Height})
 	}
+	helpOf := map[int64]*commentHelp{}
+	if entryID == 0 {
+		hs, err := s.q.ListHelpByAsset(ctx, ac.a.ID)
+		if err != nil {
+			return threadResponse{}, err
+		}
+		for _, h := range hs {
+			st := h.Outcome
+			if h.Open {
+				st = "open"
+			}
+			helpOf[h.CommentID] = &commentHelp{RequestID: h.ID, State: st, CanClose: h.Open && ac.canEdit}
+		}
+	}
 	author := threadAuthor(ac, e, entryID)
 	moderator := ac.mayModerate()
 	me := ac.user.UserID
@@ -192,6 +214,7 @@ func (s *Server) thread(ctx context.Context, ac assetCtx, e store.AssetLogEntry,
 		if !cr.Removed {
 			cr.Photos = photos[r.ID]
 		}
+		cr.Help = helpOf[r.ID]
 		if !cr.Removed && ac.mayComment() {
 			cr.CanEdit = mine
 			cr.CanHelp = moderator || (author != 0 && me == author)
@@ -224,14 +247,17 @@ func (s *Server) thread(ctx context.Context, ac assetCtx, e store.AssetLogEntry,
 		}
 	}
 	top = kept
+	// Pinned first, then open help threads, then (Top) what helped.
 	rank := func(x *commentResponse) int {
 		switch {
 		case x.Pinned:
 			return 0
-		case x.Helped && !newest:
+		case x.Help != nil && x.Help.State == "open":
 			return 1
+		case x.Helped && !newest:
+			return 2
 		}
-		return 2
+		return 3
 	}
 	sort.SliceStable(top, func(i, j int) bool {
 		a, b := top[i], top[j]
@@ -515,6 +541,12 @@ func (s *Server) editComment(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
+	if h, err := s.q.GetOpenHelpByComment(c.Request.Context(), pgtype.Int8{Int64: cm.ID, Valid: true}); err == nil && body != "" {
+		if err := s.q.SetHelpRequestNote(c.Request.Context(), store.SetHelpRequestNoteParams{ID: h.ID, Note: body}); err != nil {
+			internalError(c, err)
+			return
+		}
+	}
 	if _, err := s.q.EditComment(c.Request.Context(), store.EditCommentParams{ID: cm.ID, Body: body}); err != nil {
 		internalError(c, err)
 		return
@@ -534,6 +566,18 @@ func (s *Server) deleteComment(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	// Deleting the first comment of an open help thread takes the request back.
+	if h, err := s.q.GetOpenHelpByComment(ctx, pgtype.Int8{Int64: cm.ID, Valid: true}); err == nil {
+		if _, err := s.q.CloseHelpRequest(ctx, store.CloseHelpRequestParams{
+			ID: h.ID, ClosedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true}, Outcome: pgtype.Text{String: "withdrawn", Valid: true},
+		}); err != nil {
+			internalError(c, err)
+			return
+		}
+	} else if !isNotFound(err) {
+		internalError(c, err)
+		return
+	}
 	keys, err := s.q.DeleteCommentPhotos(ctx, cm.ID)
 	if err != nil {
 		internalError(c, err)
@@ -599,22 +643,28 @@ func (s *Server) helpedComment(c *gin.Context) {
 		return
 	}
 	helped := c.Request.Method != http.MethodDelete
-	// A comment that helped solves the item's help request (when marked by
+	// A reply that helped solves the help request it answers (when marked by
 	// someone who may change the item).
 	solves := false
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		if err := q.SetCommentHelped(ctx, store.SetCommentHelpedParams{ID: cm.ID, Helped: helped, By: ac.user.UserID}); err != nil {
 			return err
 		}
-		if helped && ac.canEdit && hasStatus(ac.a.Kind) {
-			n, err := q.CloseHelpRequest(ctx, store.CloseHelpRequestParams{
-				AssetID: ac.a.ID, ClosedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
-				Outcome: pgtype.Text{String: "solved", Valid: true}, HelpedCommentID: cm.ID,
-			})
-			if err != nil {
+		// A reply in a help thread: that request is solved, with this answer.
+		if helped && ac.canEdit && cm.ParentID.Valid {
+			h, err := q.GetOpenHelpByComment(ctx, pgtype.Int8{Int64: cm.ParentID.Int64, Valid: true})
+			if err == nil {
+				n, err := q.CloseHelpRequest(ctx, store.CloseHelpRequestParams{
+					ID: h.ID, ClosedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
+					Outcome: pgtype.Text{String: "solved", Valid: true}, HelpedCommentID: cm.ID,
+				})
+				if err != nil {
+					return err
+				}
+				solves = n > 0
+			} else if !isNotFound(err) {
 				return err
 			}
-			solves = n > 0
 		}
 		if !helped || !cm.AuthorID.Valid || cm.AuthorID.Int64 == ac.user.UserID || cm.HelpedAt.Valid {
 			return nil

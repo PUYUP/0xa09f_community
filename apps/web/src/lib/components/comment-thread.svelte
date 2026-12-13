@@ -172,6 +172,9 @@
 				{#if c.pinned}<span class="text-muted-foreground ml-1.5 inline-flex items-center gap-0.5 text-xs font-medium"><Icon.Pin class="size-3" aria-hidden="true" />Pinned</span>{/if}
 				{#if c.helped}<span class="ml-1.5 inline-flex items-center gap-0.5 text-xs font-medium text-green-700 dark:text-green-400"><Icon.Selected class="size-3" aria-hidden="true" />Helped</span>{/if}
 				{#if c.hidden}<span class="ml-1.5 inline-flex items-center gap-0.5 text-xs font-medium text-amber-800 dark:text-amber-300"><Icon.Hide class="size-3" aria-hidden="true" />Hidden from others</span>{/if}
+				{#if c.help?.state === 'open'}<span class="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 text-xs font-semibold text-amber-900 dark:text-amber-200"><Icon.HelpWanted class="size-3" aria-hidden="true" />Help wanted</span>
+				{:else if c.help?.state === 'solved'}<span class="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-green-600/10 px-1.5 text-xs font-semibold text-green-800 dark:text-green-300"><Icon.Selected class="size-3" aria-hidden="true" />Solved</span>
+				{:else if c.help?.state === 'withdrawn'}<span class="text-muted-foreground ml-1.5 inline-flex items-center gap-0.5 text-xs font-medium"><Icon.HelpWanted class="size-3" aria-hidden="true" />Asked for help · no longer needed</span>{/if}
 			</p>
 		<div class="absolute -top-1.5 -right-1.5">
 				{#if c.can_edit || c.can_help || c.can_pin || c.can_hide || (thread.can_comment && !c.removed)}

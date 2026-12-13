@@ -69,21 +69,27 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 export const actions: Actions = {
 	// Comments (the Discussion tab) and ❤ on its logbook entries.
 	...commentActions,
-	// Help wanted: ask (or change what is asked), and solved.
+	// Help wanted: ask about one problem (a thread in the discussion; up to 3
+	// open), change what is asked, close one (solved or no longer needed).
 	askHelp: async ({ request, locals, params, cookies }) => {
-		const note = String((await request.formData()).get('note') ?? '').trim();
-		if (!note) return fail(400, { helpError: 'Say what you are stuck on, so people know how to help.', helpNote: note });
-		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/help`, { method: 'PUT', body: { note } }));
-		if (!r.ok) return fail(r.status, { helpError: r.message, helpNote: note });
-		flash(cookies, 'Asked for help. It is on the Needs help list now.');
+		const data = await request.formData();
+		const note = String(data.get('note') ?? '').trim();
+		const rid = Number(data.get('request_id')) || 0;
+		if (!note) return fail(400, { helpError: 'Say what you are stuck on, so people know how to help.', helpNote: note, helpFor: rid });
+		const r = await tryApi(() =>
+			rid ? api(locals, `/v1/help/${rid}`, { method: 'PATCH', body: { note } }) : api(locals, `/v1/assets/${params.id}/help`, { method: 'POST', body: { note } })
+		);
+		if (!r.ok) return fail(r.status, { helpError: r.message, helpNote: note, helpFor: rid });
+		flash(cookies, rid ? 'Saved.' : 'Asked for help. It is in the discussion and on the Needs help list.');
 	},
-	// Closing it: solved, or no longer needed (withdrawn). It stays in the history.
-	solveHelp: async ({ request, locals, params, cookies }) => {
-		const outcome = (await request.formData()).get('outcome') === 'withdrawn' ? 'withdrawn' : 'solved';
-		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/help?outcome=${outcome}`, { method: 'DELETE' }));
+	solveHelp: async ({ request, locals, cookies }) => {
+		const data = await request.formData();
+		const outcome = data.get('outcome') === 'withdrawn' ? 'withdrawn' : 'solved';
+		const r = await tryApi(() => api(locals, `/v1/help/${Number(data.get('request_id')) || 0}?outcome=${outcome}`, { method: 'DELETE' }));
 		if (!r.ok) return fail(r.status, { error: r.message });
-		flash(cookies, outcome === 'solved' ? 'Marked as solved. Well done!' : 'No longer asking for help.');
+		flash(cookies, outcome === 'solved' ? 'Marked as solved. Well done!' : 'No longer asking for help with that.');
 	},
+
 	// Parts: "Add" or "Use" a number of them, with an optional reason.
 	stock: async ({ request, locals, params }) => {
 		const data = await request.formData();

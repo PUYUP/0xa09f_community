@@ -346,9 +346,9 @@ export type Asset = {
 	can_delete: boolean;
 	/** repairs and projects: comments in their discussion */
 	discussion?: number;
-	/** repairs and projects asking for help: what they are stuck on */
-	help?: HelpWanted;
-	help_history?: HelpHistoryItem[];
+	/** repairs and projects: open help requests (lists: how many; detail: each, a thread in the discussion) */
+	help_count?: number;
+	help_open?: HelpWanted[];
 };
 
 export type AssetList = {
@@ -369,6 +369,8 @@ export type CommentPhoto = { id: number; url: string; thumb_url: string; width: 
 export type Comment = {
 	id: number;
 	photos?: CommentPhoto[];
+	/** the first comment of a help thread */
+	help?: { request_id: number; state: 'open' | 'solved' | 'withdrawn'; can_close?: boolean };
 	parent_id?: number;
 	author?: CommentAuthor;
 	body: string;
@@ -391,11 +393,10 @@ export type Thread = { comments: Comment[]; total: number; can_comment: boolean;
 
 export type TopComment = { id: number; author?: CommentAuthor; body: string; created_at: string; helped?: boolean; pinned?: boolean };
 
-export type HelpWanted = { note: string; since?: string; by?: string };
+/** A help request: what is stuck, and its thread in the discussion (comment_id) with its answers. */
+export type HelpWanted = { id?: number; note: string; since?: string; by?: string; comment_id?: number; answers?: number };
 /** The comment that solved a help request (body empty when removed since). */
 export type HelpAnswer = { comment_id: number; body: string; by: string; handle?: string; url: string };
-/** An earlier help request of an item, and how it ended. */
-export type HelpHistoryItem = { id: number; note: string; asked_at: string; asked_by?: string; closed_at: string; outcome: 'solved' | 'withdrawn'; helped?: HelpAnswer };
 
 /** A repair or project on the Needs help list. */
 export type HelpItem = {

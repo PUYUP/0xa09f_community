@@ -44,7 +44,7 @@
 				Asked{#if it.help.by}{' '}by {it.help.by}{/if}{#if it.help.since}{' · '}<time datetime={it.help.since}>{timeAgo(it.help.since)}</time>{/if}
 				· {it.answers === 0 ? 'No answers yet' : it.answers === 1 ? '1 answer' : `${it.answers} answers`}
 			</p>
-			<Button href={`${href}?tab=discussion`} class="h-10 text-base"><Icon.Comment data-icon="inline-start" class="size-4" aria-hidden="true" /> Help</Button>
+			<Button href={`${href}?tab=discussion${it.help.comment_id ? `#comment-${it.help.comment_id}` : ''}`} class="h-10 text-base"><Icon.Comment data-icon="inline-start" class="size-4" aria-hidden="true" /> Help</Button>
 		</div>
 	{/if}
 </article>

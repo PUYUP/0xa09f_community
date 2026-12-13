@@ -44,7 +44,7 @@
 				<a href="/help" class="text-base font-medium">See all {data.help.total}</a>
 			</div>
 			<ul class="grid gap-3 lg:grid-cols-3">
-				{#each data.help.items as it (it.id)}<li><HelpCard item={it} /></li>{/each}
+				{#each data.help.items as it (it.request_id)}<li><HelpCard item={it} /></li>{/each}
 			</ul>
 		</section>
 	{/if}

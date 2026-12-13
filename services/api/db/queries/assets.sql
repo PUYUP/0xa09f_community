@@ -35,7 +35,7 @@ SELECT a.*,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id
           AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention,
-       coalesce((SELECT h.note FROM help_requests h WHERE h.asset_id = a.id AND h.closed_at IS NULL), '')::text AS open_help_note,
+       (SELECT count(*) FROM help_requests h WHERE h.asset_id = a.id AND h.closed_at IS NULL)::int AS open_help,
        count(*) OVER ()::int AS total_rows
 FROM assets a
 WHERE a.workshop_id = @workshop_id

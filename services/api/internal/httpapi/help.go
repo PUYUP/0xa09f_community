@@ -4,12 +4,15 @@ package httpapi
 // recapping, the bias reads 0 V"). Anyone who may see it finds it on the
 // Needs help list across workshops and in the Feed, and answers in its
 // discussion. Its workshop's people and whoever commented on it are told.
-// Its people close it: solved (marking a comment as the one that helped
-// does it too, and keeps which one) or withdrawn. Each request is kept
-// (help_requests): the item's help history, and the Solved list.
+// Each request is a thread in the item's discussion (its first comment says
+// what is stuck; answers are its replies), up to 3 open at once. Its people
+// close it: solved (marking a reply as the one that helped does it, and
+// keeps which one) or withdrawn. Requests are kept (help_requests): the
+// thread stays marked, and solved ones make the Solved list.
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -31,10 +34,16 @@ const (
 )
 
 type helpWanted struct {
-	Note  string    `json:"note"`
-	Since time.Time `json:"since,omitempty"`
-	By    string    `json:"by,omitempty"` // who asked (detail only)
+	ID        int64     `json:"id,omitempty"`
+	Note      string    `json:"note"`
+	Since     time.Time `json:"since,omitempty"`
+	By        string    `json:"by,omitempty"`         // who asked
+	CommentID int64     `json:"comment_id,omitempty"` // its thread in the discussion
+	Answers   int32     `json:"answers"`              // replies in that thread
 }
+
+// maxOpenHelp: separate problems, separate threads; a few at once.
+const maxOpenHelp = 3
 
 // helpAnswer is the comment that solved a help request.
 type helpAnswer struct {
@@ -43,16 +52,6 @@ type helpAnswer struct {
 	By        string `json:"by"`
 	Handle    string `json:"handle,omitempty"`
 	URL       string `json:"url"`
-}
-
-type helpHistoryItem struct {
-	ID       int64       `json:"id"`
-	Note     string      `json:"note"`
-	AskedAt  time.Time   `json:"asked_at"`
-	AskedBy  string      `json:"asked_by,omitempty"`
-	ClosedAt time.Time   `json:"closed_at"`
-	Outcome  string      `json:"outcome"` // solved, withdrawn
-	Helped   *helpAnswer `json:"helped,omitempty"`
 }
 
 func helpAnswerOf(slug, kind string, assetID, commentID, entryID int64, body, handle, name string) *helpAnswer {
@@ -79,35 +78,43 @@ func excerpt(s string, n int) string {
 	return strings.TrimSpace(string(r[:n])) + "\u2026"
 }
 
-// withHelp adds an item's open help request and its help history.
+// withHelp adds an item's open help requests (each a thread in its discussion).
 func (s *Server) withHelp(ctx context.Context, r *assetResponse, ac assetCtx) error {
-	open, err := s.q.GetOpenHelpRequest(ctx, ac.a.ID)
-	switch {
-	case err == nil:
-		r.Help = &helpWanted{Note: open.Note, Since: open.AskedAt, By: byLabel(open.AskedByName, open.AskedByHandle)}
-	case !isNotFound(err):
-		return err
-	}
-	rows, err := s.q.ListHelpHistory(ctx, ac.a.ID)
+	rows, err := s.q.ListOpenHelp(ctx, ac.a.ID)
 	if err != nil {
 		return err
 	}
-	slug := ""
-	if ac.w != nil {
-		slug = ac.w.Slug
-	}
 	for _, h := range rows {
-		it := helpHistoryItem{ID: h.ID, Note: h.Note, AskedAt: h.AskedAt, AskedBy: byLabel(h.AskedByName, h.AskedByHandle), ClosedAt: h.ClosedAt, Outcome: h.Outcome}
-		if slug != "" {
-			it.Helped = helpAnswerOf(slug, ac.a.Kind, ac.a.ID, h.HelpedCommentID, h.HelpedEntryID, h.HelpedBody, h.HelperHandle, h.HelperName)
-		}
-		r.HelpHistory = append(r.HelpHistory, it)
+		r.HelpOpen = append(r.HelpOpen, helpWanted{ID: h.ID, Note: h.Note, Since: h.AskedAt, By: byLabel(h.AskedByName, h.AskedByHandle), CommentID: h.CommentID, Answers: h.Answers})
 	}
 	return nil
 }
 
-// PUT /v1/assets/:id/help {note}: ask for help, or change what is asked.
-func (s *Server) setHelpWanted(c *gin.Context) {
+func cleanHelpNote(c *gin.Context) (string, bool) {
+	var in struct {
+		Note string `json:"note"`
+	}
+	if c.ShouldBindJSON(&in) != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return "", false
+	}
+	note := strings.TrimSpace(in.Note)
+	switch {
+	case note == "":
+		apiError(c, http.StatusBadRequest, "invalid", "Say what you are stuck on, so people know how to help.")
+		return "", false
+	case len([]rune(note)) > maxHelpNote:
+		apiError(c, http.StatusBadRequest, "invalid", "Keep it under 1000 characters; details can go in the replies.")
+		return "", false
+	}
+	return note, true
+}
+
+var errHelpFull = errors.New("help full")
+
+// POST /v1/assets/:id/help {note}: ask for help with one problem. It starts
+// a thread in the item's discussion; up to 3 open at once.
+func (s *Server) askHelp(c *gin.Context) {
 	ac, ok := s.loadAsset(c)
 	if !ok || !requireAssetEdit(c, ac) {
 		return
@@ -116,40 +123,123 @@ func (s *Server) setHelpWanted(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", "Only repairs and projects can ask for help.")
 		return
 	}
-	var in struct {
-		Note string `json:"note"`
-	}
-	if c.ShouldBindJSON(&in) != nil {
-		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
-		return
-	}
-	note := strings.TrimSpace(in.Note)
-	switch {
-	case note == "":
-		apiError(c, http.StatusBadRequest, "invalid", "Say what you are stuck on, so people know how to help.")
-		return
-	case len([]rune(note)) > maxHelpNote:
-		apiError(c, http.StatusBadRequest, "invalid", "Keep it under 1000 characters; details can go in the discussion.")
+	note, ok := cleanHelpNote(c)
+	if !ok {
 		return
 	}
 	ctx := c.Request.Context()
+	if msg := s.commentRateLimit(ctx, ac.user.UserID); msg != "" {
+		apiError(c, http.StatusTooManyRequests, "too_many", msg)
+		return
+	}
+	var id int64
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
-		open, err := q.GetOpenHelpRequest(ctx, ac.a.ID)
-		if err == nil { // a changed note: nobody is told again
-			return q.SetHelpRequestNote(ctx, store.SetHelpRequestNoteParams{ID: open.ID, Note: note})
-		}
-		if !isNotFound(err) {
+		if _, err := q.GetAssetForUpdate(ctx, ac.a.ID); err != nil { // one at a time per item
 			return err
 		}
-		if _, err := q.AddHelpRequest(ctx, store.AddHelpRequestParams{AssetID: ac.a.ID, Note: note, AskedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true}}); err != nil {
+		n, err := q.CountOpenHelp(ctx, ac.a.ID)
+		if err != nil {
 			return err
 		}
+		if n >= maxOpenHelp {
+			return errHelpFull
+		}
+		cm, err := q.AddComment(ctx, store.AddCommentParams{
+			AssetID: ac.a.ID, AuthorID: pgtype.Int8{Int64: ac.user.UserID, Valid: true}, Body: note,
+		})
+		if err != nil {
+			return err
+		}
+		h, err := q.AddHelpRequest(ctx, store.AddHelpRequestParams{
+			AssetID: ac.a.ID, Note: note, AskedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true}, CommentID: pgtype.Int8{Int64: cm.ID, Valid: true},
+		})
+		if err != nil {
+			return err
+		}
+		id = h.ID
 		if ac.w == nil {
 			return nil
 		}
 		return s.notifyHelpAsked(ctx, tx, q, ac, note)
 	})
+	if errors.Is(err, errHelpFull) {
+		apiError(c, http.StatusConflict, "help_full", "This item already asks for help with 3 problems. Close one first.")
+		return
+	}
 	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"id": id})
+}
+
+// loadHelp resolves :rid and its item, for the item's people.
+func (s *Server) loadHelp(c *gin.Context) (assetCtx, store.HelpRequest, bool) {
+	id, err := strconv.ParseInt(c.Param("rid"), 10, 64)
+	if err != nil || id <= 0 {
+		apiError(c, http.StatusNotFound, "not_found", "Help request not found.")
+		return assetCtx{}, store.HelpRequest{}, false
+	}
+	h, err := s.q.GetHelpRequest(c.Request.Context(), id)
+	if isNotFound(err) {
+		apiError(c, http.StatusNotFound, "not_found", "Help request not found.")
+		return assetCtx{}, h, false
+	}
+	if err != nil {
+		internalError(c, err)
+		return assetCtx{}, h, false
+	}
+	ac, ok := s.loadAssetID(c, h.AssetID)
+	if !ok || !requireAssetEdit(c, ac) {
+		return ac, h, false
+	}
+	return ac, h, true
+}
+
+// PATCH /v1/help/:rid {note}: change what is asked (its thread's first comment too).
+func (s *Server) editHelp(c *gin.Context) {
+	_, h, ok := s.loadHelp(c)
+	if !ok {
+		return
+	}
+	note, ok := cleanHelpNote(c)
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
+	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		if err := q.SetHelpRequestNote(ctx, store.SetHelpRequestNoteParams{ID: h.ID, Note: note}); err != nil {
+			return err
+		}
+		if h.CommentID.Valid {
+			if _, err := q.EditComment(ctx, store.EditCommentParams{ID: h.CommentID.Int64, Body: note}); err != nil && !isNotFound(err) {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// DELETE /v1/help/:rid?outcome=solved|withdrawn: close one request (solved
+// by default). Its thread stays in the discussion, marked.
+func (s *Server) closeHelp(c *gin.Context) {
+	ac, h, ok := s.loadHelp(c)
+	if !ok {
+		return
+	}
+	outcome := c.DefaultQuery("outcome", "solved")
+	if outcome != "solved" && outcome != "withdrawn" {
+		apiError(c, http.StatusBadRequest, "invalid", "Solved or withdrawn.")
+		return
+	}
+	if _, err := s.q.CloseHelpRequest(c.Request.Context(), store.CloseHelpRequestParams{
+		ID: h.ID, ClosedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true}, Outcome: pgtype.Text{String: outcome, Valid: true},
+	}); err != nil {
 		internalError(c, err)
 		return
 	}
@@ -183,27 +273,6 @@ func (s *Server) notifyHelpAsked(ctx context.Context, tx pgx.Tx, q *store.Querie
 		}
 	}
 	return nil
-}
-
-// DELETE /v1/assets/:id/help?outcome=solved|withdrawn: close the request
-// (solved by default). It stays in the item's help history.
-func (s *Server) clearHelpWanted(c *gin.Context) {
-	ac, ok := s.loadAsset(c)
-	if !ok || !requireAssetEdit(c, ac) {
-		return
-	}
-	outcome := c.DefaultQuery("outcome", "solved")
-	if outcome != "solved" && outcome != "withdrawn" {
-		apiError(c, http.StatusBadRequest, "invalid", "Solved or withdrawn.")
-		return
-	}
-	if _, err := s.q.CloseHelpRequest(c.Request.Context(), store.CloseHelpRequestParams{
-		AssetID: ac.a.ID, ClosedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true}, Outcome: pgtype.Text{String: outcome, Valid: true},
-	}); err != nil {
-		internalError(c, err)
-		return
-	}
-	c.Status(http.StatusNoContent)
 }
 
 type helpItem struct {
@@ -264,7 +333,7 @@ func (s *Server) listHelpWanted(c *gin.Context) {
 		it := helpItem{
 			RequestID: r.RequestID, ID: r.ID, Kind: r.Kind, Name: r.Name, Status: r.Status,
 			Workshop: feedWorkshop{Slug: r.WorkshopSlug, Name: r.WorkshopName},
-			Help:     helpWanted{Note: r.Note, Since: r.AskedAt, By: byLabel(r.AskedByName, r.AskedByHandle)},
+			Help:     helpWanted{ID: r.RequestID, Note: r.Note, Since: r.AskedAt, By: byLabel(r.AskedByName, r.AskedByHandle), CommentID: r.CommentID, Answers: r.Answers},
 			Answers:  r.Answers,
 			Helped:   helpAnswerOf(r.WorkshopSlug, r.Kind, r.ID, r.HelpedCommentID, r.HelpedEntryID, r.HelpedBody, r.HelperHandle, r.HelperName),
 		}

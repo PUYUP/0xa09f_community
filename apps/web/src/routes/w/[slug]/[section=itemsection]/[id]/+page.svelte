@@ -366,7 +366,7 @@
 
 	<!-- Repairs and projects: stuck? ask everyone (the Needs help list, the Feed). -->
 	{#if a.kind === 'device' || a.kind === 'project'}
-		<HelpWantedBox help={a.help} history={a.help_history} canEdit={a.can_edit} kind={a.kind} discussionHref={`${self}?tab=discussion`} {form} />
+		<HelpWantedBox open={a.help_open} canEdit={a.can_edit} kind={a.kind} discussionHref={`${self}?tab=discussion`} {form} />
 	{/if}
 
 	{#if form?.error}<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>{/if}
