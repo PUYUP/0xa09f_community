@@ -1,5 +1,6 @@
 <script lang="ts">
 	import StatusChip from '#lib/components/status-chip.svelte';
+	import { goto } from '$app/navigation';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import HelpWantedBox from '#lib/components/help-wanted.svelte';
 	import { grow } from '#lib/client/autogrow.js';
@@ -14,7 +15,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
-	import PhotoGallery from '#lib/components/photo-gallery.svelte';
+	import PhotoGallery, { galleryRequest } from '#lib/components/photo-gallery.svelte';
 	import AssetLogbook from '#lib/components/asset-logbook.svelte';
 	import AssetDocuments from '#lib/components/asset-documents.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
@@ -130,6 +131,15 @@
 	// ?tab=bom: the old name of what is now in Parts.
 	const tabParam = $derived(((t) => (t === 'bom' ? 'parts' : t))(page.url.searchParams.get('tab')));
 	const tab = $derived(tabs.find((t) => t.value === tabParam)?.value ?? tabs[0].value);
+	// The cover clicked in the header: on to the Photos tab, the tabs in view,
+	// its lightbox opening on that photo (without JavaScript: just the tab).
+	function openCover(e: MouseEvent) {
+		if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+		e.preventDefault();
+		galleryRequest.at = 0; // the gallery opens it as soon as it is there
+		if (tab !== 'photos') goto(`${self}?tab=photos`, { reset: false });
+		requestAnimationFrame(() => document.getElementById('item-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+	}
 	// Since when the item has its status (the logbook's last change to it), for the status chip.
 	const statusSince = $derived(a.log?.find((e) => e.status === a.status)?.created_at);
 	// Header grid columns (see the header): the cover only on phones; the
@@ -278,7 +288,7 @@
 	     right, so: [name][actions]. -->
 	<header class="grid items-start gap-x-3 gap-y-2 sm:gap-x-4 {headerCols}">
 		{#if photos[0]}
-			<a href={`${self}?tab=photos`} data-sveltekit-reset="false" class="bg-muted col-start-1 row-start-1 size-16 shrink-0 overflow-hidden rounded-lg border lg:hidden" aria-label={`Photos of ${a.name}`}>
+			<a href={`${self}?tab=photos`} onclick={openCover} class="bg-muted col-start-1 row-start-1 size-16 shrink-0 overflow-hidden rounded-lg border lg:hidden" aria-label={`Photos of ${a.name}`}>
 				<img src={photos[0].thumb_url} alt="" class="size-full object-cover" />
 			</a>
 		{/if}
@@ -344,7 +354,7 @@
 	</div>
 	{#if photos[0]}
 		<div class="hidden space-y-2 lg:block">
-		<a href={`${self}?tab=photos`} data-sveltekit-reset="false" class="group bg-muted relative block overflow-hidden rounded-lg border" aria-label={`Photos of ${a.name}`}>
+		<a href={`${self}?tab=photos`} onclick={openCover} class="group bg-muted relative block overflow-hidden rounded-lg border" aria-label={`Photos of ${a.name}`}>
 			<img src={photos[0].thumb_url} alt={photos[0].caption || a.name} class="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
 			<span class="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white"><Icon.Gallery class="size-3.5" aria-hidden="true" />{photoCount} {photoCount === 1 ? 'photo' : 'photos'}</span>
 		</a>
@@ -377,7 +387,7 @@
 	     workshop's people (links: no JavaScript needed, Back works; switching
 	     keeps the scroll position instead of jumping to the top). -->
 	{#if tabs.length > 1}
-		<nav class="grid gap-1 sm:flex sm:flex-wrap sm:gap-2 {['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-3'][tabs.length]}" aria-label="Item sections">
+		<nav id="item-tabs" class="grid scroll-mt-4 gap-1 sm:flex sm:flex-wrap sm:gap-2 {['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-3'][tabs.length]}" aria-label="Item sections">
 			{#each tabs as t (t.value)}
 				{@const active = tab === t.value}
 				<a

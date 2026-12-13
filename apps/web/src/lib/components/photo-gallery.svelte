@@ -1,3 +1,10 @@
+<script module lang="ts">
+	// "Open the item's photos large": asked for from elsewhere on the page (its
+	// cover in the header), kept here so that it holds while the Photos tab
+	// (and this gallery) is still coming.
+	export const galleryRequest = $state<{ at: number | null }>({ at: null });
+</script>
+
 <!--
   An item's photos: the cover large, the others as thumbnails below. A click
   or tap opens the lightbox (PhotoSwipe: swipe, pinch or double-tap to zoom,
@@ -6,12 +13,38 @@
   the full-size file.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import * as Icon from '#lib/icons.js';
 	import type { AssetPhoto } from '#lib/server/api.js';
 	import 'photoswipe/style.css';
 
-	let { photos, name, title = 'Photos' }: { photos: AssetPhoto[]; name: string; /** the heading: 'Of the item' next to 'From the logbook' */ title?: string } = $props();
+	let {
+		photos,
+		name,
+		title = 'Photos',
+		openAt = null,
+		onopened
+	}: {
+		photos: AssetPhoto[];
+		name: string;
+		/** the heading: 'Of the item' next to 'From the logbook' */
+		title?: string;
+		/** open the lightbox at once on this photo (the cover clicked in the header) */
+		openAt?: number | null;
+		/** told once it opened that way */
+		onopened?: () => void;
+	} = $props();
+	let ready = $state(false);
+	let opener: ((i: number) => void) | undefined;
+	$effect(() => {
+		const i = openAt ?? galleryRequest.at;
+		if (!ready || i === null || i < 0 || i >= photos.length) return;
+		untrack(() => {
+			galleryRequest.at = null;
+			onopened?.();
+			setTimeout(() => opener?.(i), 0); // after this update, outside it
+		});
+	});
 
 	let gallery: HTMLElement | undefined = $state();
 	const altOf = (p: AssetPhoto, i: number) => p.caption || (i === 0 ? name : `${name}, photo ${i + 1}`);
@@ -55,6 +88,8 @@
 				});
 			});
 			lightbox.init();
+			opener = (i) => gallery && lightbox?.loadAndOpen(i, { gallery });
+			ready = true;
 		});
 		return () => {
 			cancelled = true;
