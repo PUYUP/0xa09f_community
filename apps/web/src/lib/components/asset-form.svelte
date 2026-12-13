@@ -48,6 +48,15 @@
 		kinds?: AssetKind[];
 	} = $props();
 
+	// the hand-picked tags (the API also lists those found in text, marked manual: false)
+	const tagsValue = $derived(
+		values?.tags != null
+			? String(values.tags)
+			: ((asset as { tags?: { name: string; label: string; manual?: boolean }[] } | undefined)?.tags ?? [])
+					.filter((t) => t.manual)
+					.map((t) => t.label)
+					.join(' ')
+	);
 	const v = (k: string, fallback: unknown = '') => String(values?.[k] ?? (asset as Record<string, unknown> | undefined)?.[k] ?? fallback ?? '');
 	// The device owner's details, as typed after a refusal or as saved.
 	const ov = (k: 'name' | 'address' | 'contact') => {
@@ -269,6 +278,12 @@
 	<div class="space-y-2">
 		<Label for="notes" class="text-base" optional>Notes</Label>
 		<Textarea id="notes" name="notes" rows={5} maxlength={5000} value={v('notes')} placeholder={kind === 'device' ? 'Its story: where it comes from, its past repairs…' : kind === 'project' ? 'What it does, the board, the pins, a link to the code…' : 'Anything worth knowing'} class="text-base" />
+	</div>
+
+	<div class="space-y-2">
+		<Label for="tags" class="text-base" optional>Tags</Label>
+		<Input id="tags" name="tags" maxlength={400} value={tagsValue} placeholder="smps, audio, vintage" autocomplete="off" data-tags class="text-base" />
+		<p class="text-muted-foreground text-sm">Separate with spaces or commas. A #tag written in the notes or logbook counts too.</p>
 	</div>
 
 	{#if !asset && (kind === 'device' || kind === 'project')}

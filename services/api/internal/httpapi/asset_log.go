@@ -559,6 +559,9 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		if err != nil {
 			return err
 		}
+		if err := syncTags(ctx, q, tagTarget{Entry: e.ID}, ac.workshopID(), "text", extractTags(body)); err != nil {
+			return err
+		}
 		for _, id := range partIDs {
 			part, err := q.GetWorkshopPartForUpdate(ctx, store.GetWorkshopPartForUpdateParams{ID: id, WorkshopID: pgtype.Int8{Int64: ac.w.ID, Valid: true}})
 			if isNotFound(err) {
@@ -805,6 +808,9 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 	err = s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
 		var err error
 		if u, err = q.UpdateAssetLogEntry(ctx, store.UpdateAssetLogEntryParams{ID: e.ID, AssetID: ac.a.ID, Body: body}); err != nil {
+			return err
+		}
+		if err := syncTags(ctx, q, tagTarget{Entry: e.ID}, ac.workshopID(), "text", extractTags(body)); err != nil {
 			return err
 		}
 		if in.Parts != nil {

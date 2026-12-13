@@ -27,6 +27,13 @@ export function assetBody(data: FormData) {
 		year: year ? Number(year) : null,
 		serial: text('serial'),
 		notes: text('notes'),
+		// hand-picked hashtags: "smps, #audio vintage" → ["smps","audio","vintage"]
+		tags: data.has('tags')
+			? text('tags')
+					.split(/[\s,]+/)
+					.map((t) => t.replace(/^#+/, ''))
+					.filter(Boolean)
+			: undefined,
 		status: text('status') || undefined,
 		// adding a repair or project: the text of its first logbook entry
 		first_entry: text('first_entry') || undefined,

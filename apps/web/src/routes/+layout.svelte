@@ -15,6 +15,7 @@
 	import NewEntryDialog from '#lib/components/new-entry-dialog.svelte';
 	import { keepQueryOnSubmit } from '#lib/client/keep-query.js';
 	import { autogrowTextareas } from '#lib/client/autogrow.js';
+	import { tagSuggestions } from '#lib/client/tag-suggest.js';
 	import { isTheme, type Theme } from '#lib/theme.js';
 	import type { LayoutProps } from './$types';
 
@@ -69,7 +70,7 @@
 	let lastShown = '';
 	onMount(() => {
 		mounted = true;
-		const stops = [keepQueryOnSubmit(), autogrowTextareas()]; // same tab after a form; textareas grow
+		const stops = [keepQueryOnSubmit(), autogrowTextareas(), tagSuggestions()]; // same tab after a form; textareas grow; #tag suggestions
 		return () => stops.forEach((stop) => stop());
 	});
 	let logoutForm: HTMLFormElement | undefined = $state();

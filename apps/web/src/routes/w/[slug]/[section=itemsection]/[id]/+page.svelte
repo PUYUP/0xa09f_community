@@ -316,6 +316,11 @@
 
 	<!-- The description: a few lines with "Show more"; its web addresses are links. -->
 	{#if a.notes}<ExpandableText text={a.notes} class="max-w-prose" />{/if}
+	{#if a.tags?.length}
+		<ul class="-mt-2 flex flex-wrap gap-x-3 gap-y-1 text-base" aria-label="Tags">
+			{#each a.tags as t (t.name)}<li><a href={`/tags/${encodeURIComponent(t.name)}`} class="text-primary font-medium no-underline hover:underline">#{t.label}</a></li>{/each}
+		</ul>
+	{/if}
 	<!-- Tools: their units under the description (the Logbook tab keeps to the logbook). -->
 	{#if a.kind === 'tool' && a.units}
 			<!-- One entry, several physical units: each with its own serial and condition. -->

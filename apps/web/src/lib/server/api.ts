@@ -321,6 +321,8 @@ export type Asset = {
 	year: number | null;
 	serial: string;
 	notes: string;
+	/** hashtags: picked by hand (manual) or written as #tag in its notes or logbook */
+	tags?: TagRef[];
 	/** devices only */
 	status?: import('#lib/assets.js').DeviceStatus;
 	/** parts only */
@@ -519,3 +521,30 @@ export type MyWrite = {
 	recent: WriteItem[];
 	drafts: { id: number; item: WriteItem; workshop: { slug: string; name: string }; body?: string; notes: number; last_note?: string; updated_at: string }[];
 };
+
+/** A hashtag: its key (lower case) and how it was written. */
+export type TagRef = { name: string; label: string; manual?: boolean };
+
+/** Everything tagged #name the reader may see, newest first. */
+export type TagPage = {
+	tag: TagRef;
+	counts: { items: number; entries: number; comments: number };
+	items: {
+		kind: 'item' | 'entry' | 'comment';
+		at: string;
+		item?: DeviceModel['items'][number];
+		entry?: WorkshopLogbookEntry;
+		comment?: {
+			id: number;
+			body: string;
+			author?: CommentAuthor;
+			url: string;
+			item: { id: number; kind: string; name: string; workshop: { slug: string } };
+		};
+	}[];
+	has_more: boolean;
+	before?: string;
+};
+
+/** Tags with how often they are used: suggestions, or trending. */
+export type TagUse = { name: string; label: string; uses: number };

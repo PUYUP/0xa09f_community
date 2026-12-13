@@ -150,6 +150,9 @@ func (s *Server) askHelp(c *gin.Context) {
 		if err != nil {
 			return err
 		}
+		if err := syncTags(ctx, q, tagTarget{Comment: cm.ID}, ac.workshopID(), "text", extractTags(note)); err != nil {
+			return err
+		}
 		h, err := q.AddHelpRequest(ctx, store.AddHelpRequestParams{
 			AssetID: ac.a.ID, Note: note, AskedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true}, CommentID: pgtype.Int8{Int64: cm.ID, Valid: true},
 		})
@@ -198,7 +201,7 @@ func (s *Server) loadHelp(c *gin.Context) (assetCtx, store.HelpRequest, bool) {
 
 // PATCH /v1/help/:rid {note}: change what is asked (its thread's first comment too).
 func (s *Server) editHelp(c *gin.Context) {
-	_, h, ok := s.loadHelp(c)
+	ac, h, ok := s.loadHelp(c)
 	if !ok {
 		return
 	}
@@ -213,6 +216,9 @@ func (s *Server) editHelp(c *gin.Context) {
 		}
 		if h.CommentID.Valid {
 			if _, err := q.EditComment(ctx, store.EditCommentParams{ID: h.CommentID.Int64, Body: note}); err != nil && !isNotFound(err) {
+				return err
+			}
+			if err := syncTags(ctx, q, tagTarget{Comment: h.CommentID.Int64}, ac.workshopID(), "text", extractTags(note)); err != nil {
 				return err
 			}
 		}

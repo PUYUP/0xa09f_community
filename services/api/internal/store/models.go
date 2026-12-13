@@ -276,6 +276,24 @@ type StockMovement struct {
 	LogEntryID pgtype.Int8 `json:"log_entry_id"`
 }
 
+type Tag struct {
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	Label     string    `json:"label"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type Tagging struct {
+	ID         int64       `json:"id"`
+	TagID      int64       `json:"tag_id"`
+	AssetID    pgtype.Int8 `json:"asset_id"`
+	EntryID    pgtype.Int8 `json:"entry_id"`
+	CommentID  pgtype.Int8 `json:"comment_id"`
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	Source     string      `json:"source"`
+	CreatedAt  time.Time   `json:"created_at"`
+}
+
 type Workshop struct {
 	ID            int64              `json:"id"`
 	Slug          string             `json:"slug"`

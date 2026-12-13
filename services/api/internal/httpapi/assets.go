@@ -84,6 +84,34 @@ type assetInput struct {
 	// Repairs and projects, when adding: the text of the first logbook entry
 	// (optional; the entry, with the starting status, is made either way).
 	FirstEntry string `json:"first_entry"`
+	// Tags chosen on it ("tube", "amplifier"); absent when editing: unchanged.
+	Tags *[]string `json:"tags"`
+}
+
+// manualTags: the item's Tags as typed, cleaned (and a message for a bad one).
+func (in *assetInput) manualTags() ([]tagRef, string) {
+	if in.Tags == nil {
+		return nil, ""
+	}
+	var out []tagRef
+	seen := map[string]bool{}
+	for _, raw := range *in.Tags {
+		if strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "#")) == "" {
+			continue
+		}
+		t, ok := normTag(raw)
+		if !ok {
+			return nil, "A tag is 2 to 40 letters, digits, - or _, with at least one letter: " + strings.TrimSpace(raw)
+		}
+		if !seen[t.Name] {
+			seen[t.Name] = true
+			out = append(out, t)
+		}
+	}
+	if len(out) > maxManualTags {
+		return nil, "An item can have at most 15 tags."
+	}
+	return out, ""
 }
 
 // deviceOwner is who a device under repair belongs to. Personal data: only
@@ -324,6 +352,8 @@ type assetResponse struct {
 	// there are any (lists).
 	Drafts    []logDraft `json:"drafts,omitempty"`
 	NotesOpen bool       `json:"notes_open,omitempty"`
+	// Its tags (detail): chosen on it (manual) and from #tags in its notes.
+	Tags []tagRef `json:"tags,omitempty"`
 }
 
 type assetWorkshop struct {
@@ -568,6 +598,11 @@ func (s *Server) createAsset(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
+	manual, msg := in.manualTags()
+	if msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid", msg)
+		return
+	}
 	ctx := c.Request.Context()
 	var a store.Asset
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
@@ -582,12 +617,23 @@ func (s *Server) createAsset(c *gin.Context) {
 		if err != nil {
 			return err
 		}
+		// Its tags: from its notes, and chosen on it.
+		if err := syncTags(ctx, q, tagTarget{Asset: a.ID}, wc.w.ID, "text", extractTags(in.Notes)); err != nil {
+			return err
+		}
+		if err := syncTags(ctx, q, tagTarget{Asset: a.ID}, wc.w.ID, "manual", manual); err != nil {
+			return err
+		}
 		// Repairs and projects start their logbook: received (or idea), when,
 		// by whom, and what was found if it was written.
 		if hasStatus(in.Kind) && a.Status.Valid {
-			if _, err := q.AddAssetLogEntry(ctx, store.AddAssetLogEntryParams{
+			first, err := q.AddAssetLogEntry(ctx, store.AddAssetLogEntryParams{
 				AssetID: a.ID, Body: firstEntry, Status: a.Status, CreatedBy: pgtype.Int8{Int64: wc.user.UserID, Valid: true},
-			}); err != nil {
+			})
+			if err != nil {
+				return err
+			}
+			if err := syncTags(ctx, q, tagTarget{Entry: first.ID}, wc.w.ID, "text", extractTags(firstEntry)); err != nil {
 				return err
 			}
 		}
@@ -682,6 +728,14 @@ func (s *Server) getAsset(c *gin.Context) {
 	if err := s.withModel(ctx, &resp, ac); err != nil {
 		internalError(c, err)
 		return
+	}
+	if tags, err := s.q.ListAssetTags(ctx, pgInt8(ac.a.ID)); err != nil {
+		internalError(c, err)
+		return
+	} else {
+		for _, t := range tags {
+			resp.Tags = append(resp.Tags, tagRef{Name: t.Name, Label: t.Label, Manual: t.Manual})
+		}
 	}
 	if hasLogbook(ac.a.Kind) {
 		if err := s.withDrafts(ctx, &resp, ac); err != nil {
@@ -837,6 +891,11 @@ func (s *Server) updateAsset(c *gin.Context) {
 		return
 	}
 	in.Kind = a.Kind
+	manual, msg := in.manualTags()
+	if msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid", msg)
+		return
+	}
 	updated, err := s.q.UpdateAsset(c.Request.Context(), store.UpdateAssetParams{
 		ID: a.ID, Name: in.Name, Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year),
 		Serial: assetSerial(in), Notes: in.Notes, Status: optText(in.Status),
@@ -845,6 +904,16 @@ func (s *Server) updateAsset(c *gin.Context) {
 	if err != nil {
 		internalError(c, err)
 		return
+	}
+	if err := syncTags(c.Request.Context(), s.q, tagTarget{Asset: a.ID}, ac.workshopID(), "text", extractTags(in.Notes)); err != nil {
+		internalError(c, err)
+		return
+	}
+	if in.Tags != nil {
+		if err := syncTags(c.Request.Context(), s.q, tagTarget{Asset: a.ID}, ac.workshopID(), "manual", manual); err != nil {
+			internalError(c, err)
+			return
+		}
 	}
 	if hasStatus(a.Kind) && updated.Status.Valid && (!a.Status.Valid || a.Status.String != updated.Status.String) {
 		// The logbook records every status change, also those made here.

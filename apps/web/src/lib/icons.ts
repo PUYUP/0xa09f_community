@@ -15,6 +15,7 @@ export { default as Continue } from '@lucide/svelte/icons/arrow-right';
 export { default as Create } from '@lucide/svelte/icons/plus';
 export { default as Delete } from '@lucide/svelte/icons/trash';
 export { default as Email } from '@lucide/svelte/icons/mail';
+export { default as Hashtag } from '@lucide/svelte/icons/hash';
 export { default as Expand } from '@lucide/svelte/icons/chevron-down';
 export { default as EmailSettings } from '@lucide/svelte/icons/mail-check';
 export { default as Image } from '@lucide/svelte/icons/image';
