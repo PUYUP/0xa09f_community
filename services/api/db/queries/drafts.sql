@@ -28,7 +28,7 @@ DELETE FROM log_drafts WHERE id = $1;
 
 -- name: ListAssetDrafts :many
 -- An item's open notes, by who wrote them (the oldest started first).
-SELECT d.id, d.author_id, d.started_at, d.updated_at,
+SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body, d.status,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
 FROM log_drafts d JOIN profiles p ON p.user_id = d.author_id
 WHERE d.asset_id = $1
@@ -36,3 +36,28 @@ ORDER BY d.started_at, d.id;
 
 -- name: ListDraftNotes :many
 SELECT * FROM log_draft_notes WHERE draft_id = ANY(@draft_ids::bigint[]) ORDER BY draft_id, created_at, id;
+
+-- name: SetDraftEntry :one
+-- One's draft on an item: the entry being written (started if none).
+INSERT INTO log_drafts (asset_id, author_id, body, status) VALUES (@asset_id, @author_id, @body, @status)
+ON CONFLICT (asset_id, author_id) DO UPDATE SET body = EXCLUDED.body, status = EXCLUDED.status, updated_at = now()
+RETURNING *;
+
+-- name: DeleteEmptyDraft :exec
+-- A draft with no text, no status and no notes left is no draft.
+DELETE FROM log_drafts d WHERE d.id = $1 AND d.body = '' AND d.status = ''
+  AND NOT EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.draft_id = d.id);
+
+-- name: ListMyDrafts :many
+-- One's drafts across workshops (where one may still write), newest first.
+SELECT d.id, d.asset_id, d.body, d.status AS draft_status, d.started_at, d.updated_at,
+       a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name,
+       (SELECT count(*) FROM log_draft_notes n WHERE n.draft_id = d.id)::int AS notes,
+       coalesce((SELECT n.body FROM log_draft_notes n WHERE n.draft_id = d.id ORDER BY n.created_at DESC, n.id DESC LIMIT 1), '')::text AS last_note
+FROM log_drafts d
+JOIN assets a ON a.id = d.asset_id
+JOIN workshops w ON w.id = a.workshop_id
+JOIN workshop_members m ON m.workshop_id = w.id AND m.user_id = d.author_id AND m.role IN ('owner', 'admin', 'member')
+WHERE d.author_id = $1
+ORDER BY d.updated_at DESC
+LIMIT 30;

@@ -77,6 +77,7 @@ func (s *Server) Router() *gin.Engine {
 	authed.GET("/me", s.getMe)
 	authed.PATCH("/me", s.updateMe)
 	authed.POST("/me/digest", s.sendMyDigest)
+	authed.GET("/me/write", s.myWrite)
 
 	authed.GET("/workshops", s.listMyWorkshops)
 	authed.POST("/workshops", s.createWorkshop)
@@ -86,6 +87,7 @@ func (s *Server) Router() *gin.Engine {
 	authed.PUT("/assets/:id/mute", s.muteThread)
 	authed.POST("/assets/:id/help", s.askHelp)
 	authed.POST("/assets/:id/notes", s.addDraftNote)
+	authed.PUT("/assets/:id/draft", s.saveDraftEntry)
 	authed.DELETE("/notes/:nid", s.deleteDraftNote)
 	authed.DELETE("/drafts/:did", s.discardDraft)
 	authed.PATCH("/help/:rid", s.editHelp)

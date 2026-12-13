@@ -502,7 +502,20 @@ export type LogDraft = {
 	id: number;
 	author: CommentAuthor;
 	mine?: boolean;
+	/** the entry being written, saved as typed, and the status chosen */
+	body?: string;
+	status?: string;
 	started_at: string;
 	updated_at: string;
 	notes: { id: number; body: string; photo?: LogPhoto; created_at: string }[];
+};
+
+/** The header's New entry dialog: where one may write, what, and one's drafts. */
+export type WriteItem = { id: number; kind: string; name: string; status?: string; cover_thumb_url: string | null };
+export type MyWrite = {
+	workshops: { slug: string; name: string }[];
+	workshop: string;
+	bench: WriteItem[];
+	recent: WriteItem[];
+	drafts: { id: number; item: WriteItem; workshop: { slug: string; name: string }; body?: string; notes: number; last_note?: string; updated_at: string }[];
 };

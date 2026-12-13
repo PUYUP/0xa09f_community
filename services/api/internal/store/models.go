@@ -213,6 +213,8 @@ type LogDraft struct {
 	AuthorID  int64     `json:"author_id"`
 	StartedAt time.Time `json:"started_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	Body      string    `json:"body"`
+	Status    string    `json:"status"`
 }
 
 type LogDraftNote struct {

@@ -30,7 +30,7 @@
 </script>
 
 <section class="space-y-4" aria-labelledby="reputation-title">
-	<h2 id="reputation-title" class="text-lg font-semibold sm:text-xl">On a09f</h2>
+	<h2 id="reputation-title" class="sr-only">What they did on a09f</h2>
 	{#if anything}
 		<dl class="grid grid-cols-2 gap-2 sm:grid-cols-3">
 			{#each tiles as t (t.label)}

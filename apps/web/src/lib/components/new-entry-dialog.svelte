@@ -1,0 +1,245 @@
+<!--
+  "New entry" from anywhere: the header's button (or N). One dialog:
+  - one's drafts first (working notes, an entry half written), to continue;
+  - the workshop (remembered; no choice when there is one);
+  - its repairs and projects still going, what one wrote about lately, and
+    a search for any repair, project or tool.
+  Choosing goes to the item's logbook with the form ready (?write=1: in view,
+  the cursor in the text). "Note" on a row adds a quick working note there
+  instead, without leaving the page.
+-->
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { toast } from 'svelte-sonner';
+	import * as Icon from '#lib/icons.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { itemHref, jobLabel, kindOf, statusLabel } from '#lib/assets.js';
+	import { timeAgo } from '#lib/format.js';
+	import type { MyWrite, WriteItem } from '#lib/server/api.js';
+
+	let open = $state(false);
+	let data = $state<MyWrite | null>(null);
+	let loading = $state(false);
+	let failed = $state('');
+	const LAST = 'a09f:write:workshop';
+
+	async function load(workshop = localStorage.getItem(LAST) ?? '') {
+		loading = true;
+		failed = '';
+		try {
+			const res = await fetch(`/me/write${workshop ? `?workshop=${encodeURIComponent(workshop)}` : ''}`);
+			const d = (await res.json()) as MyWrite & { message?: string };
+			if (!res.ok) throw new Error(d.message ?? 'That did not load.');
+			data = d;
+			if (d.workshop) localStorage.setItem(LAST, d.workshop);
+		} catch (e) {
+			failed = e instanceof Error ? e.message : String(e);
+		} finally {
+			loading = false;
+		}
+	}
+	function show() {
+		q = '';
+		found = [];
+		noteFor = null;
+		open = true;
+		load();
+	}
+
+	// N opens it (not while typing somewhere).
+	onMount(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key !== 'n' && e.key !== 'N') return;
+			if (e.metaKey || e.ctrlKey || e.altKey || open) return;
+			const t = e.target as HTMLElement | null;
+			if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+			e.preventDefault();
+			show();
+		};
+		window.addEventListener('keydown', onKey);
+		return () => window.removeEventListener('keydown', onKey);
+	});
+
+	// A search across the workshop (repairs, projects, tools).
+	let q = $state('');
+	let found = $state<WriteItem[]>([]);
+	let searching = $state(false);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let latest = 0;
+	async function search() {
+		const term = q.trim();
+		if (!term || !data?.workshop) {
+			found = [];
+			return;
+		}
+		const mine = ++latest;
+		searching = true;
+		try {
+			const get = async (what: 'devices' | 'tools', kind: string) => {
+				const res = await fetch(`/w/${data!.workshop}/inventory/${what}?q=${encodeURIComponent(term)}`);
+				const d = (await res.json()) as Record<string, WriteItem[]>;
+				return res.ok ? (d[what] ?? []).map((x) => ({ ...x, kind: x.kind ?? kind })) : [];
+			};
+			const [devices, tools] = await Promise.all([get('devices', 'device'), get('tools', 'tool')]);
+			if (mine === latest) found = [...devices, ...tools];
+		} finally {
+			if (mine === latest) searching = false;
+		}
+	}
+	function typed() {
+		clearTimeout(timer);
+		timer = setTimeout(search, 250);
+	}
+
+	const write = (slug: string, it: { id: number; kind: string }) => {
+		open = false;
+		goto(`${itemHref(slug, it.kind, it.id)}?write=1#log-entry-form`);
+	};
+
+	// A quick working note on one item, here.
+	let noteFor = $state<number | null>(null);
+	let noteText = $state('');
+	let noting = $state(false);
+	async function addNote(it: WriteItem) {
+		if (!noteText.trim() || !data) return;
+		noting = true;
+		try {
+			const res = await fetch(`${itemHref(data.workshop, it.kind, it.id)}/note`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
+				body: JSON.stringify({ body: noteText })
+			});
+			const d = (await res.json().catch(() => ({}))) as { message?: string };
+			if (!res.ok) throw new Error(d.message ?? 'The note was not saved.');
+			toast.success(`Note saved in the working notes of ${it.name}.`);
+			noteText = '';
+			noteFor = null;
+			load(data.workshop);
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : String(e));
+		} finally {
+			noting = false;
+		}
+	}
+
+	const recent = $derived(data ? data.recent.filter((r) => !data!.bench.some((b) => b.id === r.id)) : []);
+	const groups = $derived(
+		q.trim()
+			? [{ title: searching ? 'Searching…' : found.length ? 'Found' : 'Nothing matches', items: found }]
+			: [
+					{ title: 'On the bench', items: data?.bench ?? [] },
+					{ title: 'You wrote about lately', items: recent }
+				].filter((g) => g.items.length)
+	);
+</script>
+
+{#snippet row(it: WriteItem)}
+	{@const k = kindOf(it.kind)}
+	<li>
+		<div class="flex items-center gap-1 pr-2">
+			<button type="button" class="hover:bg-muted flex min-w-0 flex-1 items-center gap-3 p-3 text-left" onclick={() => write(data!.workshop, it)}>
+				<span class="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border">
+					{#if it.cover_thumb_url}<img src={it.cover_thumb_url} alt="" class="size-full object-cover" />{:else}<k.icon class="size-5" aria-hidden="true" />{/if}
+				</span>
+				<span class="min-w-0 flex-1">
+					<span class="block truncate text-base">{it.name}</span>
+					<span class="text-muted-foreground block text-sm">{jobLabel(it.kind)}{#if it.status}{' '}· {statusLabel(it.status)}{/if}</span>
+				</span>
+			</button>
+			<Button type="button" variant="ghost" size="sm" class="h-9 shrink-0 px-2 text-sm" aria-expanded={noteFor === it.id} aria-label={`Quick note on ${it.name}`} onclick={() => { noteFor = noteFor === it.id ? null : it.id; noteText = ''; }}>
+				<Icon.Logbook data-icon="inline-start" class="size-4" aria-hidden="true" /> Note
+			</Button>
+		</div>
+		{#if noteFor === it.id}
+			<form class="flex gap-2 px-3 pb-3" onsubmit={(e) => { e.preventDefault(); addNote(it); }} data-no-busy>
+				<label for={`quick-note-${it.id}`} class="sr-only">A working note on {it.name}</label>
+				<!-- svelte-ignore a11y_autofocus -->
+				<input id={`quick-note-${it.id}`} bind:value={noteText} maxlength="2000" autofocus placeholder="What now? Saved as a working note" class="border-input bg-background h-10 min-w-0 flex-1 rounded-md border px-3 text-base" />
+				<Button type="submit" class="h-10 shrink-0" disabled={noting || !noteText.trim()}><Icon.Create data-icon="inline-start" class="size-4" aria-hidden="true" /> Add</Button>
+			</form>
+		{/if}
+	</li>
+{/snippet}
+
+<Button type="button" variant="outline" class="h-10 gap-1.5 px-3 text-sm sm:text-base" onclick={show} aria-keyshortcuts="N" title="New entry (N)">
+	<Icon.Edit class="size-4" aria-hidden="true" /><span class="sm:hidden">Entry</span><span class="hidden sm:inline">New entry</span>
+</Button>
+
+<Dialog.Root bind:open>
+	<Dialog.Content showCloseButton={false} class="flex max-h-[88svh] flex-col gap-3 p-4 sm:max-w-lg">
+		<Dialog.Header>
+			<Dialog.Title class="text-xl">New entry</Dialog.Title>
+			<Dialog.Description class="text-base">Continue a draft, or choose what to write about.</Dialog.Description>
+		</Dialog.Header>
+
+		<div class="min-h-40 flex-1 space-y-3 overflow-y-auto" aria-busy={loading}>
+			{#if failed}
+				<p class="text-destructive text-base">{failed}</p>
+			{:else if !data}
+				<p class="text-muted-foreground p-2 text-base">Loading…</p>
+			{:else if !data.workshops.length}
+				<div class="space-y-3 rounded-lg border border-dashed p-6 text-center">
+					<p class="text-base">You write logbook entries in a workshop. Start one, for your own bench or with friends.</p>
+					<Button href="/workshops/new" class="h-11 text-base" onclick={() => (open = false)}><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Create a workshop</Button>
+				</div>
+			{:else}
+				{#if data.drafts.length}
+					<section class="space-y-1.5" aria-labelledby="drafts-title">
+						<h3 id="drafts-title" class="text-muted-foreground text-sm font-medium">Continue a draft</h3>
+						<ul class="divide-y rounded-lg border border-green-600/40">
+							{#each data.drafts as d (d.id)}
+								<li>
+									<button type="button" class="hover:bg-muted flex w-full items-start gap-3 p-3 text-left" onclick={() => write(d.workshop.slug, d.item)}>
+										<span class="mt-1.5 size-2.5 shrink-0 rounded-full bg-green-600" aria-hidden="true"></span>
+										<span class="min-w-0 flex-1">
+											<span class="block truncate text-base font-medium">{d.item.name}</span>
+											<span class="text-muted-foreground block text-sm">{d.workshop.name} · {d.notes ? `${d.notes} ${d.notes === 1 ? 'note' : 'notes'} · ` : ''}<time datetime={d.updated_at}>{timeAgo(d.updated_at)}</time></span>
+											{#if d.body || d.last_note}<span class="text-muted-foreground line-clamp-1 block text-sm">“{d.body || d.last_note}”</span>{/if}
+										</span>
+										<span class="text-primary shrink-0 pt-1 text-sm font-medium">Continue</span>
+									</button>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
+
+				<section class="space-y-2" aria-labelledby="new-title">
+					<h3 id="new-title" class="text-muted-foreground text-sm font-medium">{data.drafts.length ? 'Or a new entry' : 'What is it about?'}</h3>
+					{#if data.workshops.length > 1}
+						<label class="flex items-center gap-2 text-sm">
+							<span class="text-muted-foreground shrink-0">Workshop</span>
+							<select class="border-input bg-background h-10 min-w-0 flex-1 rounded-md border px-2 text-base" value={data.workshop} onchange={(e) => { q = ''; found = []; load(e.currentTarget.value); }}>
+								{#each data.workshops as w (w.slug)}<option value={w.slug}>{w.name}</option>{/each}
+							</select>
+						</label>
+					{/if}
+					<div class="relative">
+						<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
+						<label for="new-entry-search" class="sr-only">Search repairs, projects and tools</label>
+						<Input id="new-entry-search" type="search" bind:value={q} oninput={typed} placeholder="Search: Grundig, weather station, Fluke…" autocomplete="off" class="h-11 pl-10 text-base" />
+					</div>
+					{#if groups.length}
+						<div class="rounded-lg border">
+							{#each groups as g (g.title)}
+								<p class="text-muted-foreground bg-muted/40 border-b px-3 py-2 text-sm font-medium">{g.title}</p>
+								<ul class="divide-y border-b last:border-b-0">{#each g.items as it (it.kind + it.id)}{@render row(it)}{/each}</ul>
+							{/each}
+						</div>
+					{:else}
+						<p class="text-muted-foreground rounded-lg border border-dashed p-4 text-base">Nothing on the bench. Search for any repair, project or tool.</p>
+					{/if}
+				</section>
+			{/if}
+		</div>
+
+		<Dialog.Footer>
+			<Button type="button" variant="outline" class="h-11 w-full text-base sm:w-auto" onclick={() => (open = false)}>
+				<Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Close
+			</Button>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>

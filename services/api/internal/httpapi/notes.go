@@ -41,12 +41,15 @@ type draftNote struct {
 }
 
 type logDraft struct {
-	ID        int64          `json:"id"`
-	Author    *commentAuthor `json:"author"`
-	Mine      bool           `json:"mine,omitempty"`
-	StartedAt time.Time      `json:"started_at"`
-	UpdatedAt time.Time      `json:"updated_at"`
-	Notes     []draftNote    `json:"notes"`
+	ID     int64          `json:"id"`
+	Author *commentAuthor `json:"author"`
+	Mine   bool           `json:"mine,omitempty"`
+	// The entry being written (saved as it is typed) and the status chosen.
+	Body      string      `json:"body,omitempty"`
+	Status    string      `json:"status,omitempty"`
+	StartedAt time.Time   `json:"started_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
+	Notes     []draftNote `json:"notes"`
 }
 
 func (s *Server) toDraftNote(n store.LogDraftNote) draftNote {
@@ -70,6 +73,7 @@ func (s *Server) withDrafts(ctx context.Context, r *assetResponse, ac assetCtx) 
 		at[d.ID] = i
 		r.Drafts = append(r.Drafts, logDraft{
 			ID: d.ID, Author: &commentAuthor{Handle: d.AuthorHandle, Name: d.AuthorName}, Mine: d.AuthorID == ac.user.UserID,
+			Body: d.Body, Status: d.Status,
 			StartedAt: d.StartedAt, UpdatedAt: d.UpdatedAt, Notes: []draftNote{},
 		})
 	}
@@ -186,10 +190,55 @@ func (s *Server) deleteDraftNote(c *gin.Context) {
 		s.deleteQuietly(n.PhotoKey.String)
 		s.deleteQuietly(n.PhotoThumb.String)
 	}
-	if left, err := s.q.CountDraftNotes(ctx, n.DraftID); err == nil && left.Notes == 0 {
-		_ = s.q.DeleteLogDraft(ctx, n.DraftID)
-	}
+	_ = s.q.DeleteEmptyDraft(ctx, n.DraftID) // nothing left in it: no draft
 	c.Status(http.StatusNoContent)
+}
+
+// PUT /v1/assets/:id/draft {body, status}: the entry being written, saved
+// as it is typed (started as a draft if none). Empty, with no notes: gone.
+func (s *Server) saveDraftEntry(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return
+	}
+	if !hasLogbook(ac.a.Kind) {
+		apiError(c, http.StatusBadRequest, "no_logbook", "Parts have no logbook.")
+		return
+	}
+	var in struct {
+		Body   string `json:"body"`
+		Status string `json:"status"`
+	}
+	if c.ShouldBindJSON(&in) != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	body, msg := cleanLogBody(in.Body)
+	if msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid", msg)
+		return
+	}
+	if in.Status != "" && !statusesFor(ac.a.Kind)[in.Status] {
+		apiError(c, http.StatusBadRequest, "invalid", "Choose a status.")
+		return
+	}
+	ctx := c.Request.Context()
+	d, err := s.q.SetDraftEntry(ctx, store.SetDraftEntryParams{AssetID: ac.a.ID, AuthorID: ac.user.UserID, Body: body, Status: in.Status})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if body == "" && in.Status == "" {
+		if err := s.q.DeleteEmptyDraft(ctx, d.ID); err != nil {
+			internalError(c, err)
+			return
+		}
+		if _, err := s.q.GetLogDraft(ctx, d.ID); isNotFound(err) {
+			c.JSON(http.StatusOK, gin.H{"id": 0})
+			return
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"id": d.ID, "updated_at": d.UpdatedAt})
 }
 
 // DELETE /v1/drafts/:did: discard one's working notes (and their photos).

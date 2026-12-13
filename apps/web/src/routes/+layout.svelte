@@ -12,6 +12,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import BusyIndicator from '#lib/components/busy-indicator.svelte';
+	import NewEntryDialog from '#lib/components/new-entry-dialog.svelte';
 	import { keepQueryOnSubmit } from '#lib/client/keep-query.js';
 	import { autogrowTextareas } from '#lib/client/autogrow.js';
 	import { isTheme, type Theme } from '#lib/theme.js';
@@ -105,6 +106,8 @@
 			<nav class="flex items-center gap-1 sm:gap-2">
 				{#if data.me}
 					{@const unread = data.unreadNotifications ?? 0}
+					<!-- Write a logbook entry from anywhere (or N). -->
+					<NewEntryDialog />
 					<a
 						href="/notifications"
 						class="hover:bg-muted relative inline-flex size-11 items-center justify-center rounded-lg"

@@ -108,9 +108,10 @@
 	<details class="group bg-muted/40 rounded-lg border px-3 py-2">
 		<summary class="flex cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">
 			<span class="relative flex size-2.5 shrink-0"><span class="absolute inline-flex size-full animate-ping rounded-full bg-green-500 opacity-60"></span><span class="relative inline-flex size-2.5 rounded-full bg-green-600"></span></span>
-			<span class="min-w-0 flex-1"><span class="font-semibold">{who(d)}</span> is working on it · {d.notes.length} {d.notes.length === 1 ? 'note' : 'notes'} · <time datetime={d.updated_at}>{timeAgo(d.updated_at)}</time></span>
+			<span class="min-w-0 flex-1"><span class="font-semibold">{who(d)}</span> {d.notes.length ? 'is working on it' : 'is writing an entry'}{#if d.notes.length}{' · '}{d.notes.length} {d.notes.length === 1 ? 'note' : 'notes'}{/if} · <time datetime={d.updated_at}>{timeAgo(d.updated_at)}</time></span>
 			<Icon.Expand class="text-muted-foreground size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
 		</summary>
+		{#if d.body}<p class="text-muted-foreground mt-2 border-l-2 pl-3 text-sm break-words whitespace-pre-line">{d.body}</p>{/if}
 		<ol class="mt-2 space-y-1.5">
 			{#each d.notes as n (n.id)}
 				<li class="flex gap-3 text-sm">

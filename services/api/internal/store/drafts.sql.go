@@ -75,6 +75,17 @@ func (q *Queries) DeleteDraftNote(ctx context.Context, id int64) error {
 	return err
 }
 
+const deleteEmptyDraft = `-- name: DeleteEmptyDraft :exec
+DELETE FROM log_drafts d WHERE d.id = $1 AND d.body = '' AND d.status = ''
+  AND NOT EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.draft_id = d.id)
+`
+
+// A draft with no text, no status and no notes left is no draft.
+func (q *Queries) DeleteEmptyDraft(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, deleteEmptyDraft, id)
+	return err
+}
+
 const deleteLogDraft = `-- name: DeleteLogDraft :exec
 DELETE FROM log_drafts WHERE id = $1
 `
@@ -120,7 +131,7 @@ func (q *Queries) GetDraftNote(ctx context.Context, id int64) (GetDraftNoteRow, 
 }
 
 const getLogDraft = `-- name: GetLogDraft :one
-SELECT id, asset_id, author_id, started_at, updated_at FROM log_drafts WHERE id = $1
+SELECT id, asset_id, author_id, started_at, updated_at, body, status FROM log_drafts WHERE id = $1
 `
 
 func (q *Queries) GetLogDraft(ctx context.Context, id int64) (LogDraft, error) {
@@ -132,12 +143,14 @@ func (q *Queries) GetLogDraft(ctx context.Context, id int64) (LogDraft, error) {
 		&i.AuthorID,
 		&i.StartedAt,
 		&i.UpdatedAt,
+		&i.Body,
+		&i.Status,
 	)
 	return i, err
 }
 
 const listAssetDrafts = `-- name: ListAssetDrafts :many
-SELECT d.id, d.author_id, d.started_at, d.updated_at,
+SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body, d.status,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
 FROM log_drafts d JOIN profiles p ON p.user_id = d.author_id
 WHERE d.asset_id = $1
@@ -149,6 +162,8 @@ type ListAssetDraftsRow struct {
 	AuthorID     int64     `json:"author_id"`
 	StartedAt    time.Time `json:"started_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	Body         string    `json:"body"`
+	Status       string    `json:"status"`
 	AuthorHandle string    `json:"author_handle"`
 	AuthorName   string    `json:"author_name"`
 }
@@ -168,6 +183,8 @@ func (q *Queries) ListAssetDrafts(ctx context.Context, assetID int64) ([]ListAss
 			&i.AuthorID,
 			&i.StartedAt,
 			&i.UpdatedAt,
+			&i.Body,
+			&i.Status,
 			&i.AuthorHandle,
 			&i.AuthorName,
 		); err != nil {
@@ -214,11 +231,74 @@ func (q *Queries) ListDraftNotes(ctx context.Context, draftIds []int64) ([]LogDr
 	return items, nil
 }
 
+const listMyDrafts = `-- name: ListMyDrafts :many
+SELECT d.id, d.asset_id, d.body, d.status AS draft_status, d.started_at, d.updated_at,
+       a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name,
+       (SELECT count(*) FROM log_draft_notes n WHERE n.draft_id = d.id)::int AS notes,
+       coalesce((SELECT n.body FROM log_draft_notes n WHERE n.draft_id = d.id ORDER BY n.created_at DESC, n.id DESC LIMIT 1), '')::text AS last_note
+FROM log_drafts d
+JOIN assets a ON a.id = d.asset_id
+JOIN workshops w ON w.id = a.workshop_id
+JOIN workshop_members m ON m.workshop_id = w.id AND m.user_id = d.author_id AND m.role IN ('owner', 'admin', 'member')
+WHERE d.author_id = $1
+ORDER BY d.updated_at DESC
+LIMIT 30
+`
+
+type ListMyDraftsRow struct {
+	ID           int64     `json:"id"`
+	AssetID      int64     `json:"asset_id"`
+	Body         string    `json:"body"`
+	DraftStatus  string    `json:"draft_status"`
+	StartedAt    time.Time `json:"started_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	AssetKind    string    `json:"asset_kind"`
+	AssetName    string    `json:"asset_name"`
+	WorkshopSlug string    `json:"workshop_slug"`
+	WorkshopName string    `json:"workshop_name"`
+	Notes        int32     `json:"notes"`
+	LastNote     string    `json:"last_note"`
+}
+
+// One's drafts across workshops (where one may still write), newest first.
+func (q *Queries) ListMyDrafts(ctx context.Context, authorID int64) ([]ListMyDraftsRow, error) {
+	rows, err := q.db.Query(ctx, listMyDrafts, authorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMyDraftsRow{}
+	for rows.Next() {
+		var i ListMyDraftsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AssetID,
+			&i.Body,
+			&i.DraftStatus,
+			&i.StartedAt,
+			&i.UpdatedAt,
+			&i.AssetKind,
+			&i.AssetName,
+			&i.WorkshopSlug,
+			&i.WorkshopName,
+			&i.Notes,
+			&i.LastNote,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openLogDraft = `-- name: OpenLogDraft :one
 
 INSERT INTO log_drafts (asset_id, author_id) VALUES ($1, $2)
 ON CONFLICT (asset_id, author_id) DO UPDATE SET updated_at = now()
-RETURNING id, asset_id, author_id, started_at, updated_at
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status
 `
 
 type OpenLogDraftParams struct {
@@ -237,6 +317,42 @@ func (q *Queries) OpenLogDraft(ctx context.Context, arg OpenLogDraftParams) (Log
 		&i.AuthorID,
 		&i.StartedAt,
 		&i.UpdatedAt,
+		&i.Body,
+		&i.Status,
+	)
+	return i, err
+}
+
+const setDraftEntry = `-- name: SetDraftEntry :one
+INSERT INTO log_drafts (asset_id, author_id, body, status) VALUES ($1, $2, $3, $4)
+ON CONFLICT (asset_id, author_id) DO UPDATE SET body = EXCLUDED.body, status = EXCLUDED.status, updated_at = now()
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status
+`
+
+type SetDraftEntryParams struct {
+	AssetID  int64  `json:"asset_id"`
+	AuthorID int64  `json:"author_id"`
+	Body     string `json:"body"`
+	Status   string `json:"status"`
+}
+
+// One's draft on an item: the entry being written (started if none).
+func (q *Queries) SetDraftEntry(ctx context.Context, arg SetDraftEntryParams) (LogDraft, error) {
+	row := q.db.QueryRow(ctx, setDraftEntry,
+		arg.AssetID,
+		arg.AuthorID,
+		arg.Body,
+		arg.Status,
+	)
+	var i LogDraft
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.AuthorID,
+		&i.StartedAt,
+		&i.UpdatedAt,
+		&i.Body,
+		&i.Status,
 	)
 	return i, err
 }

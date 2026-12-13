@@ -17,7 +17,8 @@
 		current = '',
 		value = '',
 		id = 'log-status',
-		buttonClass = 'h-9 shrink-0 px-3 text-sm'
+		buttonClass = 'h-9 shrink-0 px-3 text-sm',
+		onchange
 	}: {
 		statuses: { value: string; label: string }[];
 		/** "Repair status" or "Build status" */
@@ -28,6 +29,8 @@
 		value?: string;
 		id?: string;
 		buttonClass?: string;
+		/** told when another is chosen ("" = no change) */
+		onchange?: (value: string) => void;
 	} = $props();
 
 	// The choice (a copy: the form's reset puts back `value`).
@@ -49,6 +52,7 @@
 	function pick(v: string) {
 		chosen = v;
 		open = false;
+		onchange?.(v);
 	}
 </script>
 
