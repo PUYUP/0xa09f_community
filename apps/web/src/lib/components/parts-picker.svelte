@@ -24,7 +24,8 @@
 		buttonClass = 'h-11 w-full text-base',
 		needed = [],
 		job = '',
-		purpose = 'used'
+		purpose = 'used',
+		buttonLabel = ''
 	}: {
 		slug: string;
 		picked: PickedPart[];
@@ -37,6 +38,8 @@
 		job?: string;
 		/** what the parts are for: used now (taken from stock) or needed (to get) */
 		purpose?: 'used' | 'needed';
+		/** the button's text (default: Select parts / Select more) */
+		buttonLabel?: string;
 	} = $props();
 
 	let open = $state(false);
@@ -131,7 +134,7 @@
 </script>
 
 <Button id={buttonId} type="button" variant="outline" class={buttonClass} onclick={openDialog} disabled={picked.length >= 20}>
-	<Icon.Part data-icon="inline-start" class="size-5" aria-hidden="true" /> {picked.length ? 'Select more' : 'Select parts'}
+	<Icon.Part data-icon="inline-start" class="size-4" aria-hidden="true" /> {buttonLabel || (picked.length ? 'Select more' : 'Select parts')}
 </Button>
 
 <Dialog.Root bind:open>

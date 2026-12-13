@@ -665,7 +665,7 @@ check("web: a member adds a tool from the form (no JavaScript), landing on its p
 st, loc, _ = mb.post(f"{REP}/new?/save", kind="device", name="Sansui AU-555", brand="Sansui", year="", serial="SN-9921", notes="", status="received", first_entry="Left channel dead, hum on both.")
 st2, _, html = mb.get(loc)
 check("web: adding a repair from the form lands on its page, its logbook started with the first entry", st == 303 and re.search(r"/repairs/\d+$", loc) and "Left channel dead, hum on both." in html, (st, loc))
-check("web: ...the serial shows under the name, no side box for it", re.search(r"<dt[^>]*>Serial</dt>\s*<dd[^>]*>SN-9921</dd>", html) is not None and "Serial number" not in html, st2)
+check("web: ...the serial shows under the name, no side box for it", re.search(r"<dt[^>]*>Serial</dt>(?:\s|<!--[^>]*-->)*<dd[^>]*>SN-9921</dd>", html) is not None and "Serial number" not in html, st2)
 st, loc, _ = mb.post(f"{INV}/new?/save", kind="tool", name="Hameg HM203", brand="Hameg", year="", notes="",
                      unit_label=["Bench", ""], unit_serial=["A1", "A2"], unit_condition=["working", "needs_calibration"], unit_note=["", "Drifts"])
 st, _, html = mb.get(loc.removesuffix("/edit"))

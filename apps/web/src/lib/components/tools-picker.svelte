@@ -17,8 +17,19 @@
 		self = 0,
 		picked = $bindable([]),
 		buttonId = 'tools-select',
-		buttonClass = 'h-11 w-full text-base'
-	}: { slug: string; /** the item the entry is about */ self?: number; picked: PickedTool[]; buttonId?: string; /** the Select tools button (full width by default) */ buttonClass?: string } = $props();
+		buttonClass = 'h-11 w-full text-base',
+		buttonLabel = ''
+	}: {
+		slug: string;
+		/** the item the entry is about */
+		self?: number;
+		picked: PickedTool[];
+		buttonId?: string;
+		/** the Select tools button (full width by default) */
+		buttonClass?: string;
+		/** the button's text (default: Select tools / Select more) */
+		buttonLabel?: string;
+	} = $props();
 
 	let open = $state(false);
 	let q = $state('');
@@ -67,7 +78,7 @@
 		search();
 	}}
 >
-	<Icon.Tool data-icon="inline-start" class="size-5" aria-hidden="true" /> {picked.length ? 'Select more' : 'Select tools'}
+	<Icon.Tool data-icon="inline-start" class="size-4" aria-hidden="true" /> {buttonLabel || (picked.length ? 'Select more' : 'Select tools')}
 </Button>
 
 <Dialog.Root bind:open>

@@ -133,14 +133,16 @@
 	// since when the device has its status (the logbook's last change to it).
 	const progress = $derived(step >= 0 ? Math.round(((step + 1) / STEPS.length) * 100) : 0);
 	const statusSince = $derived(a.log?.find((e) => e.status === a.status)?.created_at);
-	// Header grid columns (see the header): the cover only on phones, the actions only for editors.
+	// Header grid columns (see the header): the cover only on phones; the
+	// actions (editors) beside the name from sm up, in a row of their own on
+	// phones, so the name keeps the width next to the cover.
 	const headerCols = $derived(
 		photos[0]
 			? a.can_edit
-				? 'grid-cols-[auto_1fr_auto] lg:grid-cols-1'
+				? 'grid-cols-[auto_1fr] sm:grid-cols-[auto_1fr_auto] lg:grid-cols-1'
 				: 'grid-cols-[auto_1fr] lg:grid-cols-1'
 			: a.can_edit
-				? 'grid-cols-[1fr_auto]'
+				? 'grid-cols-1 sm:grid-cols-[1fr_auto]'
 				: 'grid-cols-1'
 	);
 	// Brand/model and badges run under the cover on phones.
@@ -262,8 +264,8 @@
 {/snippet}
 
 {#snippet itemActions()}
-	<Button href={`${self}/edit`} variant="outline" class="h-10 justify-start px-3 text-sm sm:order-last sm:h-11 sm:px-4 sm:text-base"><Icon.Edit data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Edit</Button>
-	<Button href={`${self}/label`} variant="outline" class="h-10 justify-start px-3 text-sm sm:h-11 sm:px-4 sm:text-base"><Icon.Label data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Print label</Button>
+	<Button href={`${self}/edit`} variant="outline" class="h-10 justify-center px-3 text-sm sm:order-last sm:justify-start sm:h-11 sm:px-4 sm:text-base"><Icon.Edit data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Edit</Button>
+	<Button href={`${self}/label`} variant="outline" class="h-10 justify-center px-3 text-sm sm:justify-start sm:h-11 sm:px-4 sm:text-base"><Icon.Label data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Print label</Button>
 {/snippet}
 
 <article class="space-y-6">
@@ -273,9 +275,10 @@
 	     cover on the right (opening the Photos tab), like a product page. -->
 	<div class="space-y-6 lg:grid lg:items-start lg:gap-x-8 lg:space-y-0 {photos[0] ? 'lg:grid-cols-[1fr_16rem]' : ''}">
 	<div class="min-w-0 space-y-6">
-	<!-- Phones: [cover][name][actions] in the first row; brand/model and the badges
-	     below, from the left edge (under the cover too), the actions alongside.
-	     Wider screens show the cover on the right, so: [name][actions]. -->
+	<!-- Phones: [cover][name] in the first row; brand/model and the badges below,
+	     from the left edge (under the cover too); then the actions, side by side.
+	     From sm up: [cover][name][actions]; wider screens show the cover on the
+	     right, so: [name][actions]. -->
 	<header class="grid items-start gap-x-3 gap-y-2 sm:gap-x-4 {headerCols}">
 		{#if photos[0]}
 			<a href={`${self}?tab=photos`} data-sveltekit-reset="false" class="bg-muted col-start-1 row-start-1 size-16 shrink-0 overflow-hidden rounded-lg border lg:hidden" aria-label={`Photos of ${a.name}`}>
@@ -286,7 +289,7 @@
 		{#if make.length}
 			<dl class="row-start-2 flex flex-wrap gap-x-4 gap-y-1 text-base sm:text-lg {textSpan}">
 				{#each make as [label, value] (label)}
-					<div class="flex items-baseline gap-1.5"><dt class="text-muted-foreground text-sm sm:text-base">{label}</dt><dd class="font-medium break-words">{#if label === 'Model' && a.model_page}<a href={modelHref} class="font-medium">{value}</a>{:else}{value}{/if}</dd></div>
+					<div class="flex items-baseline gap-1.5"><dt class="text-muted-foreground text-sm sm:text-base">{label}</dt>{#if label === 'Model' && a.model_page}<dd class="font-medium break-words"><a href={modelHref} class="font-medium">{value}</a></dd>{:else}<dd class="font-medium break-words">{value}</dd>{/if}</div>
 				{/each}
 			</dl>
 		{/if}
@@ -298,7 +301,7 @@
 			</div>
 		{#if a.can_edit}
 			<!-- With a cover, wider screens show these under it (the name keeps the room). -->
-			<div class="row-span-3 row-start-1 grid shrink-0 gap-2 sm:flex {photos[0] ? 'col-start-3 lg:hidden' : 'col-start-2'}">
+			<div class="col-span-full row-start-4 grid shrink-0 grid-cols-2 gap-2 sm:col-span-1 sm:row-span-3 sm:row-start-1 sm:flex {photos[0] ? 'sm:col-start-3 lg:hidden' : 'sm:col-start-2'}">
 				{@render itemActions()}
 			</div>
 		{/if}

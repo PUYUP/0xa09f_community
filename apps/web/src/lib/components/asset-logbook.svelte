@@ -20,6 +20,7 @@
 	import ToolsPicker, { type PickedTool } from '#lib/components/tools-picker.svelte';
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
+	import StatusPicker from '#lib/components/status-picker.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
 	import EntrySocial from '#lib/components/entry-social.svelte';
 	import { page } from '$app/state';
@@ -136,7 +137,7 @@
 			editNeeded[id] = neededOf(entry);
 		}
 	}
-	const rowButton = 'h-10 w-32 shrink-0 justify-center px-2 text-sm sm:w-36 sm:px-3 sm:text-base'; // the buttons at the end of each row
+	const rowButton = 'h-9 shrink-0 px-3 text-sm'; // the button at the end of each row: Change, Add, Select
 </script>
 
 {#snippet entry(e: LogEntry)}
@@ -237,20 +238,14 @@
 					<!-- As when writing: one row each, [label]   [button]. The device's
 					     status follows the latest entry that has one. -->
 					{#if statusesFor(a.kind).length}
-						<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3 pt-2">
-							<Label for={`log-status-${e.id}`} class="text-base">{statusTitle(a.kind)}</Label>
-							<select id={`log-status-${e.id}`} name="status" data-saved={e.status ?? ''} class="border-input bg-background h-10 w-36 shrink-0 rounded-md border px-2 text-sm sm:px-3 sm:text-base">
-								<option value="" selected={!e.status}>No change</option>
-								{#each statusesFor(a.kind) as st (st.value)}<option value={st.value} selected={e.status === st.value}>{st.label}</option>{/each}
-							</select>
-						</div>
+						<div class="pt-2"><StatusPicker statuses={statusesFor(a.kind)} title={statusTitle(a.kind)} current={a.status ?? ''} value={e.status ?? ''} id={`log-status-${e.id}`} buttonClass={rowButton} /></div>
 					{/if}
 					{#if a.workshop && editPicked[e.id]}
 						<div class="space-y-2 pt-2">
 							<input type="hidden" name="parts_edited" value="1" />
-							<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+							<div class="flex items-center justify-between gap-2">
 								<Label for={`parts-select-${e.id}`} class="text-base" optional>Parts used</Label>
-								<PartsPicker slug={a.workshop.slug} bind:picked={editPicked[e.id]} buttonId={`parts-select-${e.id}`} buttonClass={rowButton} needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} />
+								<PartsPicker slug={a.workshop.slug} bind:picked={editPicked[e.id]} buttonId={`parts-select-${e.id}`} buttonClass={rowButton} buttonLabel="Add" needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} />
 							</div>
 							{#if !editPicked[e.id].length}<p class="text-muted-foreground text-sm">No parts. The ones you pick come off the stock.</p>{/if}
 							<PickedParts bind:picked={editPicked[e.id]} />
@@ -259,9 +254,9 @@
 					{#if withNeeded && a.workshop && editNeeded[e.id]}
 						<div class="space-y-2 pt-2">
 							<input type="hidden" name="needed_edited" value="1" />
-							<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+							<div class="flex items-center justify-between gap-2">
 								<Label for={`needed-select-${e.id}`} class="text-base" optional>Parts needed</Label>
-								<PartsPicker slug={a.workshop.slug} bind:picked={editNeeded[e.id]} buttonId={`needed-select-${e.id}`} buttonClass={rowButton} purpose="needed" />
+								<PartsPicker slug={a.workshop.slug} bind:picked={editNeeded[e.id]} buttonId={`needed-select-${e.id}`} buttonClass={rowButton} buttonLabel="Add" purpose="needed" />
 							</div>
 							{#if !editNeeded[e.id].length}<p class="text-muted-foreground text-sm">None. Parts found broken or missing go onto its parts needed.</p>{/if}
 							<PickedParts bind:picked={editNeeded[e.id]} using={false} field="needed" where label="Parts needed" />
@@ -270,9 +265,9 @@
 					{#if a.workshop && editTools[e.id]}
 						<div class="space-y-2 pt-2">
 							<input type="hidden" name="tools_edited" value="1" />
-							<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+							<div class="flex items-center justify-between gap-2">
 								<Label for={`tools-select-${e.id}`} class="text-base" optional>Tools used</Label>
-								<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={editTools[e.id]} buttonId={`tools-select-${e.id}`} buttonClass={rowButton} />
+								<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={editTools[e.id]} buttonId={`tools-select-${e.id}`} buttonClass={rowButton} buttonLabel="Select" />
 							</div>
 							{#if !editTools[e.id].length}<p class="text-muted-foreground text-sm">No tools. Each tool you pick keeps this job in its history.</p>{/if}
 							<PickedTools bind:picked={editTools[e.id]} />
@@ -281,7 +276,7 @@
 					<!-- Photos last: those already in the entry (caption, Remove), then the new ones. -->
 					{#if editUploads[e.id]}
 						<div class="pt-2">
-							<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={editUploads[e.id]} room={6 - (e.photos?.length ?? 0)} inputId={`log-photo-input-${e.id}`} empty={e.photos?.length ? '' : 'No photos. Up to 6, to show what you found or did.'}>
+							<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={editUploads[e.id]} buttonClass={rowButton} buttonLabel="Add" room={6 - (e.photos?.length ?? 0)} inputId={`log-photo-input-${e.id}`} empty={e.photos?.length ? '' : 'No photos. Up to 6, to show what you found or did.'}>
 								{#if e.photos?.length}
 									<ul class="divide-y rounded-lg border" aria-label="Photos of this entry">
 										{#each e.photos as p (p.id)}

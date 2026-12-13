@@ -1,6 +1,8 @@
 <!--
-  Writing a logbook entry for an item: what was done or found, parts used and
-  (devices) the repair status side by side, tools used, then photos. Used on
+  Writing a logbook entry for an item: what was done or found, then one row
+  each, [label]  [Change / Add / Select] with what was chosen (or that none
+  is) under it: the status (repairs, projects; not set = no change), parts
+  used, parts needed, tools used, photos. Used on
   the item's page and on the workshop's Logbook (which names the item with
   asset_id). Posts to `action`; the server adds the entry to the item.
 -->
@@ -16,6 +18,7 @@
 	import ToolsPicker, { type PickedTool } from '#lib/components/tools-picker.svelte';
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
+	import StatusPicker from '#lib/components/status-picker.svelte';
 	import { kindOf, statusesFor, statusTitle } from '#lib/assets.js';
 	import type { BomLine } from '#lib/server/api.js';
 
@@ -44,7 +47,7 @@
 	const uploading = (list: LogUpload[]) => list.some((u) => !u.key && !u.error);
 	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
 	const statuses = $derived(statusesFor(a.kind)); // devices: repair, projects: build
-	const rowButton = 'h-10 w-32 shrink-0 justify-center px-2 text-sm sm:w-36 sm:px-3 sm:text-base'; // the buttons at the end of each row
+	const rowButton = 'h-9 shrink-0 px-3 text-sm'; // the button at the end of each row: Change, Add, Select
 	const textareaClass =
 		'border-input focus-visible:ring-ring/50 bg-background w-full resize-none overflow-hidden rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none';
 </script>
@@ -88,18 +91,13 @@
 	<!-- Each part of the entry as one row, [label]   [button]; a line saying what
 	     it is for while it is empty. The status first, photos last. -->
 	{#if statuses.length}
-		<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3 pt-2">
-			<Label for="log-status" class="text-base">{statusTitle(a.kind)}</Label>
-			<select id="log-status" name="status" class="border-input bg-background h-10 w-36 shrink-0 rounded-md border px-2 text-sm sm:px-3 sm:text-base">
-				{#each statuses as st (st.value)}<option value={st.value} selected={a.status === st.value}>{st.label}</option>{/each}
-			</select>
-		</div>
+		<div class="pt-2"><StatusPicker {statuses} title={statusTitle(a.kind)} current={a.status ?? ''} buttonClass={rowButton} /></div>
 	{/if}
 	{#if a.workshop}
 		<div class="space-y-2 pt-2">
-			<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+			<div class="flex items-center justify-between gap-2">
 				<Label for="parts-select" class="text-base" optional>Parts used</Label>
-				<PartsPicker slug={a.workshop.slug} bind:picked buttonClass={rowButton} needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} />
+				<PartsPicker slug={a.workshop.slug} bind:picked buttonClass={rowButton} buttonLabel="Add" needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} />
 			</div>
 			{#if !picked.length}<p class="text-muted-foreground text-sm">No parts. The ones you pick come off the stock.</p>{/if}
 			<noscript><p class="text-muted-foreground text-sm">Selecting parts here needs JavaScript; you can also use them from the part's own page.</p></noscript>
@@ -108,9 +106,9 @@
 		{#if withNeeded}
 			<!-- Parts needed: found broken or missing; they go onto the item's parts needed (and the shopping list). -->
 			<div class="space-y-2 pt-2">
-				<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+				<div class="flex items-center justify-between gap-2">
 					<Label for="needed-select" class="text-base" optional>Parts needed</Label>
-					<PartsPicker slug={a.workshop.slug} bind:picked={pickedNeeded} buttonId="needed-select" buttonClass={rowButton} purpose="needed" />
+					<PartsPicker slug={a.workshop.slug} bind:picked={pickedNeeded} buttonId="needed-select" buttonClass={rowButton} buttonLabel="Add" purpose="needed" />
 				</div>
 				{#if !pickedNeeded.length}<p class="text-muted-foreground text-sm">None. Parts found broken or missing go onto its parts needed, and the shopping list when out of stock.</p>{/if}
 				<PickedParts bind:picked={pickedNeeded} using={false} field="needed" where label="Parts needed" />
@@ -118,16 +116,16 @@
 		{/if}
 		<!-- Tools used: each tool keeps the list of jobs it was used on. -->
 		<div class="space-y-2 pt-2">
-			<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+			<div class="flex items-center justify-between gap-2">
 				<Label for="tools-select" class="text-base" optional>Tools used</Label>
-				<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={pickedTools} buttonClass={rowButton} />
+				<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={pickedTools} buttonClass={rowButton} buttonLabel="Select" />
 			</div>
 			{#if !pickedTools.length}<p class="text-muted-foreground text-sm">No tools. Each tool you pick keeps this job in its history.</p>{/if}
 			<PickedTools bind:picked={pickedTools} />
 		</div>
 	{/if}
 	<div class="pt-2">
-		<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={newUploads} empty="No photos. Up to 6, to show what you found or did." />
+		<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={newUploads} buttonClass={rowButton} buttonLabel="Add" empty="No photos. Up to 6, to show what you found or did." />
 	</div>
 	<p class="text-muted-foreground flex items-start gap-1.5 text-sm"><Icon.Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />Anyone who can see this {kindName} can read its logbook.</p>
 	<Button type="submit" class="h-11 w-full text-base sm:w-auto" disabled={adding || uploading(newUploads)} aria-live="polite">

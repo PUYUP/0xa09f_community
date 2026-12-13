@@ -21,6 +21,8 @@
 		room = 6,
 		inputId = 'log-photo-input',
 		empty = '',
+		buttonClass = 'h-10 w-32 shrink-0 justify-center px-2 text-sm sm:w-36 sm:px-3 sm:text-base',
+		buttonLabel = '',
 		children
 	}: {
 		slug: string;
@@ -30,6 +32,10 @@
 		inputId?: string;
 		/** shown while there are no photos (none new, none already in the entry) */
 		empty?: string;
+		/** the Add photos button (at the end of its row) */
+		buttonClass?: string;
+		/** its text (default: Add photos / Add more) */
+		buttonLabel?: string;
 		/** the entry's photos already saved (when editing), between the heading and the new ones */
 		children?: Snippet;
 	} = $props();
@@ -98,10 +104,10 @@
 
 <!-- [Photos (optional)]              [Add photos] -->
 <div class="space-y-2">
-	<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
+	<div class="flex items-center justify-between gap-2">
 		<Label for={inputId} class="text-base" optional>Photos</Label>
-		<Button type="button" variant="outline" class="h-10 w-32 shrink-0 justify-center px-2 text-sm sm:w-36 sm:px-3 sm:text-base" disabled={left <= 0} onclick={() => input?.click()}>
-			<Icon.AddPhotos data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> {uploads.length ? 'Add more' : 'Add photos'}
+		<Button type="button" variant="outline" class={buttonClass} disabled={left <= 0} onclick={() => input?.click()}>
+			<Icon.AddPhotos data-icon="inline-start" class="size-4" aria-hidden="true" /> {buttonLabel || (uploads.length ? 'Add more' : 'Add photos')}
 		</Button>
 	</div>
 	{@render children?.()}
