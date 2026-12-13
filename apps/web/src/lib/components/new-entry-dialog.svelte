@@ -172,7 +172,7 @@
 	</li>
 {/snippet}
 
-<Button type="button" variant="outline" class="h-10 gap-1.5 px-3 text-sm sm:text-base" onclick={show} aria-keyshortcuts="N" title="New entry (N)">
+<Button type="button" variant="ghost" class="hover:bg-muted h-11 gap-1.5 px-2.5 text-sm sm:text-base" onclick={show} aria-keyshortcuts="N" title="New entry (N)">
 	<Icon.Edit class="size-4" aria-hidden="true" /><span class="sm:hidden">Entry</span><span class="hidden sm:inline">New entry</span>
 </Button>
 

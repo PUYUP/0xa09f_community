@@ -106,8 +106,6 @@
 			<nav class="flex items-center gap-1 sm:gap-2">
 				{#if data.me}
 					{@const unread = data.unreadNotifications ?? 0}
-					<!-- Write a logbook entry from anywhere (or N). -->
-					<NewEntryDialog />
 					<a
 						href="/notifications"
 						class="hover:bg-muted relative inline-flex size-11 items-center justify-center rounded-lg"
@@ -121,6 +119,8 @@
 							>
 						{/if}
 					</a>
+					<!-- Write a logbook entry from anywhere (or N). -->
+					<NewEntryDialog />
 					<!-- Account menu: who you are, settings, log out. Saves room on phones. -->
 					<form method="POST" action="/logout" bind:this={logoutForm}>
 						{#if mounted}
