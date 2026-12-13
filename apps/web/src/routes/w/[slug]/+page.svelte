@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import { page } from '$app/state';
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
@@ -11,6 +13,8 @@
 	const w = $derived(data.workshop);
 	const origin = $derived(siteOrigin(page.url.origin));
 	const base = $derived(`/w/${w.slug}`);
+	// Its people who may add things: the start buttons when it is empty.
+	const canAdd = $derived(w.permissions?.includes('edit_content') ?? false);
 
 </script>
 
@@ -51,14 +55,18 @@
 	<h2 id="feed-title" class="mb-3 text-xl font-semibold sm:text-2xl">Recent activity</h2>
 	<FeedTimeline feed={data.feed} more={`${base}/feed`}>
 		{#snippet empty()}
-			<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
-				<Icon.Feed class="mx-auto size-10" aria-hidden="true" />
-				{#if page.url.searchParams.get('show')}
-					<p>Nothing like that yet. <a class="underline" href={base}>Show all activity</a></p>
-				{:else}
-					<p>Nothing has happened here yet. Start a <a class="underline" href={`${base}/repairs`}>repair</a> or a <a class="underline" href={`${base}/projects`}>project</a>, and it shows up here.</p>
-				{/if}
-			</div>
+			{#if page.url.searchParams.get('show')}
+				<EmptyState icon={Icon.Feed} title="Nothing like that yet">
+					<Button href={base} variant="outline" class="h-11 text-base"><Icon.Feed data-icon="inline-start" class="size-5" aria-hidden="true" /> Show all activity</Button>
+				</EmptyState>
+			{:else}
+				<EmptyState icon={Icon.Feed} title="Nothing has happened here yet" text="Start a repair or a project: every step you log, every question and answer shows up here, newest first.">
+					{#if canAdd}
+						<Button href={`${base}/repairs/new`} class="h-11 text-base"><Icon.Device data-icon="inline-start" class="size-5" aria-hidden="true" /> Start a repair</Button>
+						<Button href={`${base}/projects/new`} variant="outline" class="h-11 text-base"><Icon.Project data-icon="inline-start" class="size-5" aria-hidden="true" /> Start a project</Button>
+					{/if}
+				</EmptyState>
+			{/if}
 		{/snippet}
 	</FeedTimeline>
 </section>

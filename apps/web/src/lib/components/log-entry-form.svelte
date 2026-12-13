@@ -47,7 +47,7 @@
 	const uploading = (list: LogUpload[]) => list.some((u) => !u.key && !u.error);
 	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
 	const statuses = $derived(statusesFor(a.kind)); // devices: repair, projects: build
-	const rowButton = 'h-9 shrink-0 px-3 text-sm'; // the button at the end of each row: Change, Add, Select
+	const rowButton = 'h-9 w-24 shrink-0 justify-center px-2 text-sm'; // the button at the end of each row: Change, Add, Select (one width)
 	const textareaClass =
 		'border-input focus-visible:ring-ring/50 bg-background w-full resize-none overflow-hidden rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none';
 </script>

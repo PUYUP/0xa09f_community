@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import { personName } from '#lib/people.js';
@@ -75,10 +76,12 @@
 			<WorkshopCard workshop={w} />
 		{:else}
 			{#if !data.q}
-				<p class="text-muted-foreground">
-					You are not in any workshop yet. <a class="underline" href="/workshops/new">Create one</a> or
-					<a class="underline" href="/workshops/discover">look around</a>.
-				</p>
+				<div class="sm:col-span-2">
+					<EmptyState icon={Icon.Workshop} title="No workshop yet" text="A workshop is your bench on a09f: your repairs, projects, tools and parts, alone or with friends.">
+						<Button href="/workshops/new" class="h-11 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Create a workshop</Button>
+						<Button href="/workshops/discover" variant="outline" class="h-11 text-base"><Icon.Discover data-icon="inline-start" class="size-5" aria-hidden="true" /> Look around</Button>
+					</EmptyState>
+				</div>
 			{/if}
 		{/each}
 	</section>

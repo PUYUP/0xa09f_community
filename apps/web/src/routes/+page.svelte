@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import { page } from '$app/state';
 	import { SITE_DESCRIPTION, siteOrigin } from '#lib/seo.js';
@@ -51,10 +52,10 @@
 {/snippet}
 
 {#snippet nothing()}
-	<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
-		<Icon.Feed class="mx-auto size-10" aria-hidden="true" />
-		<p>Nothing to show yet. <a class="underline" href="/workshops/discover">Discover workshops</a></p>
-	</div>
+	<EmptyState icon={Icon.Feed} title="Quiet for now" text={data.me ? 'Start a repair or a project in your workshop: what you log shows up here, and in your friends’ feeds.' : 'Repairs and projects from open workshops show up here as people log them.'}>
+		{#if data.me}<Button href="/workshops" class="h-11 text-base"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Your workshops</Button>{/if}
+		<Button href="/workshops/discover" variant="outline" class="h-11 text-base"><Icon.Discover data-icon="inline-start" class="size-5" aria-hidden="true" /> Discover workshops</Button>
+	</EmptyState>
 {/snippet}
 
 {#if data.me}

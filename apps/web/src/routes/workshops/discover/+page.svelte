@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import { page } from '$app/state';
 	import { breadcrumbs, siteOrigin } from '#lib/seo.js';
@@ -62,13 +63,9 @@
 	{#if data.workshops.length === 0 && data.q && data.page === 1}
 		<!-- SearchSummary already says nothing matched. -->
 	{:else if data.workshops.length === 0}
-		<p class="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-base">
-			{#if data.page > 1}
-				There is nothing on this page. <a class="underline" href={href(1)}>Go to the first page</a>.
-			{:else}
-				No other workshops to show yet.
-			{/if}
-		</p>
+		<EmptyState icon={Icon.Discover} title={data.page > 1 ? 'Nothing on this page' : 'No other workshops to show yet'} text={data.page > 1 ? '' : 'Be one of the first: open your workshop to everyone in its settings, and it shows up here.'}>
+			{#if data.page > 1}<Button href={href(1)} variant="outline" class="h-11 text-base"><Icon.Back data-icon="inline-start" class="size-5" aria-hidden="true" /> First page</Button>{/if}
+		</EmptyState>
 	{:else}
 		<section class="grid gap-4 sm:grid-cols-2" aria-label="Workshops to discover">
 			{#each data.workshops as w (w.slug)}

@@ -137,7 +137,7 @@
 			editNeeded[id] = neededOf(entry);
 		}
 	}
-	const rowButton = 'h-9 shrink-0 px-3 text-sm'; // the button at the end of each row: Change, Add, Select
+	const rowButton = 'h-9 w-24 shrink-0 justify-center px-2 text-sm'; // the button at the end of each row: Change, Add, Select (one width)
 </script>
 
 {#snippet entry(e: LogEntry)}

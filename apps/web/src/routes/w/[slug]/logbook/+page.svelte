@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import { goto } from '$app/navigation';
 	import Seo from '#lib/components/seo.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -60,7 +61,7 @@
 		].filter((g) => g.items.length && (!data.kind || data.kind === g.kind))
 	);
 	const emptyText = $derived(
-		data.kind || data.open || data.photos ? 'No entries like that yet.' : canWrite ? 'No entries yet. Choose “New entry” to write the first one.' : 'No entries yet.'
+		data.kind || data.open || data.photos ? 'Try another filter.' : canWrite ? 'Choose “New entry” above and write down the first step: what you found, measured or fixed.' : 'The workshop’s repairs and projects show their steps here.'
 	);
 </script>
 
@@ -181,9 +182,6 @@
 			<ShowOlder href={`${base}?before=${pages.lastId}${filterQs}`} label="Show older entries" loading={pages.loading} error={pages.error} onclick={pages.next} />
 		{/if}
 	{:else}
-		<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
-			<Icon.Logbook class="mx-auto size-10" aria-hidden="true" />
-			<p>{emptyText}</p>
-		</div>
+		<EmptyState icon={Icon.Logbook} title={data.kind || data.open || data.photos ? 'No entries like that yet' : 'No logbook entries yet'} text={emptyText} />
 	{/if}
 </div>

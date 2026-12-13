@@ -9,6 +9,7 @@
   needs it. Every removal asks first.
 -->
 <script lang="ts">
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import * as Icon from '#lib/icons.js';
@@ -309,7 +310,7 @@
 			{/each}
 		</ul>
 	{:else}
-		<p class="text-muted-foreground text-base">No comments yet.{thread.can_comment ? ' Be the first: a tip, a question, a thank you.' : ''}</p>
+		<EmptyState compact icon={Icon.Comment} title="No comments yet" text={thread.can_comment ? 'Be the first: a tip, a question, a thank you. Stuck? “Ask for help” starts a thread everyone on a09f can answer.' : 'Questions, tips and answers show up here.'} />
 	{/if}
 </section>
 

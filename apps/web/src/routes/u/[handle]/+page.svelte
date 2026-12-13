@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import { page } from '$app/state';
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
@@ -85,9 +86,13 @@
 	<section class="space-y-4" aria-labelledby="workshops-title">
 		<h2 id="workshops-title" class="text-lg font-semibold sm:text-xl">Workshops</h2>
 		{#if p.workshops.length === 0}
-			<p class="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-base">
-				{p.is_me ? 'Your workshops are private, so they are not listed here.' : 'No workshops to show.'}
-			</p>
+			{#if p.is_me}
+				<EmptyState compact icon={Icon.Workshop} title="No workshops on your profile" text="Only workshops open to everyone are listed here. Yours are private, or you have none yet.">
+					<Button href="/workshops" variant="outline" class="h-11 text-base"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Your workshops</Button>
+				</EmptyState>
+			{:else}
+				<EmptyState compact icon={Icon.Workshop} title="No workshops to show" />
+			{/if}
 		{:else}
 			<div class="grid gap-4 sm:grid-cols-2">
 				{#each p.workshops as w (w.slug)}

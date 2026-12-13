@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import { page } from '$app/state';
 	import { scrollTabs } from '#lib/tabs.js';
 	import Seo from '#lib/components/seo.svelte';
@@ -89,9 +90,7 @@
 	{/if}
 
 	{#if data.notifications.length === 0}
-		<p class="text-muted-foreground py-8 text-center text-lg">
-			{data.filter === 'unread' ? 'You are all caught up. Nothing new.' : 'No notifications yet.'}
-		</p>
+		<EmptyState icon={Icon.Bell} title={data.filter === 'unread' ? 'You are all caught up' : 'No notifications yet'} text={data.filter === 'unread' ? 'Nothing new. Replies, help requests and invitations show up here.' : 'Replies to your comments, help requests in your workshops and invitations show up here.'} />
 	{:else}
 		<!-- One form for the checkboxes and bulk buttons (works without JavaScript). -->
 		<form id="bulk" method="POST" action={act('bulk')} use:enhance={afterBulk} bind:this={bulkForm}>

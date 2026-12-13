@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import { page } from '$app/state';
 	import * as Icon from '#lib/icons.js';
@@ -103,9 +105,12 @@
 		</ul>
 		{#if hasMore}<ShowOlder href={olderHref} label="Show more" {loading} {error} onclick={loadOlder} />{/if}
 	{:else}
-		<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
-			<Icon.HelpWanted class="mx-auto size-10" aria-hidden="true" />
-			{#if solved}<p>Nothing solved yet{kind ? ' here' : ''}. Answers that help show up here.</p>{:else}<p>Nothing here right now. Stuck on a repair or project yourself? Open it and choose “Ask for help”.</p>{/if}
-		</div>
+		{#if solved}
+			<EmptyState icon={Icon.Selected} title="Nothing solved yet" text="When an answer helps someone, the problem and the answer show up here." />
+		{:else}
+			<EmptyState icon={Icon.HelpWanted} title="Nobody is stuck right now" text="Stuck on a repair or a project yourself? Open it and choose “Ask for help”: it reaches everyone on a09f.">
+				<Button href="/workshops" variant="outline" class="h-11 text-base"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Your workshops</Button>
+			</EmptyState>
+		{/if}
 	{/if}
 </section>

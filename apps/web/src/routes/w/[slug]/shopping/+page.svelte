@@ -5,6 +5,7 @@
   name opens its page with "Used for" set to the job (when only one needs it).
 -->
 <script lang="ts">
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -65,9 +66,6 @@
 			{/each}
 		</ul>
 	{:else}
-		<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
-			<Icon.Shopping class="mx-auto size-10" aria-hidden="true" />
-			<p>Nothing to buy: the open repairs and projects have what they need.</p>
-		</div>
+		<EmptyState icon={Icon.Shopping} title="Nothing to buy" text="The open repairs and projects have what they need. Parts found missing in a logbook entry, or short in a project’s parts list, show up here." />
 	{/if}
 </div>

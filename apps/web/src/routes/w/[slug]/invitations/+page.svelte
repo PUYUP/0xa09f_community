@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import { personName } from '#lib/people.js';
@@ -34,9 +35,7 @@
 			<Alert variant="destructive"><AlertDescription>{revokeError}</AlertDescription></Alert>
 		{/if}
 		{#if data.invitations.length === 0}
-			<p class="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-base">
-				No invitations are waiting for an answer.
-			</p>
+			<EmptyState compact icon={Icon.Email} title="No invitations waiting" text="Invite someone above: a friend who fixes radios too, or whoever shares your bench." />
 		{:else}
 			<ul class="divide-y rounded-lg border">
 				{#each data.invitations as inv (inv.id)}

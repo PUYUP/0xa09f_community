@@ -7,6 +7,7 @@
   from an item scrolls to its card and makes it glow.
 -->
 <script lang="ts">
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import * as Icon from '#lib/icons.js';
@@ -184,20 +185,28 @@
 	{/if}
 
 	{#if data.list.assets.length === 0}
-		<div class="text-muted-foreground space-y-3 rounded-lg border border-dashed p-8 text-center text-base">
-			{#if section === 'repairs'}<Icon.Device class="mx-auto size-10" aria-hidden="true" />{:else if section === 'projects'}<Icon.Project class="mx-auto size-10" aria-hidden="true" />{:else}<Icon.Inventory class="mx-auto size-10" aria-hidden="true" />{/if}
-			<p>
-				{#if data.list.page > 1}
-					Nothing on this page. <a class="underline" href={href(data.kind, 1, current)}>Go to the first page</a>.
-				{:else if filtered}
-					Nothing matches. Try other words{#if data.status || data.attention} or another filter{/if}.
-				{:else if data.list.can_add}
-					{section === 'repairs' ? 'No repairs yet. Add the devices you are repairing or restoring.' : section === 'projects' ? 'No projects yet. Add what you are building.' : 'Nothing here yet. Add your tools and your parts.'}
-				{:else}
-					Nothing here yet.
-				{/if}
-			</p>
-		</div>
+		{@const EmptyIcon = section === 'repairs' ? Icon.Device : section === 'projects' ? Icon.Project : Icon.Inventory}
+		{#if data.list.page > 1}
+			<EmptyState icon={EmptyIcon} title="Nothing on this page">
+				<Button href={href(data.kind, 1, current)} variant="outline" class="h-11 text-base"><Icon.Back data-icon="inline-start" class="size-5" aria-hidden="true" /> First page</Button>
+			</EmptyState>
+		{:else if filtered}
+			<EmptyState icon={Icon.Search} title="Nothing matches" text={`Try other words${data.status || data.attention ? ' or another filter' : ''}.`}>
+				{#if data.q}<Button href={href(data.kind, 1, { ...current, q: '' })} variant="outline" class="h-11 text-base"><Icon.ClearSearch data-icon="inline-start" class="size-5" aria-hidden="true" /> Clear search</Button>{/if}
+			</EmptyState>
+		{:else if section === 'repairs'}
+			<EmptyState icon={EmptyIcon} title="No repairs yet" text={data.list.can_add ? 'Add a device you are repairing or restoring: its logbook keeps every step, and others can help when you are stuck.' : 'Repairs added here show up on this page.'}>
+				{#if data.list.can_add}<Button href={addHref} class="h-11 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add a repair</Button>{/if}
+			</EmptyState>
+		{:else if section === 'projects'}
+			<EmptyState icon={EmptyIcon} title="No projects yet" text={data.list.can_add ? 'Add what you are building, an Arduino gadget or a kit: its parts list, its logbook and its photos in one place.' : 'Projects added here show up on this page.'}>
+				{#if data.list.can_add}<Button href={addHref} class="h-11 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add a project</Button>{/if}
+			</EmptyState>
+		{:else}
+			<EmptyState icon={EmptyIcon} title="Nothing in the inventory yet" text={data.list.can_add ? 'Add your tools and the parts you keep: repairs and projects take parts from stock, and the shopping list fills itself.' : 'Tools and parts added here show up on this page.'}>
+				{#if data.list.can_add}<Button href={addHref} class="h-11 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add {data.kind === 'part' ? 'a part' : data.kind === 'tool' ? 'a tool' : 'a tool or part'}</Button>{/if}
+			</EmptyState>
+		{/if}
 	{:else}
 		<section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label={SECTION_LABEL[section]}>
 			{#each data.list.assets as a (a.id)}

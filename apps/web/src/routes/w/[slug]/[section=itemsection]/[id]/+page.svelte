@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import HelpWantedBox from '#lib/components/help-wanted.svelte';
 	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
@@ -427,10 +428,7 @@
 					{#if a.can_edit || a.log?.length}
 						<AssetLogbook asset={a} {form} older={data.older.log} />
 					{:else}
-						<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
-							<Icon.Logbook class="mx-auto size-10" aria-hidden="true" />
-							<p>No logbook entries yet.</p>
-						</div>
+						<EmptyState compact icon={Icon.Logbook} title="No logbook entries yet" text="Its steps, measurements and fixes show up here as they are written." />
 					{/if}
 				{:else if tab === 'used'}
 					<!-- A tool's jobs: the logbook entries (of devices and other tools) it was used in. -->
@@ -452,10 +450,7 @@
 								<div class="mt-3"><ShowOlder href={`?tab=used&used_before=${usedPages.lastId}`} label="Show older jobs" loading={usedPages.loading} error={usedPages.error} onclick={usedPages.next} /></div>
 							{/if}
 						{:else}
-							<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
-								<Icon.History class="mx-auto size-10" aria-hidden="true" />
-								<p>Not used in a job yet. Pick it under “Tools used” when you write a logbook entry.</p>
-							</div>
+							<EmptyState compact icon={Icon.History} title="Not used in a job yet" text="Pick it under “Tools used” when you write a logbook entry: every job it helped with shows up here." />
 						{/if}
 					</section>
 				{:else if tab === 'photos'}
@@ -467,7 +462,7 @@
 							<Icon.AddPhotos class="size-8" aria-hidden="true" /> Add photos
 						</a>
 					{:else}
-						<p class="text-muted-foreground text-base">No photos of the item yet.</p>
+						<EmptyState compact icon={Icon.Gallery} title="No photos of it yet" />
 					{/if}
 					{#if logPhotos.length || data.older.photos}
 						<section class="space-y-2" aria-labelledby="from-log-title">
@@ -656,10 +651,7 @@
 					<div><ShowOlder href={`?tab=parts&parts_before=${partsPages.lastId}`} label="Show older uses" loading={partsPages.loading} error={partsPages.error} onclick={partsPages.next} /></div>
 				{/if}
 			{:else}
-				<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
-					<Icon.Part class="mx-auto size-10" aria-hidden="true" />
-					<p>No parts used yet. Add them to a logbook entry with “Select parts”{#if a.kind !== 'tool'}, or choose this {jobLabel(a.kind).toLowerCase()} under “Used for” on a part's page{/if}.</p>
-				</div>
+				<EmptyState compact icon={Icon.Part} title="No parts used yet" text={`Add them to a logbook entry under “Parts used”${a.kind !== 'tool' ? `, or choose this ${jobLabel(a.kind).toLowerCase()} under “Used for” on a part's page` : ''}: they come off the stock and stay on record here.`} />
 			{/if}
 		</section>
 		</div>
