@@ -49,6 +49,14 @@ type logEntryResponse struct {
 	Likes      int32       `json:"likes"`
 	Liked      bool        `json:"liked,omitempty"`
 	TopComment *topComment `json:"top_comment,omitempty"`
+	// An entry that finished a repair or project, with a photo: that photo
+	// beside the item's first one, before and after.
+	BeforeAfter *beforeAfter `json:"before_after,omitempty"`
+}
+
+type beforeAfter struct {
+	Before logPhoto `json:"before"`
+	After  logPhoto `json:"after"`
 }
 
 type topComment struct {
@@ -329,6 +337,18 @@ func (s *Server) decorateLog(c *gin.Context, out []logEntryResponse, ids []int64
 	for _, p := range photos {
 		if i, ok := at[p.EntryID]; ok {
 			out[i].Photos = append(out[i].Photos, s.toLogPhoto(p))
+		}
+	}
+	pairs, err := s.q.ListBeforeAfter(c.Request.Context(), ids)
+	if err != nil {
+		return err
+	}
+	for _, p := range pairs {
+		if i, ok := at[p.EntryID]; ok {
+			out[i].BeforeAfter = &beforeAfter{
+				Before: logPhoto{URL: s.store.URL(p.BeforeKey), ThumbURL: s.store.URL(p.BeforeThumb), Width: p.BeforeWidth, Height: p.BeforeHeight, Caption: "Before"},
+				After:  logPhoto{URL: s.store.URL(p.AfterKey), ThumbURL: s.store.URL(p.AfterThumb), Width: p.AfterWidth, Height: p.AfterHeight, Caption: "After"},
+			}
 		}
 	}
 	tools, err := s.q.ListLogEntryTools(c.Request.Context(), ids)

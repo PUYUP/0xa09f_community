@@ -9,6 +9,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import RichText from '#lib/components/rich-text.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
+	import BeforeAfter from '#lib/components/before-after.svelte';
 	import EntrySocial from '#lib/components/entry-social.svelte';
 	import { page } from '$app/state';
 	import { itemHref, jobLabel, kindOf, statusLabel, statusTitle } from '#lib/assets.js';
@@ -68,6 +69,9 @@
 			{/if}
 		</div>
 	{/if}
-	{#if e.photos?.length}<EntryPhotos photos={e.photos} label={e.asset_name} />{/if}
+	{#if e.before_after}
+		<BeforeAfter before={e.before_after.before} after={e.before_after.after} label={e.asset_name} />
+		{#if (e.photos?.length ?? 0) > 1}<EntryPhotos photos={e.photos!.slice(1)} label={e.asset_name} />{/if}
+	{:else if e.photos?.length}<EntryPhotos photos={e.photos} label={e.asset_name} />{/if}
 	<EntrySocial entry={e} assetId={e.asset_id} href={`${item}/log/${e.id}`} canLike={!!page.data.me} />
 </article>

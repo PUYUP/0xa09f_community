@@ -240,6 +240,8 @@ export type LogPhoto = {
 
 export type LogEntry = {
 	id: number;
+	/** finished a repair or project with a photo: the item's first photo and this one */
+	before_after?: { before: LogPhoto; after: LogPhoto };
 	body: string;
 	/** the new repair status, when the entry changed it */
 	status?: string;

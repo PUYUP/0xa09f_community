@@ -490,3 +490,25 @@ WHERE s.short > 0
 GROUP BY a.id, a.name, a.quantity
 HAVING sum(s.short) > greatest(coalesce(a.quantity, 0), 0)
 ORDER BY a.name;
+
+-- name: ListBeforeAfter :many
+-- For the entries that finished a repair or project (done, working) and
+-- have a photo: that photo ("after") and the item's first one ("before"):
+-- its earliest logbook photo from another entry, else its own cover.
+SELECT e.id AS entry_id,
+       aft.key AS after_key, aft.thumb_key AS after_thumb, aft.width AS after_width, aft.height AS after_height,
+       bef.key AS before_key, bef.thumb_key AS before_thumb, bef.width AS before_width, bef.height AS before_height
+FROM asset_log_entries e
+JOIN LATERAL (
+    SELECT p.key, p.thumb_key, p.width, p.height FROM asset_log_photos p WHERE p.entry_id = e.id ORDER BY p.id LIMIT 1
+) aft ON true
+JOIN LATERAL (
+    SELECT x.key, x.thumb_key, x.width, x.height FROM (
+        (SELECT p.key, p.thumb_key, p.width, p.height, 0 AS src FROM asset_log_photos p
+         WHERE p.asset_id = e.asset_id AND p.entry_id <> e.id AND p.created_at <= e.created_at ORDER BY p.created_at, p.id LIMIT 1)
+        UNION ALL
+        (SELECT ap.key, ap.thumb_key, ap.width, ap.height, 1 AS src FROM asset_photos ap
+         WHERE ap.asset_id = e.asset_id ORDER BY ap.position, ap.id LIMIT 1)
+    ) x ORDER BY x.src LIMIT 1
+) bef ON true
+WHERE e.id = ANY(@entry_ids::bigint[]) AND e.status IN ('done', 'working') AND bef.key <> aft.key;

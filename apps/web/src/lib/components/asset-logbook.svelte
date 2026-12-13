@@ -22,6 +22,7 @@
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import StatusPicker from '#lib/components/status-picker.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
+	import BeforeAfter from '#lib/components/before-after.svelte';
 	import EntrySocial from '#lib/components/entry-social.svelte';
 	import { page } from '$app/state';
 	import RichText from '#lib/components/rich-text.svelte';
@@ -190,7 +191,13 @@
 				</ul>
 			</div>
 		{/if}
-		{#if e.photos?.length}
+		{#if e.before_after}
+			<!-- It finished the job with a photo: before and after, side by side. -->
+			<div class="space-y-2 group-has-[details[open]]/entry:hidden">
+				<BeforeAfter before={e.before_after.before} after={e.before_after.after} label={a.name} />
+				{#if (e.photos?.length ?? 0) > 1}<EntryPhotos photos={e.photos!.slice(1)} label={e.body.slice(0, 60) || 'logbook entry'} />{/if}
+			</div>
+		{:else if e.photos?.length}
 			<div class="group-has-[details[open]]/entry:hidden"><EntryPhotos photos={e.photos} label={e.body.slice(0, 60) || 'logbook entry'} /></div>
 		{/if}
 		<!-- ❤ and comments (read and written on the entry's own page). -->

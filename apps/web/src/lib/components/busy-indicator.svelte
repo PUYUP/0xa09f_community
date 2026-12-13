@@ -11,7 +11,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import { navigating } from '$app/state';
 
 	let sending = $state(0); // form requests on their way
@@ -47,6 +47,17 @@
 		};
 		document.addEventListener('submit', onSubmit);
 
+		// Back to a page the browser kept as it was (back/forward cache) after a
+		// form that went elsewhere without JavaScript (e.g. opening a
+		// notification): no spinner left on it, and its data fresh again
+		// (what was opened is read now).
+		const onPageShow = (e: PageTransitionEvent) => {
+			if (!e.persisted) return;
+			unmark();
+			invalidateAll();
+		};
+		window.addEventListener('pageshow', onPageShow);
+
 		// Count SvelteKit's form requests (use:enhance) while they are out.
 		const realFetch = window.fetch;
 		window.fetch = async (input, init) => {
@@ -65,6 +76,7 @@
 		};
 		return () => {
 			document.removeEventListener('submit', onSubmit);
+			window.removeEventListener('pageshow', onPageShow);
 			window.fetch = realFetch;
 			unmark();
 		};

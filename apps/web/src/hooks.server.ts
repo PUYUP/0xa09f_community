@@ -45,6 +45,16 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const response = await resolve(event, {
 		transformPageChunk: ({ html }) => html.replace('%a09f.theme%', event.locals.theme)
 	});
+	// A signed-in person's pages are theirs and change as they act: never
+	// kept by the browser or anything between, so Back shows them as they are
+	// now (a notification just opened is read; no spinner left from a form).
+	if (event.locals.accessToken && response.headers.get('content-type')?.startsWith('text/html') && !response.headers.has('cache-control')) {
+		try {
+			response.headers.set('cache-control', 'private, no-store');
+		} catch {
+			// immutable headers (a fetched response passed through): leave them
+		}
+	}
 	return withSecurityHeaders(response, event.url);
 };
 

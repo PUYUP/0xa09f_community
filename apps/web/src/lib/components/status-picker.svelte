@@ -68,6 +68,12 @@
 	{:else}
 		<p class="text-muted-foreground text-sm">Not set: it stays {current ? labelOf(current) : 'as it is'}.</p>
 	{/if}
+	{#if (chosen === 'done' || chosen === 'working') && chosen !== current}
+		<!-- Finishing: a photo of it now goes beside its first one, before and after. -->
+		<p class="flex items-start gap-1.5 rounded-md bg-green-600/10 px-2.5 py-1.5 text-sm text-green-800 dark:text-green-300">
+			<Icon.AddPhotos class="mt-0.5 size-4 shrink-0" aria-hidden="true" />Add a photo of it now: the Feed shows it beside its first one, before and after.
+		</p>
+	{/if}
 </div>
 
 <Dialog.Root bind:open>

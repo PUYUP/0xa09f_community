@@ -1287,6 +1287,71 @@ func (q *Queries) ListBOM(ctx context.Context, assetID int64) ([]ListBOMRow, err
 	return items, nil
 }
 
+const listBeforeAfter = `-- name: ListBeforeAfter :many
+SELECT e.id AS entry_id,
+       aft.key AS after_key, aft.thumb_key AS after_thumb, aft.width AS after_width, aft.height AS after_height,
+       bef.key AS before_key, bef.thumb_key AS before_thumb, bef.width AS before_width, bef.height AS before_height
+FROM asset_log_entries e
+JOIN LATERAL (
+    SELECT p.key, p.thumb_key, p.width, p.height FROM asset_log_photos p WHERE p.entry_id = e.id ORDER BY p.id LIMIT 1
+) aft ON true
+JOIN LATERAL (
+    SELECT x.key, x.thumb_key, x.width, x.height FROM (
+        (SELECT p.key, p.thumb_key, p.width, p.height, 0 AS src FROM asset_log_photos p
+         WHERE p.asset_id = e.asset_id AND p.entry_id <> e.id AND p.created_at <= e.created_at ORDER BY p.created_at, p.id LIMIT 1)
+        UNION ALL
+        (SELECT ap.key, ap.thumb_key, ap.width, ap.height, 1 AS src FROM asset_photos ap
+         WHERE ap.asset_id = e.asset_id ORDER BY ap.position, ap.id LIMIT 1)
+    ) x ORDER BY x.src LIMIT 1
+) bef ON true
+WHERE e.id = ANY($1::bigint[]) AND e.status IN ('done', 'working') AND bef.key <> aft.key
+`
+
+type ListBeforeAfterRow struct {
+	EntryID      int64  `json:"entry_id"`
+	AfterKey     string `json:"after_key"`
+	AfterThumb   string `json:"after_thumb"`
+	AfterWidth   int32  `json:"after_width"`
+	AfterHeight  int32  `json:"after_height"`
+	BeforeKey    string `json:"before_key"`
+	BeforeThumb  string `json:"before_thumb"`
+	BeforeWidth  int32  `json:"before_width"`
+	BeforeHeight int32  `json:"before_height"`
+}
+
+// For the entries that finished a repair or project (done, working) and
+// have a photo: that photo ("after") and the item's first one ("before"):
+// its earliest logbook photo from another entry, else its own cover.
+func (q *Queries) ListBeforeAfter(ctx context.Context, entryIds []int64) ([]ListBeforeAfterRow, error) {
+	rows, err := q.db.Query(ctx, listBeforeAfter, entryIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBeforeAfterRow{}
+	for rows.Next() {
+		var i ListBeforeAfterRow
+		if err := rows.Scan(
+			&i.EntryID,
+			&i.AfterKey,
+			&i.AfterThumb,
+			&i.AfterWidth,
+			&i.AfterHeight,
+			&i.BeforeKey,
+			&i.BeforeThumb,
+			&i.BeforeWidth,
+			&i.BeforeHeight,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLogEntryMovements = `-- name: ListLogEntryMovements :many
 SELECT id, asset_id, (-delta)::int AS quantity FROM stock_movements WHERE log_entry_id = $1 ORDER BY id
 `
