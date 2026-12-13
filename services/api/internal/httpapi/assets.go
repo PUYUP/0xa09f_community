@@ -320,6 +320,10 @@ type assetResponse struct {
 	HelpOpen  []helpWanted `json:"help_open,omitempty"`
 	// Devices and tools with a brand and model (detail): its model page.
 	ModelPage *modelRef `json:"model_page,omitempty"`
+	// Items with a logbook: working notes still open (detail), or whether
+	// there are any (lists).
+	Drafts    []logDraft `json:"drafts,omitempty"`
+	NotesOpen bool       `json:"notes_open,omitempty"`
 }
 
 type assetWorkshop struct {
@@ -527,6 +531,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 		if hasStatus(r.Kind) {
 			resp.HelpCount = r.OpenHelp
 		}
+		resp.NotesOpen = r.NotesOpen
 		if r.Kind == "tool" {
 			n, bad := r.UnitCount, r.UnitsNeedingAttention
 			resp.UnitCount, resp.UnitsNeedingAttention = &n, &bad
@@ -677,6 +682,12 @@ func (s *Server) getAsset(c *gin.Context) {
 	if err := s.withModel(ctx, &resp, ac); err != nil {
 		internalError(c, err)
 		return
+	}
+	if hasLogbook(ac.a.Kind) {
+		if err := s.withDrafts(ctx, &resp, ac); err != nil {
+			internalError(c, err)
+			return
+		}
 	}
 	if hasBOM(ac.a.Kind) && ac.role.Valid() { // the BOM lists parts: members only
 		lines, err := s.bom(c, ac.a.ID)

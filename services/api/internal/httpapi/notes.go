@@ -1,0 +1,263 @@
+package httpapi
+
+// Working notes: noted while working on an item, a line at a time, each
+// saved at once (nothing lost to a refresh or a flat battery), seen by
+// whoever may see the item, and posted to its logbook as one entry when the
+// work is done ("Finish": POST /v1/assets/:id/log with draft_id), or
+// discarded. One open set per person and item (log_drafts). Only the posted
+// entry reaches the Feed, notifications and counts.
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"a09f/api/internal/authn"
+	"a09f/api/internal/store"
+)
+
+// principal: the signed-in person's id.
+func principal(c *gin.Context) (int64, bool) {
+	p, ok := authn.FromContext(c)
+	return p.UserID, ok
+}
+
+const (
+	maxNoteBody   = 2000
+	maxNotePhotos = maxPhotosPerEntry // they all go into the one entry
+)
+
+type draftNote struct {
+	ID        int64     `json:"id"`
+	Body      string    `json:"body"`
+	Photo     *logPhoto `json:"photo,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type logDraft struct {
+	ID        int64          `json:"id"`
+	Author    *commentAuthor `json:"author"`
+	Mine      bool           `json:"mine,omitempty"`
+	StartedAt time.Time      `json:"started_at"`
+	UpdatedAt time.Time      `json:"updated_at"`
+	Notes     []draftNote    `json:"notes"`
+}
+
+func (s *Server) toDraftNote(n store.LogDraftNote) draftNote {
+	out := draftNote{ID: n.ID, Body: n.Body, CreatedAt: n.CreatedAt}
+	if n.PhotoKey.Valid {
+		out.Photo = &logPhoto{URL: s.store.URL(n.PhotoKey.String), ThumbURL: s.store.URL(n.PhotoThumb.String), Width: n.PhotoW.Int32, Height: n.PhotoH.Int32, Caption: n.Body}
+	}
+	return out
+}
+
+// withDrafts adds an item's open working notes (whoever may see the item).
+func (s *Server) withDrafts(ctx context.Context, r *assetResponse, ac assetCtx) error {
+	ds, err := s.q.ListAssetDrafts(ctx, ac.a.ID)
+	if err != nil || len(ds) == 0 {
+		return err
+	}
+	ids := make([]int64, len(ds))
+	at := map[int64]int{}
+	for i, d := range ds {
+		ids[i] = d.ID
+		at[d.ID] = i
+		r.Drafts = append(r.Drafts, logDraft{
+			ID: d.ID, Author: &commentAuthor{Handle: d.AuthorHandle, Name: d.AuthorName}, Mine: d.AuthorID == ac.user.UserID,
+			StartedAt: d.StartedAt, UpdatedAt: d.UpdatedAt, Notes: []draftNote{},
+		})
+	}
+	notes, err := s.q.ListDraftNotes(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, n := range notes {
+		i := at[n.DraftID]
+		r.Drafts[i].Notes = append(r.Drafts[i].Notes, s.toDraftNote(n))
+	}
+	return nil
+}
+
+// POST /v1/assets/:id/notes {body, photo_key}: one more note (the notes are
+// started with the first).
+func (s *Server) addDraftNote(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return
+	}
+	if !hasLogbook(ac.a.Kind) {
+		apiError(c, http.StatusBadRequest, "no_logbook", "Parts have no logbook.")
+		return
+	}
+	var in struct {
+		Body     string `json:"body"`
+		PhotoKey string `json:"photo_key"`
+	}
+	if c.ShouldBindJSON(&in) != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	body := strings.TrimSpace(in.Body)
+	switch {
+	case strings.ContainsRune(body, 0):
+		apiError(c, http.StatusBadRequest, "invalid", "The text contains characters that cannot be stored.")
+		return
+	case body == "" && in.PhotoKey == "":
+		apiError(c, http.StatusBadRequest, "invalid", "Write a note or add a photo.")
+		return
+	case len([]rune(body)) > maxNoteBody:
+		apiError(c, http.StatusBadRequest, "invalid", "A note can be at most 2000 characters. Split it in two.")
+		return
+	}
+	ctx := c.Request.Context()
+	d, err := s.q.OpenLogDraft(ctx, store.OpenLogDraftParams{AssetID: ac.a.ID, AuthorID: ac.user.UserID})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	var photo storedPhoto
+	if in.PhotoKey != "" {
+		n, err := s.q.CountDraftNotes(ctx, d.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		if n.Photos >= maxNotePhotos {
+			apiError(c, http.StatusBadRequest, "too_many_photos", fmt.Sprintf("Notes can carry %d photos (they go into one entry). Post these first.", maxNotePhotos))
+			return
+		}
+		stored, ok := s.storeLogPhotos(c, ac.a.ID, []string{in.PhotoKey})
+		if !ok {
+			return
+		}
+		photo = stored[0]
+	}
+	txt := func(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
+	n, err := s.q.AddDraftNote(ctx, store.AddDraftNoteParams{
+		DraftID: d.ID, Body: body, PhotoKey: txt(photo.key), PhotoThumb: txt(photo.thumb),
+		PhotoW: pgtype.Int4{Int32: photo.width, Valid: photo.key != ""}, PhotoH: pgtype.Int4{Int32: photo.height, Valid: photo.key != ""},
+	})
+	if err != nil {
+		if photo.key != "" {
+			s.deleteQuietly(photo.key)
+			s.deleteQuietly(photo.thumb)
+		}
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, s.toDraftNote(n))
+}
+
+// DELETE /v1/notes/:nid: take back one of one's notes (the last one ends them).
+func (s *Server) deleteDraftNote(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("nid"), 10, 64)
+	if err != nil || id <= 0 {
+		apiError(c, http.StatusNotFound, "not_found", "Note not found.")
+		return
+	}
+	ctx := c.Request.Context()
+	n, err := s.q.GetDraftNote(ctx, id)
+	if isNotFound(err) {
+		apiError(c, http.StatusNotFound, "not_found", "Note not found.")
+		return
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if _, ok := s.loadAssetID(c, n.AssetID); !ok {
+		return
+	}
+	if p, _ := principal(c); p != n.AuthorID {
+		apiError(c, http.StatusForbidden, "forbidden", "Only who wrote a note can take it back.")
+		return
+	}
+	if err := s.q.DeleteDraftNote(ctx, id); err != nil {
+		internalError(c, err)
+		return
+	}
+	if n.PhotoKey.Valid {
+		s.deleteQuietly(n.PhotoKey.String)
+		s.deleteQuietly(n.PhotoThumb.String)
+	}
+	if left, err := s.q.CountDraftNotes(ctx, n.DraftID); err == nil && left.Notes == 0 {
+		_ = s.q.DeleteLogDraft(ctx, n.DraftID)
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// DELETE /v1/drafts/:did: discard one's working notes (and their photos).
+func (s *Server) discardDraft(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("did"), 10, 64)
+	if err != nil || id <= 0 {
+		apiError(c, http.StatusNotFound, "not_found", "Notes not found.")
+		return
+	}
+	ctx := c.Request.Context()
+	d, err := s.q.GetLogDraft(ctx, id)
+	if isNotFound(err) {
+		apiError(c, http.StatusNotFound, "not_found", "Notes not found.")
+		return
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if p, _ := principal(c); p != d.AuthorID {
+		apiError(c, http.StatusForbidden, "forbidden", "Only who wrote the notes can discard them.")
+		return
+	}
+	notes, err := s.q.ListDraftNotes(ctx, []int64{d.ID})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if err := s.q.DeleteLogDraft(ctx, d.ID); err != nil {
+		internalError(c, err)
+		return
+	}
+	for _, n := range notes {
+		if n.PhotoKey.Valid {
+			s.deleteQuietly(n.PhotoKey.String)
+			s.deleteQuietly(n.PhotoThumb.String)
+		}
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// draftText is the notes as an entry's text: one line each with its time in
+// the writer's time zone (and the day, when they span several).
+func draftText(notes []store.LogDraftNote, tz string) string {
+	loc, err := time.LoadLocation(tz)
+	if tz == "" || err != nil {
+		loc = time.UTC
+	}
+	days := map[string]bool{}
+	for _, n := range notes {
+		days[n.CreatedAt.In(loc).Format("2006-01-02")] = true
+	}
+	var b strings.Builder
+	lastDay := ""
+	for _, n := range notes {
+		t := n.CreatedAt.In(loc)
+		if len(days) > 1 && t.Format("2006-01-02") != lastDay {
+			if lastDay != "" {
+				b.WriteString("\n")
+			}
+			lastDay = t.Format("2006-01-02")
+			b.WriteString(t.Format("Mon 2 Jan") + "\n")
+		}
+		body := n.Body
+		if body == "" {
+			body = "(photo)"
+		}
+		b.WriteString(t.Format("15:04") + "  " + body + "\n")
+	}
+	return strings.TrimRight(b.String(), "\n")
+}

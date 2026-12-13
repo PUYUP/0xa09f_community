@@ -434,6 +434,10 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		ToolIDs       []int64    `json:"tool_ids"`       // tools used (the workshop\'s, not the item itself)
 		// Repairs, projects: parts found needed; they add to its parts needed.
 		Needed []neededLine `json:"needed"`
+		// Finishing one's working notes: they come first in the text (each
+		// with its time, in tz), their photos join the entry, and they end.
+		DraftID int64  `json:"draft_id"`
+		TZ      string `json:"tz"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -452,6 +456,41 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
+	var draftNotes []store.LogDraftNote
+	var draftID int64
+	if in.DraftID != 0 {
+		d, err := s.q.GetLogDraft(c.Request.Context(), in.DraftID)
+		if isNotFound(err) || (err == nil && (d.AssetID != ac.a.ID || d.AuthorID != ac.user.UserID)) {
+			apiError(c, http.StatusNotFound, "not_found", "These notes are no longer open.")
+			return
+		}
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		if draftNotes, err = s.q.ListDraftNotes(c.Request.Context(), []int64{d.ID}); err != nil {
+			internalError(c, err)
+			return
+		}
+		draftID = d.ID
+		if len(draftNotes) > 0 {
+			text := draftText(draftNotes, in.TZ)
+			if body != "" {
+				text += "\n\n" + body
+			}
+			if len([]rune(text)) > maxLogBody {
+				apiError(c, http.StatusBadRequest, "invalid", "These notes are longer than one entry can be (5000 characters). Post part of them as an entry first.")
+				return
+			}
+			body = text
+		}
+	}
+	notePhotos := 0
+	for _, n := range draftNotes {
+		if n.PhotoKey.Valid {
+			notePhotos++
+		}
+	}
 	// A status that is not a change is no change.
 	var status pgtype.Text
 	if in.Status != "" && !statusesFor(ac.a.Kind)[in.Status] {
@@ -469,7 +508,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", "This item no longer belongs to a workshop with parts.")
 		return
 	}
-	if len(in.PhotoKeys) > maxPhotosPerEntry {
+	if len(in.PhotoKeys)+notePhotos > maxPhotosPerEntry {
 		apiError(c, http.StatusBadRequest, "too_many_photos", fmt.Sprintf("An entry can have at most %d photos.", maxPhotosPerEntry))
 		return
 	}
@@ -556,6 +595,25 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 				return err
 			}
 			resp.Photos = append(resp.Photos, s.toLogPhoto(added))
+		}
+		// The notes' photos join it (each with its note as the caption); the notes end.
+		for _, n := range draftNotes {
+			if !n.PhotoKey.Valid {
+				continue
+			}
+			added, err := q.AddLogEntryPhoto(ctx, store.AddLogEntryPhotoParams{
+				EntryID: e.ID, AssetID: ac.a.ID, Key: n.PhotoKey.String, ThumbKey: n.PhotoThumb.String, Width: n.PhotoW.Int32, Height: n.PhotoH.Int32,
+				Caption: excerpt(n.Body, 500), CreatedBy: me,
+			})
+			if err != nil {
+				return err
+			}
+			resp.Photos = append(resp.Photos, s.toLogPhoto(added))
+		}
+		if draftID != 0 {
+			if err := q.DeleteLogDraft(ctx, draftID); err != nil {
+				return err
+			}
 		}
 		return nil
 	})

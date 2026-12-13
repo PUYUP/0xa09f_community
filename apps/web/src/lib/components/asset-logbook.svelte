@@ -27,6 +27,7 @@
 	import { page } from '$app/state';
 	import RichText from '#lib/components/rich-text.svelte';
 	import LogEntryForm from '#lib/components/log-entry-form.svelte';
+	import WorkingNotes from '#lib/components/working-notes.svelte';
 	import { loadMore } from '#lib/load-more.js';
 	import { untrack } from 'svelte';
 	import { itemHref, kindOf, statusLabel, statusesFor, statusTitle } from '#lib/assets.js';
@@ -330,8 +331,12 @@
 		<span class="text-muted-foreground font-normal">{entries.length}</span>
 	</h3>
 
+	<!-- Working notes: open ones (anyone who may see the item), one's own to add to. -->
+	{#if a.can_edit || a.drafts?.length}
+		<WorkingNotes assetId={a.id} slug={a.workshop?.slug ?? ''} drafts={a.drafts ?? []} canEdit={a.can_edit} {form} />
+	{/if}
 	{#if a.can_edit}
-		<LogEntryForm asset={a} {form} />
+		<LogEntryForm asset={a} {form} draft={a.drafts?.find((d) => d.mine)} />
 	{/if}
 
 	{#if older}

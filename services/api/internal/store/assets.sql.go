@@ -1834,6 +1834,7 @@ SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, 
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id
           AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention,
        (SELECT count(*) FROM help_requests h WHERE h.asset_id = a.id AND h.closed_at IS NULL)::int AS open_help,
+       EXISTS (SELECT 1 FROM log_drafts d WHERE d.asset_id = a.id)::boolean AS notes_open,
        count(*) OVER ()::int AS total_rows
 FROM assets a
 WHERE a.workshop_id = $1
@@ -1892,6 +1893,7 @@ type ListWorkshopAssetsRow struct {
 	UnitCount             int32       `json:"unit_count"`
 	UnitsNeedingAttention int32       `json:"units_needing_attention"`
 	OpenHelp              int32       `json:"open_help"`
+	NotesOpen             bool        `json:"notes_open"`
 	TotalRows             int32       `json:"total_rows"`
 }
 
@@ -1945,6 +1947,7 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 			&i.UnitCount,
 			&i.UnitsNeedingAttention,
 			&i.OpenHelp,
+			&i.NotesOpen,
 			&i.TotalRows,
 		); err != nil {
 			return nil, err

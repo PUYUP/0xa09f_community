@@ -210,7 +210,30 @@ export const actions: Actions = {
 		const body = logEntryBody(await request.formData());
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/log`, { method: 'POST', body }));
 		if (!r.ok) return fail(r.status, { logError: r.message, logId: 0 });
-		flash(cookies, 'Added to the logbook.');
+		flash(cookies, body.draft_id ? 'Your notes are in the logbook.' : 'Added to the logbook.');
+	},
+
+	// Working notes: one more line (and photo), take one back, discard them.
+	addNote: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		const r = await tryApi(() =>
+			api(locals, `/v1/assets/${params.id}/notes`, {
+				method: 'POST',
+				body: { body: String(data.get('body') ?? ''), photo_key: String(data.get('photo_key') ?? '') }
+			})
+		);
+		if (!r.ok) return fail(r.status, { noteError: r.message });
+	},
+	deleteNote: async ({ request, locals }) => {
+		const id = Number((await request.formData()).get('note_id')) || 0;
+		const r = await tryApi(() => api(locals, `/v1/notes/${id}`, { method: 'DELETE' }));
+		if (!r.ok) return fail(r.status, { noteError: r.message });
+	},
+	discardNotes: async ({ request, locals, cookies }) => {
+		const id = Number((await request.formData()).get('draft_id')) || 0;
+		const r = await tryApi(() => api(locals, `/v1/drafts/${id}`, { method: 'DELETE' }));
+		if (!r.ok) return fail(r.status, { noteError: r.message });
+		flash(cookies, 'Working notes discarded.');
 	},
 
 	updateLog: async ({ request, locals, params, cookies }) => {

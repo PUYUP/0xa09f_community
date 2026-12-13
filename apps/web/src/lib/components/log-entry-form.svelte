@@ -20,7 +20,8 @@
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import StatusPicker from '#lib/components/status-picker.svelte';
 	import { kindOf, statusesFor, statusTitle } from '#lib/assets.js';
-	import type { BomLine } from '#lib/server/api.js';
+	import { onMount } from 'svelte';
+	import type { BomLine, LogDraft } from '#lib/server/api.js';
 
 	type Item = { id: number; kind: string; status?: string; workshop?: { slug: string }; bom?: BomLine[] };
 	let {
@@ -28,6 +29,7 @@
 		form,
 		action = '?/addLog',
 		assetIdField = false,
+		draft,
 		onsaved
 	}: {
 		asset: Item;
@@ -35,6 +37,8 @@
 		action?: string;
 		/** send asset_id (a page for several items) */
 		assetIdField?: boolean;
+		/** one's open working notes: this entry finishes them (they go first) */
+		draft?: LogDraft;
 		onsaved?: () => void;
 	} = $props();
 
@@ -48,11 +52,28 @@
 	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
 	const statuses = $derived(statusesFor(a.kind)); // devices: repair, projects: build
 	const rowButton = 'h-9 w-24 shrink-0 justify-center px-2 text-sm'; // the button at the end of each row: Change, Add, Select (one width)
+	// The text being written survives a refresh: kept on this device until added.
+	let bodyText = $state('');
+	let tz = $state('');
+	const storeKey = $derived(`a09f:entry:${a.id}`);
+	let mounted = $state(false);
+	onMount(() => {
+		mounted = true;
+		bodyText = localStorage.getItem(storeKey) ?? '';
+		tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+	});
+	$effect(() => {
+		if (!mounted) return;
+		if (bodyText) localStorage.setItem(storeKey, bodyText);
+		else localStorage.removeItem(storeKey);
+	});
+	const notePhotos = $derived(draft?.notes.filter((n) => n.photo).length ?? 0);
 	const textareaClass =
 		'border-input focus-visible:ring-ring/50 bg-background w-full resize-none overflow-hidden rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none';
 </script>
 
 <form
+	id="log-entry-form"
 	method="POST"
 	{action}
 	use:enhance={() => {
@@ -61,6 +82,7 @@
 			await update({ reset: result.type === 'success' });
 			adding = false;
 			if (result.type === 'success') {
+				bodyText = '';
 				picked = [];
 				pickedTools = [];
 				pickedNeeded = [];
@@ -69,15 +91,25 @@
 			}
 		};
 	}}
-	class="bg-muted/40 space-y-3 rounded-lg border p-4"
+	class="bg-muted/40 scroll-mt-24 space-y-3 rounded-lg border p-4"
 >
 	{#if assetIdField}<input type="hidden" name="asset_id" value={a.id} />{/if}
+	{#if draft?.notes.length}
+		<!-- Finishing one's working notes: they become the start of this entry. -->
+		<input type="hidden" name="draft_id" value={draft.id} />
+		<input type="hidden" name="tz" value={tz} />
+		<p class="flex items-start gap-2 rounded-md border border-green-600/40 bg-green-600/10 px-3 py-2 text-sm text-green-900 dark:text-green-200">
+			<Icon.Logbook class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>This entry finishes your working notes: their {draft.notes.length} {draft.notes.length === 1 ? 'line goes' : 'lines go'} first, each with its time{notePhotos ? `, with ${notePhotos} ${notePhotos === 1 ? 'photo' : 'photos'}` : ''}. Add the rest below and post.</span>
+		</p>
+	{/if}
 	{#if form?.logError && !form?.logId}<Alert variant="destructive"><AlertDescription>{form.logError}</AlertDescription></Alert>{/if}
 	<div class="space-y-1.5">
-		<Label for="log-body" class="text-base">What did you do or find?</Label>
+		<Label for="log-body" class="text-base" optional={!!draft?.notes.length}>{draft?.notes.length ? 'Anything to add?' : 'What did you do or find?'}</Label>
 		<textarea
 			id="log-body"
 			name="body"
+			bind:value={bodyText}
 			rows="2"
 			maxlength="5000"
 			placeholder={{ device: 'Replaced C12 and C13. Hum gone, FM still weak.', project: 'Wired the DHT22 to D2: reads 23.5 °C. Next: the OLED.', tool: 'Calibrated against the reference. Within spec.' }[a.kind] ?? ''}
@@ -129,6 +161,6 @@
 	</div>
 	<p class="text-muted-foreground flex items-start gap-1.5 text-sm"><Icon.Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />Anyone who can see this {kindName} can read its logbook.</p>
 	<Button type="submit" class="h-11 w-full text-base sm:w-auto" disabled={adding || uploading(newUploads)} aria-live="polite">
-		<Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> {adding ? 'Saving…' : uploading(newUploads) ? 'Uploading photos…' : 'Add to logbook'}
+		<Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> {adding ? 'Saving…' : uploading(newUploads) ? 'Uploading photos…' : draft?.notes.length ? 'Post notes to logbook' : 'Add to logbook'}
 	</Button>
 </form>

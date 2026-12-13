@@ -16,7 +16,10 @@ export function logEntryBody(data: FormData) {
 		photo_keys: data.getAll('photo_key').map(String),
 		photo_captions: data.getAll('photo_caption').map(String),
 		tool_ids: data.getAll('tool_id').map(Number).filter((n) => Number.isInteger(n) && n > 0),
-		needed: neededOf(data)
+		needed: neededOf(data),
+		// finishing working notes: they go first, with their times in this zone
+		draft_id: Number(data.get('draft_id')) || 0,
+		tz: String(data.get('tz') ?? '').slice(0, 64)
 	};
 }
 

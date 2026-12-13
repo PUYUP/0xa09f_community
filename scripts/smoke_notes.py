@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""
+End-to-end check of working notes (noted while working, posted to the
+logbook as one entry when done):
+
+  python3 scripts/smoke_notes.py
+"""
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(__file__))
+from testkit import API, Browser, Member, call, check, png, put  # noqa: E402
+
+owner, member, outsider = Member("wno"), Member("wnm"), Member("wnx")
+st, w = owner.api("POST", "/v1/workshops", {"name": "Notes Bench", "description": "", "visibility": "public"})
+st, inv = owner.api("POST", f"/v1/workshops/{w['slug']}/invitations", {"email": member.email, "role": "member"})
+member.api("POST", f"/v1/invitations/{inv['id']}/accept")
+st, dev = owner.api("POST", f"/v1/workshops/{w['slug']}/assets", {"kind": "device", "name": "Collins R-390A", "first_entry": "Received."})
+D = f"/v1/assets/{dev['id']}"
+N = f"{D}/notes"
+
+st, r = outsider.api("POST", N, {"body": "Let me note"})
+check("only the item's people take notes on it", st == 403, st)
+st, r = owner.api("POST", N, {"body": "  "})
+check("a note says something", st == 400, st)
+st, n1 = owner.api("POST", N, {"body": "Started on the power supply."})
+img = png(320, 240, (180, 90, 20))
+st, up = owner.api("POST", f"{D}/log/photos/upload", {"content_type": "image/png", "size": len(img)})
+put(up["url"], img, up["headers"])
+st, n2 = owner.api("POST", N, {"body": "C7 47uF bulging.", "photo_key": up["key"]})
+check("notes are saved one at a time, a photo with one", n1.get("id") and n2.get("photo", {}).get("thumb_url"), (n1, n2))
+st, n3 = member.api("POST", N, {"body": "Checking the RF deck meanwhile."})
+
+st, item = call("GET", API + D)
+drafts = item.get("drafts", [])
+check("open notes show on the item for whoever may see it", len(drafts) == 2 and [len(d["notes"]) for d in drafts] == [2, 1] and not any(d.get("mine") for d in drafts), drafts)
+check("...marked as one's own for their writer", any(d.get("mine") and len(d["notes"]) == 2 for d in owner.api("GET", D)[1]["drafts"]), st)
+st, ws = call("GET", API + f"/v1/workshops/{w['slug']}/assets?kind=device")
+check("...and the list says notes are open", any(a["id"] == dev["id"] and a.get("notes_open") for a in ws["assets"]), st)
+st, feed = call("GET", API + f"/v1/workshops/{w['slug']}/feed")
+check("...but the Feed waits for the entry", not any("power supply" in (i.get("entry") or {}).get("body", "") for i in feed["items"]), st)
+
+st, r = member.api("DELETE", f"/v1/notes/{n1['id']}")
+check("only who wrote a note takes it back", st == 403, st)
+st, r = member.api("DELETE", f"/v1/notes/{n3['id']}")
+check("...and taking back the last one ends the notes", st == 204 and len(call("GET", API + D)[1].get("drafts", [])) == 1, st)
+
+mine = owner.api("GET", D)[1]["drafts"][0]
+st, r = member.api("POST", f"{D}/log", {"body": "", "draft_id": mine["id"]})
+check("only who wrote the notes posts them", st == 404, st)
+st, e = owner.api("POST", f"{D}/log", {"body": "Replaced C7 with 2 x 100uF in series.", "status": "in_repair", "draft_id": mine["id"], "tz": "Asia/Jakarta"})
+check("finish: the notes go first in one entry, each with its time", st == 201 and re.match(r"^\d\d:\d\d  Started on the power supply\.\n\d\d:\d\d  C7 47uF bulging\.\n\nReplaced C7", e["body"]) is not None, e.get("body"))
+check("...their photos join it, the note as caption", len(e.get("photos", [])) == 1 and e["photos"][0]["caption"] == "C7 47uF bulging.", e.get("photos"))
+check("...and the notes end", not call("GET", API + D)[1].get("drafts"), st)
+st, feed = call("GET", API + f"/v1/workshops/{w['slug']}/feed")
+check("...and the entry is in the Feed", any("Started on the power supply" in (i.get("entry") or {}).get("body", "") for i in feed["items"]), st)
+
+st, n4 = owner.api("POST", N, {"body": "Second session."})
+did = owner.api("GET", D)[1]["drafts"][0]["id"]
+st, r = member.api("DELETE", f"/v1/drafts/{did}")
+check("only who wrote the notes discards them", st == 403, st)
+st, r = owner.api("DELETE", f"/v1/drafts/{did}")
+check("...and discarding them removes them", st == 204 and not call("GET", API + D)[1].get("drafts"), st)
+
+st, pw = owner.api("POST", "/v1/workshops", {"name": "Private Notes", "description": "", "visibility": "private"})
+st, pdev = owner.api("POST", f"/v1/workshops/{pw['slug']}/assets", {"kind": "device", "name": "Secret radio"})
+owner.api("POST", f"/v1/assets/{pdev['id']}/notes", {"body": "secret"})
+st, r = outsider.api("GET", f"/v1/assets/{pdev['id']}")
+check("notes follow the workshop's rules (a private one: its people only)", st == 404, st)
+
+web = Browser()
+web.login(owner)
+st, _, html = web.get(f"/w/{w['slug']}/repairs/{dev['id']}")
+check("web: the item's page has working notes for its people", st == 200 and "Working notes" in html, st)
+print("all working notes checks passed")

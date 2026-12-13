@@ -207,6 +207,25 @@ type HelpRequest struct {
 	CommentID       pgtype.Int8        `json:"comment_id"`
 }
 
+type LogDraft struct {
+	ID        int64     `json:"id"`
+	AssetID   int64     `json:"asset_id"`
+	AuthorID  int64     `json:"author_id"`
+	StartedAt time.Time `json:"started_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type LogDraftNote struct {
+	ID         int64       `json:"id"`
+	DraftID    int64       `json:"draft_id"`
+	Body       string      `json:"body"`
+	PhotoKey   pgtype.Text `json:"photo_key"`
+	PhotoThumb pgtype.Text `json:"photo_thumb"`
+	PhotoW     pgtype.Int4 `json:"photo_w"`
+	PhotoH     pgtype.Int4 `json:"photo_h"`
+	CreatedAt  time.Time   `json:"created_at"`
+}
+
 type Notification struct {
 	ID              int64              `json:"id"`
 	RecipientID     int64              `json:"recipient_id"`

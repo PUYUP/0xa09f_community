@@ -370,6 +370,9 @@ export type Asset = {
 	help_open?: HelpWanted[];
 	/** devices and tools with a brand and model: its page across a09f, and how many others */
 	model_page?: { brand: string; model: string; brand_key: string; model_key: string; others: number };
+	/** items with a logbook: working notes still open (detail), whether there are any (lists) */
+	drafts?: LogDraft[];
+	notes_open?: boolean;
 };
 
 export type AssetList = {
@@ -492,4 +495,14 @@ export type DeviceModel = {
 		entries: number;
 	}[];
 	entries: WorkshopLogbookEntry[];
+};
+
+/** Someone's working notes on an item, open until posted to its logbook. */
+export type LogDraft = {
+	id: number;
+	author: CommentAuthor;
+	mine?: boolean;
+	started_at: string;
+	updated_at: string;
+	notes: { id: number; body: string; photo?: LogPhoto; created_at: string }[];
 };
