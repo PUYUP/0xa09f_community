@@ -46,7 +46,11 @@
 	let saving = $state(false);
 
 	let input: HTMLInputElement | undefined = $state();
-	let queue = $state<{ name: string; progress: number; error?: string }[]>([]);
+	// Photos on their way: shown at once where they will be (a preview with
+	// its progress), each replaced by the real photo as soon as it is in.
+	type Pending = { id: number; name: string; preview: string; progress: number; error?: string };
+	let queue = $state<Pending[]>([]);
+	let nextId = 0;
 	let error = $state('');
 	const busy = $derived(queue.some((q) => q.progress < 100 && !q.error));
 
@@ -85,9 +89,10 @@
 			error = room > 0 ? `You can add ${room} more photo${room === 1 ? '' : 's'} (at most ${MAX_PHOTOS}).` : `This item already has ${MAX_PHOTOS} photos.`;
 			return;
 		}
-		queue = files.map((f) => ({ name: f.name, progress: 0 }));
+		const added = files.map((f) => ({ id: nextId++, name: f.name, preview: URL.createObjectURL(f), progress: 0 }));
+		queue = [...queue, ...added];
 		for (const [i, f] of files.entries()) {
-			const item = queue[i];
+			const item = queue.find((q) => q.id === added[i].id)!; // the reactive one
 			if (!TYPES.includes(f.type)) { item.error = 'Not a PNG, JPEG or WebP photo.'; continue; }
 			if (f.size > MAX_BYTES) { item.error = 'Larger than 15 MB.'; continue; }
 			try {
@@ -95,12 +100,19 @@
 				await putFile(up, f, (p) => (item.progress = p));
 				await call({ step: 'confirm', key: up.key });
 				item.progress = 100;
+				await invalidateAll(); // the real photo takes its place
+				dismiss(item.id);
 			} catch (e) {
 				item.error = e instanceof Error ? e.message : String(e);
 			}
 		}
-		await invalidateAll();
-		if (!queue.some((q) => q.error)) queue = [];
+	}
+
+	// A finished (or failed) one leaves the grid.
+	function dismiss(id: number) {
+		const q = queue.find((x) => x.id === id);
+		if (q) URL.revokeObjectURL(q.preview);
+		queue = queue.filter((x) => x.id !== id);
 	}
 
 	async function saveOrder(next: typeof photos, moved: string) {
@@ -166,18 +178,7 @@
 
 	<noscript><p class="text-muted-foreground text-sm">Adding photos needs JavaScript. Captions and the rest work without it.</p></noscript>
 
-	{#if queue.length}
-		<ul class="space-y-2" aria-live="polite">
-			{#each queue as q, i (i)}
-				<li class="space-y-1 text-sm">
-					<div class="flex justify-between gap-3"><span class="truncate">{q.name}</span><span class={q.error ? 'text-destructive' : 'text-muted-foreground'}>{q.error ?? (q.progress === 100 ? 'Done' : q.progress >= 95 ? 'Processing…' : `${q.progress}%`)}</span></div>
-					{#if !q.error}<div class="bg-muted h-2 overflow-hidden rounded-full"><div class="bg-primary h-full transition-[width]" style:width={`${q.progress}%`}></div></div>{/if}
-				</li>
-			{/each}
-		</ul>
-	{/if}
-
-	{#if photos.length}
+	{#if photos.length || queue.length}
 		<ul bind:this={list} class="grid gap-4 sm:grid-cols-2" aria-busy={saving}>
 			{#each photos as p, i (p.id)}
 				<li class="space-y-3 rounded-lg border p-3">
@@ -216,6 +217,33 @@
 							</ConfirmSubmit>
 						</form>
 					</div>
+				</li>
+			{/each}
+			<!-- On their way: a preview where the photo will be, with its progress (not draggable). -->
+			{#each queue as q (q.id)}
+				<li class="space-y-3 rounded-lg border border-dashed p-3" aria-live="polite">
+					<div class="bg-muted relative overflow-hidden rounded-md">
+						<img src={q.preview} alt="" class="aspect-[4/3] w-full object-cover {q.error ? 'opacity-30' : 'opacity-60'}" />
+						<div class="absolute inset-0 grid place-items-center p-3 text-center">
+							{#if q.error}
+								<div class="space-y-2">
+									<p class="text-destructive bg-background/90 rounded-md px-2 py-1 text-sm font-medium">{q.error}</p>
+									<Button type="button" variant="outline" size="sm" class="h-9" onclick={() => dismiss(q.id)}><Icon.Cancel data-icon="inline-start" class="size-4" aria-hidden="true" /> Dismiss</Button>
+								</div>
+							{:else}
+								<span class="bg-background/90 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium">
+									<span class="border-primary size-4 animate-spin rounded-full border-2 border-t-transparent" aria-hidden="true"></span>
+									{q.progress >= 95 ? 'Processing…' : `Uploading ${q.progress}%`}
+								</span>
+							{/if}
+						</div>
+						{#if !q.error}
+							<div class="absolute inset-x-2 bottom-2 h-1.5 overflow-hidden rounded-full bg-black/30">
+								<div class="bg-primary h-full transition-[width]" style:width={`${q.progress}%`}></div>
+							</div>
+						{/if}
+					</div>
+					<p class="text-muted-foreground truncate text-sm">{q.name}</p>
 				</li>
 			{/each}
 		</ul>
