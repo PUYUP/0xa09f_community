@@ -5,6 +5,12 @@
 //	API_DEBUG=true go run ./cmd/seed-photos -remove -workshop 0xa09f-lab-hsyx
 //	API_DEBUG=true go run ./cmd/seed-photos -log-manifest logphotos/manifest.json -workshop 0xa09f-lab-hsyx
 //	API_DEBUG=true go run ./cmd/seed-photos -remove-log -workshop 0xa09f-lab-hsyx
+//	API_DEBUG=true go run ./cmd/seed-photos -before-after -workshop 0xa09f-lab-hsyx
+//
+// -before-after gives the demo repairs finished ("done") that have a photo
+// of the item and an earlier logbook photo an "after" photo on the entry
+// that finished them: a copy of the item's cover (its own files, so removing
+// the entry never removes the item's photo). -remove-log removes them too.
 //
 // The logbook manifest lists {match, file, caption}: the photo goes to demo
 // logbook entries whose text contains `match` (a few per photo, each entry at
@@ -56,6 +62,7 @@ func main() {
 	workshop := flag.String("workshop", "", "workshop slug (with -remove, -log-manifest, -remove-log)")
 	logManifest := flag.String("log-manifest", "", "manifest.json of logbook photos to add")
 	removeLog := flag.Bool("remove-log", false, "remove the photos of the demo logbook entries instead")
+	beforeAfter := flag.Bool("before-after", false, "give finished demo repairs an after photo (a copy of their cover)")
 	flag.Parse()
 
 	cfg, err := config.Load()
@@ -100,6 +107,55 @@ func main() {
 			log.Fatal(err)
 		}
 		fmt.Printf("Removed %d demo logbook photos (and their files) from %s.\n", n, *workshop)
+		return
+	}
+
+	if *beforeAfter {
+		rows, err := pool.Query(ctx, `
+			SELECT DISTINCT ON (a.id) a.id, e.id, ph.key, ph.thumb_key, ph.width, ph.height
+			FROM assets a
+			JOIN workshops w ON w.id = a.workshop_id
+			JOIN asset_log_entries e ON e.asset_id = a.id AND e.status = 'done'
+			JOIN asset_photos ph ON ph.asset_id = a.id
+			WHERE w.slug = $1 AND (extract(microseconds FROM a.created_at)::bigint % 1000000) = $2
+			  AND NOT EXISTS (SELECT 1 FROM asset_log_photos p WHERE p.entry_id = e.id)
+			  AND EXISTS (SELECT 1 FROM asset_log_photos p WHERE p.asset_id = a.id AND p.created_at <= e.created_at)
+			ORDER BY a.id, e.created_at DESC, ph.position, ph.id`, *workshop, demoMark)
+		if err != nil {
+			log.Fatal(err)
+		}
+		type pick struct {
+			asset, entry int64
+			key, thumb   string
+			w, h         int32
+		}
+		var picks []pick
+		for rows.Next() {
+			var p pick
+			if err := rows.Scan(&p.asset, &p.entry, &p.key, &p.thumb, &p.w, &p.h); err != nil {
+				log.Fatal(err)
+			}
+			picks = append(picks, p)
+		}
+		rows.Close()
+		added := 0
+		for i, p := range picks {
+			base := fmt.Sprintf("logs/%d/after-%d-%d", p.asset, p.entry, i)
+			if err := media.Copy(ctx, p.key, base+".jpg", "image/jpeg"); err != nil {
+				log.Fatal(err)
+			}
+			if err := media.Copy(ctx, p.thumb, base+"-thumb.jpg", "image/jpeg"); err != nil {
+				log.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO asset_log_photos (entry_id, asset_id, key, thumb_key, width, height, caption, created_at)
+				SELECT $1, $2, $3, $4, $5, $6, 'Finished', e.created_at FROM asset_log_entries e WHERE e.id = $1`,
+				p.entry, p.asset, base+".jpg", base+"-thumb.jpg", p.w, p.h); err != nil {
+				log.Fatal(err)
+			}
+			added++
+		}
+		fmt.Printf("Gave %d finished demo repairs in %s an after photo.\n", added, *workshop)
 		return
 	}
 
