@@ -41,6 +41,8 @@ type Asset struct {
 	OwnerName    string      `json:"owner_name"`
 	OwnerAddress string      `json:"owner_address"`
 	OwnerContact string      `json:"owner_contact"`
+	BrandKey     pgtype.Text `json:"brand_key"`
+	ModelKey     pgtype.Text `json:"model_key"`
 }
 
 type AssetBom struct {

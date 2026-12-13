@@ -17,8 +17,8 @@ type sitemapEntry struct {
 }
 
 // The public pages search engines may index, for the web app's sitemaps:
-// public workshops, profiles with something on them, and the devices and
-// tools of public workshops. A sitemap file holds at most 50,000 addresses,
+// public workshops, profiles with something on them, the devices and
+// tools of public workshops, and their device models. A sitemap file holds at most 50,000 addresses,
 // so each kind comes in files of sitemapChunk, listed by a sitemap index.
 const sitemapChunk = 40000
 
@@ -49,9 +49,15 @@ func (s *Server) sitemap(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	models, err := s.q.CountSitemapModels(ctx)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	c.Header("Cache-Control", "public, max-age=3600")
 	c.JSON(http.StatusOK, gin.H{"sections": []sitemapSection{
 		{Name: "workshops", Files: chunks(workshops)}, {Name: "profiles", Files: chunks(profiles)}, {Name: "items", Files: chunks(items)},
+		{Name: "models", Files: chunks(models)},
 	}})
 }
 
@@ -92,6 +98,15 @@ func (s *Server) sitemapFile(c *gin.Context) {
 		}
 		for _, a := range rows {
 			out = append(out, sitemapEntry{Path: fmt.Sprintf("/w/%s/%s/%d", a.WorkshopSlug, itemSection(a.Kind), a.ID), UpdatedAt: a.UpdatedAt})
+		}
+	case "models":
+		rows, err := s.q.ListSitemapModels(ctx, store.ListSitemapModelsParams{MaxRows: limit, SkipRows: offset})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		for _, m := range rows {
+			out = append(out, sitemapEntry{Path: "/models/" + m.BrandKey + "/" + m.ModelKey, UpdatedAt: m.UpdatedAt})
 		}
 	default:
 		apiError(c, http.StatusNotFound, "not_found", "Not found.")

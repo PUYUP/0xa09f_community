@@ -1113,6 +1113,8 @@ type workshopLogEntry struct {
 	AssetName     string  `json:"asset_name"`
 	AssetStatus   string  `json:"asset_status,omitempty"`
 	CoverThumbURL *string `json:"cover_thumb_url"`
+	// Lists across workshops (a device model's page): where it lives.
+	WorkshopSlug string `json:"workshop_slug,omitempty"`
 }
 
 const workshopLogPageSize = 20

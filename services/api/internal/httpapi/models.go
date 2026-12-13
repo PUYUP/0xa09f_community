@@ -1,0 +1,191 @@
+package httpapi
+
+// Device models: the same brand and model across workshops, on one page
+// (/models/philips/cd610): how many repairs and how many fixed, the problems
+// people had with it and what solved them, the repairs themselves and the
+// latest logbook entries. Repairs (devices) and tools; only what the viewer
+// may look at. An item's page links to its model and says how many others
+// there are.
+
+import (
+	"context"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"a09f/api/internal/authn"
+	"a09f/api/internal/store"
+)
+
+// modelKeyPattern: what the generated brand_key and model_key hold.
+var modelKeyPattern = regexp.MustCompile(`^[\p{Ll}\p{Lo}\p{N}]{1,80}$`)
+
+// modelKey is the API's own version of the database's key (for links made
+// from a brand and model typed in).
+func modelKey(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+type modelRef struct {
+	Brand    string `json:"brand"` // as typed on this item
+	Model    string `json:"model"`
+	BrandKey string `json:"brand_key"`
+	ModelKey string `json:"model_key"`
+	Others   int32  `json:"others"` // other repairs and tools of it the viewer may see
+}
+
+// withModel adds an item's model (devices and tools with a brand and model).
+func (s *Server) withModel(ctx context.Context, r *assetResponse, ac assetCtx) error {
+	a := ac.a
+	if (a.Kind != "device" && a.Kind != "tool") || !a.BrandKey.Valid || !a.ModelKey.Valid || a.BrandKey.String == "" || a.ModelKey.String == "" {
+		return nil
+	}
+	n, err := s.q.ModelOthers(ctx, store.ModelOthersParams{BrandKey: a.BrandKey, ModelKey: a.ModelKey, ID: a.ID, Viewer: ac.user.UserID})
+	if err != nil {
+		return err
+	}
+	r.ModelPage = &modelRef{Brand: a.Brand, Model: a.Model, BrandKey: a.BrandKey.String, ModelKey: a.ModelKey.String, Others: n}
+	return nil
+}
+
+type modelItem struct {
+	ID            int64        `json:"id"`
+	Kind          string       `json:"kind"`
+	Name          string       `json:"name"`
+	Status        string       `json:"status,omitempty"`
+	UpdatedAt     time.Time    `json:"updated_at"`
+	CoverThumbURL *string      `json:"cover_thumb_url"`
+	Workshop      feedWorkshop `json:"workshop"`
+	LastEntry     string       `json:"last_entry,omitempty"`
+	Entries       int32        `json:"entries"`
+}
+
+type modelProblem struct {
+	ID      int64        `json:"id"`
+	Note    string       `json:"note"`
+	AskedAt time.Time    `json:"asked_at"`
+	Open    bool         `json:"open"`
+	URL     string       `json:"url"` // its thread
+	Item    modelItemRef `json:"item"`
+	Helped  *helpAnswer  `json:"helped,omitempty"`
+}
+
+type modelItemRef struct {
+	ID       int64        `json:"id"`
+	Kind     string       `json:"kind"`
+	Name     string       `json:"name"`
+	Workshop feedWorkshop `json:"workshop"`
+}
+
+type modelResponse struct {
+	Brand     string             `json:"brand"`
+	Model     string             `json:"model"`
+	BrandKey  string             `json:"brand_key"`
+	ModelKey  string             `json:"model_key"`
+	Repairs   int32              `json:"repairs"`
+	Fixed     int32              `json:"fixed"`
+	Tools     int32              `json:"tools"`
+	Workshops int32              `json:"workshops"`
+	UpdatedAt time.Time          `json:"updated_at"`
+	Problems  []modelProblem     `json:"problems"`
+	Items     []modelItem        `json:"items"`
+	Entries   []workshopLogEntry `json:"entries"`
+}
+
+// GET /v1/models/:brand/:model (the keys: lower case, letters and digits).
+func (s *Server) getModel(c *gin.Context) {
+	bk, mk := modelKey(c.Param("brand")), modelKey(c.Param("model"))
+	if bk == "" || mk == "" || !modelKeyPattern.MatchString(bk) || !modelKeyPattern.MatchString(mk) {
+		apiError(c, http.StatusNotFound, "not_found", "No repairs of that model on a09f yet.")
+		return
+	}
+	viewer, _ := authn.FromContext(c)
+	ctx := c.Request.Context()
+	b, m := pgtype.Text{String: bk, Valid: true}, pgtype.Text{String: mk, Valid: true}
+	sum, err := s.q.ModelSummary(ctx, store.ModelSummaryParams{BrandKey: b, ModelKey: m, Viewer: viewer.UserID})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if sum.Items == 0 {
+		apiError(c, http.StatusNotFound, "not_found", "No repairs of that model on a09f yet.")
+		return
+	}
+	out := modelResponse{Brand: sum.Brand, Model: sum.Model, BrandKey: bk, ModelKey: mk, Repairs: sum.Repairs, Fixed: sum.Fixed,
+		Tools: sum.Tools, Workshops: sum.Workshops, UpdatedAt: sum.UpdatedAt, Problems: []modelProblem{}, Items: []modelItem{}, Entries: []workshopLogEntry{}}
+
+	help, err := s.q.ModelHelp(ctx, store.ModelHelpParams{BrandKey: b, ModelKey: m, Viewer: viewer.UserID})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	for _, h := range help {
+		thread := "/w/" + h.WorkshopSlug + "/" + itemSection(h.AssetKind) + "/" + itoa64(h.AssetID) + "?tab=discussion"
+		if h.CommentID != 0 {
+			thread += "#comment-" + itoa64(h.CommentID)
+		}
+		out.Problems = append(out.Problems, modelProblem{
+			ID: h.ID, Note: h.Note, AskedAt: h.AskedAt, Open: h.Open, URL: thread,
+			Item:   modelItemRef{ID: h.AssetID, Kind: h.AssetKind, Name: h.AssetName, Workshop: feedWorkshop{Slug: h.WorkshopSlug, Name: h.WorkshopName}},
+			Helped: helpAnswerOf(h.WorkshopSlug, h.AssetKind, h.AssetID, h.HelpedCommentID, h.HelpedEntryID, h.HelpedBody, h.HelperHandle, h.HelperName),
+		})
+	}
+
+	items, err := s.q.ModelItems(ctx, store.ModelItemsParams{BrandKey: b, ModelKey: m, Viewer: viewer.UserID})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	for _, it := range items {
+		mi := modelItem{ID: it.ID, Kind: it.Kind, Name: it.Name, Status: it.Status, UpdatedAt: it.UpdatedAt,
+			Workshop: feedWorkshop{Slug: it.WorkshopSlug, Name: it.WorkshopName}, LastEntry: excerpt(it.LastEntry, 200), Entries: it.Entries}
+		if it.CoverThumbKey != "" {
+			u := s.store.URL(it.CoverThumbKey)
+			mi.CoverThumbURL = &u
+		}
+		out.Items = append(out.Items, mi)
+	}
+
+	rows, err := s.q.ModelEntries(ctx, store.ModelEntriesParams{BrandKey: b, ModelKey: m, Viewer: viewer.UserID})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	entries := make([]logEntryResponse, 0, len(rows))
+	ids := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		e := logEntryResponse{ID: r.ID, Body: r.Body, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, By: byLabel(r.ByName, r.ByHandle)}
+		if r.Status.Valid {
+			e.Status = &r.Status.String
+		}
+		entries = append(entries, e)
+		ids = append(ids, r.ID)
+	}
+	if err := s.decorateLog(c, entries, ids, false); err != nil {
+		internalError(c, err)
+		return
+	}
+	for i, r := range rows {
+		we := workshopLogEntry{logEntryResponse: entries[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetName: r.AssetName, AssetStatus: r.AssetStatus, WorkshopSlug: r.WorkshopSlug}
+		if r.CoverThumbKey != "" {
+			u := s.store.URL(r.CoverThumbKey)
+			we.CoverThumbURL = &u
+		}
+		out.Entries = append(out.Entries, we)
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+func itoa64(n int64) string { return strconv.FormatInt(n, 10) }

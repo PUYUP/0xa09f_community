@@ -318,6 +318,8 @@ type assetResponse struct {
 	// what each is stuck on (detail; each a thread in the discussion).
 	HelpCount int32        `json:"help_count,omitempty"`
 	HelpOpen  []helpWanted `json:"help_open,omitempty"`
+	// Devices and tools with a brand and model (detail): its model page.
+	ModelPage *modelRef `json:"model_page,omitempty"`
 }
 
 type assetWorkshop struct {
@@ -671,6 +673,10 @@ func (s *Server) getAsset(c *gin.Context) {
 			internalError(c, err)
 			return
 		}
+	}
+	if err := s.withModel(ctx, &resp, ac); err != nil {
+		internalError(c, err)
+		return
 	}
 	if hasBOM(ac.a.Kind) && ac.role.Valid() { // the BOM lists parts: members only
 		lines, err := s.bom(c, ac.a.ID)

@@ -4,7 +4,7 @@ import { siteOrigin } from '#lib/seo.js';
 import type { RequestHandler } from './$types';
 
 // One sitemap of the index (/sitemap.xml): "pages" (the site's own), or
-// "<kind>-<n>.xml" with up to 40,000 public workshops, profiles or items.
+// "<kind>-<n>.xml" with up to 40,000 public workshops, profiles, items or device models.
 type SitemapPage = { path: string; updated_at: string };
 
 const STATIC = ['/', '/workshops/discover', '/help', '/terms'];
@@ -16,7 +16,7 @@ export const GET: RequestHandler = async ({ url, locals, params }) => {
 	if (params.file === 'pages.xml') {
 		entries = STATIC.map((p) => `<url><loc>${xml(origin + p)}</loc></url>`);
 	} else {
-		const m = /^(workshops|profiles|items)-(\d{1,5})\.xml$/.exec(params.file);
+		const m = /^(workshops|profiles|items|models)-(\d{1,5})\.xml$/.exec(params.file);
 		if (!m) error(404, 'Not found');
 		// Signed-out view: only what anyone may open.
 		const r = await tryApi(() => api<{ pages: SitemapPage[] }>({ ...locals, accessToken: undefined }, `/v1/sitemap/${m[1]}/${m[2]}`));

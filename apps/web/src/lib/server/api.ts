@@ -295,6 +295,8 @@ export type WorkshopLogbookEntry = LogEntry & {
 	asset_name: string;
 	asset_status?: string;
 	cover_thumb_url: string | null;
+	/** lists across workshops (a device model's page): where it lives */
+	workshop_slug?: string;
 };
 
 /** One part of a project's bill of materials (members only). */
@@ -364,6 +366,8 @@ export type Asset = {
 	/** repairs and projects: open help requests (lists: how many; detail: each, a thread in the discussion) */
 	help_count?: number;
 	help_open?: HelpWanted[];
+	/** devices and tools with a brand and model: its page across a09f, and how many others */
+	model_page?: { brand: string; model: string; brand_key: string; model_key: string; others: number };
 };
 
 export type AssetList = {
@@ -453,3 +457,37 @@ export type FeedItem = {
 	helped?: HelpAnswer;
 };
 export type FeedPage = { items: FeedItem[]; has_more: boolean; before?: string };
+
+/** A device model across workshops (/models/<brand>/<model>). */
+export type DeviceModel = {
+	brand: string;
+	model: string;
+	brand_key: string;
+	model_key: string;
+	repairs: number;
+	fixed: number;
+	tools: number;
+	workshops: number;
+	updated_at: string;
+	problems: {
+		id: number;
+		note: string;
+		asked_at: string;
+		open: boolean;
+		url: string;
+		item: { id: number; kind: string; name: string; workshop: { slug: string; name: string } };
+		helped?: HelpAnswer;
+	}[];
+	items: {
+		id: number;
+		kind: string;
+		name: string;
+		status?: string;
+		updated_at: string;
+		cover_thumb_url: string | null;
+		workshop: { slug: string; name: string };
+		last_entry?: string;
+		entries: number;
+	}[];
+	entries: WorkshopLogbookEntry[];
+};

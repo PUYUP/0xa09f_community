@@ -155,6 +155,8 @@
 		].filter(([, v]) => v)
 	);
 	const UNITS_SHOWN = 3; // the rest behind "Show more units"
+	// Its model across a09f (devices and tools with a brand and model).
+	const modelHref = $derived(a.model_page ? `/models/${a.model_page.brand_key}/${a.model_page.model_key}` : '');
 	// The side column beside a tab: the repair or build status (the cover is in the header).
 	const hasAside = $derived(STEPS.length > 0 && step >= 0);
 </script>
@@ -284,7 +286,7 @@
 		{#if make.length}
 			<dl class="row-start-2 flex flex-wrap gap-x-4 gap-y-1 text-base sm:text-lg {textSpan}">
 				{#each make as [label, value] (label)}
-					<div class="flex items-baseline gap-1.5"><dt class="text-muted-foreground text-sm sm:text-base">{label}</dt><dd class="font-medium break-words">{value}</dd></div>
+					<div class="flex items-baseline gap-1.5"><dt class="text-muted-foreground text-sm sm:text-base">{label}</dt><dd class="font-medium break-words">{#if label === 'Model' && a.model_page}<a href={modelHref} class="font-medium">{value}</a>{:else}{value}{/if}</dd></div>
 				{/each}
 			</dl>
 		{/if}
@@ -362,6 +364,18 @@
 				<div class="h-full rounded-full {step === STEPS.length - 1 ? 'bg-green-600' : 'bg-primary'}" style:width={`${progress}%`}></div>
 			</div>
 		</div>
+	{/if}
+
+	<!-- Others with the same brand and model: their repairs, problems and fixes. -->
+	{#if a.model_page && a.model_page.others > 0}
+		<a href={modelHref} class="hover:bg-muted flex items-center gap-3 rounded-lg border px-3 py-2.5 no-underline">
+			<Icon.Discover class="text-primary size-5 shrink-0" aria-hidden="true" />
+			<span class="min-w-0 flex-1 text-sm">
+				<span class="text-foreground font-medium">{a.model_page.others} more {a.model_page.brand} {a.model_page.model} on a09f</span>
+				<span class="text-muted-foreground block">Their repairs, the problems people had and what fixed them</span>
+			</span>
+			<Icon.Next class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
+		</a>
 	{/if}
 
 	<!-- Repairs and projects: stuck? ask everyone (the Needs help list, the Feed). -->

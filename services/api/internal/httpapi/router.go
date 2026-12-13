@@ -62,6 +62,7 @@ func (s *Server) Router() *gin.Engine {
 	v1.GET("/workshops/:slug/feed", s.listWorkshopFeed)
 	v1.GET("/feed", s.listGlobalFeed)
 	v1.GET("/help", s.listHelpWanted)
+	v1.GET("/models/:brand/:model", s.getModel)
 	v1.GET("/workshops/:slug/logbook", s.listWorkshopLogbook)
 	v1.GET("/assets/:id/log", s.listAssetLog)
 	// Comments: an entry with its thread, or a thread (?entry=, 0: the item's discussion).
