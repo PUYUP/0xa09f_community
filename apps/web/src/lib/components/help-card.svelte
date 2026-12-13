@@ -16,7 +16,8 @@
 	const href = $derived(itemHref(it.workshop.slug, it.kind, it.id));
 </script>
 
-<article class="space-y-3 rounded-lg border p-3 sm:p-4">
+<!-- One height in a row of cards: the asker and "Help" always at the bottom. -->
+<article class="flex h-full flex-col gap-3 rounded-lg border p-3 sm:p-4">
 	<header class="flex items-center gap-3">
 		<a {href} class="bg-muted text-muted-foreground grid size-14 shrink-0 place-items-center overflow-hidden rounded-md border" tabindex="-1" aria-hidden="true">
 			{#if it.cover_thumb_url}<img src={it.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-6" />{/if}
@@ -34,12 +35,12 @@
 			<p class="font-medium text-green-800 dark:text-green-300"><Icon.Selected class="mr-1 inline size-4 align-[-3px]" aria-hidden="true" />Solved{#if it.helped}{' '}with help from {it.helped.by}{/if} · <time datetime={it.solved_at}>{timeAgo(it.solved_at)}</time></p>
 			{#if it.helped?.body}<p class="text-muted-foreground mt-1 line-clamp-4 break-words">“{it.helped.body}”</p>{/if}
 		</div>
-		<div class="flex flex-wrap items-center justify-between gap-2">
+		<div class="mt-auto flex flex-wrap items-center justify-between gap-2">
 			<p class="text-muted-foreground text-sm">Asked{#if it.help.by}{' '}by {it.help.by}{/if}{#if it.help.since}{' · '}<time datetime={it.help.since}>{timeAgo(it.help.since)}</time>{/if}</p>
 			<Button href={it.helped?.url ?? `${href}?tab=discussion`} variant="outline" class="h-10 text-base"><Icon.Comment data-icon="inline-start" class="size-4" aria-hidden="true" /> {it.helped ? 'See the answer' : 'Discussion'}</Button>
 		</div>
 	{:else}
-		<div class="flex flex-wrap items-center justify-between gap-2">
+		<div class="mt-auto flex flex-wrap items-center justify-between gap-2">
 			<p class="text-muted-foreground text-sm">
 				Asked{#if it.help.by}{' '}by {it.help.by}{/if}{#if it.help.since}{' · '}<time datetime={it.help.since}>{timeAgo(it.help.since)}</time>{/if}
 				· {it.answers === 0 ? 'No answers yet' : it.answers === 1 ? '1 answer' : `${it.answers} answers`}
