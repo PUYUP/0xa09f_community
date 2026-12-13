@@ -1,7 +1,7 @@
 <!--
   One repair or project on the Needs help list: its photo, name and
-  workshop, what they are stuck on, who asked and when, how many answers so
-  far, and "Help" (its discussion). Solved: when, and the comment that
+  workshop, what they are stuck on, then one row: who asked, when and how
+  many answers so far (small), and "Help" (its thread). Solved: when, and the comment that
   helped and who wrote it.
 -->
 <script lang="ts">
@@ -35,17 +35,18 @@
 			<p class="font-medium text-green-800 dark:text-green-300"><Icon.Selected class="mr-1 inline size-4 align-[-3px]" aria-hidden="true" />Solved{#if it.helped}{' '}with help from {it.helped.by}{/if} · <time datetime={it.solved_at}>{timeAgo(it.solved_at)}</time></p>
 			{#if it.helped?.body}<p class="text-muted-foreground mt-1 line-clamp-4 break-words">“{it.helped.body}”</p>{/if}
 		</div>
-		<div class="mt-auto flex flex-wrap items-center justify-between gap-2">
-			<p class="text-muted-foreground text-sm">Asked{#if it.help.by}{' '}by {it.help.by}{/if}{#if it.help.since}{' · '}<time datetime={it.help.since}>{timeAgo(it.help.since)}</time>{/if}</p>
-			<Button href={it.helped?.url ?? `${href}?tab=discussion`} variant="outline" class="h-10 text-base"><Icon.Comment data-icon="inline-start" class="size-4" aria-hidden="true" /> {it.helped ? 'See the answer' : 'Discussion'}</Button>
+		<!-- [by Rahman · 4 days ago]          [See the answer] -->
+		<div class="mt-auto flex items-center justify-between gap-2">
+			<p class="text-muted-foreground min-w-0 text-xs">{#if it.help.by}by {it.help.by}{/if}{#if it.help.by && it.help.since}{' · '}{/if}{#if it.help.since}<time datetime={it.help.since}>{timeAgo(it.help.since)}</time>{/if}</p>
+			<Button href={it.helped?.url ?? `${href}?tab=discussion`} variant="outline" class="h-10 shrink-0 text-base"><Icon.Comment data-icon="inline-start" class="size-4" aria-hidden="true" /> {it.helped ? 'See the answer' : 'Discussion'}</Button>
 		</div>
 	{:else}
-		<div class="mt-auto flex flex-wrap items-center justify-between gap-2">
-			<p class="text-muted-foreground text-sm">
-				Asked{#if it.help.by}{' '}by {it.help.by}{/if}{#if it.help.since}{' · '}<time datetime={it.help.since}>{timeAgo(it.help.since)}</time>{/if}
-				· {it.answers === 0 ? 'No answers yet' : it.answers === 1 ? '1 answer' : `${it.answers} answers`}
+		<!-- [by Rahman · 4 days ago · No answers]          [Help] -->
+		<div class="mt-auto flex items-center justify-between gap-2">
+			<p class="text-muted-foreground min-w-0 text-xs">
+				{#if it.help.by}by {it.help.by}{' · '}{/if}{#if it.help.since}<time datetime={it.help.since}>{timeAgo(it.help.since)}</time>{' · '}{/if}{it.answers === 0 ? 'No answers' : it.answers === 1 ? '1 answer' : `${it.answers} answers`}
 			</p>
-			<Button href={`${href}?tab=discussion${it.help.comment_id ? `#comment-${it.help.comment_id}` : ''}`} class="h-10 text-base"><Icon.Comment data-icon="inline-start" class="size-4" aria-hidden="true" /> Help</Button>
+			<Button href={`${href}?tab=discussion${it.help.comment_id ? `#comment-${it.help.comment_id}` : ''}`} class="h-10 shrink-0 text-base"><Icon.Comment data-icon="inline-start" class="size-4" aria-hidden="true" /> Help</Button>
 		</div>
 	{/if}
 </article>
