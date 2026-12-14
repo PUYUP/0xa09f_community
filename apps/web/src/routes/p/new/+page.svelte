@@ -8,9 +8,9 @@
 	import { enhance } from '$app/forms';
 	import * as Icon from '#lib/icons.js';
 	import PostPhotoPicker, { type PostUpload } from '#lib/components/post-photo-picker.svelte';
+	import QuillEditor from '#lib/components/quill-editor.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import type { PageProps } from './$types';
 
@@ -18,8 +18,10 @@
 	let uploads = $state<PostUpload[]>([]);
 	let picker: PostPhotoPicker | undefined = $state();
 	let where = $state('');
+	let caption = $state('');
 	$effect.pre(() => {
 		where = form?.workshop ?? data.workshop;
+		if (form?.caption !== undefined) caption = String(form.caption);
 	});
 	let sharing = $state(false);
 	const uploading = $derived(uploads.some((u) => !u.media && !u.error));
@@ -61,9 +63,9 @@
 			<PostPhotoPicker bind:this={picker} bind:uploads invalid={!!form?.error && !ready} />
 		</div>
 
-		<div class="space-y-2">
-			<Label for="caption" class="text-base" optional>Caption</Label>
-			<Textarea id="caption" name="caption" rows={4} maxlength={2200} value={form?.caption ?? ''} onpaste={paste} placeholder="What is on the bench? Add #tags: #tubes #smps #restoration" class="text-base" />
+		<div class="space-y-2" onpaste={paste}>
+			<Label for="caption" class="text-base" optional>Description</Label>
+			<QuillEditor id="caption" name="caption" bind:value={caption} maxlength={2200} placeholder="What is on the bench? Add #tags: #tubes #smps #restoration" />
 		</div>
 
 		<fieldset class="space-y-2">
