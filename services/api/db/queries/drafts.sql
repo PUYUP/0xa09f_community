@@ -17,8 +17,9 @@ WITH photo AS (
     FROM log_drafts d WHERE d.id = @draft_id AND sqlc.narg(photo_key)::text IS NOT NULL
     RETURNING key
 )
-INSERT INTO log_draft_notes (draft_id, body, photo_key)
-VALUES (@draft_id, @body, (SELECT key FROM photo))
+INSERT INTO log_draft_notes (draft_id, body, photo_key, position)
+VALUES (@draft_id, @body, (SELECT key FROM photo),
+        (SELECT coalesce(max(o.position), -1) + 1 FROM log_draft_notes o WHERE o.draft_id = @draft_id))
 RETURNING id, created_at;
 
 -- name: GetDraftNote :one
@@ -47,7 +48,7 @@ ORDER BY d.started_at, d.id;
 -- name: ListDraftNotes :many
 SELECT n.id, n.draft_id, n.body, n.photo_key, n.created_at, m.thumb_key AS photo_thumb, m.width AS photo_w, m.height AS photo_h
 FROM log_draft_notes n LEFT JOIN media m ON m.key = n.photo_key
-WHERE n.draft_id = ANY(@draft_ids::bigint[]) ORDER BY n.draft_id, n.created_at, n.id;
+WHERE n.draft_id = ANY(@draft_ids::bigint[]) ORDER BY n.draft_id, n.position, n.created_at, n.id;
 
 -- name: SetDraftEntry :one
 -- One's draft on an item: the entry being written (started if none).
@@ -81,3 +82,17 @@ ON CONFLICT (asset_id, author_id) DO UPDATE
 SET body = left(CASE WHEN log_drafts.body = '' THEN EXCLUDED.body ELSE log_drafts.body || E'\n' || EXCLUDED.body END, 5000),
     updated_at = now()
 RETURNING *;
+
+-- name: SetDraftNoteBody :exec
+-- A note's text (a photo's: its caption).
+UPDATE log_draft_notes SET body = @body WHERE id = @id;
+
+-- name: SetDraftNoteOrder :exec
+-- One's notes in the given order (their photos go into the entry so).
+UPDATE log_draft_notes n SET position = o.ord::int
+FROM unnest(@ids::bigint[]) WITH ORDINALITY AS o(id, ord)
+WHERE n.id = o.id AND n.draft_id = @draft_id;
+
+-- name: GetMyDraft :one
+-- One's open draft on an item.
+SELECT * FROM log_drafts WHERE asset_id = @asset_id AND author_id = @author_id;

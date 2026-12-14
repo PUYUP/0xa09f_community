@@ -219,10 +219,11 @@ func (q *Queries) AddLogEntryNeeded(ctx context.Context, arg AddLogEntryNeededPa
 }
 
 const addLogEntryPhoto = `-- name: AddLogEntryPhoto :one
-INSERT INTO media (content_id, role, key, thumb_key, width, height, caption, created_by)
-SELECT e.content_id, 'photo', $1::text, $2::text, $3::int, $4::int, $5, $6
+INSERT INTO media (content_id, role, key, thumb_key, width, height, caption, created_by, position)
+SELECT e.content_id, 'photo', $1::text, $2::text, $3::int, $4::int, $5, $6,
+       (SELECT coalesce(max(q.position), -1) + 1 FROM media q WHERE q.content_id = e.content_id AND q.role = 'photo')
 FROM asset_log_entries e WHERE e.id = $7 AND e.asset_id = $8
-ON CONFLICT (key) DO UPDATE SET content_id = EXCLUDED.content_id, caption = EXCLUDED.caption, created_at = now()
+ON CONFLICT (key) DO UPDATE SET content_id = EXCLUDED.content_id, caption = EXCLUDED.caption, position = EXCLUDED.position, created_at = now()
 WHERE media.content_id IS NULL
 RETURNING id, $7::bigint AS entry_id, $8::bigint AS asset_id, key::text AS key, thumb_key::text AS thumb_key,
           coalesce(width, 0)::int AS width, coalesce(height, 0)::int AS height, created_by, created_at, caption
@@ -254,6 +255,7 @@ type AddLogEntryPhotoRow struct {
 
 // A photo uploaded for the entry, or one of a working note's (already
 // stored, on no content yet): it goes on the entry.
+// It goes after the entry's photos (they are shown in position order).
 func (q *Queries) AddLogEntryPhoto(ctx context.Context, arg AddLogEntryPhotoParams) (AddLogEntryPhotoRow, error) {
 	row := q.db.QueryRow(ctx, addLogEntryPhoto,
 		arg.Key,
@@ -1389,7 +1391,7 @@ SELECT e.id AS entry_id,
 FROM asset_log_entries e
 JOIN LATERAL (
     SELECT p.key::text AS key, p.thumb_key::text AS thumb_key, coalesce(p.width, 0)::int AS width, coalesce(p.height, 0)::int AS height
-    FROM media p WHERE p.content_id = e.content_id AND p.role = 'photo' ORDER BY p.id LIMIT 1
+    FROM media p WHERE p.content_id = e.content_id AND p.role = 'photo' ORDER BY p.position, p.id LIMIT 1
 ) aft ON true
 JOIN LATERAL (
     SELECT x.key, x.thumb_key, x.width, x.height FROM (
@@ -1575,7 +1577,7 @@ const listLogEntryPhotos = `-- name: ListLogEntryPhotos :many
 SELECT m.id, e.id AS entry_id, e.asset_id, m.key::text AS key, m.thumb_key::text AS thumb_key, coalesce(m.width, 0)::int AS width,
        coalesce(m.height, 0)::int AS height, m.created_by, m.created_at, m.caption
 FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo'
-WHERE e.id = ANY($1::bigint[]) ORDER BY e.id, m.id
+WHERE e.id = ANY($1::bigint[]) ORDER BY e.id, m.position, m.id
 `
 
 type ListLogEntryPhotosRow struct {

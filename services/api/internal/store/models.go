@@ -168,6 +168,7 @@ type LogDraftNote struct {
 	Body      string      `json:"body"`
 	PhotoKey  pgtype.Text `json:"photo_key"`
 	CreatedAt time.Time   `json:"created_at"`
+	Position  int32       `json:"position"`
 }
 
 type Medium struct {

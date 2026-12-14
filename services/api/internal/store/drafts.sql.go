@@ -19,8 +19,9 @@ WITH photo AS (
     FROM log_drafts d WHERE d.id = $1 AND $3::text IS NOT NULL
     RETURNING key
 )
-INSERT INTO log_draft_notes (draft_id, body, photo_key)
-VALUES ($1, $2, (SELECT key FROM photo))
+INSERT INTO log_draft_notes (draft_id, body, photo_key, position)
+VALUES ($1, $2, (SELECT key FROM photo),
+        (SELECT coalesce(max(o.position), -1) + 1 FROM log_draft_notes o WHERE o.draft_id = $1))
 RETURNING id, created_at
 `
 
@@ -185,6 +186,31 @@ func (q *Queries) GetLogDraft(ctx context.Context, id int64) (LogDraft, error) {
 	return i, err
 }
 
+const getMyDraft = `-- name: GetMyDraft :one
+SELECT id, asset_id, author_id, started_at, updated_at, body, status FROM log_drafts WHERE asset_id = $1 AND author_id = $2
+`
+
+type GetMyDraftParams struct {
+	AssetID  int64 `json:"asset_id"`
+	AuthorID int64 `json:"author_id"`
+}
+
+// One's open draft on an item.
+func (q *Queries) GetMyDraft(ctx context.Context, arg GetMyDraftParams) (LogDraft, error) {
+	row := q.db.QueryRow(ctx, getMyDraft, arg.AssetID, arg.AuthorID)
+	var i LogDraft
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.AuthorID,
+		&i.StartedAt,
+		&i.UpdatedAt,
+		&i.Body,
+		&i.Status,
+	)
+	return i, err
+}
+
 const listAssetDrafts = `-- name: ListAssetDrafts :many
 SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body, d.status,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
@@ -237,7 +263,7 @@ func (q *Queries) ListAssetDrafts(ctx context.Context, assetID int64) ([]ListAss
 const listDraftNotes = `-- name: ListDraftNotes :many
 SELECT n.id, n.draft_id, n.body, n.photo_key, n.created_at, m.thumb_key AS photo_thumb, m.width AS photo_w, m.height AS photo_h
 FROM log_draft_notes n LEFT JOIN media m ON m.key = n.photo_key
-WHERE n.draft_id = ANY($1::bigint[]) ORDER BY n.draft_id, n.created_at, n.id
+WHERE n.draft_id = ANY($1::bigint[]) ORDER BY n.draft_id, n.position, n.created_at, n.id
 `
 
 type ListDraftNotesRow struct {
@@ -404,4 +430,36 @@ func (q *Queries) SetDraftEntry(ctx context.Context, arg SetDraftEntryParams) (L
 		&i.Status,
 	)
 	return i, err
+}
+
+const setDraftNoteBody = `-- name: SetDraftNoteBody :exec
+UPDATE log_draft_notes SET body = $1 WHERE id = $2
+`
+
+type SetDraftNoteBodyParams struct {
+	Body string `json:"body"`
+	ID   int64  `json:"id"`
+}
+
+// A note's text (a photo's: its caption).
+func (q *Queries) SetDraftNoteBody(ctx context.Context, arg SetDraftNoteBodyParams) error {
+	_, err := q.db.Exec(ctx, setDraftNoteBody, arg.Body, arg.ID)
+	return err
+}
+
+const setDraftNoteOrder = `-- name: SetDraftNoteOrder :exec
+UPDATE log_draft_notes n SET position = o.ord::int
+FROM unnest($2::bigint[]) WITH ORDINALITY AS o(id, ord)
+WHERE n.id = o.id AND n.draft_id = $1
+`
+
+type SetDraftNoteOrderParams struct {
+	DraftID int64   `json:"draft_id"`
+	Ids     []int64 `json:"ids"`
+}
+
+// One's notes in the given order (their photos go into the entry so).
+func (q *Queries) SetDraftNoteOrder(ctx context.Context, arg SetDraftNoteOrderParams) error {
+	_, err := q.db.Exec(ctx, setDraftNoteOrder, arg.DraftID, arg.Ids)
+	return err
 }

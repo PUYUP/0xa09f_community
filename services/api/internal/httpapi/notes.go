@@ -348,3 +348,89 @@ func draftText(notes []draftNoteRow, tz string) string {
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
+
+// loadOwnNote: :nid, one of the caller's notes on an item they may see.
+func (s *Server) loadOwnNote(c *gin.Context) (store.GetDraftNoteRow, bool) {
+	id, err := strconv.ParseInt(c.Param("nid"), 10, 64)
+	if err != nil || id <= 0 {
+		apiError(c, http.StatusNotFound, "not_found", "Note not found.")
+		return store.GetDraftNoteRow{}, false
+	}
+	n, err := s.q.GetDraftNote(c.Request.Context(), id)
+	if isNotFound(err) {
+		apiError(c, http.StatusNotFound, "not_found", "Note not found.")
+		return n, false
+	}
+	if err != nil {
+		internalError(c, err)
+		return n, false
+	}
+	if _, ok := s.loadAssetID(c, n.AssetID); !ok {
+		return n, false
+	}
+	if p, _ := principal(c); p != n.AuthorID {
+		apiError(c, http.StatusForbidden, "forbidden", "Only who wrote a note can change it.")
+		return n, false
+	}
+	return n, true
+}
+
+// PATCH /v1/notes/:nid {body}: change one's note (a photo's: its caption,
+// which it keeps in the entry).
+func (s *Server) editDraftNote(c *gin.Context) {
+	n, ok := s.loadOwnNote(c)
+	if !ok {
+		return
+	}
+	var in struct {
+		Body string `json:"body"`
+	}
+	if c.ShouldBindJSON(&in) != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	body, msg := cleanCaption(in.Body)
+	if !n.PhotoKey.Valid && body == "" {
+		msg = "A note needs some text."
+	}
+	if msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid_caption", msg)
+		return
+	}
+	if err := s.q.SetDraftNoteBody(c.Request.Context(), store.SetDraftNoteBodyParams{ID: n.ID, Body: body}); err != nil {
+		internalError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// PUT /v1/assets/:id/draft/order {ids}: one's notes (photos) in this order;
+// they go into the entry so. Ids not in one's draft are ignored.
+func (s *Server) orderDraftNotes(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok {
+		return
+	}
+	var in struct {
+		IDs []int64 `json:"ids"`
+	}
+	if c.ShouldBindJSON(&in) != nil || len(in.IDs) > maxNotePhotos*2 {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	ctx := c.Request.Context()
+	d, err := s.q.GetMyDraft(ctx, store.GetMyDraftParams{AssetID: ac.a.ID, AuthorID: ac.user.UserID})
+	if isNotFound(err) {
+		apiError(c, http.StatusNotFound, "not_found", "There is no draft to order.")
+		return
+	}
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if err := s.q.SetDraftNoteOrder(ctx, store.SetDraftNoteOrderParams{Ids: in.IDs, DraftID: d.ID}); err != nil {
+		internalError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

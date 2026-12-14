@@ -25,6 +25,7 @@
 	import { toast } from 'svelte-sonner';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -82,7 +83,7 @@
 	let moreOpen = $state(false);
 
 	// Its photos, kept on the server with it (a note each, without text).
-	type DraftPhoto = { id: number; photo: LogPhoto };
+	type DraftPhoto = { id: number; photo: LogPhoto; caption: string };
 	type Uploading = { key: number; preview: string; progress: number; error?: string };
 	let photos = $state<DraftPhoto[]>([]);
 	let uploadingPhotos = $state<Uploading[]>([]);
@@ -95,7 +96,7 @@
 		draftId = draft?.id ?? 0;
 		bodyText = draft?.body || localStorage.getItem(storeKey) || '';
 		statusValue = draft?.status ?? '';
-		photos = (draft?.notes ?? []).filter((n) => n.photo).map((n) => ({ id: n.id, photo: n.photo! }));
+		photos = (draft?.notes ?? []).filter((n) => n.photo).map((n) => ({ id: n.id, photo: n.photo!, caption: n.body }));
 		lastSaved = JSON.stringify([draft?.body ?? '', draft?.status ?? '']);
 		if (draft) savedAt = draft.updated_at;
 		moreOpen = !!draft?.status;
@@ -216,7 +217,7 @@
 			});
 			const n = (await kept.json().catch(() => ({}))) as { id?: number; draft_id?: number; photo?: LogPhoto; message?: string };
 			if (!kept.ok || !n.photo || !n.id) throw new Error(n.message ?? 'The photo was not kept.');
-			photos.push({ id: n.id, photo: n.photo });
+			photos.push({ id: n.id, photo: n.photo, caption: '' });
 			if (n.draft_id) draftId = n.draft_id;
 			URL.revokeObjectURL(u.preview);
 			uploadingPhotos = uploadingPhotos.filter((x) => x.key !== u.key);
@@ -224,6 +225,41 @@
 			u.error = e instanceof Error ? e.message : String(e);
 		}
 	}
+	// A photo's caption: kept as it is typed (when the field is left).
+	const savedCaption = new Map<number, string>();
+	async function saveCaption(p: DraftPhoto) {
+		const caption = p.caption.trim();
+		if ((savedCaption.get(p.id) ?? p.photo.caption ?? '') === caption) return;
+		const res = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/draft-photo?id=${p.id}`, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
+			body: JSON.stringify({ caption })
+		});
+		if (res.ok) savedCaption.set(p.id, caption);
+		else toast.error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? 'The caption was not saved. Please try again.');
+	}
+
+	// The order the photos go into the entry: ↑ ↓, or dragging (with a mouse).
+	async function movePhoto(from: number, to: number) {
+		if (to < 0 || to >= photos.length || from === to) return;
+		const before = photos;
+		const list = [...photos];
+		const [it] = list.splice(from, 1);
+		list.splice(to, 0, it);
+		photos = list;
+		const res = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/draft-photo`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
+			body: JSON.stringify({ ids: list.map((p) => p.id) })
+		});
+		if (!res.ok) {
+			photos = before;
+			toast.error('The order was not saved. Please try again.');
+		}
+	}
+	let dragFrom = $state<number | null>(null);
+	let dragOver = $state<number | null>(null);
+
 	let removing = $state<DraftPhoto | null>(null);
 	async function removePhoto() {
 		const p = removing;
@@ -327,13 +363,47 @@
 	<!-- The photos, kept with the draft as they are added. -->
 	{#if a.workshop}
 		{#if photos.length || uploadingPhotos.length}
-			<ul class="grid grid-cols-3 gap-2 sm:grid-cols-6" aria-label="Photos of this entry">
-				{#each photos as p (p.id)}
-					<li class="bg-muted relative aspect-square overflow-hidden rounded-md border">
-						<img src={p.photo.thumb_url} alt="" class="size-full object-cover" />
-						<button type="button" class="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80" aria-label="Remove this photo" onclick={() => (removing = p)}><Icon.Cancel class="size-4" aria-hidden="true" /></button>
-					</li>
-				{/each}
+			{#if photos.length}
+				<!-- One row each: the photo, its caption, ↑ ↓, Remove. The first goes first in the entry. -->
+				<ol class="divide-y rounded-lg border" aria-label="Photos of this entry, in order">
+					{#each photos as p, i (p.id)}
+						<li
+							class="flex items-start gap-2 p-2 sm:gap-3 {dragOver === i && dragFrom !== null && dragFrom !== i ? 'bg-primary/10' : ''} {dragFrom === i ? 'opacity-50' : ''}"
+							draggable="true"
+							ondragstart={(e) => {
+								dragFrom = i;
+								if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+							}}
+							ondragover={(e) => {
+								if (dragFrom === null) return;
+								e.preventDefault();
+								dragOver = i;
+							}}
+							ondrop={(e) => {
+								if (dragFrom === null) return;
+								e.preventDefault();
+								movePhoto(dragFrom, i);
+								dragFrom = dragOver = null;
+							}}
+							ondragend={() => (dragFrom = dragOver = null)}
+						>
+							<span class="text-muted-foreground hidden cursor-grab self-center sm:block" aria-hidden="true"><Icon.DragHandle class="size-5" /></span>
+							<img src={p.photo.thumb_url} alt="" class="bg-muted size-16 shrink-0 rounded-md border object-cover sm:size-20" />
+							<div class="min-w-0 flex-1 space-y-1">
+								<label for={`draft-caption-${p.id}`} class="sr-only">Caption for photo {i + 1}</label>
+								<Input id={`draft-caption-${p.id}`} bind:value={p.caption} onblur={() => saveCaption(p)} onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), saveCaption(p))} maxlength={500} placeholder="Caption (optional): R14, burnt" class="h-10 text-base" />
+								<div class="flex flex-wrap items-center gap-1">
+									<Button type="button" variant="ghost" class="h-8 gap-1 px-2 text-sm" disabled={i === 0} onclick={() => movePhoto(i, i - 1)} aria-label={`Move photo ${i + 1} up`}><Icon.MoveUp class="size-4" aria-hidden="true" /> Up</Button>
+									<Button type="button" variant="ghost" class="h-8 gap-1 px-2 text-sm" disabled={i === photos.length - 1} onclick={() => movePhoto(i, i + 1)} aria-label={`Move photo ${i + 1} down`}><Icon.MoveDown class="size-4" aria-hidden="true" /> Down</Button>
+									<Button type="button" variant="ghost" class="text-destructive ml-auto h-8 gap-1 px-2 text-sm" onclick={() => (removing = p)}><Icon.Delete class="size-4" aria-hidden="true" /> Remove</Button>
+								</div>
+							</div>
+						</li>
+					{/each}
+				</ol>
+			{/if}
+			{#if uploadingPhotos.length}
+			<ul class="grid grid-cols-3 gap-2 sm:grid-cols-6" aria-label="Photos uploading">
 				{#each uploadingPhotos as u (u.key)}
 					<li class="bg-muted relative aspect-square overflow-hidden rounded-md border border-dashed">
 						<img src={u.preview} alt="" class="size-full object-cover {u.error ? 'opacity-30' : 'opacity-60'}" />
@@ -346,6 +416,7 @@
 					</li>
 				{/each}
 			</ul>
+			{/if}
 		{/if}
 		<input bind:this={fileInput} type="file" accept={TYPES.join(',')} multiple class="sr-only" tabindex="-1" onchange={addPhotos} />
 	{:else}
