@@ -6,8 +6,8 @@
 -- viewer liked it. The handler builds the two-level tree.
 SELECT c.id, c.parent_id, c.author_id, c.body, c.helped_at, c.pinned_at, c.hidden_at, c.deleted_at, c.edited_at, c.created_at,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name,
-       (SELECT count(*) FROM comment_likes l WHERE l.comment_id = c.id)::int AS likes,
-       EXISTS (SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = @viewer) AS liked
+       (SELECT count(*) FROM likes l WHERE l.content_id = c.content_id)::int AS likes,
+       EXISTS (SELECT 1 FROM likes l WHERE l.content_id = c.content_id AND l.user_id = @viewer) AS liked
 FROM comments c LEFT JOIN profiles p ON p.user_id = c.author_id
 WHERE c.asset_id = @asset_id AND ((@entry_id::bigint = 0 AND c.entry_id IS NULL) OR c.entry_id = @entry_id)
 ORDER BY c.created_at, c.id
@@ -53,32 +53,33 @@ WHERE asset_id = @asset_id AND ((@entry_id::bigint = 0 AND entry_id IS NULL) OR 
 UPDATE comments SET pinned_at = now() WHERE id = $1;
 
 -- name: LikeComment :exec
-INSERT INTO comment_likes (comment_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;
+INSERT INTO likes (content_id, user_id) SELECT c.content_id, @user_id FROM comments c WHERE c.id = @comment_id ON CONFLICT DO NOTHING;
 
 -- name: UnlikeComment :exec
-DELETE FROM comment_likes WHERE comment_id = $1 AND user_id = $2;
+DELETE FROM likes WHERE content_id = (SELECT content_id FROM comments WHERE id = @comment_id) AND user_id = @user_id;
 
 -- name: LikeEntry :exec
-INSERT INTO entry_likes (entry_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;
+INSERT INTO likes (content_id, user_id) SELECT e.content_id, @user_id FROM asset_log_entries e WHERE e.id = @entry_id ON CONFLICT DO NOTHING;
 
 -- name: UnlikeEntry :exec
-DELETE FROM entry_likes WHERE entry_id = $1 AND user_id = $2;
+DELETE FROM likes WHERE content_id = (SELECT content_id FROM asset_log_entries WHERE id = @entry_id) AND user_id = @user_id;
 
 -- name: CountRecentComments :one
 -- For the rate limit: someone's comments in the last hour.
 SELECT count(*)::int FROM comments WHERE author_id = $1 AND created_at > now() - interval '1 hour';
 
 -- name: AddCommentReport :exec
-INSERT INTO comment_reports (comment_id, reporter_id, reason) VALUES (@comment_id, @reporter_id, @reason)
-ON CONFLICT (comment_id, reporter_id) DO NOTHING;
+INSERT INTO reports (content_id, reporter_id, reason)
+SELECT c.content_id, @reporter_id, @reason FROM comments c WHERE c.id = @comment_id
+ON CONFLICT (content_id, reporter_id) DO NOTHING;
 
 -- name: EntryCommentStats :many
 -- For logbook entries shown in lists: their comments (visible ones), likes,
 -- whether the viewer liked them.
 SELECT e.id AS entry_id,
        (SELECT count(*) FROM comments c WHERE c.entry_id = e.id AND c.hidden_at IS NULL AND c.deleted_at IS NULL)::int AS comments,
-       (SELECT count(*) FROM entry_likes l WHERE l.entry_id = e.id)::int AS likes,
-       EXISTS (SELECT 1 FROM entry_likes l WHERE l.entry_id = e.id AND l.user_id = @viewer) AS liked
+       (SELECT count(*) FROM likes l WHERE l.content_id = e.content_id)::int AS likes,
+       EXISTS (SELECT 1 FROM likes l WHERE l.content_id = e.content_id AND l.user_id = @viewer) AS liked
 FROM asset_log_entries e WHERE e.id = ANY(@entry_ids::bigint[]);
 
 -- name: EntryTopComments :many
@@ -89,7 +90,7 @@ SELECT DISTINCT ON (c.entry_id) c.entry_id, c.id, c.body, c.created_at, c.helped
 FROM comments c LEFT JOIN profiles p ON p.user_id = c.author_id
 WHERE c.entry_id = ANY(@entry_ids::bigint[]) AND c.parent_id IS NULL AND c.hidden_at IS NULL AND c.deleted_at IS NULL
 ORDER BY c.entry_id, (c.pinned_at IS NOT NULL) DESC, (c.helped_at IS NOT NULL) DESC,
-         (SELECT count(*) FROM comment_likes l WHERE l.comment_id = c.id) DESC, c.created_at, c.id;
+         (SELECT count(*) FROM likes l WHERE l.content_id = c.content_id) DESC, c.created_at, c.id;
 
 -- name: DiscussionCount :one
 SELECT count(*)::int FROM comments WHERE asset_id = $1 AND entry_id IS NULL AND hidden_at IS NULL AND deleted_at IS NULL;

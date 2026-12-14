@@ -23,10 +23,10 @@ from .models import (
     EDITABLE,
     TOUCHED,
     Comment,
-    CommentReport,
     Notification,
     NotificationPreference,
     Profile,
+    Report,
     Workshop,
     WorkshopInvitation,
     WorkshopMember,
@@ -239,18 +239,19 @@ class NotificationAdmin(ReadOnlyAdmin):
     date_hierarchy = "created_at"
 
 
-@admin.register(CommentReport)
-class CommentReportAdmin(ReadOnlyAdmin):
-    """Reports from members. Read here; the workshop's admins can hide the comment."""
+@admin.register(Report)
+class ReportAdmin(ReadOnlyAdmin):
+    """Reports from members. Read here; the workshop's admins can hide a comment."""
 
-    list_display = ("comment_text", "reason", "reporter", "created_at", "resolved_at")
-    search_fields = ("reason", "comment__body", "reporter__handle")
-    list_select_related = ("comment", "reporter")
+    list_display = ("content_text", "reason", "reporter", "created_at", "resolved_at")
+    list_filter = ("content__kind",)
+    search_fields = ("reason", "reporter__handle")
+    list_select_related = ("content", "reporter")
     date_hierarchy = "created_at"
 
-    @admin.display(description="Comment")
-    def comment_text(self, obj):
-        return str(obj.comment)
+    @admin.display(description="Content")
+    def content_text(self, obj):
+        return str(obj.content)
 
 
 @admin.register(Comment)

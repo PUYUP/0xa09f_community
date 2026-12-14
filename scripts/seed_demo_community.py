@@ -172,8 +172,7 @@ def remove(db) -> None:
     db.execute("DELETE FROM log_drafts WHERE " + MARKED.format(col="started_at"))
     db.execute("DELETE FROM help_requests WHERE " + MARKED.format(col="asked_at"))
     db.execute("DELETE FROM comments WHERE " + MARKED.format(col="created_at"))
-    db.execute("DELETE FROM entry_likes WHERE " + MARKED.format(col="created_at"))
-    db.execute("DELETE FROM comment_likes WHERE " + MARKED.format(col="created_at"))
+    db.execute("DELETE FROM likes WHERE " + MARKED.format(col="created_at"))
     ws = [r[0] for r in db.execute("SELECT id FROM workshops WHERE created_by = ANY(%s)", (ids,)).fetchall()]
     if ws:
         db.execute("DELETE FROM assets WHERE workshop_id = ANY(%s)", (ws,))
@@ -254,7 +253,7 @@ def main():
             if helped:
                 db.execute("UPDATE comments SET helped_at = %s, helped_by = %s WHERE id = %s", (at(days=days - 1), owner, root))
             for liker in [p for p in P.values() if p != P[author]][: 2 + days % 3]:
-                db.execute("INSERT INTO comment_likes (comment_id, user_id, created_at) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING", (root, liker, at(days=days - 1)))
+                db.execute("INSERT INTO likes (content_id, user_id, created_at) SELECT content_id, %s, %s FROM comments WHERE id = %s ON CONFLICT DO NOTHING", (liker, at(days=days - 1), root))
 
         def help_thread(asset, asker, closer, days, note, answers, solved):
             nonlocal n_comments
@@ -284,7 +283,7 @@ def main():
                 continue
             e = latest_entry(r[0])
             for liker in list(P.values())[k % 3: k % 3 + 2 + k % 4]:
-                db.execute("INSERT INTO entry_likes (entry_id, user_id, created_at) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING", (e, liker, at(days=1 + k)))
+                db.execute("INSERT INTO likes (content_id, user_id, created_at) SELECT content_id, %s, %s FROM asset_log_entries WHERE id = %s ON CONFLICT DO NOTHING", (liker, at(days=1 + k), e))
                 n_likes += 1
 
         # Working notes still open.

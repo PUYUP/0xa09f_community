@@ -75,11 +75,9 @@ SELECT
     (SELECT count(*) FROM help_requests h JOIN comments c ON c.id = h.helped_comment_id JOIN assets a ON a.id = h.asset_id
      WHERE c.author_id = $1 AND h.outcome = 'solved' AND (h.asked_by IS NULL OR h.asked_by <> $1)
        AND a.workshop_id IN (SELECT id FROM vis))::int AS help_solved,
-    ((SELECT count(*) FROM entry_likes l JOIN asset_log_entries e ON e.id = l.entry_id JOIN assets a ON a.id = e.asset_id
-      WHERE e.created_by = $1 AND l.user_id <> $1 AND a.workshop_id IN (SELECT id FROM vis))
-   + (SELECT count(*) FROM comment_likes l JOIN comments c ON c.id = l.comment_id JOIN assets a ON a.id = c.asset_id
-      WHERE c.author_id = $1 AND l.user_id <> $1 AND c.deleted_at IS NULL AND c.hidden_at IS NULL
-        AND a.workshop_id IN (SELECT id FROM vis)))::int AS likes_received
+    (SELECT count(*) FROM likes l JOIN contents ct ON ct.id = l.content_id
+     WHERE ct.author_id = $1 AND l.user_id <> $1 AND ct.live AND ct.kind IN ('entry', 'comment')
+       AND ct.workshop_id IN (SELECT id FROM vis))::int AS likes_received
 `
 
 type ProfileStatsParams struct {

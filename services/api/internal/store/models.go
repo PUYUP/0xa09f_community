@@ -12,15 +12,12 @@ import (
 
 type Activity struct {
 	ID            int64       `json:"id"`
-	WorkshopID    pgtype.Int8 `json:"workshop_id"`
-	AssetID       int64       `json:"asset_id"`
-	Type          string      `json:"type"`
-	EntryID       pgtype.Int8 `json:"entry_id"`
-	CommentID     pgtype.Int8 `json:"comment_id"`
 	ActorID       pgtype.Int8 `json:"actor_id"`
 	First         bool        `json:"first"`
 	CreatedAt     time.Time   `json:"created_at"`
 	HelpRequestID pgtype.Int8 `json:"help_request_id"`
+	ContentID     int64       `json:"content_id"`
+	Verb          string      `json:"verb"`
 }
 
 type Asset struct {
@@ -151,12 +148,6 @@ type Comment struct {
 	ContentID int64              `json:"content_id"`
 }
 
-type CommentLike struct {
-	CommentID int64     `json:"comment_id"`
-	UserID    int64     `json:"user_id"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
 type CommentMute struct {
 	UserID    int64     `json:"user_id"`
 	AssetID   int64     `json:"asset_id"`
@@ -175,15 +166,6 @@ type CommentPhoto struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-type CommentReport struct {
-	ID         int64              `json:"id"`
-	CommentID  int64              `json:"comment_id"`
-	ReporterID pgtype.Int8        `json:"reporter_id"`
-	Reason     string             `json:"reason"`
-	CreatedAt  time.Time          `json:"created_at"`
-	ResolvedAt pgtype.Timestamptz `json:"resolved_at"`
-}
-
 type Content struct {
 	ID         int64       `json:"id"`
 	Kind       string      `json:"kind"`
@@ -200,12 +182,6 @@ type EmailThrottle struct {
 	Pending     int32     `json:"pending"`
 }
 
-type EntryLike struct {
-	EntryID   int64     `json:"entry_id"`
-	UserID    int64     `json:"user_id"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
 type HelpRequest struct {
 	ID              int64              `json:"id"`
 	AssetID         int64              `json:"asset_id"`
@@ -217,6 +193,12 @@ type HelpRequest struct {
 	Outcome         pgtype.Text        `json:"outcome"`
 	HelpedCommentID pgtype.Int8        `json:"helped_comment_id"`
 	CommentID       pgtype.Int8        `json:"comment_id"`
+}
+
+type Like struct {
+	ContentID int64     `json:"content_id"`
+	UserID    int64     `json:"user_id"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type LogDraft struct {
@@ -275,6 +257,15 @@ type ProfileHandleHistory struct {
 	Handle    string    `json:"handle"`
 	UserID    int64     `json:"user_id"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type Report struct {
+	ID         int64              `json:"id"`
+	ContentID  int64              `json:"content_id"`
+	ReporterID pgtype.Int8        `json:"reporter_id"`
+	Reason     string             `json:"reason"`
+	CreatedAt  time.Time          `json:"created_at"`
+	ResolvedAt pgtype.Timestamptz `json:"resolved_at"`
 }
 
 type StockMovement struct {

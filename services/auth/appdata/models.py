@@ -139,6 +139,7 @@ class Comment(models.Model):
     id = models.BigAutoField(primary_key=True)
     asset_id = models.BigIntegerField()
     entry_id = models.BigIntegerField(null=True, blank=True)
+    content_id = models.BigIntegerField()
     parent = models.ForeignKey("self", models.DO_NOTHING, null=True, blank=True, related_name="replies")
     author = models.ForeignKey(Profile, models.DO_NOTHING, null=True, related_name="comments")
     body = models.TextField()
@@ -160,11 +161,34 @@ class Comment(models.Model):
         return (self.body or "(removed)")[:60]
 
 
-class CommentReport(models.Model):
-    """A comment reported to the a09f team."""
+class Content(models.Model):
+    """One piece of content (an item, a logbook entry, a comment): what tags,
+    likes and reports point at. Rows are made and removed by the database."""
 
     id = models.BigAutoField(primary_key=True)
-    comment = models.ForeignKey(Comment, models.DO_NOTHING, related_name="reports")
+    kind = models.TextField()
+    workshop = models.ForeignKey(Workshop, models.DO_NOTHING, null=True, related_name="+")
+    author = models.ForeignKey(Profile, models.DO_NOTHING, null=True, related_name="+")
+    live = models.BooleanField()
+    created_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = "contents"
+
+    def __str__(self):
+        if self.kind == "comment":
+            c = Comment.objects.filter(content_id=self.id).first()
+            if c:
+                return f"Comment: {c}"
+        return f"{self.kind.capitalize()} #{self.id}"
+
+
+class Report(models.Model):
+    """Content reported to the a09f team (comments today; any content can be)."""
+
+    id = models.BigAutoField(primary_key=True)
+    content = models.ForeignKey(Content, models.DO_NOTHING, related_name="reports")
     reporter = models.ForeignKey(Profile, models.DO_NOTHING, null=True, related_name="+")
     reason = models.TextField()
     created_at = models.DateTimeField()
@@ -172,8 +196,8 @@ class CommentReport(models.Model):
 
     class Meta:
         managed = False
-        db_table = "comment_reports"
+        db_table = "reports"
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"Report on comment {self.comment_id}"
+        return f"Report on {self.content}"

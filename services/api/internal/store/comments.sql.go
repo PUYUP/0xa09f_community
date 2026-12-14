@@ -84,18 +84,19 @@ func (q *Queries) AddCommentPhoto(ctx context.Context, arg AddCommentPhotoParams
 }
 
 const addCommentReport = `-- name: AddCommentReport :exec
-INSERT INTO comment_reports (comment_id, reporter_id, reason) VALUES ($1, $2, $3)
-ON CONFLICT (comment_id, reporter_id) DO NOTHING
+INSERT INTO reports (content_id, reporter_id, reason)
+SELECT c.content_id, $1, $2 FROM comments c WHERE c.id = $3
+ON CONFLICT (content_id, reporter_id) DO NOTHING
 `
 
 type AddCommentReportParams struct {
-	CommentID  int64       `json:"comment_id"`
 	ReporterID pgtype.Int8 `json:"reporter_id"`
 	Reason     string      `json:"reason"`
+	CommentID  int64       `json:"comment_id"`
 }
 
 func (q *Queries) AddCommentReport(ctx context.Context, arg AddCommentReportParams) error {
-	_, err := q.db.Exec(ctx, addCommentReport, arg.CommentID, arg.ReporterID, arg.Reason)
+	_, err := q.db.Exec(ctx, addCommentReport, arg.ReporterID, arg.Reason, arg.CommentID)
 	return err
 }
 
@@ -216,8 +217,8 @@ func (q *Queries) EditComment(ctx context.Context, arg EditCommentParams) (Comme
 const entryCommentStats = `-- name: EntryCommentStats :many
 SELECT e.id AS entry_id,
        (SELECT count(*) FROM comments c WHERE c.entry_id = e.id AND c.hidden_at IS NULL AND c.deleted_at IS NULL)::int AS comments,
-       (SELECT count(*) FROM entry_likes l WHERE l.entry_id = e.id)::int AS likes,
-       EXISTS (SELECT 1 FROM entry_likes l WHERE l.entry_id = e.id AND l.user_id = $1) AS liked
+       (SELECT count(*) FROM likes l WHERE l.content_id = e.content_id)::int AS likes,
+       EXISTS (SELECT 1 FROM likes l WHERE l.content_id = e.content_id AND l.user_id = $1) AS liked
 FROM asset_log_entries e WHERE e.id = ANY($2::bigint[])
 `
 
@@ -266,7 +267,7 @@ SELECT DISTINCT ON (c.entry_id) c.entry_id, c.id, c.body, c.created_at, c.helped
 FROM comments c LEFT JOIN profiles p ON p.user_id = c.author_id
 WHERE c.entry_id = ANY($1::bigint[]) AND c.parent_id IS NULL AND c.hidden_at IS NULL AND c.deleted_at IS NULL
 ORDER BY c.entry_id, (c.pinned_at IS NOT NULL) DESC, (c.helped_at IS NOT NULL) DESC,
-         (SELECT count(*) FROM comment_likes l WHERE l.comment_id = c.id) DESC, c.created_at, c.id
+         (SELECT count(*) FROM likes l WHERE l.content_id = c.content_id) DESC, c.created_at, c.id
 `
 
 type EntryTopCommentsRow struct {
@@ -356,30 +357,30 @@ func (q *Queries) IsThreadMuted(ctx context.Context, arg IsThreadMutedParams) (b
 }
 
 const likeComment = `-- name: LikeComment :exec
-INSERT INTO comment_likes (comment_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
+INSERT INTO likes (content_id, user_id) SELECT c.content_id, $1 FROM comments c WHERE c.id = $2 ON CONFLICT DO NOTHING
 `
 
 type LikeCommentParams struct {
-	CommentID int64 `json:"comment_id"`
 	UserID    int64 `json:"user_id"`
+	CommentID int64 `json:"comment_id"`
 }
 
 func (q *Queries) LikeComment(ctx context.Context, arg LikeCommentParams) error {
-	_, err := q.db.Exec(ctx, likeComment, arg.CommentID, arg.UserID)
+	_, err := q.db.Exec(ctx, likeComment, arg.UserID, arg.CommentID)
 	return err
 }
 
 const likeEntry = `-- name: LikeEntry :exec
-INSERT INTO entry_likes (entry_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
+INSERT INTO likes (content_id, user_id) SELECT e.content_id, $1 FROM asset_log_entries e WHERE e.id = $2 ON CONFLICT DO NOTHING
 `
 
 type LikeEntryParams struct {
-	EntryID int64 `json:"entry_id"`
 	UserID  int64 `json:"user_id"`
+	EntryID int64 `json:"entry_id"`
 }
 
 func (q *Queries) LikeEntry(ctx context.Context, arg LikeEntryParams) error {
-	_, err := q.db.Exec(ctx, likeEntry, arg.EntryID, arg.UserID)
+	_, err := q.db.Exec(ctx, likeEntry, arg.UserID, arg.EntryID)
 	return err
 }
 
@@ -445,8 +446,8 @@ const listThreadComments = `-- name: ListThreadComments :many
 
 SELECT c.id, c.parent_id, c.author_id, c.body, c.helped_at, c.pinned_at, c.hidden_at, c.deleted_at, c.edited_at, c.created_at,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name,
-       (SELECT count(*) FROM comment_likes l WHERE l.comment_id = c.id)::int AS likes,
-       EXISTS (SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = $1) AS liked
+       (SELECT count(*) FROM likes l WHERE l.content_id = c.content_id)::int AS likes,
+       EXISTS (SELECT 1 FROM likes l WHERE l.content_id = c.content_id AND l.user_id = $1) AS liked
 FROM comments c LEFT JOIN profiles p ON p.user_id = c.author_id
 WHERE c.asset_id = $2 AND (($3::bigint = 0 AND c.entry_id IS NULL) OR c.entry_id = $3)
 ORDER BY c.created_at, c.id
@@ -679,7 +680,7 @@ func (q *Queries) ThreadParticipants(ctx context.Context, rootID int64) ([]int64
 }
 
 const unlikeComment = `-- name: UnlikeComment :exec
-DELETE FROM comment_likes WHERE comment_id = $1 AND user_id = $2
+DELETE FROM likes WHERE content_id = (SELECT content_id FROM comments WHERE id = $1) AND user_id = $2
 `
 
 type UnlikeCommentParams struct {
@@ -693,7 +694,7 @@ func (q *Queries) UnlikeComment(ctx context.Context, arg UnlikeCommentParams) er
 }
 
 const unlikeEntry = `-- name: UnlikeEntry :exec
-DELETE FROM entry_likes WHERE entry_id = $1 AND user_id = $2
+DELETE FROM likes WHERE content_id = (SELECT content_id FROM asset_log_entries WHERE id = $1) AND user_id = $2
 `
 
 type UnlikeEntryParams struct {
