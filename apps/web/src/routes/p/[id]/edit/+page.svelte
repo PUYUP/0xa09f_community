@@ -22,8 +22,8 @@
 	});
 	let picker: PostPhotoPicker | undefined = $state();
 	let saving = $state(false);
-	const uploading = $derived(uploads.some((u) => !u.key && !u.existing && !u.error));
-	const ready = $derived(uploads.some((u) => u.key || u.existing));
+	const uploading = $derived(uploads.some((u) => !u.media && !u.existing && !u.error));
+	const ready = $derived(uploads.some((u) => u.media || u.existing));
 
 	function paste(e: ClipboardEvent) {
 		const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));

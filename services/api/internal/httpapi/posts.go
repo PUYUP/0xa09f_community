@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	maxPostPhotos   = 10
+	maxPostPhotos   = 100
 	maxPostCaption  = 2200
 	maxPostsPerDay  = 30
 	postPageSize    = 24
@@ -213,6 +213,38 @@ func (s *Server) presignPostPhoto(c *gin.Context) {
 	c.JSON(http.StatusOK, up)
 }
 
+// errPhotoGone: a photo to put on a post is not one's own unused upload.
+var errPhotoGone = errors.New("photo not available")
+
+// POST /v1/posts/photos {key}: process one uploaded photo now (resized,
+// metadata removed), kept until a post takes it (or cleaned up after a
+// day). Many photos then make a post at once, however many there are.
+func (s *Server) processPostPhoto(c *gin.Context) {
+	me, _ := authn.FromContext(c)
+	var in struct {
+		Key string `json:"key"`
+	}
+	if c.ShouldBindJSON(&in) != nil || in.Key == "" {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	stored, ok := s.storePhotos(c, tmpPostPhotoPrefix(me.UserID), fmt.Sprintf("posts/%d/", me.UserID), []string{in.Key})
+	if !ok {
+		return
+	}
+	p := stored[0]
+	id, err := s.q.AddLoosePhoto(c.Request.Context(), store.AddLoosePhotoParams{
+		Key: p.key, ThumbKey: p.thumb, Width: p.width, Height: p.height, CreatedBy: pgtype.Int8{Int64: me.UserID, Valid: true},
+	})
+	if err != nil {
+		s.deleteQuietly(p.key)
+		s.deleteQuietly(p.thumb)
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, logPhoto{ID: id, URL: s.store.URL(p.key), ThumbURL: s.store.URL(p.thumb), Width: p.width, Height: p.height})
+}
+
 func cleanPostCaption(raw string) (string, string) {
 	caption := strings.TrimSpace(strings.ReplaceAll(raw, "\r\n", "\n"))
 	if len([]rune(caption)) > maxPostCaption {
@@ -226,8 +258,11 @@ func cleanPostCaption(raw string) (string, string) {
 func (s *Server) createPost(c *gin.Context) {
 	me, _ := authn.FromContext(c)
 	var in struct {
-		Caption       string   `json:"caption"`
-		Workshop      string   `json:"workshop"`
+		Caption  string `json:"caption"`
+		Workshop string `json:"workshop"`
+		// Photos processed as they were uploaded (POST /v1/posts/photos),
+		// in order; or uploads to process now (photo_keys).
+		PhotoIDs      []int64  `json:"photo_ids"`
 		PhotoKeys     []string `json:"photo_keys"`
 		PhotoCaptions []string `json:"photo_captions"`
 	}
@@ -238,16 +273,18 @@ func (s *Server) createPost(c *gin.Context) {
 	caption, msg := cleanPostCaption(in.Caption)
 	switch {
 	case msg != "":
-	case len(in.PhotoKeys) == 0:
+	case len(in.PhotoKeys) == 0 && len(in.PhotoIDs) == 0:
 		msg = "Add at least one photo."
-	case len(in.PhotoKeys) > maxPostPhotos:
+	case len(in.PhotoKeys) > 0 && len(in.PhotoIDs) > 0:
+		msg = "Send the photos one way: ids or keys."
+	case len(in.PhotoKeys) > maxPostPhotos || len(in.PhotoIDs) > maxPostPhotos:
 		msg = fmt.Sprintf("A post can have at most %d photos.", maxPostPhotos)
 	}
 	if msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
-	captions, msg := photoCaptions(in.PhotoCaptions, len(in.PhotoKeys))
+	captions, msg := photoCaptions(in.PhotoCaptions, len(in.PhotoKeys)+len(in.PhotoIDs))
 	if msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
@@ -282,9 +319,12 @@ func (s *Server) createPost(c *gin.Context) {
 		apiError(c, http.StatusTooManyRequests, "too_many", "That is a lot of posts for one day. Please come back tomorrow.")
 		return
 	}
-	stored, ok := s.storePhotos(c, tmpPostPhotoPrefix(me.UserID), fmt.Sprintf("posts/%d/", me.UserID), in.PhotoKeys)
-	if !ok {
-		return
+	var stored []storedPhoto
+	if len(in.PhotoKeys) > 0 {
+		var ok bool
+		if stored, ok = s.storePhotos(c, tmpPostPhotoPrefix(me.UserID), fmt.Sprintf("posts/%d/", me.UserID), in.PhotoKeys); !ok {
+			return
+		}
 	}
 	var post store.Post
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
@@ -300,12 +340,27 @@ func (s *Server) createPost(c *gin.Context) {
 				return err
 			}
 		}
+		for i, id := range in.PhotoIDs {
+			n, err := q.AttachPostPhoto(ctx, store.AttachPostPhotoParams{
+				ID: id, ContentID: post.ContentID, Caption: captions[i], Position: int32(i), UserID: pgtype.Int8{Int64: me.UserID, Valid: true},
+			})
+			if err != nil {
+				return err
+			}
+			if n != 1 {
+				return errPhotoGone
+			}
+		}
 		return syncTags(ctx, q, post.ContentID, "text", extractTags(caption))
 	})
 	if err != nil {
 		for _, p := range stored {
 			s.deleteQuietly(p.key)
 			s.deleteQuietly(p.thumb)
+		}
+		if errors.Is(err, errPhotoGone) {
+			apiError(c, http.StatusBadRequest, "photo_gone", "A photo is no longer there. Add it again.")
+			return
 		}
 		internalError(c, err)
 		return
@@ -351,6 +406,7 @@ func (s *Server) editPost(c *gin.Context) {
 	var photos []postPhotoEdit
 	var removed []store.ListPostPhotoRowsRow
 	var stored []storedPhoto
+	has := map[int64]bool{} // the post's photos now
 	if in.Photos != nil {
 		photos = *in.Photos
 		switch {
@@ -368,7 +424,6 @@ func (s *Server) editPost(c *gin.Context) {
 			internalError(c, err)
 			return
 		}
-		has := map[int64]bool{}
 		for _, p := range current {
 			has[p.ID] = true
 		}
@@ -376,7 +431,7 @@ func (s *Server) editPost(c *gin.Context) {
 		var keys []string
 		for i := range photos {
 			p := &photos[i]
-			if (p.ID == 0) == (p.Key == "") || (p.ID != 0 && (!has[p.ID] || kept[p.ID])) {
+			if (p.ID == 0) == (p.Key == "") || kept[p.ID] {
 				apiError(c, http.StatusBadRequest, "invalid", "Those are not this post's photos. Reload the page and try again.")
 				return
 			}
@@ -386,9 +441,12 @@ func (s *Server) editPost(c *gin.Context) {
 				return
 			}
 			p.Caption = clean
-			if p.ID != 0 {
+			switch {
+			case p.ID != 0 && has[p.ID]:
 				kept[p.ID] = true
-			} else {
+			case p.ID != 0: // a photo uploaded for this edit (attached on save)
+				kept[p.ID] = true
+			default:
 				keys = append(keys, p.Key)
 			}
 		}
@@ -415,9 +473,21 @@ func (s *Server) editPost(c *gin.Context) {
 			}
 			next := 0
 			for i, p := range photos {
-				if p.ID != 0 {
+				if p.ID != 0 && has[p.ID] {
 					if err := q.UpdatePostPhoto(ctx, store.UpdatePostPhotoParams{ID: p.ID, ContentID: row.ContentID, Caption: p.Caption, Position: int32(i)}); err != nil {
 						return err
+					}
+					continue
+				}
+				if p.ID != 0 {
+					n, err := q.AttachPostPhoto(ctx, store.AttachPostPhotoParams{
+						ID: p.ID, ContentID: row.ContentID, Caption: p.Caption, Position: int32(i), UserID: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
+					})
+					if err != nil {
+						return err
+					}
+					if n != 1 {
+						return errPhotoGone
 					}
 					continue
 				}
@@ -437,6 +507,10 @@ func (s *Server) editPost(c *gin.Context) {
 		for _, p := range stored {
 			s.deleteQuietly(p.key)
 			s.deleteQuietly(p.thumb)
+		}
+		if errors.Is(err, errPhotoGone) {
+			apiError(c, http.StatusBadRequest, "invalid", "Those are not this post's photos. Reload the page and try again.")
+			return
 		}
 		internalError(c, err)
 		return

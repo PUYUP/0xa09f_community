@@ -19,12 +19,12 @@ export const actions: Actions = {
 		const data = await request.formData();
 		const caption = String(data.get('caption') ?? '').trim();
 		const workshop = String(data.get('workshop') ?? '');
-		const photos = postPhotos(data).filter((p) => p.key);
+		const photos = postPhotos(data).filter((p) => p.id);
 		if (!photos.length) return fail(400, { error: 'Add at least one photo.', caption, workshop });
 		const r = await tryApi(() =>
 			api<{ id: number }>(locals, '/v1/posts', {
 				method: 'POST',
-				body: { caption, workshop, photo_keys: photos.map((p) => p.key), photo_captions: photos.map((p) => p.caption) }
+				body: { caption, workshop, photo_ids: photos.map((p) => p.id), photo_captions: photos.map((p) => p.caption) }
 			})
 		);
 		if (!r.ok) return fail(r.status, { error: r.message, caption, workshop });

@@ -89,6 +89,7 @@ func (s *Server) Router() *gin.Engine {
 	authed.POST("/assets/:id/comments", s.addComment)
 	authed.POST("/posts", s.createPost)
 	authed.POST("/posts/photos/upload", s.presignPostPhoto)
+	authed.POST("/posts/photos", s.processPostPhoto)
 	authed.PATCH("/posts/:pid", s.editPost)
 	authed.DELETE("/posts/:pid", s.deletePost)
 	authed.POST("/posts/:pid/like", s.likePost)

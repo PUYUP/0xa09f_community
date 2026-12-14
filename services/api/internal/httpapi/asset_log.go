@@ -1059,9 +1059,12 @@ func (s *Server) storePhotos(c *gin.Context, tmpPrefix, prefix string, keys []st
 	return done, true
 }
 
-// photoWorkers: photos resized at once for one request (memory: a decoded
-// 12 MP photo is about 50 MB).
+// photoWorkers: photos resized at once for one request; photoSlots: at
+// once across the whole API, however many requests come in (memory: a
+// decoded 12 MP photo is about 50 MB).
 const photoWorkers = 3
+
+var photoSlots = make(chan struct{}, 4)
 
 type storeResult = struct {
 	p      storedPhoto
@@ -1074,6 +1077,12 @@ type storeResult = struct {
 // storeOnePhoto fetches one upload, resizes it, stores the photo and its
 // thumbnail under prefix, and removes the upload.
 func (s *Server) storeOnePhoto(ctx context.Context, k, prefix string) storeResult {
+	select {
+	case photoSlots <- struct{}{}:
+		defer func() { <-photoSlots }()
+	case <-ctx.Done():
+		return storeResult{status: http.StatusInternalServerError, err: ctx.Err()}
+	}
 	raw, err := s.store.Get(ctx, k, imaging.MaxPhotoBytes)
 	s.deleteQuietly(k)
 	if err != nil {

@@ -33,8 +33,8 @@ def upload(m, n=1):
 
 st, r = a.api("POST", "/v1/posts", {"caption": "Nothing to see", "photo_keys": []})
 check("a post needs a photo", st == 400, (st, r))
-st, r = a.api("POST", "/v1/posts", {"caption": "x", "photo_keys": ["k"] * 11})
-check("...and has at most 10", st == 400, (st, r))
+st, r = a.api("POST", "/v1/posts", {"caption": "x", "photo_keys": ["k"] * 101})
+check("...and has at most 100", st == 400 and "100" in r.get("message", ""), (st, r))
 st, r = a.api("POST", "/v1/posts", {"caption": "x", "photo_keys": ["tmp/post-photo/1/nope"]})
 check("...that were uploaded by the poster", st == 400, (st, r))
 
@@ -156,8 +156,8 @@ check("web: the edit page saves order and captions (no JavaScript)", st == 303 a
       and [x["id"] for x in cur2] == [cur[2]["id"], cur[0]["id"]] and cur2[0]["caption"] == "Before, first again", (st, loc, cur2))
 st, _, html = mb.get(f"/p/{p['id']}/edit")
 check("web: only its author opens the edit page", st == 403, st)
-key2 = upload(b)[0]
-st, loc, _ = mb.post("/p/new", caption="From the form", workshop="", photo=f"key:{key2}", photo_caption="One caption")
+st, ph2 = b.api("POST", "/v1/posts/photos", {"key": upload(b)[0]})
+st, loc, _ = mb.post("/p/new", caption="From the form", workshop="", photo=f"id:{ph2['id']}", photo_caption="One caption")
 newp = call("GET", API + loc.replace("/p/", "/v1/posts/"))[1] if loc.startswith("/p/") else {}
 check("web: sharing from the form keeps each photo's caption", st == 303 and newp.get("photos", [{}])[0].get("caption") == "One caption", (st, loc))
 if newp:
@@ -183,5 +183,28 @@ st, many = a.api("POST", "/v1/posts", {"caption": "eight", "photo_keys": upload(
 got = [x["caption"] for x in call("GET", API + f"/v1/posts/{many['id']}")[1]["photos"]]
 check("many photos keep their order", st == 201 and got == [str(i) for i in range(8)], got)
 a.api("DELETE", f"/v1/posts/{many['id']}")
+
+# photos processed as they are uploaded; the post takes them by id
+def processed(m, n=1):
+    ids = []
+    for k in upload(m, n):
+        st, ph = m.api("POST", "/v1/posts/photos", {"key": k})
+        assert st == 201 and ph.get("id") and ph.get("thumb_url"), (st, ph)
+        ids.append(ph["id"])
+    return ids
+pids = processed(a, 3)
+st, r = a.api("POST", "/v1/posts", {"caption": "by id", "photo_ids": pids, "photo_captions": ["x", "y", "z"]})
+got = [x["caption"] for x in call("GET", API + f"/v1/posts/{r['id']}")[1]["photos"]] if st == 201 else []
+check("photos processed on upload make a post, in order", st == 201 and got == ["x", "y", "z"], (st, got))
+st2, r2 = a.api("POST", "/v1/posts", {"caption": "again", "photo_ids": pids[:1]})
+check("...each once", st2 == 400 and r2.get("error") == "photo_gone", (st2, r2))
+bids = processed(b)
+st2, r2 = a.api("POST", "/v1/posts", {"caption": "theirs", "photo_ids": bids})
+check("...and only one's own", st2 == 400, (st2, r2))
+more = processed(a)
+st2, _ = a.api("PATCH", f"/v1/posts/{r['id']}", {"caption": "by id", "photos": [{"id": more[0], "caption": "new first"}, {"id": pids[0], "caption": "x"}]})
+got = [x["caption"] for x in call("GET", API + f"/v1/posts/{r['id']}")[1]["photos"]]
+check("an edit takes photos processed on upload too", st2 == 204 and got == ["new first", "x"], (st2, got))
+a.api("DELETE", f"/v1/posts/{r['id']}")
 
 print("all post checks passed")

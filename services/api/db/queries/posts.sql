@@ -108,3 +108,25 @@ WHERE id = @id AND content_id = @content_id::bigint AND role = 'photo';
 
 -- name: DeletePostPhoto :exec
 DELETE FROM media WHERE id = @id AND content_id = @content_id::bigint AND role = 'photo';
+
+-- name: AddLoosePhoto :one
+-- A photo processed as soon as it was uploaded, on no content yet (a post
+-- being made or edited takes it on Share / Save).
+INSERT INTO media (role, key, thumb_key, width, height, created_by)
+VALUES ('photo', @key::text, @thumb_key::text, @width::int, @height::int, @created_by)
+RETURNING id;
+
+-- name: AttachPostPhoto :execrows
+-- One of one's loose post photos goes on a post.
+UPDATE media m SET content_id = @content_id::bigint, caption = @caption, position = @position, created_at = now()
+WHERE m.id = @id AND m.content_id IS NULL AND m.role = 'photo' AND m.created_by = @user_id
+  AND m.key LIKE 'posts/%'
+  AND NOT EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.photo_key = m.key);
+
+-- name: DeleteStrayPhotos :many
+-- Photos uploaded but never used (a post not shared, a tab closed), older
+-- than @before: their rows go; the caller removes the files.
+DELETE FROM media m
+WHERE m.content_id IS NULL AND m.role = 'photo' AND m.created_at < @before::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.photo_key = m.key)
+RETURNING m.key::text AS key, coalesce(m.thumb_key, '')::text AS thumb_key;

@@ -1,5 +1,5 @@
 <!--
-  Share photos: up to 10 (the first is the cover), a caption (#tags and
+  Share photos: up to 100 (the first is the cover), a caption (#tags and
   @handles work; # suggests the tags in use), and where: one's profile
   (everyone sees it) or a workshop one adds to (seen as the workshop is).
 -->
@@ -22,8 +22,8 @@
 		where = form?.workshop ?? data.workshop;
 	});
 	let sharing = $state(false);
-	const uploading = $derived(uploads.some((u) => !u.key && !u.error));
-	const ready = $derived(uploads.some((u) => u.key));
+	const uploading = $derived(uploads.some((u) => !u.media && !u.error));
+	const ready = $derived(uploads.some((u) => u.media));
 	const VIS: Record<string, string> = { public: 'Public workshop: everyone sees it', members: 'a09f members see it', private: 'Only its people see it' };
 
 	function paste(e: ClipboardEvent) {

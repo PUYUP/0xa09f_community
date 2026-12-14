@@ -28,6 +28,35 @@ func (q *Queries) AddContentReport(ctx context.Context, arg AddContentReportPara
 	return err
 }
 
+const addLoosePhoto = `-- name: AddLoosePhoto :one
+INSERT INTO media (role, key, thumb_key, width, height, created_by)
+VALUES ('photo', $1::text, $2::text, $3::int, $4::int, $5)
+RETURNING id
+`
+
+type AddLoosePhotoParams struct {
+	Key       string      `json:"key"`
+	ThumbKey  string      `json:"thumb_key"`
+	Width     int32       `json:"width"`
+	Height    int32       `json:"height"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+}
+
+// A photo processed as soon as it was uploaded, on no content yet (a post
+// being made or edited takes it on Share / Save).
+func (q *Queries) AddLoosePhoto(ctx context.Context, arg AddLoosePhotoParams) (int64, error) {
+	row := q.db.QueryRow(ctx, addLoosePhoto,
+		arg.Key,
+		arg.ThumbKey,
+		arg.Width,
+		arg.Height,
+		arg.CreatedBy,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const addPostPhoto = `-- name: AddPostPhoto :exec
 INSERT INTO media (content_id, role, key, thumb_key, width, height, caption, position, created_by)
 VALUES ($1::bigint, 'photo', $2::text, $3::text, $4::int, $5::int, $6, $7, $8)
@@ -56,6 +85,36 @@ func (q *Queries) AddPostPhoto(ctx context.Context, arg AddPostPhotoParams) erro
 		arg.CreatedBy,
 	)
 	return err
+}
+
+const attachPostPhoto = `-- name: AttachPostPhoto :execrows
+UPDATE media m SET content_id = $1::bigint, caption = $2, position = $3, created_at = now()
+WHERE m.id = $4 AND m.content_id IS NULL AND m.role = 'photo' AND m.created_by = $5
+  AND m.key LIKE 'posts/%'
+  AND NOT EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.photo_key = m.key)
+`
+
+type AttachPostPhotoParams struct {
+	ContentID int64       `json:"content_id"`
+	Caption   string      `json:"caption"`
+	Position  int32       `json:"position"`
+	ID        int64       `json:"id"`
+	UserID    pgtype.Int8 `json:"user_id"`
+}
+
+// One of one's loose post photos goes on a post.
+func (q *Queries) AttachPostPhoto(ctx context.Context, arg AttachPostPhotoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, attachPostPhoto,
+		arg.ContentID,
+		arg.Caption,
+		arg.Position,
+		arg.ID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const countProfilePosts = `-- name: CountProfilePosts :one
@@ -136,6 +195,40 @@ type DeletePostPhotoParams struct {
 func (q *Queries) DeletePostPhoto(ctx context.Context, arg DeletePostPhotoParams) error {
 	_, err := q.db.Exec(ctx, deletePostPhoto, arg.ID, arg.ContentID)
 	return err
+}
+
+const deleteStrayPhotos = `-- name: DeleteStrayPhotos :many
+DELETE FROM media m
+WHERE m.content_id IS NULL AND m.role = 'photo' AND m.created_at < $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.photo_key = m.key)
+RETURNING m.key::text AS key, coalesce(m.thumb_key, '')::text AS thumb_key
+`
+
+type DeleteStrayPhotosRow struct {
+	Key      string `json:"key"`
+	ThumbKey string `json:"thumb_key"`
+}
+
+// Photos uploaded but never used (a post not shared, a tab closed), older
+// than @before: their rows go; the caller removes the files.
+func (q *Queries) DeleteStrayPhotos(ctx context.Context, before time.Time) ([]DeleteStrayPhotosRow, error) {
+	rows, err := q.db.Query(ctx, deleteStrayPhotos, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DeleteStrayPhotosRow{}
+	for rows.Next() {
+		var i DeleteStrayPhotosRow
+		if err := rows.Scan(&i.Key, &i.ThumbKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getPost = `-- name: GetPost :one

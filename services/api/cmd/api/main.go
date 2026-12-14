@@ -24,6 +24,7 @@ import (
 	"a09f/api/internal/jobs"
 	"a09f/api/internal/mail"
 	"a09f/api/internal/storage"
+	"a09f/api/internal/store"
 )
 
 func main() {
@@ -84,7 +85,7 @@ func run() error {
 		}
 	}
 
-	go cleanAbandonedUploads(ctx, media)
+	go cleanAbandonedUploads(ctx, media, store.New(pool))
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
@@ -117,9 +118,11 @@ func run() error {
 
 // cleanAbandonedUploads deletes temporary uploads (tmp/: presigned uploads
 // that were never confirmed, e.g. a tab closed mid-way) older than a day,
-// once at start and then every hour. Running on several instances at once
-// is harmless. Works on any S3 store, no bucket lifecycle rule needed.
-func cleanAbandonedUploads(ctx context.Context, media *storage.Store) {
+// and photos processed for a post that was never shared (rows in media on
+// no content, held by nothing), once at start and then every hour. Running
+// on several instances at once is harmless. Works on any S3 store, no
+// bucket lifecycle rule needed.
+func cleanAbandonedUploads(ctx context.Context, media *storage.Store, q *store.Queries) {
 	const maxAge = 24 * time.Hour
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
@@ -129,6 +132,17 @@ func cleanAbandonedUploads(ctx context.Context, media *storage.Store) {
 			slog.Warn("cleaning abandoned uploads", "err", err)
 		} else if n > 0 {
 			slog.Info("cleaned abandoned uploads", "removed", n)
+		}
+		if stray, err := q.DeleteStrayPhotos(ctx, time.Now().Add(-maxAge)); err != nil && ctx.Err() == nil {
+			slog.Warn("cleaning unused photos", "err", err)
+		} else if len(stray) > 0 {
+			for _, p := range stray {
+				_ = media.Delete(ctx, p.Key)
+				if p.ThumbKey != "" {
+					_ = media.Delete(ctx, p.ThumbKey)
+				}
+			}
+			slog.Info("cleaned unused photos", "removed", len(stray))
 		}
 		select {
 		case <-ctx.Done():
