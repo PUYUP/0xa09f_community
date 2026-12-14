@@ -30,8 +30,8 @@ DELETE FROM assets WHERE id = $1;
 -- model or serial, or in a tool unit's name or serial. status filters
 -- devices, attention keeps tools with a unit needing attention.
 SELECT a.*,
-       coalesce((SELECT p.thumb_key FROM asset_photos p WHERE p.asset_id = a.id ORDER BY p.position, p.id LIMIT 1), '')::text AS cover_thumb_key,
-       (SELECT count(*) FROM asset_photos p WHERE p.asset_id = a.id)::int AS photo_count,
+       coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
+       (SELECT count(*) FROM media p WHERE p.content_id = a.content_id AND p.role = 'photo')::int AS photo_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id
           AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention,
@@ -69,38 +69,50 @@ GROUP BY a.kind;
 
 -- ---- photos --------------------------------------------------------------------
 
+-- An item's photos are media on its content (role photo), in position order.
+
 -- name: ListAssetPhotos :many
-SELECT * FROM asset_photos WHERE asset_id = $1 ORDER BY position, id;
+SELECT m.id, a.id AS asset_id, m.key::text AS key, m.thumb_key::text AS thumb_key, coalesce(m.width, 0)::int AS width,
+       coalesce(m.height, 0)::int AS height, m.caption, m.position, m.created_by, m.created_at
+FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'photo'
+WHERE a.id = $1 ORDER BY m.position, m.id;
 
 -- name: CountAssetPhotos :one
-SELECT count(*)::int FROM asset_photos WHERE asset_id = $1;
+SELECT count(*)::int FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'photo' WHERE a.id = $1;
 
 -- name: AddAssetPhoto :one
-INSERT INTO asset_photos (asset_id, key, thumb_key, width, height, caption, position, created_by)
-VALUES (@asset_id, @key, @thumb_key, @width, @height, @caption,
-        (SELECT coalesce(max(q.position), 0) + 1 FROM asset_photos q WHERE q.asset_id = @asset_id), @created_by)
-RETURNING *;
+INSERT INTO media (content_id, role, key, thumb_key, width, height, caption, position, created_by)
+SELECT a.content_id, 'photo', @key::text, @thumb_key::text, @width::int, @height::int, @caption,
+       (SELECT coalesce(max(q.position), 0) + 1 FROM media q WHERE q.content_id = a.content_id AND q.role = 'photo'), @created_by
+FROM assets a WHERE a.id = @asset_id
+RETURNING id, @asset_id::bigint AS asset_id, key::text AS key, thumb_key::text AS thumb_key, coalesce(width, 0)::int AS width,
+          coalesce(height, 0)::int AS height, caption, position, created_by, created_at;
 
 -- name: DeleteAssetPhoto :one
-DELETE FROM asset_photos WHERE id = @id AND asset_id = @asset_id RETURNING key, thumb_key;
+DELETE FROM media m USING assets a
+WHERE m.id = @id AND a.id = @asset_id AND m.content_id = a.content_id AND m.role = 'photo'
+RETURNING m.key::text AS key, m.thumb_key::text AS thumb_key;
 
 -- name: SetAssetPhotoCaption :execrows
-UPDATE asset_photos SET caption = @caption WHERE id = @id AND asset_id = @asset_id;
+UPDATE media m SET caption = @caption FROM assets a
+WHERE m.id = @id AND a.id = @asset_id AND m.content_id = a.content_id AND m.role = 'photo';
 
 -- name: MoveAssetPhotoFirst :exec
 -- Make a photo the cover.
-UPDATE asset_photos SET position = (SELECT coalesce(min(q.position), 0) - 1 FROM asset_photos q WHERE q.asset_id = @asset_id)
-WHERE asset_photos.id = @id AND asset_photos.asset_id = @asset_id;
+UPDATE media m SET position = (SELECT coalesce(min(q.position), 0) - 1 FROM media q WHERE q.content_id = a.content_id AND q.role = 'photo')
+FROM assets a
+WHERE m.id = @id AND a.id = @asset_id AND m.content_id = a.content_id AND m.role = 'photo';
 
 -- name: SetAssetPhotoOrder :exec
 -- Put the photos in the given order: the first id becomes the cover.
-UPDATE asset_photos SET position = o.ord::int
-FROM unnest(@ids::bigint[]) WITH ORDINALITY AS o(id, ord)
-WHERE asset_photos.id = o.id AND asset_photos.asset_id = @asset_id;
+UPDATE media m SET position = o.ord::int
+FROM unnest(@ids::bigint[]) WITH ORDINALITY AS o(id, ord), assets a
+WHERE m.id = o.id AND a.id = @asset_id AND m.content_id = a.content_id AND m.role = 'photo';
 
 -- name: ListAllAssetPhotoKeys :many
 -- Files to remove after an asset is deleted.
-SELECT key, thumb_key FROM asset_photos WHERE asset_id = $1;
+SELECT m.key::text AS key, m.thumb_key::text AS thumb_key
+FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'photo' WHERE a.id = $1;
 
 -- name: TouchAsset :exec
 UPDATE assets SET updated_at = now() WHERE id = $1;
@@ -180,7 +192,7 @@ UPDATE assets SET status = @status, updated_at = now() WHERE id = @id AND kind I
 -- The latest logbook entries of a workshop's devices and tools, for its feed.
 SELECT e.id, e.body, e.status, e.created_at,
        a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name,
-       coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key,
+       coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
@@ -198,23 +210,32 @@ SELECT id, name FROM assets WHERE id = @id AND workshop_id = @workshop_id AND ki
 
 -- ---- documents ----------------------------------------------------------------------
 
+-- An item's documents are media on its content (role document): a file
+-- (key) or a link (url); the caption is the title.
+
 -- name: ListAssetDocuments :many
-SELECT * FROM asset_documents WHERE asset_id = $1 ORDER BY created_at, id;
+SELECT m.id, a.id AS asset_id, m.caption AS title, m.url, m.key AS file_key, m.size AS file_size, m.created_by, m.created_at
+FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'document'
+WHERE a.id = $1 ORDER BY m.created_at, m.id;
 
 -- name: CountAssetDocuments :one
-SELECT count(*)::int FROM asset_documents WHERE asset_id = $1;
+SELECT count(*)::int FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'document' WHERE a.id = $1;
 
 -- name: AddAssetDocument :one
-INSERT INTO asset_documents (asset_id, title, url, file_key, file_size, created_by)
-VALUES (@asset_id, @title, sqlc.narg(url), sqlc.narg(file_key), sqlc.narg(file_size), @created_by)
-RETURNING *;
+INSERT INTO media (content_id, role, caption, url, key, size, created_by)
+SELECT a.content_id, 'document', @title, sqlc.narg(url), sqlc.narg(file_key), sqlc.narg(file_size), @created_by
+FROM assets a WHERE a.id = @asset_id
+RETURNING id, @asset_id::bigint AS asset_id, caption AS title, url, key AS file_key, size AS file_size, created_by, created_at;
 
 -- name: DeleteAssetDocument :one
-DELETE FROM asset_documents WHERE id = @id AND asset_id = @asset_id RETURNING file_key;
+DELETE FROM media m USING assets a
+WHERE m.id = @id AND a.id = @asset_id AND m.content_id = a.content_id AND m.role = 'document'
+RETURNING m.key AS file_key;
 
 -- name: ListAllAssetDocumentKeys :many
 -- Files to remove after an asset is deleted.
-SELECT file_key::text FROM asset_documents WHERE asset_id = $1 AND file_key IS NOT NULL;
+SELECT m.key::text AS file_key FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'document'
+WHERE a.id = $1 AND m.key IS NOT NULL;
 
 -- name: GetWorkshopPartForUpdate :one
 -- A part of the workshop, locked while its stock changes.
@@ -233,28 +254,44 @@ ORDER BY m.log_entry_id, min(m.id);
 
 -- ---- logbook photos -------------------------------------------------------------------
 
+-- A logbook entry's photos are media on its content (role photo), oldest first.
+
 -- name: ListLogEntryPhotos :many
-SELECT * FROM asset_log_photos WHERE entry_id = ANY(@ids::bigint[]) ORDER BY entry_id, id;
+SELECT m.id, e.id AS entry_id, e.asset_id, m.key::text AS key, m.thumb_key::text AS thumb_key, coalesce(m.width, 0)::int AS width,
+       coalesce(m.height, 0)::int AS height, m.created_by, m.created_at, m.caption
+FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo'
+WHERE e.id = ANY(@ids::bigint[]) ORDER BY e.id, m.id;
 
 -- name: CountLogEntryPhotos :one
-SELECT count(*)::int FROM asset_log_photos WHERE entry_id = $1;
+SELECT count(*)::int FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo' WHERE e.id = $1;
 
 -- name: AddLogEntryPhoto :one
-INSERT INTO asset_log_photos (entry_id, asset_id, key, thumb_key, width, height, caption, created_by)
-VALUES (@entry_id, @asset_id, @key, @thumb_key, @width, @height, @caption, @created_by)
-RETURNING *;
+-- A photo uploaded for the entry, or one of a working note's (already
+-- stored, on no content yet): it goes on the entry.
+INSERT INTO media (content_id, role, key, thumb_key, width, height, caption, created_by)
+SELECT e.content_id, 'photo', @key::text, @thumb_key::text, @width::int, @height::int, @caption, @created_by
+FROM asset_log_entries e WHERE e.id = @entry_id AND e.asset_id = @asset_id
+ON CONFLICT (key) DO UPDATE SET content_id = EXCLUDED.content_id, caption = EXCLUDED.caption, created_at = now()
+WHERE media.content_id IS NULL
+RETURNING id, @entry_id::bigint AS entry_id, @asset_id::bigint AS asset_id, key::text AS key, thumb_key::text AS thumb_key,
+          coalesce(width, 0)::int AS width, coalesce(height, 0)::int AS height, created_by, created_at, caption;
 
 -- name: DeleteLogEntryPhoto :one
-DELETE FROM asset_log_photos WHERE id = @id AND entry_id = @entry_id RETURNING key, thumb_key;
+DELETE FROM media m USING asset_log_entries e
+WHERE m.id = @id AND e.id = @entry_id AND m.content_id = e.content_id AND m.role = 'photo'
+RETURNING m.key::text AS key, m.thumb_key::text AS thumb_key;
 
 -- name: ListLogPhotoKeysOfEntry :many
-SELECT key, thumb_key FROM asset_log_photos WHERE entry_id = $1;
+SELECT m.key::text AS key, m.thumb_key::text AS thumb_key
+FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo' WHERE e.id = $1;
 
 -- name: ListLogPhotoKeysOfAsset :many
-SELECT key, thumb_key FROM asset_log_photos WHERE asset_id = $1;
+SELECT m.key::text AS key, m.thumb_key::text AS thumb_key
+FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo' WHERE e.asset_id = $1;
 
 -- name: SetLogPhotoCaption :execrows
-UPDATE asset_log_photos SET caption = @caption WHERE id = @id AND entry_id = @entry_id;
+UPDATE media m SET caption = @caption FROM asset_log_entries e
+WHERE m.id = @id AND e.id = @entry_id AND m.content_id = e.content_id AND m.role = 'photo';
 
 -- name: ListLogEntryMovements :many
 -- An entry's stock movements, to change the parts it used.
@@ -296,18 +333,19 @@ SELECT count(*)::int FROM asset_log_entries WHERE asset_id = $1;
 
 -- name: ListAssetLogPhotosPage :many
 -- Every photo of an item's logbook, newest first, with its entry.
-SELECT p.*, e.created_at AS entry_created_at
-FROM asset_log_photos p
-JOIN asset_log_entries e ON e.id = p.entry_id
-WHERE p.asset_id = @asset_id
+SELECT p.id, e.id AS entry_id, e.asset_id, p.key::text AS key, p.thumb_key::text AS thumb_key, coalesce(p.width, 0)::int AS width,
+       coalesce(p.height, 0)::int AS height, p.created_by, p.created_at, p.caption, e.created_at AS entry_created_at
+FROM media p
+JOIN asset_log_entries e ON e.content_id = p.content_id
+WHERE e.asset_id = @asset_id AND p.role = 'photo'
   AND (@before::bigint = 0 OR (e.created_at, p.id) < (
-      SELECT be.created_at, b.id FROM asset_log_photos b JOIN asset_log_entries be ON be.id = b.entry_id
-      WHERE b.id = @before AND b.asset_id = @asset_id))
+      SELECT be.created_at, b.id FROM media b JOIN asset_log_entries be ON be.content_id = b.content_id
+      WHERE b.id = @before AND be.asset_id = @asset_id))
 ORDER BY e.created_at DESC, p.id DESC
 LIMIT @max_rows;
 
 -- name: CountAssetLogPhotos :one
-SELECT count(*)::int FROM asset_log_photos WHERE asset_id = $1;
+SELECT count(*)::int FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo' WHERE e.asset_id = $1;
 
 -- name: ListStockMovementsPage :many
 SELECT m.id, m.delta, m.reason, m.created_at, m.device_id,
@@ -387,14 +425,14 @@ SELECT count(*)::int FROM asset_log_tools WHERE tool_id = $1;
 SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle,
        a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, coalesce(a.status, '')::text AS asset_status,
-       coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key
+       coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
   AND (@kind::text = '' OR a.kind = @kind::text)
   AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
-  AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
+  AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM media lp WHERE lp.content_id = e.content_id AND lp.role = 'photo'))
   AND (@before::bigint = 0 OR (e.created_at, e.id) < (
       SELECT b.created_at, b.id FROM asset_log_entries b JOIN assets ba ON ba.id = b.asset_id
       WHERE b.id = @before AND ba.workshop_id = @workshop_id))
@@ -406,7 +444,7 @@ SELECT count(*)::int FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
 WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
   AND (@kind::text = '' OR a.kind = @kind::text)
   AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
-  AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id));
+  AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM media lp WHERE lp.content_id = e.content_id AND lp.role = 'photo'));
 
 -- ---- bill of materials (projects) --------------------------------------------------------
 
@@ -501,15 +539,18 @@ SELECT e.id AS entry_id,
        bef.key AS before_key, bef.thumb_key AS before_thumb, bef.width AS before_width, bef.height AS before_height
 FROM asset_log_entries e
 JOIN LATERAL (
-    SELECT p.key, p.thumb_key, p.width, p.height FROM asset_log_photos p WHERE p.entry_id = e.id ORDER BY p.id LIMIT 1
+    SELECT p.key::text AS key, p.thumb_key::text AS thumb_key, coalesce(p.width, 0)::int AS width, coalesce(p.height, 0)::int AS height
+    FROM media p WHERE p.content_id = e.content_id AND p.role = 'photo' ORDER BY p.id LIMIT 1
 ) aft ON true
 JOIN LATERAL (
     SELECT x.key, x.thumb_key, x.width, x.height FROM (
-        (SELECT p.key, p.thumb_key, p.width, p.height, 0 AS src FROM asset_log_photos p
-         WHERE p.asset_id = e.asset_id AND p.entry_id <> e.id AND p.created_at <= e.created_at ORDER BY p.created_at, p.id LIMIT 1)
+        (SELECT p.key::text AS key, p.thumb_key::text AS thumb_key, coalesce(p.width, 0)::int AS width, coalesce(p.height, 0)::int AS height, 0 AS src
+         FROM media p JOIN asset_log_entries pe ON pe.content_id = p.content_id
+         WHERE pe.asset_id = e.asset_id AND pe.id <> e.id AND p.role = 'photo' AND p.created_at <= e.created_at ORDER BY p.created_at, p.id LIMIT 1)
         UNION ALL
-        (SELECT ap.key, ap.thumb_key, ap.width, ap.height, 1 AS src FROM asset_photos ap
-         WHERE ap.asset_id = e.asset_id ORDER BY ap.position, ap.id LIMIT 1)
+        (SELECT ap.key::text, ap.thumb_key::text, coalesce(ap.width, 0)::int, coalesce(ap.height, 0)::int, 1 AS src
+         FROM assets ia JOIN media ap ON ap.content_id = ia.content_id AND ap.role = 'photo'
+         WHERE ia.id = e.asset_id ORDER BY ap.position, ap.id LIMIT 1)
     ) x ORDER BY x.src LIMIT 1
 ) bef ON true
 WHERE e.id = ANY(@entry_ids::bigint[]) AND e.status IN ('done', 'working') AND bef.key <> aft.key;

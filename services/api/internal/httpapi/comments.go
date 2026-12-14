@@ -388,7 +388,7 @@ func (s *Server) addComment(c *gin.Context) {
 		}
 		for _, p := range stored {
 			if err := q.AddCommentPhoto(ctx, store.AddCommentPhotoParams{
-				CommentID: created.ID, AssetID: ac.a.ID, Key: p.key, ThumbKey: p.thumb, Width: p.width, Height: p.height,
+				CommentID: created.ID, Key: p.key, ThumbKey: p.thumb, Width: p.width, Height: p.height,
 			}); err != nil {
 				return err
 			}

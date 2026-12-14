@@ -1160,7 +1160,7 @@ func (s *Server) addAssetPhoto(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	var added store.AssetPhoto
+	var added assetPhoto
 	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		if _, err := q.GetAssetForUpdate(ctx, ac.a.ID); err != nil { // serialise the count check
 			return err
@@ -1173,13 +1173,14 @@ func (s *Server) addAssetPhoto(c *gin.Context) {
 			apiError(c, http.StatusBadRequest, "too_many_photos", fmt.Sprintf("An item can have at most %d photos.", maxPhotosPerAsset))
 			return errHandled{}
 		}
-		added, err = q.AddAssetPhoto(ctx, store.AddAssetPhotoParams{
+		row, err := q.AddAssetPhoto(ctx, store.AddAssetPhotoParams{
 			AssetID: ac.a.ID, Key: key, ThumbKey: thumbKey, Width: int32(photo.Width), Height: int32(photo.Height),
 			Caption: caption, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
 		})
 		if err != nil {
 			return err
 		}
+		added = assetPhoto(row)
 		return q.TouchAsset(ctx, ac.a.ID)
 	})
 	if err != nil {

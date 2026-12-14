@@ -13,9 +13,15 @@ import (
 )
 
 const addDraftNote = `-- name: AddDraftNote :one
-INSERT INTO log_draft_notes (draft_id, body, photo_key, photo_thumb, photo_w, photo_h)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, draft_id, body, photo_key, photo_thumb, photo_w, photo_h, created_at
+WITH photo AS (
+    INSERT INTO media (role, key, thumb_key, width, height, created_by)
+    SELECT 'photo', $3::text, $4::text, $5::int, $6::int, d.author_id
+    FROM log_drafts d WHERE d.id = $1 AND $3::text IS NOT NULL
+    RETURNING key
+)
+INSERT INTO log_draft_notes (draft_id, body, photo_key)
+VALUES ($1, $2, (SELECT key FROM photo))
+RETURNING id, created_at
 `
 
 type AddDraftNoteParams struct {
@@ -27,7 +33,13 @@ type AddDraftNoteParams struct {
 	PhotoH     pgtype.Int4 `json:"photo_h"`
 }
 
-func (q *Queries) AddDraftNote(ctx context.Context, arg AddDraftNoteParams) (LogDraftNote, error) {
+type AddDraftNoteRow struct {
+	ID        int64     `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// A note, and its photo (stored, on no content until the entry is posted).
+func (q *Queries) AddDraftNote(ctx context.Context, arg AddDraftNoteParams) (AddDraftNoteRow, error) {
 	row := q.db.QueryRow(ctx, addDraftNote,
 		arg.DraftID,
 		arg.Body,
@@ -36,17 +48,8 @@ func (q *Queries) AddDraftNote(ctx context.Context, arg AddDraftNoteParams) (Log
 		arg.PhotoW,
 		arg.PhotoH,
 	)
-	var i LogDraftNote
-	err := row.Scan(
-		&i.ID,
-		&i.DraftID,
-		&i.Body,
-		&i.PhotoKey,
-		&i.PhotoThumb,
-		&i.PhotoW,
-		&i.PhotoH,
-		&i.CreatedAt,
-	)
+	var i AddDraftNoteRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
 	return i, err
 }
 
@@ -126,7 +129,10 @@ func (q *Queries) DeleteLogDraft(ctx context.Context, id int64) error {
 }
 
 const getDraftNote = `-- name: GetDraftNote :one
-SELECT n.id, n.draft_id, n.body, n.photo_key, n.photo_thumb, n.photo_w, n.photo_h, n.created_at, d.author_id, d.asset_id FROM log_draft_notes n JOIN log_drafts d ON d.id = n.draft_id WHERE n.id = $1
+SELECT n.id, n.draft_id, n.body, n.photo_key, n.created_at, m.thumb_key AS photo_thumb, m.width AS photo_w, m.height AS photo_h,
+       d.author_id, d.asset_id
+FROM log_draft_notes n JOIN log_drafts d ON d.id = n.draft_id LEFT JOIN media m ON m.key = n.photo_key
+WHERE n.id = $1
 `
 
 type GetDraftNoteRow struct {
@@ -134,10 +140,10 @@ type GetDraftNoteRow struct {
 	DraftID    int64       `json:"draft_id"`
 	Body       string      `json:"body"`
 	PhotoKey   pgtype.Text `json:"photo_key"`
+	CreatedAt  time.Time   `json:"created_at"`
 	PhotoThumb pgtype.Text `json:"photo_thumb"`
 	PhotoW     pgtype.Int4 `json:"photo_w"`
 	PhotoH     pgtype.Int4 `json:"photo_h"`
-	CreatedAt  time.Time   `json:"created_at"`
 	AuthorID   int64       `json:"author_id"`
 	AssetID    int64       `json:"asset_id"`
 }
@@ -150,10 +156,10 @@ func (q *Queries) GetDraftNote(ctx context.Context, id int64) (GetDraftNoteRow, 
 		&i.DraftID,
 		&i.Body,
 		&i.PhotoKey,
+		&i.CreatedAt,
 		&i.PhotoThumb,
 		&i.PhotoW,
 		&i.PhotoH,
-		&i.CreatedAt,
 		&i.AuthorID,
 		&i.AssetID,
 	)
@@ -229,27 +235,40 @@ func (q *Queries) ListAssetDrafts(ctx context.Context, assetID int64) ([]ListAss
 }
 
 const listDraftNotes = `-- name: ListDraftNotes :many
-SELECT id, draft_id, body, photo_key, photo_thumb, photo_w, photo_h, created_at FROM log_draft_notes WHERE draft_id = ANY($1::bigint[]) ORDER BY draft_id, created_at, id
+SELECT n.id, n.draft_id, n.body, n.photo_key, n.created_at, m.thumb_key AS photo_thumb, m.width AS photo_w, m.height AS photo_h
+FROM log_draft_notes n LEFT JOIN media m ON m.key = n.photo_key
+WHERE n.draft_id = ANY($1::bigint[]) ORDER BY n.draft_id, n.created_at, n.id
 `
 
-func (q *Queries) ListDraftNotes(ctx context.Context, draftIds []int64) ([]LogDraftNote, error) {
+type ListDraftNotesRow struct {
+	ID         int64       `json:"id"`
+	DraftID    int64       `json:"draft_id"`
+	Body       string      `json:"body"`
+	PhotoKey   pgtype.Text `json:"photo_key"`
+	CreatedAt  time.Time   `json:"created_at"`
+	PhotoThumb pgtype.Text `json:"photo_thumb"`
+	PhotoW     pgtype.Int4 `json:"photo_w"`
+	PhotoH     pgtype.Int4 `json:"photo_h"`
+}
+
+func (q *Queries) ListDraftNotes(ctx context.Context, draftIds []int64) ([]ListDraftNotesRow, error) {
 	rows, err := q.db.Query(ctx, listDraftNotes, draftIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []LogDraftNote{}
+	items := []ListDraftNotesRow{}
 	for rows.Next() {
-		var i LogDraftNote
+		var i ListDraftNotesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.DraftID,
 			&i.Body,
 			&i.PhotoKey,
+			&i.CreatedAt,
 			&i.PhotoThumb,
 			&i.PhotoW,
 			&i.PhotoH,
-			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

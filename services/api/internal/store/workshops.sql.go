@@ -933,7 +933,11 @@ func (q *Queries) SetMemberRole(ctx context.Context, arg SetMemberRoleParams) er
 }
 
 const setWorkshopLogo = `-- name: SetWorkshopLogo :one
-UPDATE workshops w SET logo_key = $2, updated_at = now()
+WITH logo AS (
+    INSERT INTO media (role, key) SELECT 'logo', $2::text WHERE $2::text IS NOT NULL
+    RETURNING key
+)
+UPDATE workshops w SET logo_key = (SELECT key FROM logo), updated_at = now()
 FROM (SELECT logo_key AS old_key FROM workshops WHERE id = $1) prev
 WHERE w.id = $1
 RETURNING prev.old_key
@@ -944,7 +948,9 @@ type SetWorkshopLogoParams struct {
 	LogoKey pgtype.Text `json:"logo_key"`
 }
 
-// Returns the previous key so the old file can be removed.
+// The logo's file is media (role logo); the old one's row goes with it
+// (trigger media_on_release). Returns the previous key so the old file can
+// be removed from storage.
 func (q *Queries) SetWorkshopLogo(ctx context.Context, arg SetWorkshopLogoParams) (pgtype.Text, error) {
 	row := q.db.QueryRow(ctx, setWorkshopLogo, arg.ID, arg.LogoKey)
 	var old_key pgtype.Text

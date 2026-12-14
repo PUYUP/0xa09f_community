@@ -119,22 +119,26 @@ DELETE FROM comment_mutes WHERE user_id = @user_id AND content_id = @thread;
 -- ---- photos in comments -----------------------------------------------------------
 
 -- name: AddCommentPhoto :exec
-INSERT INTO comment_photos (comment_id, asset_id, key, thumb_key, width, height)
-VALUES (@comment_id, @asset_id, @key, @thumb_key, @width, @height);
+INSERT INTO media (content_id, role, key, thumb_key, width, height, created_by)
+SELECT c.content_id, 'photo', @key::text, @thumb_key::text, @width::int, @height::int, c.author_id FROM comments c WHERE c.id = @comment_id;
 
 -- name: ListThreadPhotos :many
 -- The photos of one thread's comments.
-SELECT p.id, p.comment_id, p.key, p.thumb_key, p.width, p.height
-FROM comment_photos p JOIN comments c ON c.id = p.comment_id
-WHERE c.on_content_id = @thread
-ORDER BY p.comment_id, p.id;
+SELECT p.id, c.id AS comment_id, p.key::text AS key, p.thumb_key::text AS thumb_key, coalesce(p.width, 0)::int AS width, coalesce(p.height, 0)::int AS height
+FROM media p JOIN comments c ON c.content_id = p.content_id
+WHERE c.on_content_id = @thread AND p.role = 'photo'
+ORDER BY c.id, p.id;
 
 -- name: DeleteCommentPhotos :many
-DELETE FROM comment_photos WHERE comment_id = $1 RETURNING key, thumb_key;
+DELETE FROM media m USING comments c WHERE c.id = $1 AND m.content_id = c.content_id AND m.role = 'photo'
+RETURNING m.key::text AS key, m.thumb_key::text AS thumb_key;
 
 -- name: ListCommentPhotoKeysOfAsset :many
-SELECT key, thumb_key FROM comment_photos WHERE asset_id = $1;
+-- (on the item's discussion and on its entries)
+SELECT p.key::text AS key, p.thumb_key::text AS thumb_key
+FROM media p JOIN comments c ON c.content_id = p.content_id JOIN threads t ON t.content_id = c.on_content_id
+WHERE t.asset_id = $1 AND p.role = 'photo';
 
 -- name: ListCommentPhotoKeysOfEntry :many
-SELECT p.key, p.thumb_key FROM comment_photos p JOIN comments c ON c.id = p.comment_id
-JOIN asset_log_entries e ON e.content_id = c.on_content_id WHERE e.id = $1;
+SELECT p.key::text AS key, p.thumb_key::text AS thumb_key FROM media p JOIN comments c ON c.content_id = p.content_id
+JOIN asset_log_entries e ON e.content_id = c.on_content_id WHERE e.id = $1 AND p.role = 'photo';

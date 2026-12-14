@@ -54,28 +54,26 @@ func (q *Queries) AddComment(ctx context.Context, arg AddCommentParams) (Comment
 
 const addCommentPhoto = `-- name: AddCommentPhoto :exec
 
-INSERT INTO comment_photos (comment_id, asset_id, key, thumb_key, width, height)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO media (content_id, role, key, thumb_key, width, height, created_by)
+SELECT c.content_id, 'photo', $1::text, $2::text, $3::int, $4::int, c.author_id FROM comments c WHERE c.id = $5
 `
 
 type AddCommentPhotoParams struct {
-	CommentID int64  `json:"comment_id"`
-	AssetID   int64  `json:"asset_id"`
 	Key       string `json:"key"`
 	ThumbKey  string `json:"thumb_key"`
 	Width     int32  `json:"width"`
 	Height    int32  `json:"height"`
+	CommentID int64  `json:"comment_id"`
 }
 
 // ---- photos in comments -----------------------------------------------------------
 func (q *Queries) AddCommentPhoto(ctx context.Context, arg AddCommentPhotoParams) error {
 	_, err := q.db.Exec(ctx, addCommentPhoto,
-		arg.CommentID,
-		arg.AssetID,
 		arg.Key,
 		arg.ThumbKey,
 		arg.Width,
 		arg.Height,
+		arg.CommentID,
 	)
 	return err
 }
@@ -131,7 +129,8 @@ func (q *Queries) CountReplies(ctx context.Context, parentID pgtype.Int8) (int32
 }
 
 const deleteCommentPhotos = `-- name: DeleteCommentPhotos :many
-DELETE FROM comment_photos WHERE comment_id = $1 RETURNING key, thumb_key
+DELETE FROM media m USING comments c WHERE c.id = $1 AND m.content_id = c.content_id AND m.role = 'photo'
+RETURNING m.key::text AS key, m.thumb_key::text AS thumb_key
 `
 
 type DeleteCommentPhotosRow struct {
@@ -139,8 +138,8 @@ type DeleteCommentPhotosRow struct {
 	ThumbKey string `json:"thumb_key"`
 }
 
-func (q *Queries) DeleteCommentPhotos(ctx context.Context, commentID int64) ([]DeleteCommentPhotosRow, error) {
-	rows, err := q.db.Query(ctx, deleteCommentPhotos, commentID)
+func (q *Queries) DeleteCommentPhotos(ctx context.Context, id int64) ([]DeleteCommentPhotosRow, error) {
+	rows, err := q.db.Query(ctx, deleteCommentPhotos, id)
 	if err != nil {
 		return nil, err
 	}
@@ -403,7 +402,9 @@ func (q *Queries) LikeEntry(ctx context.Context, arg LikeEntryParams) error {
 }
 
 const listCommentPhotoKeysOfAsset = `-- name: ListCommentPhotoKeysOfAsset :many
-SELECT key, thumb_key FROM comment_photos WHERE asset_id = $1
+SELECT p.key::text AS key, p.thumb_key::text AS thumb_key
+FROM media p JOIN comments c ON c.content_id = p.content_id JOIN threads t ON t.content_id = c.on_content_id
+WHERE t.asset_id = $1 AND p.role = 'photo'
 `
 
 type ListCommentPhotoKeysOfAssetRow struct {
@@ -411,6 +412,7 @@ type ListCommentPhotoKeysOfAssetRow struct {
 	ThumbKey string `json:"thumb_key"`
 }
 
+// (on the item's discussion and on its entries)
 func (q *Queries) ListCommentPhotoKeysOfAsset(ctx context.Context, assetID int64) ([]ListCommentPhotoKeysOfAssetRow, error) {
 	rows, err := q.db.Query(ctx, listCommentPhotoKeysOfAsset, assetID)
 	if err != nil {
@@ -432,8 +434,8 @@ func (q *Queries) ListCommentPhotoKeysOfAsset(ctx context.Context, assetID int64
 }
 
 const listCommentPhotoKeysOfEntry = `-- name: ListCommentPhotoKeysOfEntry :many
-SELECT p.key, p.thumb_key FROM comment_photos p JOIN comments c ON c.id = p.comment_id
-JOIN asset_log_entries e ON e.content_id = c.on_content_id WHERE e.id = $1
+SELECT p.key::text AS key, p.thumb_key::text AS thumb_key FROM media p JOIN comments c ON c.content_id = p.content_id
+JOIN asset_log_entries e ON e.content_id = c.on_content_id WHERE e.id = $1 AND p.role = 'photo'
 `
 
 type ListCommentPhotoKeysOfEntryRow struct {
@@ -535,10 +537,10 @@ func (q *Queries) ListThreadComments(ctx context.Context, arg ListThreadComments
 }
 
 const listThreadPhotos = `-- name: ListThreadPhotos :many
-SELECT p.id, p.comment_id, p.key, p.thumb_key, p.width, p.height
-FROM comment_photos p JOIN comments c ON c.id = p.comment_id
-WHERE c.on_content_id = $1
-ORDER BY p.comment_id, p.id
+SELECT p.id, c.id AS comment_id, p.key::text AS key, p.thumb_key::text AS thumb_key, coalesce(p.width, 0)::int AS width, coalesce(p.height, 0)::int AS height
+FROM media p JOIN comments c ON c.content_id = p.content_id
+WHERE c.on_content_id = $1 AND p.role = 'photo'
+ORDER BY c.id, p.id
 `
 
 type ListThreadPhotosRow struct {

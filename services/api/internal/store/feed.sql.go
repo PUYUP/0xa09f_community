@@ -11,8 +11,9 @@ import (
 )
 
 const listCommentPhotosByIDs = `-- name: ListCommentPhotosByIDs :many
-SELECT comment_id, id, key, thumb_key, width, height FROM comment_photos
-WHERE comment_id = ANY($1::bigint[]) ORDER BY comment_id, id
+SELECT c.id AS comment_id, p.id, p.key::text AS key, p.thumb_key::text AS thumb_key, coalesce(p.width, 0)::int AS width, coalesce(p.height, 0)::int AS height
+FROM media p JOIN comments c ON c.content_id = p.content_id
+WHERE c.id = ANY($1::bigint[]) AND p.role = 'photo' ORDER BY c.id, p.id
 `
 
 type ListCommentPhotosByIDsRow struct {
@@ -63,7 +64,7 @@ SELECT act.id AS activity_id, x.type::text AS type, act.created_at, a.id AS asse
        coalesce(CASE WHEN x.type = 'entry' THEN e.status END, '')::text AS status,
        coalesce(c.parent_id, 0)::bigint AS parent_id,
        a.kind AS asset_kind, a.name AS asset_name, coalesce(a.status, '')::text AS asset_status,
-       coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key,
+       coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        w.slug AS workshop_slug, w.name AS workshop_name, coalesce(w.logo_key, '')::text AS workshop_logo_key,
        coalesce(p.handle, '')::text AS actor_handle, coalesce(p.display_name, '')::text AS actor_name
 FROM activities act

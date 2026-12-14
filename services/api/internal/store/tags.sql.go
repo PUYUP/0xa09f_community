@@ -93,7 +93,7 @@ func (q *Queries) GetTag(ctx context.Context, name string) (Tag, error) {
 
 const listAssetsByContent = `-- name: ListAssetsByContent :many
 SELECT a.content_id, a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, a.brand, a.model, w.slug AS workshop_slug, w.name AS workshop_name,
-       coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key
+       coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.content_id = ANY($1::bigint[])
 `
@@ -235,7 +235,7 @@ func (q *Queries) ListContentTags(ctx context.Context, contentID int64) ([]ListC
 const listEntriesByContent = `-- name: ListEntriesByContent :many
 SELECT e.content_id, e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.name AS asset_name,
        coalesce(a.status, '')::text AS asset_status, w.slug AS workshop_slug,
-       coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key,
+       coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = e.created_by

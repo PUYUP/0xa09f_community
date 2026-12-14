@@ -13,30 +13,42 @@ import (
 )
 
 const addAssetDocument = `-- name: AddAssetDocument :one
-INSERT INTO asset_documents (asset_id, title, url, file_key, file_size, created_by)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, asset_id, title, url, file_key, file_size, created_by, created_at
+INSERT INTO media (content_id, role, caption, url, key, size, created_by)
+SELECT a.content_id, 'document', $1, $2, $3, $4, $5
+FROM assets a WHERE a.id = $6
+RETURNING id, $6::bigint AS asset_id, caption AS title, url, key AS file_key, size AS file_size, created_by, created_at
 `
 
 type AddAssetDocumentParams struct {
+	Title     string      `json:"title"`
+	Url       pgtype.Text `json:"url"`
+	FileKey   pgtype.Text `json:"file_key"`
+	FileSize  pgtype.Int8 `json:"file_size"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	AssetID   int64       `json:"asset_id"`
+}
+
+type AddAssetDocumentRow struct {
+	ID        int64       `json:"id"`
 	AssetID   int64       `json:"asset_id"`
 	Title     string      `json:"title"`
 	Url       pgtype.Text `json:"url"`
 	FileKey   pgtype.Text `json:"file_key"`
 	FileSize  pgtype.Int8 `json:"file_size"`
 	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
 }
 
-func (q *Queries) AddAssetDocument(ctx context.Context, arg AddAssetDocumentParams) (AssetDocument, error) {
+func (q *Queries) AddAssetDocument(ctx context.Context, arg AddAssetDocumentParams) (AddAssetDocumentRow, error) {
 	row := q.db.QueryRow(ctx, addAssetDocument,
-		arg.AssetID,
 		arg.Title,
 		arg.Url,
 		arg.FileKey,
 		arg.FileSize,
 		arg.CreatedBy,
+		arg.AssetID,
 	)
-	var i AssetDocument
+	var i AddAssetDocumentRow
 	err := row.Scan(
 		&i.ID,
 		&i.AssetID,
@@ -88,33 +100,48 @@ func (q *Queries) AddAssetLogEntry(ctx context.Context, arg AddAssetLogEntryPara
 }
 
 const addAssetPhoto = `-- name: AddAssetPhoto :one
-INSERT INTO asset_photos (asset_id, key, thumb_key, width, height, caption, position, created_by)
-VALUES ($1, $2, $3, $4, $5, $6,
-        (SELECT coalesce(max(q.position), 0) + 1 FROM asset_photos q WHERE q.asset_id = $1), $7)
-RETURNING id, asset_id, key, thumb_key, width, height, caption, position, created_by, created_at
+INSERT INTO media (content_id, role, key, thumb_key, width, height, caption, position, created_by)
+SELECT a.content_id, 'photo', $1::text, $2::text, $3::int, $4::int, $5,
+       (SELECT coalesce(max(q.position), 0) + 1 FROM media q WHERE q.content_id = a.content_id AND q.role = 'photo'), $6
+FROM assets a WHERE a.id = $7
+RETURNING id, $7::bigint AS asset_id, key::text AS key, thumb_key::text AS thumb_key, coalesce(width, 0)::int AS width,
+          coalesce(height, 0)::int AS height, caption, position, created_by, created_at
 `
 
 type AddAssetPhotoParams struct {
-	AssetID   int64       `json:"asset_id"`
 	Key       string      `json:"key"`
 	ThumbKey  string      `json:"thumb_key"`
 	Width     int32       `json:"width"`
 	Height    int32       `json:"height"`
 	Caption   string      `json:"caption"`
 	CreatedBy pgtype.Int8 `json:"created_by"`
+	AssetID   int64       `json:"asset_id"`
 }
 
-func (q *Queries) AddAssetPhoto(ctx context.Context, arg AddAssetPhotoParams) (AssetPhoto, error) {
+type AddAssetPhotoRow struct {
+	ID        int64       `json:"id"`
+	AssetID   int64       `json:"asset_id"`
+	Key       string      `json:"key"`
+	ThumbKey  string      `json:"thumb_key"`
+	Width     int32       `json:"width"`
+	Height    int32       `json:"height"`
+	Caption   string      `json:"caption"`
+	Position  int32       `json:"position"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
+func (q *Queries) AddAssetPhoto(ctx context.Context, arg AddAssetPhotoParams) (AddAssetPhotoRow, error) {
 	row := q.db.QueryRow(ctx, addAssetPhoto,
-		arg.AssetID,
 		arg.Key,
 		arg.ThumbKey,
 		arg.Width,
 		arg.Height,
 		arg.Caption,
 		arg.CreatedBy,
+		arg.AssetID,
 	)
-	var i AssetPhoto
+	var i AddAssetPhotoRow
 	err := row.Scan(
 		&i.ID,
 		&i.AssetID,
@@ -192,34 +219,53 @@ func (q *Queries) AddLogEntryNeeded(ctx context.Context, arg AddLogEntryNeededPa
 }
 
 const addLogEntryPhoto = `-- name: AddLogEntryPhoto :one
-INSERT INTO asset_log_photos (entry_id, asset_id, key, thumb_key, width, height, caption, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, entry_id, asset_id, key, thumb_key, width, height, created_by, created_at, caption
+INSERT INTO media (content_id, role, key, thumb_key, width, height, caption, created_by)
+SELECT e.content_id, 'photo', $1::text, $2::text, $3::int, $4::int, $5, $6
+FROM asset_log_entries e WHERE e.id = $7 AND e.asset_id = $8
+ON CONFLICT (key) DO UPDATE SET content_id = EXCLUDED.content_id, caption = EXCLUDED.caption, created_at = now()
+WHERE media.content_id IS NULL
+RETURNING id, $7::bigint AS entry_id, $8::bigint AS asset_id, key::text AS key, thumb_key::text AS thumb_key,
+          coalesce(width, 0)::int AS width, coalesce(height, 0)::int AS height, created_by, created_at, caption
 `
 
 type AddLogEntryPhotoParams struct {
-	EntryID   int64       `json:"entry_id"`
-	AssetID   int64       `json:"asset_id"`
 	Key       string      `json:"key"`
 	ThumbKey  string      `json:"thumb_key"`
 	Width     int32       `json:"width"`
 	Height    int32       `json:"height"`
 	Caption   string      `json:"caption"`
 	CreatedBy pgtype.Int8 `json:"created_by"`
+	EntryID   int64       `json:"entry_id"`
+	AssetID   int64       `json:"asset_id"`
 }
 
-func (q *Queries) AddLogEntryPhoto(ctx context.Context, arg AddLogEntryPhotoParams) (AssetLogPhoto, error) {
+type AddLogEntryPhotoRow struct {
+	ID        int64       `json:"id"`
+	EntryID   int64       `json:"entry_id"`
+	AssetID   int64       `json:"asset_id"`
+	Key       string      `json:"key"`
+	ThumbKey  string      `json:"thumb_key"`
+	Width     int32       `json:"width"`
+	Height    int32       `json:"height"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+	Caption   string      `json:"caption"`
+}
+
+// A photo uploaded for the entry, or one of a working note's (already
+// stored, on no content yet): it goes on the entry.
+func (q *Queries) AddLogEntryPhoto(ctx context.Context, arg AddLogEntryPhotoParams) (AddLogEntryPhotoRow, error) {
 	row := q.db.QueryRow(ctx, addLogEntryPhoto,
-		arg.EntryID,
-		arg.AssetID,
 		arg.Key,
 		arg.ThumbKey,
 		arg.Width,
 		arg.Height,
 		arg.Caption,
 		arg.CreatedBy,
+		arg.EntryID,
+		arg.AssetID,
 	)
-	var i AssetLogPhoto
+	var i AddLogEntryPhotoRow
 	err := row.Scan(
 		&i.ID,
 		&i.EntryID,
@@ -348,11 +394,11 @@ func (q *Queries) ClearLogEntryTools(ctx context.Context, entryID int64) error {
 }
 
 const countAssetDocuments = `-- name: CountAssetDocuments :one
-SELECT count(*)::int FROM asset_documents WHERE asset_id = $1
+SELECT count(*)::int FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'document' WHERE a.id = $1
 `
 
-func (q *Queries) CountAssetDocuments(ctx context.Context, assetID int64) (int32, error) {
-	row := q.db.QueryRow(ctx, countAssetDocuments, assetID)
+func (q *Queries) CountAssetDocuments(ctx context.Context, id int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countAssetDocuments, id)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -370,7 +416,7 @@ func (q *Queries) CountAssetLog(ctx context.Context, assetID int64) (int32, erro
 }
 
 const countAssetLogPhotos = `-- name: CountAssetLogPhotos :one
-SELECT count(*)::int FROM asset_log_photos WHERE asset_id = $1
+SELECT count(*)::int FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo' WHERE e.asset_id = $1
 `
 
 func (q *Queries) CountAssetLogPhotos(ctx context.Context, assetID int64) (int32, error) {
@@ -381,11 +427,11 @@ func (q *Queries) CountAssetLogPhotos(ctx context.Context, assetID int64) (int32
 }
 
 const countAssetPhotos = `-- name: CountAssetPhotos :one
-SELECT count(*)::int FROM asset_photos WHERE asset_id = $1
+SELECT count(*)::int FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'photo' WHERE a.id = $1
 `
 
-func (q *Queries) CountAssetPhotos(ctx context.Context, assetID int64) (int32, error) {
-	row := q.db.QueryRow(ctx, countAssetPhotos, assetID)
+func (q *Queries) CountAssetPhotos(ctx context.Context, id int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countAssetPhotos, id)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -414,11 +460,11 @@ func (q *Queries) CountBOM(ctx context.Context, assetID int64) (int32, error) {
 }
 
 const countLogEntryPhotos = `-- name: CountLogEntryPhotos :one
-SELECT count(*)::int FROM asset_log_photos WHERE entry_id = $1
+SELECT count(*)::int FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo' WHERE e.id = $1
 `
 
-func (q *Queries) CountLogEntryPhotos(ctx context.Context, entryID int64) (int32, error) {
-	row := q.db.QueryRow(ctx, countLogEntryPhotos, entryID)
+func (q *Queries) CountLogEntryPhotos(ctx context.Context, id int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countLogEntryPhotos, id)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -517,7 +563,7 @@ SELECT count(*)::int FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
 WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool', 'project')
   AND ($2::text = '' OR a.kind = $2::text)
   AND (NOT $3::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
-  AND (NOT $4::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
+  AND (NOT $4::boolean OR EXISTS (SELECT 1 FROM media lp WHERE lp.content_id = e.content_id AND lp.role = 'photo'))
 `
 
 type CountWorkshopLogParams struct {
@@ -617,7 +663,9 @@ func (q *Queries) DeleteAsset(ctx context.Context, id int64) error {
 }
 
 const deleteAssetDocument = `-- name: DeleteAssetDocument :one
-DELETE FROM asset_documents WHERE id = $1 AND asset_id = $2 RETURNING file_key
+DELETE FROM media m USING assets a
+WHERE m.id = $1 AND a.id = $2 AND m.content_id = a.content_id AND m.role = 'document'
+RETURNING m.key AS file_key
 `
 
 type DeleteAssetDocumentParams struct {
@@ -650,7 +698,9 @@ func (q *Queries) DeleteAssetLogEntry(ctx context.Context, arg DeleteAssetLogEnt
 }
 
 const deleteAssetPhoto = `-- name: DeleteAssetPhoto :one
-DELETE FROM asset_photos WHERE id = $1 AND asset_id = $2 RETURNING key, thumb_key
+DELETE FROM media m USING assets a
+WHERE m.id = $1 AND a.id = $2 AND m.content_id = a.content_id AND m.role = 'photo'
+RETURNING m.key::text AS key, m.thumb_key::text AS thumb_key
 `
 
 type DeleteAssetPhotoParams struct {
@@ -714,7 +764,9 @@ func (q *Queries) DeleteLogEntryNeeded(ctx context.Context, entryID int64) error
 }
 
 const deleteLogEntryPhoto = `-- name: DeleteLogEntryPhoto :one
-DELETE FROM asset_log_photos WHERE id = $1 AND entry_id = $2 RETURNING key, thumb_key
+DELETE FROM media m USING asset_log_entries e
+WHERE m.id = $1 AND e.id = $2 AND m.content_id = e.content_id AND m.role = 'photo'
+RETURNING m.key::text AS key, m.thumb_key::text AS thumb_key
 `
 
 type DeleteLogEntryPhotoParams struct {
@@ -947,12 +999,13 @@ func (q *Queries) LatestLogStatus(ctx context.Context, assetID int64) (string, e
 }
 
 const listAllAssetDocumentKeys = `-- name: ListAllAssetDocumentKeys :many
-SELECT file_key::text FROM asset_documents WHERE asset_id = $1 AND file_key IS NOT NULL
+SELECT m.key::text AS file_key FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'document'
+WHERE a.id = $1 AND m.key IS NOT NULL
 `
 
 // Files to remove after an asset is deleted.
-func (q *Queries) ListAllAssetDocumentKeys(ctx context.Context, assetID int64) ([]string, error) {
-	rows, err := q.db.Query(ctx, listAllAssetDocumentKeys, assetID)
+func (q *Queries) ListAllAssetDocumentKeys(ctx context.Context, id int64) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAllAssetDocumentKeys, id)
 	if err != nil {
 		return nil, err
 	}
@@ -972,7 +1025,8 @@ func (q *Queries) ListAllAssetDocumentKeys(ctx context.Context, assetID int64) (
 }
 
 const listAllAssetPhotoKeys = `-- name: ListAllAssetPhotoKeys :many
-SELECT key, thumb_key FROM asset_photos WHERE asset_id = $1
+SELECT m.key::text AS key, m.thumb_key::text AS thumb_key
+FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'photo' WHERE a.id = $1
 `
 
 type ListAllAssetPhotoKeysRow struct {
@@ -981,8 +1035,8 @@ type ListAllAssetPhotoKeysRow struct {
 }
 
 // Files to remove after an asset is deleted.
-func (q *Queries) ListAllAssetPhotoKeys(ctx context.Context, assetID int64) ([]ListAllAssetPhotoKeysRow, error) {
-	rows, err := q.db.Query(ctx, listAllAssetPhotoKeys, assetID)
+func (q *Queries) ListAllAssetPhotoKeys(ctx context.Context, id int64) ([]ListAllAssetPhotoKeysRow, error) {
+	rows, err := q.db.Query(ctx, listAllAssetPhotoKeys, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1003,19 +1057,35 @@ func (q *Queries) ListAllAssetPhotoKeys(ctx context.Context, assetID int64) ([]L
 
 const listAssetDocuments = `-- name: ListAssetDocuments :many
 
-SELECT id, asset_id, title, url, file_key, file_size, created_by, created_at FROM asset_documents WHERE asset_id = $1 ORDER BY created_at, id
+
+SELECT m.id, a.id AS asset_id, m.caption AS title, m.url, m.key AS file_key, m.size AS file_size, m.created_by, m.created_at
+FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'document'
+WHERE a.id = $1 ORDER BY m.created_at, m.id
 `
 
+type ListAssetDocumentsRow struct {
+	ID        int64       `json:"id"`
+	AssetID   int64       `json:"asset_id"`
+	Title     string      `json:"title"`
+	Url       pgtype.Text `json:"url"`
+	FileKey   pgtype.Text `json:"file_key"`
+	FileSize  pgtype.Int8 `json:"file_size"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
 // ---- documents ----------------------------------------------------------------------
-func (q *Queries) ListAssetDocuments(ctx context.Context, assetID int64) ([]AssetDocument, error) {
-	rows, err := q.db.Query(ctx, listAssetDocuments, assetID)
+// An item's documents are media on its content (role document): a file
+// (key) or a link (url); the caption is the title.
+func (q *Queries) ListAssetDocuments(ctx context.Context, id int64) ([]ListAssetDocumentsRow, error) {
+	rows, err := q.db.Query(ctx, listAssetDocuments, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []AssetDocument{}
+	items := []ListAssetDocumentsRow{}
 	for rows.Next() {
-		var i AssetDocument
+		var i ListAssetDocumentsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.AssetID,
@@ -1106,13 +1176,14 @@ func (q *Queries) ListAssetLogPage(ctx context.Context, arg ListAssetLogPagePara
 }
 
 const listAssetLogPhotosPage = `-- name: ListAssetLogPhotosPage :many
-SELECT p.id, p.entry_id, p.asset_id, p.key, p.thumb_key, p.width, p.height, p.created_by, p.created_at, p.caption, e.created_at AS entry_created_at
-FROM asset_log_photos p
-JOIN asset_log_entries e ON e.id = p.entry_id
-WHERE p.asset_id = $1
+SELECT p.id, e.id AS entry_id, e.asset_id, p.key::text AS key, p.thumb_key::text AS thumb_key, coalesce(p.width, 0)::int AS width,
+       coalesce(p.height, 0)::int AS height, p.created_by, p.created_at, p.caption, e.created_at AS entry_created_at
+FROM media p
+JOIN asset_log_entries e ON e.content_id = p.content_id
+WHERE e.asset_id = $1 AND p.role = 'photo'
   AND ($2::bigint = 0 OR (e.created_at, p.id) < (
-      SELECT be.created_at, b.id FROM asset_log_photos b JOIN asset_log_entries be ON be.id = b.entry_id
-      WHERE b.id = $2 AND b.asset_id = $1))
+      SELECT be.created_at, b.id FROM media b JOIN asset_log_entries be ON be.content_id = b.content_id
+      WHERE b.id = $2 AND be.asset_id = $1))
 ORDER BY e.created_at DESC, p.id DESC
 LIMIT $3
 `
@@ -1172,19 +1243,37 @@ func (q *Queries) ListAssetLogPhotosPage(ctx context.Context, arg ListAssetLogPh
 
 const listAssetPhotos = `-- name: ListAssetPhotos :many
 
-SELECT id, asset_id, key, thumb_key, width, height, caption, position, created_by, created_at FROM asset_photos WHERE asset_id = $1 ORDER BY position, id
+
+SELECT m.id, a.id AS asset_id, m.key::text AS key, m.thumb_key::text AS thumb_key, coalesce(m.width, 0)::int AS width,
+       coalesce(m.height, 0)::int AS height, m.caption, m.position, m.created_by, m.created_at
+FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'photo'
+WHERE a.id = $1 ORDER BY m.position, m.id
 `
 
+type ListAssetPhotosRow struct {
+	ID        int64       `json:"id"`
+	AssetID   int64       `json:"asset_id"`
+	Key       string      `json:"key"`
+	ThumbKey  string      `json:"thumb_key"`
+	Width     int32       `json:"width"`
+	Height    int32       `json:"height"`
+	Caption   string      `json:"caption"`
+	Position  int32       `json:"position"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
 // ---- photos --------------------------------------------------------------------
-func (q *Queries) ListAssetPhotos(ctx context.Context, assetID int64) ([]AssetPhoto, error) {
-	rows, err := q.db.Query(ctx, listAssetPhotos, assetID)
+// An item's photos are media on its content (role photo), in position order.
+func (q *Queries) ListAssetPhotos(ctx context.Context, id int64) ([]ListAssetPhotosRow, error) {
+	rows, err := q.db.Query(ctx, listAssetPhotos, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []AssetPhoto{}
+	items := []ListAssetPhotosRow{}
 	for rows.Next() {
-		var i AssetPhoto
+		var i ListAssetPhotosRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.AssetID,
@@ -1299,15 +1388,18 @@ SELECT e.id AS entry_id,
        bef.key AS before_key, bef.thumb_key AS before_thumb, bef.width AS before_width, bef.height AS before_height
 FROM asset_log_entries e
 JOIN LATERAL (
-    SELECT p.key, p.thumb_key, p.width, p.height FROM asset_log_photos p WHERE p.entry_id = e.id ORDER BY p.id LIMIT 1
+    SELECT p.key::text AS key, p.thumb_key::text AS thumb_key, coalesce(p.width, 0)::int AS width, coalesce(p.height, 0)::int AS height
+    FROM media p WHERE p.content_id = e.content_id AND p.role = 'photo' ORDER BY p.id LIMIT 1
 ) aft ON true
 JOIN LATERAL (
     SELECT x.key, x.thumb_key, x.width, x.height FROM (
-        (SELECT p.key, p.thumb_key, p.width, p.height, 0 AS src FROM asset_log_photos p
-         WHERE p.asset_id = e.asset_id AND p.entry_id <> e.id AND p.created_at <= e.created_at ORDER BY p.created_at, p.id LIMIT 1)
+        (SELECT p.key::text AS key, p.thumb_key::text AS thumb_key, coalesce(p.width, 0)::int AS width, coalesce(p.height, 0)::int AS height, 0 AS src
+         FROM media p JOIN asset_log_entries pe ON pe.content_id = p.content_id
+         WHERE pe.asset_id = e.asset_id AND pe.id <> e.id AND p.role = 'photo' AND p.created_at <= e.created_at ORDER BY p.created_at, p.id LIMIT 1)
         UNION ALL
-        (SELECT ap.key, ap.thumb_key, ap.width, ap.height, 1 AS src FROM asset_photos ap
-         WHERE ap.asset_id = e.asset_id ORDER BY ap.position, ap.id LIMIT 1)
+        (SELECT ap.key::text, ap.thumb_key::text, coalesce(ap.width, 0)::int, coalesce(ap.height, 0)::int, 1 AS src
+         FROM assets ia JOIN media ap ON ap.content_id = ia.content_id AND ap.role = 'photo'
+         WHERE ia.id = e.asset_id ORDER BY ap.position, ap.id LIMIT 1)
     ) x ORDER BY x.src LIMIT 1
 ) bef ON true
 WHERE e.id = ANY($1::bigint[]) AND e.status IN ('done', 'working') AND bef.key <> aft.key
@@ -1479,19 +1571,37 @@ func (q *Queries) ListLogEntryParts(ctx context.Context, ids []int64) ([]ListLog
 
 const listLogEntryPhotos = `-- name: ListLogEntryPhotos :many
 
-SELECT id, entry_id, asset_id, key, thumb_key, width, height, created_by, created_at, caption FROM asset_log_photos WHERE entry_id = ANY($1::bigint[]) ORDER BY entry_id, id
+
+SELECT m.id, e.id AS entry_id, e.asset_id, m.key::text AS key, m.thumb_key::text AS thumb_key, coalesce(m.width, 0)::int AS width,
+       coalesce(m.height, 0)::int AS height, m.created_by, m.created_at, m.caption
+FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo'
+WHERE e.id = ANY($1::bigint[]) ORDER BY e.id, m.id
 `
 
+type ListLogEntryPhotosRow struct {
+	ID        int64       `json:"id"`
+	EntryID   int64       `json:"entry_id"`
+	AssetID   int64       `json:"asset_id"`
+	Key       string      `json:"key"`
+	ThumbKey  string      `json:"thumb_key"`
+	Width     int32       `json:"width"`
+	Height    int32       `json:"height"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+	Caption   string      `json:"caption"`
+}
+
 // ---- logbook photos -------------------------------------------------------------------
-func (q *Queries) ListLogEntryPhotos(ctx context.Context, ids []int64) ([]AssetLogPhoto, error) {
+// A logbook entry's photos are media on its content (role photo), oldest first.
+func (q *Queries) ListLogEntryPhotos(ctx context.Context, ids []int64) ([]ListLogEntryPhotosRow, error) {
 	rows, err := q.db.Query(ctx, listLogEntryPhotos, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []AssetLogPhoto{}
+	items := []ListLogEntryPhotosRow{}
 	for rows.Next() {
-		var i AssetLogPhoto
+		var i ListLogEntryPhotosRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.EntryID,
@@ -1550,7 +1660,8 @@ func (q *Queries) ListLogEntryTools(ctx context.Context, ids []int64) ([]ListLog
 }
 
 const listLogPhotoKeysOfAsset = `-- name: ListLogPhotoKeysOfAsset :many
-SELECT key, thumb_key FROM asset_log_photos WHERE asset_id = $1
+SELECT m.key::text AS key, m.thumb_key::text AS thumb_key
+FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo' WHERE e.asset_id = $1
 `
 
 type ListLogPhotoKeysOfAssetRow struct {
@@ -1579,7 +1690,8 @@ func (q *Queries) ListLogPhotoKeysOfAsset(ctx context.Context, assetID int64) ([
 }
 
 const listLogPhotoKeysOfEntry = `-- name: ListLogPhotoKeysOfEntry :many
-SELECT key, thumb_key FROM asset_log_photos WHERE entry_id = $1
+SELECT m.key::text AS key, m.thumb_key::text AS thumb_key
+FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo' WHERE e.id = $1
 `
 
 type ListLogPhotoKeysOfEntryRow struct {
@@ -1587,8 +1699,8 @@ type ListLogPhotoKeysOfEntryRow struct {
 	ThumbKey string `json:"thumb_key"`
 }
 
-func (q *Queries) ListLogPhotoKeysOfEntry(ctx context.Context, entryID int64) ([]ListLogPhotoKeysOfEntryRow, error) {
-	rows, err := q.db.Query(ctx, listLogPhotoKeysOfEntry, entryID)
+func (q *Queries) ListLogPhotoKeysOfEntry(ctx context.Context, id int64) ([]ListLogPhotoKeysOfEntryRow, error) {
+	rows, err := q.db.Query(ctx, listLogPhotoKeysOfEntry, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1834,8 +1946,8 @@ func (q *Queries) ListToolUsesPage(ctx context.Context, arg ListToolUsesPagePara
 
 const listWorkshopAssets = `-- name: ListWorkshopAssets :many
 SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id,
-       coalesce((SELECT p.thumb_key FROM asset_photos p WHERE p.asset_id = a.id ORDER BY p.position, p.id LIMIT 1), '')::text AS cover_thumb_key,
-       (SELECT count(*) FROM asset_photos p WHERE p.asset_id = a.id)::int AS photo_count,
+       coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
+       (SELECT count(*) FROM media p WHERE p.content_id = a.content_id AND p.role = 'photo')::int AS photo_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id
           AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention,
@@ -1971,7 +2083,7 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 const listWorkshopLog = `-- name: ListWorkshopLog :many
 SELECT e.id, e.body, e.status, e.created_at,
        a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name,
-       coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key,
+       coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
@@ -2036,14 +2148,14 @@ const listWorkshopLogPage = `-- name: ListWorkshopLogPage :many
 SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle,
        a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, coalesce(a.status, '')::text AS asset_status,
-       coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key
+       coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool', 'project')
   AND ($2::text = '' OR a.kind = $2::text)
   AND (NOT $3::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
-  AND (NOT $4::boolean OR EXISTS (SELECT 1 FROM asset_log_photos lp WHERE lp.entry_id = e.id))
+  AND (NOT $4::boolean OR EXISTS (SELECT 1 FROM media lp WHERE lp.content_id = e.content_id AND lp.role = 'photo'))
   AND ($5::bigint = 0 OR (e.created_at, e.id) < (
       SELECT b.created_at, b.id FROM asset_log_entries b JOIN assets ba ON ba.id = b.asset_id
       WHERE b.id = $5 AND ba.workshop_id = $1))
@@ -2122,18 +2234,19 @@ func (q *Queries) ListWorkshopLogPage(ctx context.Context, arg ListWorkshopLogPa
 }
 
 const moveAssetPhotoFirst = `-- name: MoveAssetPhotoFirst :exec
-UPDATE asset_photos SET position = (SELECT coalesce(min(q.position), 0) - 1 FROM asset_photos q WHERE q.asset_id = $1)
-WHERE asset_photos.id = $2 AND asset_photos.asset_id = $1
+UPDATE media m SET position = (SELECT coalesce(min(q.position), 0) - 1 FROM media q WHERE q.content_id = a.content_id AND q.role = 'photo')
+FROM assets a
+WHERE m.id = $1 AND a.id = $2 AND m.content_id = a.content_id AND m.role = 'photo'
 `
 
 type MoveAssetPhotoFirstParams struct {
-	AssetID int64 `json:"asset_id"`
 	ID      int64 `json:"id"`
+	AssetID int64 `json:"asset_id"`
 }
 
 // Make a photo the cover.
 func (q *Queries) MoveAssetPhotoFirst(ctx context.Context, arg MoveAssetPhotoFirstParams) error {
-	_, err := q.db.Exec(ctx, moveAssetPhotoFirst, arg.AssetID, arg.ID)
+	_, err := q.db.Exec(ctx, moveAssetPhotoFirst, arg.ID, arg.AssetID)
 	return err
 }
 
@@ -2155,7 +2268,8 @@ func (q *Queries) PartsUsedTotals(ctx context.Context, deviceID pgtype.Int8) (Pa
 }
 
 const setAssetPhotoCaption = `-- name: SetAssetPhotoCaption :execrows
-UPDATE asset_photos SET caption = $1 WHERE id = $2 AND asset_id = $3
+UPDATE media m SET caption = $1 FROM assets a
+WHERE m.id = $2 AND a.id = $3 AND m.content_id = a.content_id AND m.role = 'photo'
 `
 
 type SetAssetPhotoCaptionParams struct {
@@ -2173,9 +2287,9 @@ func (q *Queries) SetAssetPhotoCaption(ctx context.Context, arg SetAssetPhotoCap
 }
 
 const setAssetPhotoOrder = `-- name: SetAssetPhotoOrder :exec
-UPDATE asset_photos SET position = o.ord::int
-FROM unnest($2::bigint[]) WITH ORDINALITY AS o(id, ord)
-WHERE asset_photos.id = o.id AND asset_photos.asset_id = $1
+UPDATE media m SET position = o.ord::int
+FROM unnest($2::bigint[]) WITH ORDINALITY AS o(id, ord), assets a
+WHERE m.id = o.id AND a.id = $1 AND m.content_id = a.content_id AND m.role = 'photo'
 `
 
 type SetAssetPhotoOrderParams struct {
@@ -2282,7 +2396,8 @@ func (q *Queries) SetLogEntryStatus(ctx context.Context, arg SetLogEntryStatusPa
 }
 
 const setLogPhotoCaption = `-- name: SetLogPhotoCaption :execrows
-UPDATE asset_log_photos SET caption = $1 WHERE id = $2 AND entry_id = $3
+UPDATE media m SET caption = $1 FROM asset_log_entries e
+WHERE m.id = $2 AND e.id = $3 AND m.content_id = e.content_id AND m.role = 'photo'
 `
 
 type SetLogPhotoCaptionParams struct {

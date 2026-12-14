@@ -53,7 +53,7 @@ type logDraft struct {
 	Notes     []draftNote `json:"notes"`
 }
 
-func (s *Server) toDraftNote(n store.LogDraftNote) draftNote {
+func (s *Server) toDraftNote(n draftNoteRow) draftNote {
 	out := draftNote{ID: n.ID, DraftID: n.DraftID, Body: n.Body, CreatedAt: n.CreatedAt}
 	if n.PhotoKey.Valid {
 		out.Photo = &logPhoto{URL: s.store.URL(n.PhotoKey.String), ThumbURL: s.store.URL(n.PhotoThumb.String), Width: n.PhotoW.Int32, Height: n.PhotoH.Int32, Caption: n.Body}
@@ -156,7 +156,10 @@ func (s *Server) addDraftNote(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, s.toDraftNote(n))
+	c.JSON(http.StatusCreated, s.toDraftNote(draftNoteRow{
+		ID: n.ID, DraftID: d.ID, Body: body, PhotoKey: txt(photo.key), CreatedAt: n.CreatedAt,
+		PhotoThumb: txt(photo.thumb), PhotoW: pgtype.Int4{Int32: photo.width, Valid: photo.key != ""}, PhotoH: pgtype.Int4{Int32: photo.height, Valid: photo.key != ""},
+	}))
 }
 
 // DELETE /v1/notes/:nid: take back one of one's notes (the last one ends them).
@@ -317,7 +320,7 @@ func (s *Server) discardDraft(c *gin.Context) {
 
 // draftText is the notes as an entry's text: one line each with its time in
 // the writer's time zone (and the day, when they span several).
-func draftText(notes []store.LogDraftNote, tz string) string {
+func draftText(notes []draftNoteRow, tz string) string {
 	loc, err := time.LoadLocation(tz)
 	if tz == "" || err != nil {
 		loc = time.UTC

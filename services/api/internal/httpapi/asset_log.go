@@ -456,7 +456,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
-	var draftNotes []store.LogDraftNote
+	var draftNotes []draftNoteRow
 	var draftID int64
 	if in.DraftID != 0 {
 		d, err := s.q.GetLogDraft(c.Request.Context(), in.DraftID)
@@ -475,7 +475,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		draftID = d.ID
 		// Lines noted one by one (before Notes was the draft) go first; the
 		// draft's photos join the entry below.
-		var lines []store.LogDraftNote
+		var lines []draftNoteRow
 		for _, n := range draftNotes {
 			if !n.PhotoKey.Valid && n.Body != "" {
 				lines = append(lines, n)
@@ -605,7 +605,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 			if err != nil {
 				return err
 			}
-			resp.Photos = append(resp.Photos, s.toLogPhoto(added))
+			resp.Photos = append(resp.Photos, s.toLogPhoto(logPhotoRow(added)))
 		}
 		// The notes' photos join it (each with its note as the caption); the notes end.
 		for _, n := range draftNotes {
@@ -619,7 +619,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 			if err != nil {
 				return err
 			}
-			resp.Photos = append(resp.Photos, s.toLogPhoto(added))
+			resp.Photos = append(resp.Photos, s.toLogPhoto(logPhotoRow(added)))
 		}
 		if draftID != 0 {
 			if err := q.DeleteLogDraft(ctx, draftID); err != nil {
@@ -1055,7 +1055,7 @@ func (s *Server) storePhotos(c *gin.Context, tmpPrefix, prefix string, keys []st
 	return done, true
 }
 
-func (s *Server) toLogPhoto(p store.AssetLogPhoto) logPhoto {
+func (s *Server) toLogPhoto(p logPhotoRow) logPhoto {
 	return logPhoto{ID: p.ID, URL: s.store.URL(p.Key), ThumbURL: s.store.URL(p.ThumbKey), Width: p.Width, Height: p.Height, Caption: p.Caption}
 }
 

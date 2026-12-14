@@ -356,7 +356,8 @@ def seed_documents(db, asset_ids, owner, rng) -> int:
     """(Re)set links to documents on the demo items: search pages that always work
     (no invented addresses, no stand-in PDFs)."""
     from urllib.parse import quote_plus
-    db.execute("DELETE FROM asset_documents WHERE asset_id = ANY(%s)", [asset_ids])
+    db.execute("""DELETE FROM media m USING assets a WHERE a.id = ANY(%s) AND m.content_id = a.content_id
+                  AND m.role = 'document'""", [asset_ids])
     rows = db.execute("SELECT id, kind, name, brand, model, created_at FROM assets WHERE id = ANY(%s) ORDER BY id", [asset_ids]).fetchall()
     total = 0
     for asset_id, kind, name, brand, model, created in rows:
@@ -372,8 +373,9 @@ def seed_documents(db, asset_ids, owner, rng) -> int:
                           f"https://www.alldatasheet.com/view.jsp?Searchword={quote_plus(type_number(name))}"))
         for title, url in links:
             at = created + timedelta(hours=rng.uniform(1, 72))
-            db.execute("""INSERT INTO asset_documents (asset_id, title, url, created_by, created_at)
-                          VALUES (%s,%s,%s,%s,%s)""", [asset_id, title, url, owner, at.replace(microsecond=MARK_US)])
+            db.execute("""INSERT INTO media (content_id, role, caption, url, created_by, created_at)
+                          SELECT content_id, 'document', %s, %s, %s, %s FROM assets WHERE id = %s""",
+                       [title, url, owner, at.replace(microsecond=MARK_US), asset_id])
             total += 1
     return total
 
@@ -568,12 +570,14 @@ def main():
         demo = """SELECT id FROM assets WHERE workshop_id = %(w)s
                   AND (extract(microseconds FROM created_at)::bigint %% 1000000) = %(mark)s"""
         existing = [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()]
-        log_photos = db.execute("SELECT count(*) FROM asset_log_photos WHERE asset_id = ANY(%s)", [existing]).fetchone()[0]
+        log_photos = db.execute("""SELECT count(*) FROM media m JOIN asset_log_entries e ON e.content_id = m.content_id
+                                   WHERE e.asset_id = ANY(%s) AND m.role = 'photo'""", [existing]).fetchone()[0]
         if log_photos and (args.remove or args.log):
             sys.exit(f"The demo logbook has {log_photos} photos. Remove them first, with their files:\n"
                      f"  cd services/api && API_DEBUG=true go run ./cmd/seed-photos -remove-log -workshop {args.slug}")
         if args.remove:
-            photos = db.execute("SELECT count(*) FROM asset_photos WHERE asset_id = ANY(%s)", [existing]).fetchone()[0]
+            photos = db.execute("""SELECT count(*) FROM media m JOIN assets a ON a.content_id = m.content_id
+                                   WHERE a.id = ANY(%s) AND m.role = 'photo'""", [existing]).fetchone()[0]
             if photos:
                 sys.exit(f"The demo items have {photos} photos. Remove them first, with their files:\n"
                          f"  cd services/api && API_DEBUG=true go run ./cmd/seed-photos -remove -workshop {args.slug}")

@@ -82,9 +82,10 @@ func main() {
 
 	if *removeLog {
 		rows, err := pool.Query(ctx, `
-			SELECT p.id, p.key, p.thumb_key FROM asset_log_photos p
-			JOIN assets a ON a.id = p.asset_id JOIN workshops w ON w.id = a.workshop_id
-			WHERE w.slug = $1 AND (extract(microseconds FROM a.created_at)::bigint % 1000000) = $2`, *workshop, demoMark)
+			SELECT p.id, p.key, p.thumb_key FROM media p
+			JOIN asset_log_entries e ON e.content_id = p.content_id
+			JOIN assets a ON a.id = e.asset_id JOIN workshops w ON w.id = a.workshop_id
+			WHERE p.role = 'photo' AND w.slug = $1 AND (extract(microseconds FROM a.created_at)::bigint % 1000000) = $2`, *workshop, demoMark)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -101,8 +102,8 @@ func main() {
 		}
 		rows.Close()
 		if _, err := pool.Exec(ctx, `
-			DELETE FROM asset_log_photos p USING assets a, workshops w
-			WHERE a.id = p.asset_id AND w.id = a.workshop_id AND w.slug = $1
+			DELETE FROM media p USING asset_log_entries e, assets a, workshops w
+			WHERE p.role = 'photo' AND e.content_id = p.content_id AND a.id = e.asset_id AND w.id = a.workshop_id AND w.slug = $1
 			  AND (extract(microseconds FROM a.created_at)::bigint % 1000000) = $2`, *workshop, demoMark); err != nil {
 			log.Fatal(err)
 		}
@@ -116,10 +117,11 @@ func main() {
 			FROM assets a
 			JOIN workshops w ON w.id = a.workshop_id
 			JOIN asset_log_entries e ON e.asset_id = a.id AND e.status = 'done'
-			JOIN asset_photos ph ON ph.asset_id = a.id
+			JOIN media ph ON ph.content_id = a.content_id AND ph.role = 'photo'
 			WHERE w.slug = $1 AND (extract(microseconds FROM a.created_at)::bigint % 1000000) = $2
-			  AND NOT EXISTS (SELECT 1 FROM asset_log_photos p WHERE p.entry_id = e.id)
-			  AND EXISTS (SELECT 1 FROM asset_log_photos p WHERE p.asset_id = a.id AND p.created_at <= e.created_at)
+			  AND NOT EXISTS (SELECT 1 FROM media p WHERE p.content_id = e.content_id AND p.role = 'photo')
+			  AND EXISTS (SELECT 1 FROM media p JOIN asset_log_entries pe ON pe.content_id = p.content_id
+			              WHERE pe.asset_id = a.id AND p.role = 'photo' AND p.created_at <= e.created_at)
 			ORDER BY a.id, e.created_at DESC, ph.position, ph.id`, *workshop, demoMark)
 		if err != nil {
 			log.Fatal(err)
@@ -148,9 +150,9 @@ func main() {
 				log.Fatal(err)
 			}
 			if _, err := pool.Exec(ctx, `
-				INSERT INTO asset_log_photos (entry_id, asset_id, key, thumb_key, width, height, caption, created_at)
-				SELECT $1, $2, $3, $4, $5, $6, 'Finished', e.created_at FROM asset_log_entries e WHERE e.id = $1`,
-				p.entry, p.asset, base+".jpg", base+"-thumb.jpg", p.w, p.h); err != nil {
+				INSERT INTO media (content_id, role, key, thumb_key, width, height, caption, created_at)
+				SELECT e.content_id, 'photo', $2, $3, $4, $5, 'Finished', e.created_at FROM asset_log_entries e WHERE e.id = $1`,
+				p.entry, base+".jpg", base+"-thumb.jpg", p.w, p.h); err != nil {
 				log.Fatal(err)
 			}
 			added++
@@ -186,7 +188,7 @@ func main() {
 				JOIN assets a ON a.id = e.asset_id JOIN workshops w ON w.id = a.workshop_id
 				WHERE w.slug = $1 AND (extract(microseconds FROM a.created_at)::bigint % 1000000) = $2
 				  AND e.body LIKE '%' || $3 || '%'
-				  AND NOT EXISTS (SELECT 1 FROM asset_log_photos p WHERE p.entry_id = e.id)
+				  AND NOT EXISTS (SELECT 1 FROM media p WHERE p.content_id = e.content_id AND p.role = 'photo')
 				ORDER BY md5(e.id::text || $4::text) LIMIT $5`, *workshop, demoMark, ph.Match, fmt.Sprint(i), entriesPerPhoto)
 			if err != nil {
 				log.Fatal(err)
@@ -211,8 +213,8 @@ func main() {
 					log.Fatal(err)
 				}
 				if _, err := pool.Exec(ctx, `
-					INSERT INTO asset_log_photos (entry_id, asset_id, key, thumb_key, width, height, caption, created_by, created_at)
-					SELECT e.id, e.asset_id, $2, $3, $4, $5, $6, e.created_by, e.created_at + interval '5 minutes'
+					INSERT INTO media (content_id, role, key, thumb_key, width, height, caption, created_by, created_at)
+					SELECT e.content_id, 'photo', $2, $3, $4, $5, $6, e.created_by, e.created_at + interval '5 minutes'
 					FROM asset_log_entries e WHERE e.id = $1`,
 					t.entry, key, thumb, photo.Width, photo.Height, ph.Caption); err != nil {
 					log.Fatal(err)
@@ -226,9 +228,9 @@ func main() {
 
 	if *remove {
 		rows, err := pool.Query(ctx, `
-			SELECT p.id, p.key, p.thumb_key FROM asset_photos p
-			JOIN assets a ON a.id = p.asset_id JOIN workshops w ON w.id = a.workshop_id
-			WHERE w.slug = $1 AND (extract(microseconds FROM a.created_at)::bigint % 1000000) = $2`, *workshop, demoMark)
+			SELECT p.id, p.key, p.thumb_key FROM media p
+			JOIN assets a ON a.content_id = p.content_id JOIN workshops w ON w.id = a.workshop_id
+			WHERE p.role = 'photo' AND w.slug = $1 AND (extract(microseconds FROM a.created_at)::bigint % 1000000) = $2`, *workshop, demoMark)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -248,7 +250,7 @@ func main() {
 		for _, p := range photos {
 			_ = media.Delete(ctx, p.key)
 			_ = media.Delete(ctx, p.thumb)
-			if _, err := pool.Exec(ctx, `DELETE FROM asset_photos WHERE id = $1`, p.id); err != nil {
+			if _, err := pool.Exec(ctx, `DELETE FROM media WHERE id = $1`, p.id); err != nil {
 				log.Fatal(err)
 			}
 		}
@@ -294,9 +296,9 @@ func main() {
 		}
 		// Taken a little after the item was added, by whoever added it.
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO asset_photos (asset_id, key, thumb_key, width, height, caption, position, created_by, created_at)
-			SELECT a.id, $2, $3, $4, $5, $6,
-			       (SELECT coalesce(max(position), 0) + 1 FROM asset_photos WHERE asset_id = a.id),
+			INSERT INTO media (content_id, role, key, thumb_key, width, height, caption, position, created_by, created_at)
+			SELECT a.content_id, 'photo', $2, $3, $4, $5, $6,
+			       (SELECT coalesce(max(m.position), 0) + 1 FROM media m WHERE m.content_id = a.content_id AND m.role = 'photo'),
 			       a.created_by, a.created_at + interval '20 minutes'
 			FROM assets a WHERE a.id = $1`,
 			e.AssetID, key, thumb, photo.Width, photo.Height, e.Caption); err != nil {

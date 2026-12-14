@@ -123,10 +123,16 @@ SELECT * FROM workshops WHERE id = $1;
 SELECT user_id FROM workshop_members WHERE workshop_id = $1 AND role = 'owner';
 
 -- name: SetWorkshopLogo :one
--- Returns the previous key so the old file can be removed.
-UPDATE workshops w SET logo_key = $2, updated_at = now()
-FROM (SELECT logo_key AS old_key FROM workshops WHERE id = $1) prev
-WHERE w.id = $1
+-- The logo's file is media (role logo); the old one's row goes with it
+-- (trigger media_on_release). Returns the previous key so the old file can
+-- be removed from storage.
+WITH logo AS (
+    INSERT INTO media (role, key) SELECT 'logo', sqlc.narg(logo_key)::text WHERE sqlc.narg(logo_key)::text IS NOT NULL
+    RETURNING key
+)
+UPDATE workshops w SET logo_key = (SELECT key FROM logo), updated_at = now()
+FROM (SELECT logo_key AS old_key FROM workshops WHERE id = @id) prev
+WHERE w.id = @id
 RETURNING prev.old_key;
 
 -- name: CountPendingInvitations :one

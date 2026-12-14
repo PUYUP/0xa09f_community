@@ -36,7 +36,7 @@ type documentResponse struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-func (s *Server) toDocumentResponse(d store.AssetDocument) documentResponse {
+func (s *Server) toDocumentResponse(d assetDocument) documentResponse {
 	r := documentResponse{ID: d.ID, Title: d.Title, CreatedAt: d.CreatedAt}
 	if d.FileKey.Valid {
 		r.URL, r.IsFile, r.Size = s.store.URL(d.FileKey.String), true, d.FileSize.Int64
@@ -210,7 +210,7 @@ func (s *Server) addAssetDocument(c *gin.Context) {
 		params.FileKey = pgtype.Text{String: finalKey, Valid: true}
 		params.FileSize = pgtype.Int8{Int64: size, Valid: true}
 	}
-	var d store.AssetDocument
+	var d assetDocument
 	err := s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
 		if _, err := q.GetAssetForUpdate(ctx, ac.a.ID); err != nil { // serialise the count check
 			return err
@@ -218,10 +218,11 @@ func (s *Server) addAssetDocument(c *gin.Context) {
 		if !s.documentRoomLeft(c, q, ac.a.ID) {
 			return errHandled{}
 		}
-		var err error
-		if d, err = q.AddAssetDocument(ctx, params); err != nil {
+		added, err := q.AddAssetDocument(ctx, params)
+		if err != nil {
 			return err
 		}
+		d = assetDocument(added)
 		return q.TouchAsset(ctx, ac.a.ID)
 	})
 	if err != nil {

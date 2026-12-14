@@ -52,17 +52,6 @@ type AssetBom struct {
 	Note      string    `json:"note"`
 }
 
-type AssetDocument struct {
-	ID        int64       `json:"id"`
-	AssetID   int64       `json:"asset_id"`
-	Title     string      `json:"title"`
-	Url       pgtype.Text `json:"url"`
-	FileKey   pgtype.Text `json:"file_key"`
-	FileSize  pgtype.Int8 `json:"file_size"`
-	CreatedBy pgtype.Int8 `json:"created_by"`
-	CreatedAt time.Time   `json:"created_at"`
-}
-
 type AssetLogEntry struct {
 	ID        int64       `json:"id"`
 	AssetID   int64       `json:"asset_id"`
@@ -84,38 +73,12 @@ type AssetLogNeeded struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-type AssetLogPhoto struct {
-	ID        int64       `json:"id"`
-	EntryID   int64       `json:"entry_id"`
-	AssetID   int64       `json:"asset_id"`
-	Key       string      `json:"key"`
-	ThumbKey  string      `json:"thumb_key"`
-	Width     int32       `json:"width"`
-	Height    int32       `json:"height"`
-	CreatedBy pgtype.Int8 `json:"created_by"`
-	CreatedAt time.Time   `json:"created_at"`
-	Caption   string      `json:"caption"`
-}
-
 type AssetLogTool struct {
 	ID        int64     `json:"id"`
 	EntryID   int64     `json:"entry_id"`
 	AssetID   int64     `json:"asset_id"`
 	ToolID    int64     `json:"tool_id"`
 	CreatedAt time.Time `json:"created_at"`
-}
-
-type AssetPhoto struct {
-	ID        int64       `json:"id"`
-	AssetID   int64       `json:"asset_id"`
-	Key       string      `json:"key"`
-	ThumbKey  string      `json:"thumb_key"`
-	Width     int32       `json:"width"`
-	Height    int32       `json:"height"`
-	Caption   string      `json:"caption"`
-	Position  int32       `json:"position"`
-	CreatedBy pgtype.Int8 `json:"created_by"`
-	CreatedAt time.Time   `json:"created_at"`
 }
 
 type AssetUnit struct {
@@ -151,17 +114,6 @@ type CommentMute struct {
 	UserID    int64     `json:"user_id"`
 	CreatedAt time.Time `json:"created_at"`
 	ContentID int64     `json:"content_id"`
-}
-
-type CommentPhoto struct {
-	ID        int64     `json:"id"`
-	CommentID int64     `json:"comment_id"`
-	AssetID   int64     `json:"asset_id"`
-	Key       string    `json:"key"`
-	ThumbKey  string    `json:"thumb_key"`
-	Width     int32     `json:"width"`
-	Height    int32     `json:"height"`
-	CreatedAt time.Time `json:"created_at"`
 }
 
 type Content struct {
@@ -210,14 +162,27 @@ type LogDraft struct {
 }
 
 type LogDraftNote struct {
-	ID         int64       `json:"id"`
-	DraftID    int64       `json:"draft_id"`
-	Body       string      `json:"body"`
-	PhotoKey   pgtype.Text `json:"photo_key"`
-	PhotoThumb pgtype.Text `json:"photo_thumb"`
-	PhotoW     pgtype.Int4 `json:"photo_w"`
-	PhotoH     pgtype.Int4 `json:"photo_h"`
-	CreatedAt  time.Time   `json:"created_at"`
+	ID        int64       `json:"id"`
+	DraftID   int64       `json:"draft_id"`
+	Body      string      `json:"body"`
+	PhotoKey  pgtype.Text `json:"photo_key"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
+type Medium struct {
+	ID        int64       `json:"id"`
+	ContentID pgtype.Int8 `json:"content_id"`
+	Role      string      `json:"role"`
+	Key       pgtype.Text `json:"key"`
+	ThumbKey  pgtype.Text `json:"thumb_key"`
+	Url       pgtype.Text `json:"url"`
+	Width     pgtype.Int4 `json:"width"`
+	Height    pgtype.Int4 `json:"height"`
+	Size      pgtype.Int8 `json:"size"`
+	Caption   string      `json:"caption"`
+	Position  int32       `json:"position"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
 }
 
 type Notification struct {
