@@ -5,8 +5,8 @@ comment, answer help requests and keep benches of their own, so the
 discussions, Help wanted / Solved, the Feed, device model pages, working
 notes and reputation have something to show.
 
-    uv run --with "psycopg[binary]" scripts/seed_demo_community.py teknisia
-    uv run --with "psycopg[binary]" scripts/seed_demo_community.py teknisia --remove
+    uv run --with "psycopg[binary]" scripts/seed_demo_community.py 0xbit
+    uv run --with "psycopg[binary]" scripts/seed_demo_community.py 0xbit --remove
 
 Adds:
 - six demo people (profiles only, ids from 900001; no email, so no mail and
