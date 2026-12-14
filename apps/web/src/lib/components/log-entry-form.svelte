@@ -272,6 +272,7 @@
 	function reset() {
 		bodyText = '';
 		bodyEl?.reset('');
+		if (mounted) localStorage.removeItem(storeKey);
 		statusValue = '';
 		draftId = 0;
 		savedAt = '';
@@ -314,13 +315,14 @@
 	use:enhance={() => {
 		adding = true;
 		return async ({ result, update }) => {
-			await update({ reset: result.type === 'success' });
-			adding = false;
-			if (result.type === 'success') {
+			const ok = result.type === 'success' || result.type === 'redirect';
+			if (ok) {
 				clearTimeout(autosave);
 				reset();
-				onsaved?.();
 			}
+			await update({ reset: ok });
+			adding = false;
+			if (ok) onsaved?.();
 		};
 	}}
 	class="bg-muted/40 scroll-mt-24 space-y-3 rounded-lg border p-4"
