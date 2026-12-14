@@ -114,6 +114,15 @@ func (s *Server) threadEntry(c *gin.Context, ac assetCtx, raw string) (store.Ass
 	return e, id, true
 }
 
+// threadOf: the content a thread is on (its comments' on_content_id): the
+// entry, or the item for its discussion (entryID 0).
+func threadOf(ac assetCtx, e store.AssetLogEntry, entryID int64) int64 {
+	if entryID != 0 {
+		return e.ContentID
+	}
+	return ac.a.ContentID
+}
+
 // threadAuthor: who wrote the entry, or added the item (its "Author").
 func threadAuthor(ac assetCtx, e store.AssetLogEntry, entryID int64) int64 {
 	if entryID != 0 && e.CreatedBy.Valid {
@@ -146,7 +155,7 @@ func (s *Server) listComments(c *gin.Context) {
 
 func (s *Server) thread(ctx context.Context, ac assetCtx, e store.AssetLogEntry, entryID int64, newest bool) (threadResponse, error) {
 	rows, err := s.q.ListThreadComments(ctx, store.ListThreadCommentsParams{
-		Viewer: ac.user.UserID, AssetID: ac.a.ID, EntryID: entryID,
+		Viewer: ac.user.UserID, Thread: threadOf(ac, e, entryID),
 	})
 	if err != nil {
 		return threadResponse{}, err
@@ -161,7 +170,7 @@ func (s *Server) thread(ctx context.Context, ac assetCtx, e store.AssetLogEntry,
 			roles[m.UserID] = m.Role
 		}
 	}
-	photoRows, err := s.q.ListThreadPhotos(ctx, store.ListThreadPhotosParams{AssetID: ac.a.ID, EntryID: entryID})
+	photoRows, err := s.q.ListThreadPhotos(ctx, threadOf(ac, e, entryID))
 	if err != nil {
 		return threadResponse{}, err
 	}
@@ -286,7 +295,7 @@ func (s *Server) thread(ctx context.Context, ac assetCtx, e store.AssetLogEntry,
 	})
 	out := threadResponse{Comments: top, Total: total, CanComment: ac.mayComment()}
 	if ac.user.UserID != 0 {
-		if out.Muted, err = s.q.IsThreadMuted(ctx, store.IsThreadMutedParams{UserID: ac.user.UserID, AssetID: ac.a.ID, EntryID: entryID}); err != nil {
+		if out.Muted, err = s.q.IsThreadMuted(ctx, store.IsThreadMutedParams{UserID: ac.user.UserID, Thread: threadOf(ac, e, entryID)}); err != nil {
 			return threadResponse{}, err
 		}
 	}
@@ -342,7 +351,7 @@ func (s *Server) addComment(c *gin.Context) {
 	var parentAuthor int64
 	if in.ParentID != 0 {
 		p, err := s.q.GetComment(ctx, in.ParentID)
-		sameThread := err == nil && p.AssetID == ac.a.ID && p.EntryID.Valid == (entryID != 0) && (entryID == 0 || p.EntryID.Int64 == entryID)
+		sameThread := err == nil && p.OnContentID == threadOf(ac, e, entryID)
 		if !sameThread {
 			apiError(c, http.StatusBadRequest, "invalid", "That comment is not in this thread.")
 			return
@@ -368,7 +377,7 @@ func (s *Server) addComment(c *gin.Context) {
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		var err error
 		created, err = q.AddComment(ctx, store.AddCommentParams{
-			AssetID: ac.a.ID, EntryID: pgtype.Int8{Int64: entryID, Valid: entryID != 0}, ParentID: parent,
+			Thread: threadOf(ac, e, entryID), ParentID: parent,
 			AuthorID: pgtype.Int8{Int64: ac.user.UserID, Valid: true}, Body: body,
 		})
 		if err != nil {
@@ -437,7 +446,7 @@ func (s *Server) notifyComment(ctx context.Context, tx pgx.Tx, q *store.Queries,
 		}
 		// A muted conversation: only @mentions still come through.
 		if kind != notify.CommentMention {
-			muted, err := q.IsThreadMuted(ctx, store.IsThreadMutedParams{UserID: to, AssetID: ac.a.ID, EntryID: entryID})
+			muted, err := q.IsThreadMuted(ctx, store.IsThreadMutedParams{UserID: to, Thread: threadOf(ac, e, entryID)})
 			if err != nil {
 				return err
 			}
@@ -504,11 +513,11 @@ func (s *Server) notifyComment(ctx context.Context, tx pgx.Tx, q *store.Queries,
 }
 
 // loadComment resolves :cid and its item (as loadAsset decides who may see it).
-func (s *Server) loadComment(c *gin.Context) (assetCtx, store.Comment, bool) {
+func (s *Server) loadComment(c *gin.Context) (assetCtx, store.GetCommentRow, bool) {
 	id, err := strconv.ParseInt(c.Param("cid"), 10, 64)
 	if err != nil || id <= 0 {
 		apiError(c, http.StatusNotFound, "not_found", "Comment not found.")
-		return assetCtx{}, store.Comment{}, false
+		return assetCtx{}, store.GetCommentRow{}, false
 	}
 	cm, err := s.q.GetComment(c.Request.Context(), id)
 	if isNotFound(err) {
@@ -530,7 +539,7 @@ func (s *Server) loadComment(c *gin.Context) (assetCtx, store.Comment, bool) {
 	return ac, cm, true
 }
 
-func commentBy(cm store.Comment, user int64) bool {
+func commentBy(cm store.GetCommentRow, user int64) bool {
 	return cm.AuthorID.Valid && cm.AuthorID.Int64 == user
 }
 
@@ -651,14 +660,14 @@ func (s *Server) helpedComment(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	var e store.AssetLogEntry
-	if cm.EntryID.Valid {
+	if cm.EntryID != 0 {
 		var err error
-		if e, err = s.q.GetAssetLogEntry(ctx, store.GetAssetLogEntryParams{ID: cm.EntryID.Int64, AssetID: ac.a.ID}); err != nil {
+		if e, err = s.q.GetAssetLogEntry(ctx, store.GetAssetLogEntryParams{ID: cm.EntryID, AssetID: ac.a.ID}); err != nil {
 			internalError(c, err)
 			return
 		}
 	}
-	author := threadAuthor(ac, e, cm.EntryID.Int64)
+	author := threadAuthor(ac, e, cm.EntryID)
 	if !ac.mayModerate() && (author == 0 || ac.user.UserID != author) {
 		apiError(c, http.StatusForbidden, "forbidden", "Only who wrote the entry (or added the item) can mark what helped.")
 		return
@@ -691,7 +700,7 @@ func (s *Server) helpedComment(c *gin.Context) {
 			return nil
 		}
 		return s.notify.Add(ctx, tx, notify.Input{Recipient: cm.AuthorID.Int64, Kind: notify.CommentHelped, Actor: ac.user.UserID,
-			ItemID: cm.ID, Data: commentData(ac, cm.EntryID.Int64, cm.ID)})
+			ItemID: cm.ID, Data: commentData(ac, cm.EntryID, cm.ID)})
 	})
 	if err != nil {
 		internalError(c, err)
@@ -716,7 +725,7 @@ func (s *Server) pinComment(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	err := s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
-		if err := q.UnpinThread(ctx, store.UnpinThreadParams{AssetID: ac.a.ID, EntryID: cm.EntryID.Int64}); err != nil {
+		if err := q.UnpinThread(ctx, cm.OnContentID); err != nil {
 			return err
 		}
 		if c.Request.Method == http.MethodDelete {
@@ -859,16 +868,16 @@ func (s *Server) muteThread(c *gin.Context) {
 		apiError(c, http.StatusForbidden, "forbidden", "Sign in to mute conversations.")
 		return
 	}
-	_, entryID, ok := s.threadEntry(c, ac, c.Query("entry"))
+	e, entryID, ok := s.threadEntry(c, ac, c.Query("entry"))
 	if !ok {
 		return
 	}
 	ctx := c.Request.Context()
 	var err error
 	if c.Request.Method == http.MethodDelete {
-		err = s.q.UnmuteThread(ctx, store.UnmuteThreadParams{UserID: ac.user.UserID, AssetID: ac.a.ID, EntryID: entryID})
+		err = s.q.UnmuteThread(ctx, store.UnmuteThreadParams{UserID: ac.user.UserID, Thread: threadOf(ac, e, entryID)})
 	} else {
-		err = s.q.MuteThread(ctx, store.MuteThreadParams{UserID: ac.user.UserID, AssetID: ac.a.ID, EntryID: entryID})
+		err = s.q.MuteThread(ctx, store.MuteThreadParams{UserID: ac.user.UserID, Thread: threadOf(ac, e, entryID)})
 	}
 	if err != nil {
 		internalError(c, err)

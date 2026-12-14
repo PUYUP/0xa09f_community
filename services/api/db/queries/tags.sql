@@ -96,9 +96,9 @@ FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.content_id = ANY(@ids::bigint[]);
 
 -- name: ListCommentsByContent :many
-SELECT c.content_id, c.id, c.asset_id, coalesce(c.entry_id, 0)::bigint AS entry_id, c.body, c.created_at,
+SELECT c.content_id, c.id, t.asset_id::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id, c.body, c.created_at,
        a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
-FROM comments c JOIN assets a ON a.id = c.asset_id JOIN workshops w ON w.id = a.workshop_id
+FROM comments c JOIN threads t ON t.content_id = c.on_content_id JOIN assets a ON a.id = t.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = c.author_id
 WHERE c.content_id = ANY(@ids::bigint[]);

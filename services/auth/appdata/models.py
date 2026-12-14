@@ -134,11 +134,11 @@ class NotificationPreference(models.Model):
 
 
 class Comment(models.Model):
-    """A comment on a logbook entry, or in a repair's or project's discussion (entry_id empty)."""
+    """A comment in a thread: on_content_id is what it is on (an item's
+    discussion, a logbook entry, a post)."""
 
     id = models.BigAutoField(primary_key=True)
-    asset_id = models.BigIntegerField()
-    entry_id = models.BigIntegerField(null=True, blank=True)
+    on_content_id = models.BigIntegerField()
     content_id = models.BigIntegerField()
     parent = models.ForeignKey("self", models.DO_NOTHING, null=True, blank=True, related_name="replies")
     author = models.ForeignKey(Profile, models.DO_NOTHING, null=True, related_name="comments")

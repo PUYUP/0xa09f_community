@@ -13,14 +13,13 @@ import (
 )
 
 const addComment = `-- name: AddComment :one
-INSERT INTO comments (asset_id, entry_id, parent_id, author_id, body)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, asset_id, entry_id, parent_id, author_id, body, helped_at, helped_by, pinned_at, hidden_at, hidden_by, deleted_at, edited_at, created_at, content_id
+INSERT INTO comments (on_content_id, parent_id, author_id, body)
+VALUES ($1, $2, $3, $4)
+RETURNING id, parent_id, author_id, body, helped_at, helped_by, pinned_at, hidden_at, hidden_by, deleted_at, edited_at, created_at, content_id, on_content_id
 `
 
 type AddCommentParams struct {
-	AssetID  int64       `json:"asset_id"`
-	EntryID  pgtype.Int8 `json:"entry_id"`
+	Thread   int64       `json:"thread"`
 	ParentID pgtype.Int8 `json:"parent_id"`
 	AuthorID pgtype.Int8 `json:"author_id"`
 	Body     string      `json:"body"`
@@ -28,8 +27,7 @@ type AddCommentParams struct {
 
 func (q *Queries) AddComment(ctx context.Context, arg AddCommentParams) (Comment, error) {
 	row := q.db.QueryRow(ctx, addComment,
-		arg.AssetID,
-		arg.EntryID,
+		arg.Thread,
 		arg.ParentID,
 		arg.AuthorID,
 		arg.Body,
@@ -37,8 +35,6 @@ func (q *Queries) AddComment(ctx context.Context, arg AddCommentParams) (Comment
 	var i Comment
 	err := row.Scan(
 		&i.ID,
-		&i.AssetID,
-		&i.EntryID,
 		&i.ParentID,
 		&i.AuthorID,
 		&i.Body,
@@ -51,6 +47,7 @@ func (q *Queries) AddComment(ctx context.Context, arg AddCommentParams) (Comment
 		&i.EditedAt,
 		&i.CreatedAt,
 		&i.ContentID,
+		&i.OnContentID,
 	)
 	return i, err
 }
@@ -172,18 +169,18 @@ func (q *Queries) DeleteCommentRow(ctx context.Context, id int64) error {
 }
 
 const discussionCount = `-- name: DiscussionCount :one
-SELECT count(*)::int FROM comments WHERE asset_id = $1 AND entry_id IS NULL AND hidden_at IS NULL AND deleted_at IS NULL
+SELECT count(*)::int FROM comments WHERE on_content_id = $1 AND hidden_at IS NULL AND deleted_at IS NULL
 `
 
-func (q *Queries) DiscussionCount(ctx context.Context, assetID int64) (int32, error) {
-	row := q.db.QueryRow(ctx, discussionCount, assetID)
+func (q *Queries) DiscussionCount(ctx context.Context, thread int64) (int32, error) {
+	row := q.db.QueryRow(ctx, discussionCount, thread)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
 }
 
 const editComment = `-- name: EditComment :one
-UPDATE comments SET body = $1, edited_at = now() WHERE id = $2 AND deleted_at IS NULL RETURNING id, asset_id, entry_id, parent_id, author_id, body, helped_at, helped_by, pinned_at, hidden_at, hidden_by, deleted_at, edited_at, created_at, content_id
+UPDATE comments SET body = $1, edited_at = now() WHERE id = $2 AND deleted_at IS NULL RETURNING id, parent_id, author_id, body, helped_at, helped_by, pinned_at, hidden_at, hidden_by, deleted_at, edited_at, created_at, content_id, on_content_id
 `
 
 type EditCommentParams struct {
@@ -196,8 +193,6 @@ func (q *Queries) EditComment(ctx context.Context, arg EditCommentParams) (Comme
 	var i Comment
 	err := row.Scan(
 		&i.ID,
-		&i.AssetID,
-		&i.EntryID,
 		&i.ParentID,
 		&i.AuthorID,
 		&i.Body,
@@ -210,13 +205,14 @@ func (q *Queries) EditComment(ctx context.Context, arg EditCommentParams) (Comme
 		&i.EditedAt,
 		&i.CreatedAt,
 		&i.ContentID,
+		&i.OnContentID,
 	)
 	return i, err
 }
 
 const entryCommentStats = `-- name: EntryCommentStats :many
 SELECT e.id AS entry_id,
-       (SELECT count(*) FROM comments c WHERE c.entry_id = e.id AND c.hidden_at IS NULL AND c.deleted_at IS NULL)::int AS comments,
+       (SELECT count(*) FROM comments c WHERE c.on_content_id = e.content_id AND c.hidden_at IS NULL AND c.deleted_at IS NULL)::int AS comments,
        (SELECT count(*) FROM likes l WHERE l.content_id = e.content_id)::int AS likes,
        EXISTS (SELECT 1 FROM likes l WHERE l.content_id = e.content_id AND l.user_id = $1) AS liked
 FROM asset_log_entries e WHERE e.id = ANY($2::bigint[])
@@ -262,16 +258,16 @@ func (q *Queries) EntryCommentStats(ctx context.Context, arg EntryCommentStatsPa
 }
 
 const entryTopComments = `-- name: EntryTopComments :many
-SELECT DISTINCT ON (c.entry_id) c.entry_id, c.id, c.body, c.created_at, c.helped_at, c.pinned_at,
+SELECT DISTINCT ON (e.id) e.id AS entry_id, c.id, c.body, c.created_at, c.helped_at, c.pinned_at,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
-FROM comments c LEFT JOIN profiles p ON p.user_id = c.author_id
-WHERE c.entry_id = ANY($1::bigint[]) AND c.parent_id IS NULL AND c.hidden_at IS NULL AND c.deleted_at IS NULL
-ORDER BY c.entry_id, (c.pinned_at IS NOT NULL) DESC, (c.helped_at IS NOT NULL) DESC,
+FROM asset_log_entries e JOIN comments c ON c.on_content_id = e.content_id LEFT JOIN profiles p ON p.user_id = c.author_id
+WHERE e.id = ANY($1::bigint[]) AND c.parent_id IS NULL AND c.hidden_at IS NULL AND c.deleted_at IS NULL
+ORDER BY e.id, (c.pinned_at IS NOT NULL) DESC, (c.helped_at IS NOT NULL) DESC,
          (SELECT count(*) FROM likes l WHERE l.content_id = c.content_id) DESC, c.created_at, c.id
 `
 
 type EntryTopCommentsRow struct {
-	EntryID      pgtype.Int8        `json:"entry_id"`
+	EntryID      int64              `json:"entry_id"`
 	ID           int64              `json:"id"`
 	Body         string             `json:"body"`
 	CreatedAt    time.Time          `json:"created_at"`
@@ -313,16 +309,36 @@ func (q *Queries) EntryTopComments(ctx context.Context, entryIds []int64) ([]Ent
 }
 
 const getComment = `-- name: GetComment :one
-SELECT id, asset_id, entry_id, parent_id, author_id, body, helped_at, helped_by, pinned_at, hidden_at, hidden_by, deleted_at, edited_at, created_at, content_id FROM comments WHERE id = $1
+SELECT c.id, c.parent_id, c.author_id, c.body, c.helped_at, c.helped_by, c.pinned_at, c.hidden_at, c.hidden_by, c.deleted_at, c.edited_at, c.created_at, c.content_id, c.on_content_id, coalesce(t.asset_id, 0)::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id
+FROM comments c LEFT JOIN threads t ON t.content_id = c.on_content_id
+WHERE c.id = $1
 `
 
-func (q *Queries) GetComment(ctx context.Context, id int64) (Comment, error) {
+type GetCommentRow struct {
+	ID          int64              `json:"id"`
+	ParentID    pgtype.Int8        `json:"parent_id"`
+	AuthorID    pgtype.Int8        `json:"author_id"`
+	Body        string             `json:"body"`
+	HelpedAt    pgtype.Timestamptz `json:"helped_at"`
+	HelpedBy    pgtype.Int8        `json:"helped_by"`
+	PinnedAt    pgtype.Timestamptz `json:"pinned_at"`
+	HiddenAt    pgtype.Timestamptz `json:"hidden_at"`
+	HiddenBy    pgtype.Int8        `json:"hidden_by"`
+	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+	EditedAt    pgtype.Timestamptz `json:"edited_at"`
+	CreatedAt   time.Time          `json:"created_at"`
+	ContentID   int64              `json:"content_id"`
+	OnContentID int64              `json:"on_content_id"`
+	AssetID     int64              `json:"asset_id"`
+	EntryID     int64              `json:"entry_id"`
+}
+
+// A comment, and the item (and entry) its thread is on.
+func (q *Queries) GetComment(ctx context.Context, id int64) (GetCommentRow, error) {
 	row := q.db.QueryRow(ctx, getComment, id)
-	var i Comment
+	var i GetCommentRow
 	err := row.Scan(
 		&i.ID,
-		&i.AssetID,
-		&i.EntryID,
 		&i.ParentID,
 		&i.AuthorID,
 		&i.Body,
@@ -335,22 +351,24 @@ func (q *Queries) GetComment(ctx context.Context, id int64) (Comment, error) {
 		&i.EditedAt,
 		&i.CreatedAt,
 		&i.ContentID,
+		&i.OnContentID,
+		&i.AssetID,
+		&i.EntryID,
 	)
 	return i, err
 }
 
 const isThreadMuted = `-- name: IsThreadMuted :one
-SELECT EXISTS (SELECT 1 FROM comment_mutes WHERE user_id = $1 AND asset_id = $2 AND entry_id = $3)::boolean
+SELECT EXISTS (SELECT 1 FROM comment_mutes WHERE user_id = $1 AND content_id = $2)::boolean
 `
 
 type IsThreadMutedParams struct {
-	UserID  int64 `json:"user_id"`
-	AssetID int64 `json:"asset_id"`
-	EntryID int64 `json:"entry_id"`
+	UserID int64 `json:"user_id"`
+	Thread int64 `json:"thread"`
 }
 
 func (q *Queries) IsThreadMuted(ctx context.Context, arg IsThreadMutedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isThreadMuted, arg.UserID, arg.AssetID, arg.EntryID)
+	row := q.db.QueryRow(ctx, isThreadMuted, arg.UserID, arg.Thread)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -414,7 +432,8 @@ func (q *Queries) ListCommentPhotoKeysOfAsset(ctx context.Context, assetID int64
 }
 
 const listCommentPhotoKeysOfEntry = `-- name: ListCommentPhotoKeysOfEntry :many
-SELECT p.key, p.thumb_key FROM comment_photos p JOIN comments c ON c.id = p.comment_id WHERE c.entry_id = $1
+SELECT p.key, p.thumb_key FROM comment_photos p JOIN comments c ON c.id = p.comment_id
+JOIN asset_log_entries e ON e.content_id = c.on_content_id WHERE e.id = $1
 `
 
 type ListCommentPhotoKeysOfEntryRow struct {
@@ -422,8 +441,8 @@ type ListCommentPhotoKeysOfEntryRow struct {
 	ThumbKey string `json:"thumb_key"`
 }
 
-func (q *Queries) ListCommentPhotoKeysOfEntry(ctx context.Context, entryID pgtype.Int8) ([]ListCommentPhotoKeysOfEntryRow, error) {
-	rows, err := q.db.Query(ctx, listCommentPhotoKeysOfEntry, entryID)
+func (q *Queries) ListCommentPhotoKeysOfEntry(ctx context.Context, id int64) ([]ListCommentPhotoKeysOfEntryRow, error) {
+	rows, err := q.db.Query(ctx, listCommentPhotoKeysOfEntry, id)
 	if err != nil {
 		return nil, err
 	}
@@ -449,15 +468,14 @@ SELECT c.id, c.parent_id, c.author_id, c.body, c.helped_at, c.pinned_at, c.hidde
        (SELECT count(*) FROM likes l WHERE l.content_id = c.content_id)::int AS likes,
        EXISTS (SELECT 1 FROM likes l WHERE l.content_id = c.content_id AND l.user_id = $1) AS liked
 FROM comments c LEFT JOIN profiles p ON p.user_id = c.author_id
-WHERE c.asset_id = $2 AND (($3::bigint = 0 AND c.entry_id IS NULL) OR c.entry_id = $3)
+WHERE c.on_content_id = $2
 ORDER BY c.created_at, c.id
 LIMIT 1000
 `
 
 type ListThreadCommentsParams struct {
-	Viewer  int64 `json:"viewer"`
-	AssetID int64 `json:"asset_id"`
-	EntryID int64 `json:"entry_id"`
+	Viewer int64 `json:"viewer"`
+	Thread int64 `json:"thread"`
 }
 
 type ListThreadCommentsRow struct {
@@ -478,11 +496,11 @@ type ListThreadCommentsRow struct {
 }
 
 // ---- comments (logbook entries, item discussions) ---------------------------------
-// Every comment of one thread (an entry's, or an item's discussion when
-// entry_id is 0), oldest first, with its author, likes and whether the
+// Every comment of one thread (the content it is on: an item's discussion,
+// an entry), oldest first, with its author, likes and whether the
 // viewer liked it. The handler builds the two-level tree.
 func (q *Queries) ListThreadComments(ctx context.Context, arg ListThreadCommentsParams) ([]ListThreadCommentsRow, error) {
-	rows, err := q.db.Query(ctx, listThreadComments, arg.Viewer, arg.AssetID, arg.EntryID)
+	rows, err := q.db.Query(ctx, listThreadComments, arg.Viewer, arg.Thread)
 	if err != nil {
 		return nil, err
 	}
@@ -519,14 +537,9 @@ func (q *Queries) ListThreadComments(ctx context.Context, arg ListThreadComments
 const listThreadPhotos = `-- name: ListThreadPhotos :many
 SELECT p.id, p.comment_id, p.key, p.thumb_key, p.width, p.height
 FROM comment_photos p JOIN comments c ON c.id = p.comment_id
-WHERE c.asset_id = $1 AND (($2::bigint = 0 AND c.entry_id IS NULL) OR c.entry_id = $2)
+WHERE c.on_content_id = $1
 ORDER BY p.comment_id, p.id
 `
-
-type ListThreadPhotosParams struct {
-	AssetID int64 `json:"asset_id"`
-	EntryID int64 `json:"entry_id"`
-}
 
 type ListThreadPhotosRow struct {
 	ID        int64  `json:"id"`
@@ -537,9 +550,9 @@ type ListThreadPhotosRow struct {
 	Height    int32  `json:"height"`
 }
 
-// The photos of one thread's comments (entry_id 0: the item's discussion).
-func (q *Queries) ListThreadPhotos(ctx context.Context, arg ListThreadPhotosParams) ([]ListThreadPhotosRow, error) {
-	rows, err := q.db.Query(ctx, listThreadPhotos, arg.AssetID, arg.EntryID)
+// The photos of one thread's comments.
+func (q *Queries) ListThreadPhotos(ctx context.Context, thread int64) ([]ListThreadPhotosRow, error) {
+	rows, err := q.db.Query(ctx, listThreadPhotos, thread)
 	if err != nil {
 		return nil, err
 	}
@@ -566,17 +579,16 @@ func (q *Queries) ListThreadPhotos(ctx context.Context, arg ListThreadPhotosPara
 }
 
 const muteThread = `-- name: MuteThread :exec
-INSERT INTO comment_mutes (user_id, asset_id, entry_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+INSERT INTO comment_mutes (user_id, content_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
 `
 
 type MuteThreadParams struct {
-	UserID  int64 `json:"user_id"`
-	AssetID int64 `json:"asset_id"`
-	EntryID int64 `json:"entry_id"`
+	UserID int64 `json:"user_id"`
+	Thread int64 `json:"thread"`
 }
 
 func (q *Queries) MuteThread(ctx context.Context, arg MuteThreadParams) error {
-	_, err := q.db.Exec(ctx, muteThread, arg.UserID, arg.AssetID, arg.EntryID)
+	_, err := q.db.Exec(ctx, muteThread, arg.UserID, arg.Thread)
 	return err
 }
 
@@ -708,32 +720,26 @@ func (q *Queries) UnlikeEntry(ctx context.Context, arg UnlikeEntryParams) error 
 }
 
 const unmuteThread = `-- name: UnmuteThread :exec
-DELETE FROM comment_mutes WHERE user_id = $1 AND asset_id = $2 AND entry_id = $3
+DELETE FROM comment_mutes WHERE user_id = $1 AND content_id = $2
 `
 
 type UnmuteThreadParams struct {
-	UserID  int64 `json:"user_id"`
-	AssetID int64 `json:"asset_id"`
-	EntryID int64 `json:"entry_id"`
+	UserID int64 `json:"user_id"`
+	Thread int64 `json:"thread"`
 }
 
 func (q *Queries) UnmuteThread(ctx context.Context, arg UnmuteThreadParams) error {
-	_, err := q.db.Exec(ctx, unmuteThread, arg.UserID, arg.AssetID, arg.EntryID)
+	_, err := q.db.Exec(ctx, unmuteThread, arg.UserID, arg.Thread)
 	return err
 }
 
 const unpinThread = `-- name: UnpinThread :exec
 UPDATE comments SET pinned_at = NULL
-WHERE asset_id = $1 AND (($2::bigint = 0 AND entry_id IS NULL) OR entry_id = $2) AND pinned_at IS NOT NULL
+WHERE on_content_id = $1 AND pinned_at IS NOT NULL
 `
 
-type UnpinThreadParams struct {
-	AssetID int64 `json:"asset_id"`
-	EntryID int64 `json:"entry_id"`
-}
-
 // One pinned comment per thread.
-func (q *Queries) UnpinThread(ctx context.Context, arg UnpinThreadParams) error {
-	_, err := q.db.Exec(ctx, unpinThread, arg.AssetID, arg.EntryID)
+func (q *Queries) UnpinThread(ctx context.Context, thread int64) error {
+	_, err := q.db.Exec(ctx, unpinThread, thread)
 	return err
 }

@@ -145,7 +145,7 @@ func (s *Server) askHelp(c *gin.Context) {
 			return errHelpFull
 		}
 		cm, err := q.AddComment(ctx, store.AddCommentParams{
-			AssetID: ac.a.ID, AuthorID: pgtype.Int8{Int64: ac.user.UserID, Valid: true}, Body: note,
+			Thread: ac.a.ContentID, AuthorID: pgtype.Int8{Int64: ac.user.UserID, Valid: true}, Body: note,
 		})
 		if err != nil {
 			return err
@@ -271,7 +271,7 @@ func (s *Server) notifyHelpAsked(ctx context.Context, tx pgx.Tx, q *store.Querie
 		if to == ac.user.UserID {
 			continue
 		}
-		muted, err := q.IsThreadMuted(ctx, store.IsThreadMutedParams{UserID: to, AssetID: ac.a.ID, EntryID: 0})
+		muted, err := q.IsThreadMuted(ctx, store.IsThreadMutedParams{UserID: to, Thread: ac.a.ContentID})
 		if err != nil {
 			return err
 		}

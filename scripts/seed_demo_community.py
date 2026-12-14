@@ -212,9 +212,12 @@ def main():
             return db.execute("SELECT id FROM asset_log_entries WHERE asset_id = %s ORDER BY created_at DESC, id DESC LIMIT 1", (asset,)).fetchone()[0]
 
         def comment(asset, entry, parent, author, when, body):
+            # the thread: the entry's content, or the item's (its discussion)
+            thread = db.execute("SELECT content_id FROM asset_log_entries WHERE id = %s", (entry,)).fetchone()[0] if entry else \
+                db.execute("SELECT content_id FROM assets WHERE id = %s", (asset,)).fetchone()[0]
             return db.execute(
-                "INSERT INTO comments (asset_id, entry_id, parent_id, author_id, body, created_at) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
-                (asset, entry, parent, author, body, when)).fetchone()[0]
+                "INSERT INTO comments (on_content_id, parent_id, author_id, body, created_at) VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                (thread, parent, author, body, when)).fetchone()[0]
 
         # People.
         for uid, handle, name, bio in PEOPLE:

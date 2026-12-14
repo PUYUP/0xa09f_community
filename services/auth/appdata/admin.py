@@ -256,7 +256,7 @@ class ReportAdmin(ReadOnlyAdmin):
 
 @admin.register(Comment)
 class CommentAdmin(ReadOnlyAdmin):
-    list_display = ("__str__", "author", "asset_id", "entry_id", "created_at", "hidden_at", "deleted_at")
+    list_display = ("__str__", "author", "on_content_id", "created_at", "hidden_at", "deleted_at")
     search_fields = ("body", "author__handle", "author__display_name")
     list_select_related = ("author",)
     date_hierarchy = "created_at"

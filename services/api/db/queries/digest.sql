@@ -31,7 +31,7 @@ SELECT t.* FROM (
     SELECT e.id, e.body, coalesce(e.status, '')::text AS status, e.created_at, a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name,
            w.slug AS workshop_slug, w.name AS workshop_name,
            (SELECT count(*) FROM likes l WHERE l.content_id = e.content_id)::int AS likes,
-           (SELECT count(*) FROM comments c WHERE c.entry_id = e.id AND c.deleted_at IS NULL AND c.hidden_at IS NULL)::int AS comments
+           (SELECT count(*) FROM comments c WHERE c.on_content_id = e.content_id AND c.deleted_at IS NULL AND c.hidden_at IS NULL)::int AS comments
     FROM asset_log_entries e
     JOIN assets a ON a.id = e.asset_id
     JOIN workshops w ON w.id = a.workshop_id

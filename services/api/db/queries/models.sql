@@ -38,13 +38,14 @@ LIMIT 60;
 -- Problems people had with a model: open ones first, then solved ones with
 -- the answer that solved them (no longer needed ones are left out).
 SELECT h.id, h.note, h.asked_at, (h.closed_at IS NULL)::boolean AS open, coalesce(h.comment_id, 0)::bigint AS comment_id,
-       coalesce(h.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(c.entry_id, 0)::bigint AS helped_entry_id,
+       coalesce(h.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(ht.entry_id, 0)::bigint AS helped_entry_id,
        coalesce(CASE WHEN c.deleted_at IS NULL AND c.hidden_at IS NULL THEN c.body END, '')::text AS helped_body,
        coalesce(hp.handle, '')::text AS helper_handle, coalesce(hp.display_name, '')::text AS helper_name,
        a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name
 FROM help_requests h
 JOIN assets a ON a.id = h.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN comments c ON c.id = h.helped_comment_id
+LEFT JOIN threads ht ON ht.content_id = c.on_content_id
 LEFT JOIN profiles hp ON hp.user_id = c.author_id
 WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND a.kind = 'device'
   AND (h.closed_at IS NULL OR h.outcome = 'solved')

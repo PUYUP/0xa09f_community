@@ -54,10 +54,10 @@ func (q *Queries) ListCommentPhotosByIDs(ctx context.Context, ids []int64) ([]Li
 const listFeed = `-- name: ListFeed :many
 
 SELECT act.id AS activity_id, x.type::text AS type, act.created_at, a.id AS asset_id, act.first,
-       coalesce(e.id, c.entry_id, 0)::bigint AS entry_id, coalesce(c.id, 0)::bigint AS comment_id,
+       coalesce(e.id, ct_thread.entry_id, 0)::bigint AS entry_id, coalesce(c.id, 0)::bigint AS comment_id,
        coalesce(act.actor_id, 0)::bigint AS actor_id,
        coalesce(CASE x.type WHEN 'entry' THEN e.body WHEN 'comment' THEN c.body WHEN 'help' THEN hr.note WHEN 'solved' THEN hr.note END, '')::text AS body,
-       coalesce(hr.comment_id, 0)::bigint AS help_comment_id, coalesce(hr.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(hc.entry_id, 0)::bigint AS helped_entry_id,
+       coalesce(hr.comment_id, 0)::bigint AS help_comment_id, coalesce(hr.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(ht.entry_id, 0)::bigint AS helped_entry_id,
        coalesce(CASE WHEN hc.deleted_at IS NULL AND hc.hidden_at IS NULL THEN hc.body END, '')::text AS helped_body,
        coalesce(hp.handle, '')::text AS helper_handle, coalesce(hp.display_name, '')::text AS helper_name,
        coalesce(CASE WHEN x.type = 'entry' THEN e.status END, '')::text AS status,
@@ -73,10 +73,12 @@ JOIN workshops w ON w.id = ct.workshop_id
 LEFT JOIN assets ia ON ia.content_id = ct.id AND ct.kind = 'item'
 LEFT JOIN asset_log_entries e ON e.content_id = ct.id AND ct.kind = 'entry'
 LEFT JOIN comments c ON c.content_id = ct.id AND ct.kind = 'comment'
-JOIN assets a ON a.id = coalesce(ia.id, e.asset_id, c.asset_id)
+LEFT JOIN threads ct_thread ON ct_thread.content_id = c.on_content_id
+JOIN assets a ON a.id = coalesce(ia.id, e.asset_id, ct_thread.asset_id)
 LEFT JOIN profiles p ON p.user_id = act.actor_id
 LEFT JOIN help_requests hr ON hr.id = act.help_request_id
 LEFT JOIN comments hc ON hc.id = hr.helped_comment_id
+LEFT JOIN threads ht ON ht.content_id = hc.on_content_id
 LEFT JOIN profiles hp ON hp.user_id = hc.author_id
 WHERE (CASE WHEN $1::bigint = 0
             THEN w.visibility = 'public' OR ($2::bigint <> 0 AND w.visibility = 'members')

@@ -712,7 +712,7 @@ func (s *Server) getAsset(c *gin.Context) {
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
 	ac.withOwner(&resp, ac.a)
 	if hasBOM(ac.a.Kind) {
-		n, err := s.q.DiscussionCount(ctx, ac.a.ID)
+		n, err := s.q.DiscussionCount(ctx, ac.a.ContentID)
 		if err != nil {
 			internalError(c, err)
 			return

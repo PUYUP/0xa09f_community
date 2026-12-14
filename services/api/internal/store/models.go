@@ -131,28 +131,26 @@ type AssetUnit struct {
 }
 
 type Comment struct {
-	ID        int64              `json:"id"`
-	AssetID   int64              `json:"asset_id"`
-	EntryID   pgtype.Int8        `json:"entry_id"`
-	ParentID  pgtype.Int8        `json:"parent_id"`
-	AuthorID  pgtype.Int8        `json:"author_id"`
-	Body      string             `json:"body"`
-	HelpedAt  pgtype.Timestamptz `json:"helped_at"`
-	HelpedBy  pgtype.Int8        `json:"helped_by"`
-	PinnedAt  pgtype.Timestamptz `json:"pinned_at"`
-	HiddenAt  pgtype.Timestamptz `json:"hidden_at"`
-	HiddenBy  pgtype.Int8        `json:"hidden_by"`
-	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
-	EditedAt  pgtype.Timestamptz `json:"edited_at"`
-	CreatedAt time.Time          `json:"created_at"`
-	ContentID int64              `json:"content_id"`
+	ID          int64              `json:"id"`
+	ParentID    pgtype.Int8        `json:"parent_id"`
+	AuthorID    pgtype.Int8        `json:"author_id"`
+	Body        string             `json:"body"`
+	HelpedAt    pgtype.Timestamptz `json:"helped_at"`
+	HelpedBy    pgtype.Int8        `json:"helped_by"`
+	PinnedAt    pgtype.Timestamptz `json:"pinned_at"`
+	HiddenAt    pgtype.Timestamptz `json:"hidden_at"`
+	HiddenBy    pgtype.Int8        `json:"hidden_by"`
+	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+	EditedAt    pgtype.Timestamptz `json:"edited_at"`
+	CreatedAt   time.Time          `json:"created_at"`
+	ContentID   int64              `json:"content_id"`
+	OnContentID int64              `json:"on_content_id"`
 }
 
 type CommentMute struct {
 	UserID    int64     `json:"user_id"`
-	AssetID   int64     `json:"asset_id"`
-	EntryID   int64     `json:"entry_id"`
 	CreatedAt time.Time `json:"created_at"`
+	ContentID int64     `json:"content_id"`
 }
 
 type CommentPhoto struct {
@@ -292,6 +290,13 @@ type Tagging struct {
 	Source    string    `json:"source"`
 	CreatedAt time.Time `json:"created_at"`
 	ContentID int64     `json:"content_id"`
+}
+
+type Thread struct {
+	ContentID int64       `json:"content_id"`
+	Kind      string      `json:"kind"`
+	AssetID   int64       `json:"asset_id"`
+	EntryID   pgtype.Int8 `json:"entry_id"`
 }
 
 type Workshop struct {

@@ -16,11 +16,11 @@ SELECT
      WHERE e.created_by = @user_id AND a.kind = 'project' AND e.status = 'working' AND a.workshop_id IN (SELECT id FROM vis))::int AS projects_working,
     (SELECT count(*) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
      WHERE e.created_by = @user_id AND a.kind IN ('device', 'tool', 'project') AND a.workshop_id IN (SELECT id FROM vis))::int AS entries,
-    (SELECT count(*) FROM comments c JOIN assets a ON a.id = c.asset_id
-     WHERE c.author_id = @user_id AND c.deleted_at IS NULL AND c.hidden_at IS NULL AND a.workshop_id IN (SELECT id FROM vis))::int AS comments,
-    (SELECT count(*) FROM comments c JOIN assets a ON a.id = c.asset_id
-     WHERE c.author_id = @user_id AND c.helped_at IS NOT NULL AND c.deleted_at IS NULL AND c.hidden_at IS NULL
-       AND (c.helped_by IS NULL OR c.helped_by <> @user_id) AND a.workshop_id IN (SELECT id FROM vis))::int AS helped,
+    (SELECT count(*) FROM comments c JOIN contents ct ON ct.id = c.content_id
+     WHERE c.author_id = @user_id AND ct.live AND ct.workshop_id IN (SELECT id FROM vis))::int AS comments,
+    (SELECT count(*) FROM comments c JOIN contents ct ON ct.id = c.content_id
+     WHERE c.author_id = @user_id AND c.helped_at IS NOT NULL AND ct.live
+       AND (c.helped_by IS NULL OR c.helped_by <> @user_id) AND ct.workshop_id IN (SELECT id FROM vis))::int AS helped,
     (SELECT count(*) FROM help_requests h JOIN comments c ON c.id = h.helped_comment_id JOIN assets a ON a.id = h.asset_id
      WHERE c.author_id = @user_id AND h.outcome = 'solved' AND (h.asked_by IS NULL OR h.asked_by <> @user_id)
        AND a.workshop_id IN (SELECT id FROM vis))::int AS help_solved,
@@ -32,8 +32,8 @@ SELECT
 -- For the people in a thread: how many of their answers helped others
 -- (in workshops the viewer may see).
 SELECT c.author_id::bigint AS user_id, count(*)::int AS helped
-FROM comments c JOIN assets a ON a.id = c.asset_id JOIN workshops w ON w.id = a.workshop_id
-WHERE c.author_id = ANY(@user_ids::bigint[]) AND c.helped_at IS NOT NULL AND c.deleted_at IS NULL AND c.hidden_at IS NULL
+FROM comments c JOIN contents ct ON ct.id = c.content_id JOIN workshops w ON w.id = ct.workshop_id
+WHERE c.author_id = ANY(@user_ids::bigint[]) AND c.helped_at IS NOT NULL AND ct.live
   AND (c.helped_by IS NULL OR c.helped_by <> c.author_id)
   AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
        OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer))

@@ -1,24 +1,27 @@
 -- ---- comments (logbook entries, item discussions) ---------------------------------
 
 -- name: ListThreadComments :many
--- Every comment of one thread (an entry's, or an item's discussion when
--- entry_id is 0), oldest first, with its author, likes and whether the
+-- Every comment of one thread (the content it is on: an item's discussion,
+-- an entry), oldest first, with its author, likes and whether the
 -- viewer liked it. The handler builds the two-level tree.
 SELECT c.id, c.parent_id, c.author_id, c.body, c.helped_at, c.pinned_at, c.hidden_at, c.deleted_at, c.edited_at, c.created_at,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name,
        (SELECT count(*) FROM likes l WHERE l.content_id = c.content_id)::int AS likes,
        EXISTS (SELECT 1 FROM likes l WHERE l.content_id = c.content_id AND l.user_id = @viewer) AS liked
 FROM comments c LEFT JOIN profiles p ON p.user_id = c.author_id
-WHERE c.asset_id = @asset_id AND ((@entry_id::bigint = 0 AND c.entry_id IS NULL) OR c.entry_id = @entry_id)
+WHERE c.on_content_id = @thread
 ORDER BY c.created_at, c.id
 LIMIT 1000;
 
 -- name: GetComment :one
-SELECT * FROM comments WHERE id = $1;
+-- A comment, and the item (and entry) its thread is on.
+SELECT c.*, coalesce(t.asset_id, 0)::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id
+FROM comments c LEFT JOIN threads t ON t.content_id = c.on_content_id
+WHERE c.id = $1;
 
 -- name: AddComment :one
-INSERT INTO comments (asset_id, entry_id, parent_id, author_id, body)
-VALUES (@asset_id, @entry_id, @parent_id, @author_id, @body)
+INSERT INTO comments (on_content_id, parent_id, author_id, body)
+VALUES (@thread, @parent_id, @author_id, @body)
 RETURNING *;
 
 -- name: EditComment :one
@@ -47,7 +50,7 @@ WHERE id = @id;
 -- name: UnpinThread :exec
 -- One pinned comment per thread.
 UPDATE comments SET pinned_at = NULL
-WHERE asset_id = @asset_id AND ((@entry_id::bigint = 0 AND entry_id IS NULL) OR entry_id = @entry_id) AND pinned_at IS NOT NULL;
+WHERE on_content_id = @thread AND pinned_at IS NOT NULL;
 
 -- name: PinComment :exec
 UPDATE comments SET pinned_at = now() WHERE id = $1;
@@ -77,7 +80,7 @@ ON CONFLICT (content_id, reporter_id) DO NOTHING;
 -- For logbook entries shown in lists: their comments (visible ones), likes,
 -- whether the viewer liked them.
 SELECT e.id AS entry_id,
-       (SELECT count(*) FROM comments c WHERE c.entry_id = e.id AND c.hidden_at IS NULL AND c.deleted_at IS NULL)::int AS comments,
+       (SELECT count(*) FROM comments c WHERE c.on_content_id = e.content_id AND c.hidden_at IS NULL AND c.deleted_at IS NULL)::int AS comments,
        (SELECT count(*) FROM likes l WHERE l.content_id = e.content_id)::int AS likes,
        EXISTS (SELECT 1 FROM likes l WHERE l.content_id = e.content_id AND l.user_id = @viewer) AS liked
 FROM asset_log_entries e WHERE e.id = ANY(@entry_ids::bigint[]);
@@ -85,15 +88,15 @@ FROM asset_log_entries e WHERE e.id = ANY(@entry_ids::bigint[]);
 -- name: EntryTopComments :many
 -- The comment to show under each entry in a list: pinned, then helped, then
 -- the most liked, then the first (top-level, visible ones only).
-SELECT DISTINCT ON (c.entry_id) c.entry_id, c.id, c.body, c.created_at, c.helped_at, c.pinned_at,
+SELECT DISTINCT ON (e.id) e.id AS entry_id, c.id, c.body, c.created_at, c.helped_at, c.pinned_at,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
-FROM comments c LEFT JOIN profiles p ON p.user_id = c.author_id
-WHERE c.entry_id = ANY(@entry_ids::bigint[]) AND c.parent_id IS NULL AND c.hidden_at IS NULL AND c.deleted_at IS NULL
-ORDER BY c.entry_id, (c.pinned_at IS NOT NULL) DESC, (c.helped_at IS NOT NULL) DESC,
+FROM asset_log_entries e JOIN comments c ON c.on_content_id = e.content_id LEFT JOIN profiles p ON p.user_id = c.author_id
+WHERE e.id = ANY(@entry_ids::bigint[]) AND c.parent_id IS NULL AND c.hidden_at IS NULL AND c.deleted_at IS NULL
+ORDER BY e.id, (c.pinned_at IS NOT NULL) DESC, (c.helped_at IS NOT NULL) DESC,
          (SELECT count(*) FROM likes l WHERE l.content_id = c.content_id) DESC, c.created_at, c.id;
 
 -- name: DiscussionCount :one
-SELECT count(*)::int FROM comments WHERE asset_id = $1 AND entry_id IS NULL AND hidden_at IS NULL AND deleted_at IS NULL;
+SELECT count(*)::int FROM comments WHERE on_content_id = @thread AND hidden_at IS NULL AND deleted_at IS NULL;
 
 -- name: ProfilesByHandles :many
 -- @mentions: the people named in a comment.
@@ -105,13 +108,13 @@ SELECT DISTINCT author_id::bigint AS user_id FROM comments
 WHERE (id = @root_id OR parent_id = @root_id) AND author_id IS NOT NULL AND deleted_at IS NULL;
 
 -- name: IsThreadMuted :one
-SELECT EXISTS (SELECT 1 FROM comment_mutes WHERE user_id = $1 AND asset_id = $2 AND entry_id = $3)::boolean;
+SELECT EXISTS (SELECT 1 FROM comment_mutes WHERE user_id = @user_id AND content_id = @thread)::boolean;
 
 -- name: MuteThread :exec
-INSERT INTO comment_mutes (user_id, asset_id, entry_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
+INSERT INTO comment_mutes (user_id, content_id) VALUES (@user_id, @thread) ON CONFLICT DO NOTHING;
 
 -- name: UnmuteThread :exec
-DELETE FROM comment_mutes WHERE user_id = $1 AND asset_id = $2 AND entry_id = $3;
+DELETE FROM comment_mutes WHERE user_id = @user_id AND content_id = @thread;
 
 -- ---- photos in comments -----------------------------------------------------------
 
@@ -120,10 +123,10 @@ INSERT INTO comment_photos (comment_id, asset_id, key, thumb_key, width, height)
 VALUES (@comment_id, @asset_id, @key, @thumb_key, @width, @height);
 
 -- name: ListThreadPhotos :many
--- The photos of one thread's comments (entry_id 0: the item's discussion).
+-- The photos of one thread's comments.
 SELECT p.id, p.comment_id, p.key, p.thumb_key, p.width, p.height
 FROM comment_photos p JOIN comments c ON c.id = p.comment_id
-WHERE c.asset_id = @asset_id AND ((@entry_id::bigint = 0 AND c.entry_id IS NULL) OR c.entry_id = @entry_id)
+WHERE c.on_content_id = @thread
 ORDER BY p.comment_id, p.id;
 
 -- name: DeleteCommentPhotos :many
@@ -133,4 +136,5 @@ DELETE FROM comment_photos WHERE comment_id = $1 RETURNING key, thumb_key;
 SELECT key, thumb_key FROM comment_photos WHERE asset_id = $1;
 
 -- name: ListCommentPhotoKeysOfEntry :many
-SELECT p.key, p.thumb_key FROM comment_photos p JOIN comments c ON c.id = p.comment_id WHERE c.entry_id = $1;
+SELECT p.key, p.thumb_key FROM comment_photos p JOIN comments c ON c.id = p.comment_id
+JOIN asset_log_entries e ON e.content_id = c.on_content_id WHERE e.id = $1;

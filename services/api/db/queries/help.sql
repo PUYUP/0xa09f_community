@@ -47,7 +47,7 @@ SELECT h.id AS request_id, h.note, h.asked_at, coalesce(h.closed_at, h.asked_at)
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce(ap.handle, '')::text AS asked_by_handle, coalesce(ap.display_name, '')::text AS asked_by_name,
        (SELECT count(*) FROM comments cc WHERE cc.parent_id = h.comment_id AND cc.deleted_at IS NULL AND cc.hidden_at IS NULL)::int AS answers,
-       coalesce(h.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(c.entry_id, 0)::bigint AS helped_entry_id,
+       coalesce(h.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(ht.entry_id, 0)::bigint AS helped_entry_id,
        coalesce(CASE WHEN c.deleted_at IS NULL AND c.hidden_at IS NULL THEN c.body END, '')::text AS helped_body,
        coalesce(hp.handle, '')::text AS helper_handle, coalesce(hp.display_name, '')::text AS helper_name
 FROM help_requests h
@@ -55,6 +55,7 @@ JOIN assets a ON a.id = h.asset_id
 JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles ap ON ap.user_id = h.asked_by
 LEFT JOIN comments c ON c.id = h.helped_comment_id
+LEFT JOIN threads ht ON ht.content_id = c.on_content_id
 LEFT JOIN profiles hp ON hp.user_id = c.author_id
 WHERE a.kind IN ('device', 'project')
   AND (CASE WHEN @solved::boolean THEN h.outcome = 'solved' ELSE h.closed_at IS NULL END)
@@ -78,5 +79,5 @@ WHERE a.kind IN ('device', 'project')
 -- and whoever commented on it (unless the workshop is private: its people only).
 SELECT m.user_id FROM workshop_members m WHERE m.workshop_id = @workshop_id
 UNION
-SELECT c.author_id::bigint FROM comments c
-WHERE c.asset_id = @asset_id AND c.author_id IS NOT NULL AND c.deleted_at IS NULL AND @with_commenters::boolean;
+SELECT c.author_id::bigint FROM comments c JOIN threads t ON t.content_id = c.on_content_id
+WHERE t.asset_id = @asset_id AND c.author_id IS NOT NULL AND c.deleted_at IS NULL AND @with_commenters::boolean;

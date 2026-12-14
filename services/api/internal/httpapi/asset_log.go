@@ -375,7 +375,7 @@ func (s *Server) decorateLog(c *gin.Context, out []logEntryResponse, ids []int64
 		return err
 	}
 	for _, tc := range tops {
-		if i, ok := at[tc.EntryID.Int64]; ok {
+		if i, ok := at[tc.EntryID]; ok {
 			t := &topComment{ID: tc.ID, Body: tc.Body, CreatedAt: tc.CreatedAt, Helped: tc.HelpedAt.Valid, Pinned: tc.PinnedAt.Valid}
 			if tc.AuthorHandle != "" {
 				t.Author = &commentAuthor{Handle: tc.AuthorHandle, Name: tc.AuthorName}
@@ -891,7 +891,7 @@ func (s *Server) deleteAssetLogEntry(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	commentKeys, err := s.q.ListCommentPhotoKeysOfEntry(c.Request.Context(), pgtype.Int8{Int64: e.ID, Valid: true})
+	commentKeys, err := s.q.ListCommentPhotoKeysOfEntry(c.Request.Context(), e.ID)
 	if err != nil {
 		internalError(c, err)
 		return
