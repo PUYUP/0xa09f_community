@@ -57,9 +57,10 @@
 />
 
 <div class="space-y-8">
-	<!-- Who they are, and beside it (above the posts on a phone) their workshops. -->
-	<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-		<div class="space-y-6 rounded-xl border p-4 sm:p-6">
+	<!-- Who they are, and beside it (above the posts on a phone) their
+	     workshops; a vertical line between, as tall as the profile info. -->
+	<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-0">
+		<div class="space-y-6 lg:border-r lg:pr-8">
 			<header class="space-y-4">
 				<div class="flex items-center gap-4">
 					<div class="bg-primary text-primary-foreground flex size-20 shrink-0 items-center justify-center rounded-full text-3xl font-bold" aria-hidden="true">
@@ -88,7 +89,7 @@
 			<ProfileReputation profile={p} />
 		</div>
 
-		<aside class="space-y-3 rounded-xl border p-4" aria-labelledby="workshops-title">
+		<aside class="space-y-3 border-t pt-6 lg:border-t-0 lg:pt-0 lg:pl-8" aria-labelledby="workshops-title">
 			<h2 id="workshops-title" class="flex items-center gap-2 text-lg font-semibold"><Icon.Workshop class="text-muted-foreground size-5" aria-hidden="true" />Workshops{#if p.workshops.length}<span class="text-muted-foreground text-base font-normal">{p.workshops.length}</span>{/if}</h2>
 			{#if p.workshops.length === 0}
 				{#if p.is_me}

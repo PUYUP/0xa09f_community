@@ -11,6 +11,7 @@
 	import logo from '#lib/assets/logo.svg';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
+	import BackToTop from '#lib/components/back-to-top.svelte';
 	import BusyIndicator from '#lib/components/busy-indicator.svelte';
 	import NewEntryDialog from '#lib/components/new-entry-dialog.svelte';
 	import { keepQueryOnSubmit } from '#lib/client/keep-query.js';
@@ -213,9 +214,10 @@
 		</aside>
 	{/if}
 
-	<main class="mx-auto w-full max-w-5xl flex-1 px-4 py-8 print:max-w-none print:p-0">
+	<main class="focus:outline-none mx-auto w-full max-w-5xl flex-1 px-4 py-8 print:max-w-none print:p-0">
 		{@render children()}
 	</main>
+	<BackToTop />
 
 	<footer class="text-muted-foreground mx-auto mt-12 w-full max-w-5xl border-t px-4 py-6 text-base print:hidden">
 		<div class="flex flex-wrap items-center justify-between gap-4">
