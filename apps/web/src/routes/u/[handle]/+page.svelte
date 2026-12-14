@@ -5,7 +5,7 @@
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import WorkshopCard from '#lib/components/workshop-card.svelte';
+	import ProfileWorkshops from '#lib/components/profile-workshops.svelte';
 	import ProfileReputation from '#lib/components/profile-reputation.svelte';
 	import PostGrid from '#lib/components/post-grid.svelte';
 	import type { PageProps } from './$types';
@@ -57,32 +57,51 @@
 />
 
 <div class="space-y-8">
-	<header class="space-y-4">
-		<div class="flex items-center gap-4">
-			<div class="bg-primary text-primary-foreground flex size-20 shrink-0 items-center justify-center rounded-full text-3xl font-bold" aria-hidden="true">
-				{initials}
-			</div>
-			<div class="min-w-0 space-y-1">
-				<h1 class="text-2xl font-bold sm:text-3xl">{name}</h1>
-				{#if p.display_name}<p class="text-muted-foreground text-base sm:text-lg">@{p.handle}</p>{/if}
-			</div>
-		</div>
-		{#if p.bio}
-			<p class="max-w-3xl text-base whitespace-pre-line sm:text-lg">{p.bio}</p>
-		{/if}
-		<p class="text-muted-foreground inline-flex items-center gap-1.5 text-base">
-			<Icon.Joined class="size-5" aria-hidden="true" /> Joined {joined}
-		</p>
-		{#if p.is_me}
-			<div>
-				<Button href="/settings/profile" variant="outline" class="h-11 w-full text-base sm:w-auto">
-					<Icon.EditProfile data-icon="inline-start" class="size-5" aria-hidden="true" /> Edit profile
-				</Button>
-			</div>
-		{/if}
-	</header>
+	<!-- Who they are, and beside it (above the posts on a phone) their workshops. -->
+	<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+		<div class="space-y-6 rounded-xl border p-4 sm:p-6">
+			<header class="space-y-4">
+				<div class="flex items-center gap-4">
+					<div class="bg-primary text-primary-foreground flex size-20 shrink-0 items-center justify-center rounded-full text-3xl font-bold" aria-hidden="true">
+						{initials}
+					</div>
+					<div class="min-w-0 space-y-1">
+						<h1 class="text-2xl font-bold sm:text-3xl">{name}</h1>
+						{#if p.display_name}<p class="text-muted-foreground text-base sm:text-lg">@{p.handle}</p>{/if}
+					</div>
+				</div>
+				{#if p.bio}
+					<p class="max-w-3xl text-base whitespace-pre-line sm:text-lg">{p.bio}</p>
+				{/if}
+				<p class="text-muted-foreground inline-flex items-center gap-1.5 text-base">
+					<Icon.Joined class="size-5" aria-hidden="true" /> Joined {joined}
+				</p>
+				{#if p.is_me}
+					<div>
+						<Button href="/settings/profile" variant="outline" class="h-11 w-full text-base sm:w-auto">
+							<Icon.EditProfile data-icon="inline-start" class="size-5" aria-hidden="true" /> Edit profile
+						</Button>
+					</div>
+				{/if}
+			</header>
 
-	<ProfileReputation profile={p} />
+			<ProfileReputation profile={p} />
+		</div>
+
+		<aside class="space-y-3 rounded-xl border p-4" aria-labelledby="workshops-title">
+			<h2 id="workshops-title" class="flex items-center gap-2 text-lg font-semibold"><Icon.Workshop class="text-muted-foreground size-5" aria-hidden="true" />Workshops{#if p.workshops.length}<span class="text-muted-foreground text-base font-normal">{p.workshops.length}</span>{/if}</h2>
+			{#if p.workshops.length === 0}
+				{#if p.is_me}
+					<p class="text-muted-foreground text-sm">Only workshops others may see are listed here. Yours are private, or you have none yet.</p>
+					<Button href="/workshops" variant="outline" class="h-10 w-full text-base"><Icon.Workshop data-icon="inline-start" class="size-4" aria-hidden="true" /> Your workshops</Button>
+				{:else}
+					<p class="text-muted-foreground text-sm">No workshops to show.</p>
+				{/if}
+			{:else}
+				<ProfileWorkshops workshops={p.workshops} />
+			{/if}
+		</aside>
+	</div>
 
 	{#if data.posts.posts.length || p.is_me}
 		<section class="space-y-4" aria-labelledby="posts-title">
@@ -100,22 +119,4 @@
 		</section>
 	{/if}
 
-	<section class="space-y-4" aria-labelledby="workshops-title">
-		<h2 id="workshops-title" class="text-lg font-semibold sm:text-xl">Workshops</h2>
-		{#if p.workshops.length === 0}
-			{#if p.is_me}
-				<EmptyState compact icon={Icon.Workshop} title="No workshops on your profile" text="Only workshops open to everyone are listed here. Yours are private, or you have none yet.">
-					<Button href="/workshops" variant="outline" class="h-11 text-base"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> Your workshops</Button>
-				</EmptyState>
-			{:else}
-				<EmptyState compact icon={Icon.Workshop} title="No workshops to show" />
-			{/if}
-		{:else}
-			<div class="grid gap-4 sm:grid-cols-2">
-				{#each p.workshops as w (w.slug)}
-					<WorkshopCard workshop={w} />
-				{/each}
-			</div>
-		{/if}
-	</section>
 </div>

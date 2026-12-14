@@ -1,7 +1,7 @@
 <!--
   ❤ on a post, with how many. Signed-in readers like it (a form to the page's
   likePost action: works without JavaScript, the page stays where it is);
-  others see the count.
+  others see the same button with the count, disabled.
 -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
@@ -36,6 +36,9 @@
 			<Icon.Heart class="size-5 {liked ? 'fill-current' : ''}" aria-hidden="true" />{likes ? likes : 'Like'}
 		</button>
 	</form>
-{:else if likes}
-	<span class="text-muted-foreground inline-flex h-10 items-center gap-1.5 px-3 text-sm" aria-label={`${likes} likes`}><Icon.Heart class="size-5" aria-hidden="true" /><span class="tabular-nums">{likes}</span></span>
+{:else}
+	<!-- Signed out: the same button with its count, disabled (logging in likes it). -->
+	<button type="button" disabled class="text-muted-foreground inline-flex h-10 cursor-not-allowed items-center gap-1.5 rounded-full px-3 text-sm font-medium opacity-60" title="Log in to like it" aria-label={`Log in to like this post${likes ? `, ${likes} likes` : ''}`}>
+		<Icon.Heart class="size-5" aria-hidden="true" /><span class="tabular-nums">{likes ? likes : 'Like'}</span>
+	</button>
 {/if}
