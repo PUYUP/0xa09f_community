@@ -1,0 +1,118 @@
+<script lang="ts">
+	import Seo from '#lib/components/seo.svelte';
+	import { page } from '$app/state';
+	import { breadcrumbs, siteOrigin } from '#lib/seo.js';
+
+	const sections = [
+		{ id: 'collect', title: '1. Information we collect' },
+		{ id: 'use', title: '2. How we use it' },
+		{ id: 'sharing', title: '3. What is public vs. private' },
+		{ id: 'cookies', title: '4. Cookies and local storage' },
+		{ id: 'retention', title: '5. Retention and deletion' },
+		{ id: 'contact', title: '6. Contact' }
+	];
+	const origin = $derived(siteOrigin(page.url.origin));
+</script>
+
+<Seo
+	title="Privacy Policy"
+	description="How a09f collects, uses, stores, and protects your account and workshop data."
+	type="article"
+	schema={[breadcrumbs(origin, [{ name: 'a09f', path: '/' }, { name: 'Privacy Policy', path: '/privacy' }])]}
+/>
+
+<article class="mx-auto max-w-3xl space-y-8 text-lg leading-relaxed">
+	<header class="space-y-2">
+		<h1 class="text-3xl font-bold sm:text-4xl">Privacy Policy</h1>
+		<p class="text-muted-foreground text-base">Last updated: December 14, 2026</p>
+		<p>
+			This Privacy Policy explains what information a09f collects when you use our website and
+			services, why we collect it, and the choices you have.
+		</p>
+	</header>
+
+	<nav aria-label="Contents" class="rounded-lg border p-4 text-base">
+		<p class="mb-2 font-semibold">Contents</p>
+		<ol class="space-y-1">
+			{#each sections as s (s.id)}<li><a class="underline" href={`#${s.id}`}>{s.title}</a></li>{/each}
+		</ol>
+	</nav>
+
+	<section id="collect" class="space-y-3">
+		<h2 class="text-2xl font-semibold">1. Information we collect</h2>
+		<ul class="list-disc space-y-2 pl-6">
+			<li>
+				<strong>Account details:</strong> your email address, handle, display name, bio, and
+				authentication credentials (or basic profile info from Google if you sign in with Google).
+			</li>
+			<li>
+				<strong>Content you create:</strong> workshops, assets, logbook entries, comments, posts,
+				and uploaded photos or file attachments. Uploaded photos have EXIF metadata (such as GPS
+				location) stripped when processed.
+			</li>
+			<li>
+				<strong>Basic operational logs:</strong> standard server request logs (IP address, browser
+				user-agent, timestamps) used to keep the service reliable and protect against abuse.
+			</li>
+		</ul>
+	</section>
+
+	<section id="use" class="space-y-3">
+		<h2 class="text-2xl font-semibold">2. How we use it</h2>
+		<ul class="list-disc space-y-2 pl-6">
+			<li>To run your account, workshops, logbooks, notifications, and email digests.</li>
+			<li>To send transactional emails such as login verification codes and password resets.</li>
+			<li>To prevent spam, abuse, and unauthorized access.</li>
+		</ul>
+		<p>We do not sell your personal information or show third-party advertising.</p>
+	</section>
+
+	<section id="sharing" class="space-y-3">
+		<h2 class="text-2xl font-semibold">3. What is public vs. private</h2>
+		<ul class="list-disc space-y-2 pl-6">
+			<li>
+				<strong>Public workshops &amp; profile posts:</strong> visible to anyone on the web and
+				indexed by search engines.
+			</li>
+			<li>
+				<strong>Members-only workshops:</strong> visible only to signed-in a09f members.
+			</li>
+			<li>
+				<strong>Private workshops &amp; item documents:</strong> visible only to members of that
+				workshop.
+			</li>
+			<li>
+				<strong>Service providers:</strong> we use infrastructure providers for hosting, object
+				storage, and email delivery solely to operate a09f.
+			</li>
+		</ul>
+	</section>
+
+	<section id="cookies" class="space-y-3">
+		<h2 class="text-2xl font-semibold">4. Cookies and local storage</h2>
+		<p>
+			We use essential cookies to keep you signed in and remember your theme preference, and
+			browser local storage to preserve unsaved logbook drafts on your device. We do not use
+			third-party tracking cookies.
+		</p>
+	</section>
+
+	<section id="retention" class="space-y-3">
+		<h2 class="text-2xl font-semibold">5. Retention and deletion</h2>
+		<p>
+			You can edit or delete your entries, photos, attachments, posts, and profile information at any
+			time. As described in our <a href="/terms#workshops" class="underline">Terms</a>, deleting a
+			workshop removes the workshop itself while keeping member-contributed knowledge unless you
+			remove your own items or request deletion.
+		</p>
+	</section>
+
+	<section id="contact" class="space-y-3">
+		<h2 class="text-2xl font-semibold">6. Contact</h2>
+		<p>
+			If you have questions about this policy or want to request account or data deletion, please
+			reach out via <a href="/contact" class="underline">Contact</a> or email
+			<a href="mailto:hello@a09f.com" class="underline">hello@a09f.com</a>.
+		</p>
+	</section>
+</article>
