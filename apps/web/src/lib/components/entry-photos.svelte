@@ -8,7 +8,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import * as Icon from '#lib/icons.js';
-	import 'photoswipe/style.css';
 
 	type Photo = { id: number; url: string; thumb_url: string; width: number; height: number; caption: string; link?: { href: string; label: string } };
 	// wide: a bigger grid (all of an item's logbook photos), each with a link to its entry.
@@ -22,7 +21,7 @@
 	onMount(() => {
 		let lightbox: import('photoswipe/lightbox').default | undefined;
 		let cancelled = false;
-		import('photoswipe/lightbox').then(({ default: PhotoSwipeLightbox }) => {
+		Promise.all([import('photoswipe/lightbox'), import('photoswipe/style.css')]).then(([{ default: PhotoSwipeLightbox }]) => {
 			if (cancelled || !list) return;
 			lightbox = new PhotoSwipeLightbox({
 				gallery: list,

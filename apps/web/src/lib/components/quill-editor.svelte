@@ -9,7 +9,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type Quill from 'quill';
-	import 'quill/dist/quill.snow.css';
 	import { isRichHtml, sanitizeRichHtml } from '#lib/richtext.js';
 
 	let {
@@ -128,7 +127,7 @@
 		};
 		form?.addEventListener('reset', onFormReset);
 		(async () => {
-			const { default: QuillCtor } = await import('quill');
+			const [{ default: QuillCtor }] = await Promise.all([import('quill'), import('quill/dist/quill.snow.css')]);
 			if (destroyed || !host) return;
 			const q = new QuillCtor(host, {
 				theme: 'snow',

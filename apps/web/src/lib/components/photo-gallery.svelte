@@ -16,7 +16,6 @@
 	import { onMount, untrack } from 'svelte';
 	import * as Icon from '#lib/icons.js';
 	import type { AssetPhoto } from '#lib/server/api.js';
-	import 'photoswipe/style.css';
 
 	let {
 		photos,
@@ -52,7 +51,7 @@
 	onMount(() => {
 		let lightbox: import('photoswipe/lightbox').default | undefined;
 		let cancelled = false;
-		import('photoswipe/lightbox').then(({ default: PhotoSwipeLightbox }) => {
+		Promise.all([import('photoswipe/lightbox'), import('photoswipe/style.css')]).then(([{ default: PhotoSwipeLightbox }]) => {
 			if (cancelled || !gallery) return;
 			lightbox = new PhotoSwipeLightbox({
 				gallery,
@@ -118,7 +117,16 @@
 				aria-label={`Open ${altOf(p, 0)} large${photos.length > 1 ? `, photo 1 of ${photos.length}` : ''}`}
 				class="group bg-muted relative block cursor-zoom-in overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2"
 			>
-				<img src={p.url} alt={altOf(p, 0)} width={p.width} height={p.height} class="max-h-[70vh] w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]" />
+				<img
+					src={p.thumb_url}
+					srcset={`${p.thumb_url} 640w, ${p.url} ${p.width || 2048}w`}
+					sizes="(min-width: 768px) 672px, 100vw"
+					alt={altOf(p, 0)}
+					width={p.width}
+					height={p.height}
+					decoding="async"
+					class="max-h-[70vh] w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+				/>
 				<span class="absolute right-3 bottom-3 inline-flex h-9 items-center gap-1.5 rounded-md bg-black/70 px-3 text-sm font-medium text-white">
 					<Icon.Enlarge class="size-4" aria-hidden="true" />View large{#if photos.length > 1}<span class="text-white/75">· 1 of {photos.length}</span>{/if}
 				</span>

@@ -15,7 +15,8 @@ const (
 	minPhotoSide   = 64
 	PhotoMaxSide   = 2048 // the large image
 	ThumbMaxSide   = 640  // list and gallery thumbnails
-	photoQuality   = 85
+	photoQuality   = 82
+	thumbQuality   = 78
 )
 
 // Photo is a processed upload: a large image and a thumbnail, both JPEG.
@@ -56,11 +57,11 @@ func ProcessPhoto(data []byte) (Photo, error) {
 	}
 	large := fit(src, PhotoMaxSide)
 	thumb := fit(large, ThumbMaxSide)
-	lb, err := encodeJPEG(large)
+	lb, err := encodeJPEG(large, photoQuality)
 	if err != nil {
 		return Photo{}, err
 	}
-	tb, err := encodeJPEG(thumb)
+	tb, err := encodeJPEG(thumb, thumbQuality)
 	if err != nil {
 		return Photo{}, err
 	}
@@ -91,9 +92,9 @@ func max1(n int) int {
 	return n
 }
 
-func encodeJPEG(img image.Image) ([]byte, error) {
+func encodeJPEG(img image.Image, quality int) ([]byte, error) {
 	var out bytes.Buffer
-	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: photoQuality}); err != nil {
+	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: quality}); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil

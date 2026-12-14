@@ -44,7 +44,8 @@ export default defineConfig(({ command }) => ({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter(),
-			csp: contentSecurityPolicy(command === 'serve')
+			csp: contentSecurityPolicy(command === 'serve'),
+			inlineStyleThreshold: 8192
 		})
 	],
 	ssr: {

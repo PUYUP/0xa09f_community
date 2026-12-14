@@ -5,7 +5,6 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import 'photoswipe/style.css';
 
 	type Photo = { url: string; thumb_url: string; width: number; height: number };
 	let { before, after, label }: { before: Photo; after: Photo; label: string } = $props();
@@ -14,7 +13,7 @@
 	onMount(() => {
 		let lightbox: import('photoswipe/lightbox').default | undefined;
 		let cancelled = false;
-		import('photoswipe/lightbox').then(({ default: PhotoSwipeLightbox }) => {
+		Promise.all([import('photoswipe/lightbox'), import('photoswipe/style.css')]).then(([{ default: PhotoSwipeLightbox }]) => {
 			if (cancelled || !list) return;
 			lightbox = new PhotoSwipeLightbox({
 				gallery: list,

@@ -10,7 +10,6 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import 'photoswipe/style.css';
 	import type { PostPhoto } from '#lib/server/api.js';
 
 	let { photos, label, eager = false }: { photos: PostPhoto[]; label: string; /** the first photo loads at once (the post's own page) */ eager?: boolean } = $props();
@@ -38,7 +37,7 @@
 	onMount(() => {
 		let lightbox: import('photoswipe/lightbox').default | undefined;
 		let cancelled = false;
-		import('photoswipe/lightbox').then(({ default: PhotoSwipeLightbox }) => {
+		Promise.all([import('photoswipe/lightbox'), import('photoswipe/style.css')]).then(([{ default: PhotoSwipeLightbox }]) => {
 			if (cancelled || !grid) return;
 			lightbox = new PhotoSwipeLightbox({
 				gallery: grid,
@@ -96,11 +95,12 @@
 				>
 					{#if i < shown}
 						<img
-							src={n === 1 ? p.url : p.thumb_url}
-							srcset={`${p.thumb_url} 480w, ${p.url} 1600w`}
-							{sizes}
+							src={p.thumb_url}
+							srcset={n === 1 ? `${p.thumb_url} 640w, ${p.url} ${p.width || 2048}w` : undefined}
+							sizes={n === 1 ? sizes : undefined}
 							alt={p.caption || `Photo ${i + 1}`}
 							loading={eager && i === 0 ? 'eager' : 'lazy'}
+							decoding="async"
 							class="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
 						/>
 						{#if i === shown - 1 && n > shown}
