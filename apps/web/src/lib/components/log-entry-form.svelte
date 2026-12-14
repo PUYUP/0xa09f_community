@@ -16,7 +16,7 @@
   asset_id). Posts to `action`.
 -->
 <script lang="ts">
-	import { MAX_ENTRY_PHOTOS } from '#lib/limits.js';
+	import { MAX_ENTRY_ATTACHMENTS, MAX_ENTRY_PHOTOS } from '#lib/limits.js';
 	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
 	import { onMount } from 'svelte';
@@ -34,6 +34,7 @@
 	import ToolsPicker, { type PickedTool } from '#lib/components/tools-picker.svelte';
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
+	import LogAttachmentUploader, { type LogAttachmentUpload } from '#lib/components/log-attachment-uploader.svelte';
 	import StatusPicker from '#lib/components/status-picker.svelte';
 	import { kindOf, statusesFor, statusLabel, statusTitle } from '#lib/assets.js';
 	import type { BomLine, LogDraft, LogPhoto } from '#lib/server/api.js';
@@ -62,6 +63,8 @@
 	let pickedNeeded = $state<PickedPart[]>([]); // parts found needed (repairs, projects)
 	const withNeeded = $derived(!!a.workshop && !!a.bom);
 	let newUploads = $state<LogUpload[]>([]); // photos, when there is no workshop to keep a draft in
+	let attachmentUploads = $state<LogAttachmentUpload[]>([]);
+	let attachmentUploader: LogAttachmentUploader | undefined = $state();
 	let adding = $state(false);
 	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
 	const statuses = $derived(statusesFor(a.kind));
@@ -89,7 +92,7 @@
 	let uploadingPhotos = $state<Uploading[]>([]);
 	let fileInput: HTMLInputElement | undefined = $state();
 	let nextKey = 0;
-	const busy = $derived(uploadingPhotos.some((u) => !u.error) || newUploads.some((u) => !u.key && !u.error));
+	const busy = $derived(uploadingPhotos.some((u) => !u.error) || newUploads.some((u) => !u.key && !u.error) || attachmentUploads.some((u) => !u.key && !u.error));
 
 	onMount(() => {
 		mounted = true;
@@ -291,6 +294,7 @@
 		pickedTools = [];
 		pickedNeeded = [];
 		newUploads = [];
+		attachmentUploads = [];
 		moreOpen = false;
 	}
 
@@ -350,7 +354,7 @@
 			bind:value={bodyText}
 			rows="3"
 			maxlength="5000"
-			required
+			required={!photos.length && !newUploads.some((u) => u.key) && !attachmentUploads.some((u) => u.key)}
 			placeholder={{ device: 'What did you do or find? Replaced C12 and C13. Hum gone, FM still weak.', project: 'What did you do or find? Wired the DHT22 to D2: reads 23.5 °C.', tool: 'What did you do or find? Calibrated against the reference.' }[a.kind] ?? 'What did you do or find?'}
 			oninput={(ev) => grow(ev.currentTarget)}
 			class={textareaClass}
@@ -423,6 +427,8 @@
 		<LogPhotoUploader slug="" assetId={a.id} bind:uploads={newUploads} buttonClass={rowButton} buttonLabel="Add" empty="" />
 	{/if}
 
+	<LogAttachmentUploader bind:this={attachmentUploader} slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={attachmentUploads} showHeader={false} inputId={`log-attachment-input-${a.id}`} />
+
 	<!-- More: what else the entry records, out of the way until wanted. -->
 	{#if moreLabel}
 		<details class="group bg-background/60 rounded-lg border" bind:open={moreOpen}>
@@ -470,7 +476,7 @@
 	<!-- [Add time] [Photos]                [Save] -->
 	<div class="flex items-center justify-between gap-2">
 		<div class="flex flex-wrap items-center gap-2">
-			<Button type="button" variant="outline" class="h-11 px-3 text-base" onclick={addTime} title="Put the time at the cursor">
+			<Button type="button" variant="outline" class="hidden h-11 px-3 text-base" onclick={addTime} title="Put the time at the cursor">
 				<Icon.Clock data-icon="inline-start" class="size-4" aria-hidden="true" /> Add time
 			</Button>
 			{#if a.workshop}
@@ -478,6 +484,9 @@
 					<Icon.AddPhotos data-icon="inline-start" class="size-4" aria-hidden="true" /> Photos
 				</Button>
 			{/if}
+			<Button type="button" variant="outline" class="h-11 px-3 text-base" disabled={attachmentUploads.length >= MAX_ENTRY_ATTACHMENTS} onclick={() => attachmentUploader?.openPicker()} title="Attach PDF, log, or other files">
+				<Icon.Attachment data-icon="inline-start" class="size-4" aria-hidden="true" /> Attach
+			</Button>
 		</div>
 		<Button type="submit" class="h-11 shrink-0 px-5 text-base" disabled={adding || busy} aria-live="polite">
 			<Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> {adding ? 'Saving…' : busy ? 'Uploading…' : 'Save'}

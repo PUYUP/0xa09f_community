@@ -6,7 +6,7 @@
   JavaScript.
 -->
 <script lang="ts">
-	import { MAX_ENTRY_PHOTOS } from '#lib/limits.js';
+	import { MAX_ENTRY_ATTACHMENTS, MAX_ENTRY_PHOTOS } from '#lib/limits.js';
 	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
 	import * as Icon from '#lib/icons.js';
@@ -21,8 +21,10 @@
 	import ToolsPicker, { type PickedTool } from '#lib/components/tools-picker.svelte';
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
+	import LogAttachmentUploader, { type LogAttachmentUpload } from '#lib/components/log-attachment-uploader.svelte';
 	import StatusPicker from '#lib/components/status-picker.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
+	import EntryAttachments from '#lib/components/entry-attachments.svelte';
 	import BeforeAfter from '#lib/components/before-after.svelte';
 	import EntrySocial from '#lib/components/entry-social.svelte';
 	import { page } from '$app/state';
@@ -81,8 +83,9 @@
 			})
 			.catch(() => {});
 	});
-	// Photos being added to entries that are being edited, per entry.
+	// Photos and attachments being added to entries that are being edited, per entry.
 	let editUploads = $state<Record<number, LogUpload[]>>({});
+	let editAttachmentUploads = $state<Record<number, LogAttachmentUpload[]>>({});
 	// Parts of entries being edited, per entry: start from what the entry
 	// used; `stock` is the stock before the entry took them.
 	let editPicked = $state<Record<number, PickedPart[]>>({});
@@ -97,12 +100,13 @@
 	$effect.pre(() => {
 		for (const e of entries) {
 			if (!(e.id in editUploads)) editUploads[e.id] = [];
+			if (!(e.id in editAttachmentUploads)) editAttachmentUploads[e.id] = [];
 			if (!(e.id in editPicked)) editPicked[e.id] = partsOf(e);
 			if (!(e.id in editTools)) editTools[e.id] = toolsOf(e);
 			if (!(e.id in editNeeded)) editNeeded[e.id] = neededOf(e);
 		}
 	});
-	const uploading = (list: LogUpload[] | undefined) => (list ?? []).some((u) => !u.key && !u.error);
+	const uploading = (list: { key?: string; error?: string }[] | undefined) => (list ?? []).some((u) => !u.key && !u.error);
 	// Saving can take a few seconds (photos are processed then): say so.
 	let adding = $state(false);
 	let savingEntry = $state<number | null>(null);
@@ -133,6 +137,7 @@
 		formEl?.closest('details')?.removeAttribute('open');
 		const id = Number(formEl?.id.replace('log-', ''));
 		if (id in editUploads) editUploads[id] = [];
+		if (id in editAttachmentUploads) editAttachmentUploads[id] = [];
 		const entry = entries.find((x) => x.id === id);
 		if (entry) {
 			editPicked[id] = partsOf(entry);
@@ -202,6 +207,9 @@
 		{:else if e.photos?.length}
 			<div class="group-has-[details[open]]/entry:hidden"><EntryPhotos photos={e.photos} label={e.body.slice(0, 60) || 'logbook entry'} /></div>
 		{/if}
+		{#if e.attachments?.length}
+			<div class="group-has-[details[open]]/entry:hidden"><EntryAttachments attachments={e.attachments} /></div>
+		{/if}
 		<!-- ❤ and comments (read and written on the entry's own page). -->
 		{#if a.workshop}
 			<div class="mt-1 group-has-[details[open]]/entry:hidden"><EntrySocial entry={e} assetId={a.id} href={`${itemHref(a.workshop.slug, a.kind, a.id)}/log/${e.id}`} canLike={!!page.data.me} /></div>
@@ -220,6 +228,12 @@
 						<input type="hidden" name="photo_id" value={p.id} />
 					</form>
 				{/each}
+				{#each e.attachments ?? [] as att (att.id)}
+					<form id={`del-att-${att.id}`} method="POST" action="?/deleteLogAttachment" use:enhance={() => async ({ update }) => update({ reset: false })} class="hidden">
+						<input type="hidden" name="entry_id" value={e.id} />
+						<input type="hidden" name="attachment_id" value={att.id} />
+					</form>
+				{/each}
 				<form
 					id={`log-${e.id}`}
 					method="POST"
@@ -232,6 +246,7 @@
 							if (result.type === 'success') {
 								// Saved: back to reading the entry (its parts again from the server).
 								editUploads[e.id] = [];
+								editAttachmentUploads[e.id] = [];
 								delete editPicked[e.id];
 								delete editTools[e.id];
 								delete editNeeded[e.id];
@@ -305,6 +320,27 @@
 							</LogPhotoUploader>
 						</div>
 					{/if}
+					{#if editAttachmentUploads[e.id]}
+						<div class="pt-2">
+							<LogAttachmentUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={editAttachmentUploads[e.id]} buttonClass={rowButton} buttonLabel="Add" room={MAX_ENTRY_ATTACHMENTS - (e.attachments?.length ?? 0)} inputId={`log-att-input-${e.id}`} empty={e.attachments?.length ? '' : 'No attachments. PDFs, log files, archives, etc.'}>
+								{#if e.attachments?.length}
+									<ul class="divide-y rounded-lg border" aria-label="Attachments of this entry">
+										{#each e.attachments as att (att.id)}
+											<li class="flex items-center justify-between gap-2 p-2.5 text-sm">
+												<span class="flex min-w-0 items-center gap-2">
+													<Icon.Attachment class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+													<a href={att.url} target="_blank" rel="noopener noreferrer nofollow" class="truncate underline">{att.name}</a>
+												</span>
+												<ConfirmSubmit form={`del-att-${att.id}`} title={`Remove “${att.name}”?`} description="It is deleted from the entry for everyone. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-8 shrink-0 gap-1 px-2 text-sm">
+													<Icon.Delete class="size-4" aria-hidden="true" /> Remove
+												</ConfirmSubmit>
+											</li>
+										{/each}
+									</ul>
+								{/if}
+							</LogAttachmentUploader>
+						</div>
+					{/if}
 				</form>
 				<div class="mt-2 flex flex-wrap items-center justify-between gap-2">
 					<form method="POST" action="?/deleteLog" use:enhance>
@@ -315,7 +351,7 @@
 					</form>
 					<div class="flex gap-2">
 						<Button type="button" variant="ghost" class="h-10 text-base" form={`log-${e.id}`} onclick={cancelEdit}><Icon.Cancel data-icon="inline-start" class="size-4" aria-hidden="true" /> Cancel</Button>
-						<Button type="submit" class="h-10 text-base" form={`log-${e.id}`} disabled={savingEntry === e.id || uploading(editUploads[e.id])}>
+						<Button type="submit" class="h-10 text-base" form={`log-${e.id}`} disabled={savingEntry === e.id || uploading(editUploads[e.id]) || uploading(editAttachmentUploads[e.id])}>
 							<Icon.Save data-icon="inline-start" class="size-4" aria-hidden="true" /> {savingEntry === e.id ? 'Saving…' : 'Save'}
 						</Button>
 					</div>

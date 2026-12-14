@@ -76,6 +76,7 @@ export { default as Person } from '@lucide/svelte/icons/user-round';
 export { default as Address } from '@lucide/svelte/icons/map-pin';
 export { default as Contact } from '@lucide/svelte/icons/phone';
 export { default as Logbook } from '@lucide/svelte/icons/notebook-pen';
+export { default as Attachment } from '@lucide/svelte/icons/paperclip';
 export { default as Document } from '@lucide/svelte/icons/file-text';
 export { default as WebLink } from '@lucide/svelte/icons/link';
 export { default as UploadDocument } from '@lucide/svelte/icons/file-up';

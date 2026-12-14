@@ -3,6 +3,7 @@
 	import * as Icon from '#lib/icons.js';
 	import RichText from '#lib/components/rich-text.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
+	import EntryAttachments from '#lib/components/entry-attachments.svelte';
 	import CommentThread from '#lib/components/comment-thread.svelte';
 	import EntryLike from '#lib/components/entry-like.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -49,6 +50,7 @@
 			</ul>
 		{/if}
 		{#if e.photos?.length}<EntryPhotos photos={e.photos} label={e.body.slice(0, 60) || 'logbook entry'} />{/if}
+		{#if e.attachments?.length}<EntryAttachments attachments={e.attachments} />{/if}
 		<EntryLike entry={e} assetId={a.id} canLike={data.thread.can_comment} />
 	</article>
 

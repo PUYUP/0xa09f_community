@@ -15,6 +15,8 @@ export function logEntryBody(data: FormData) {
 			.filter((p) => Number.isInteger(p.part_id) && p.part_id > 0),
 		photo_keys: data.getAll('photo_key').map(String),
 		photo_captions: data.getAll('photo_caption').map(String),
+		attachment_keys: data.getAll('attachment_key').map(String),
+		attachment_names: data.getAll('attachment_name').map(String),
 		tool_ids: data.getAll('tool_id').map(Number).filter((n) => Number.isInteger(n) && n > 0),
 		needed: neededOf(data),
 		// finishing working notes: they go first, with their times in this zone

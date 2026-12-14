@@ -154,6 +154,8 @@ func (s *Server) Router() *gin.Engine {
 	authed.GET("/workshops/:slug/shopping", s.shoppingList)
 	authed.POST("/assets/:id/log/photos/upload", s.presignLogPhoto)
 	authed.DELETE("/assets/:id/log/:entry_id/photos/:photo_id", s.deleteLogPhoto)
+	authed.POST("/assets/:id/log/attachments/upload", s.presignLogAttachment)
+	authed.DELETE("/assets/:id/log/:entry_id/attachments/:attachment_id", s.deleteLogAttachment)
 	authed.POST("/assets/:id/documents/upload", s.presignAssetDocument)
 	authed.POST("/assets/:id/documents", s.addAssetDocument)
 	authed.DELETE("/assets/:id/documents/:doc_id", s.deleteAssetDocument)

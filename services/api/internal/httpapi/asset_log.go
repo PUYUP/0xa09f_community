@@ -40,6 +40,8 @@ type logEntryResponse struct {
 	Parts []logPart `json:"parts,omitempty"`
 	// Photos of what was found or done.
 	Photos []logPhoto `json:"photos,omitempty"`
+	// Attached files (PDFs, logs, archives, etc.).
+	Attachments []logAttachment `json:"attachments,omitempty"`
 	// Tools used (each tool keeps the list of jobs it was used on).
 	Tools []logTool `json:"tools,omitempty"`
 	// Parts found needed (members only): they went onto the item's parts needed.
@@ -345,6 +347,15 @@ func (s *Server) decorateLog(c *gin.Context, out []logEntryResponse, ids []int64
 			out[i].Photos = append(out[i].Photos, s.toLogPhoto(p))
 		}
 	}
+	attachments, err := s.q.ListLogEntryAttachments(c.Request.Context(), ids)
+	if err != nil {
+		return err
+	}
+	for _, a := range attachments {
+		if i, ok := at[a.EntryID]; ok {
+			out[i].Attachments = append(out[i].Attachments, s.toLogAttachment(a))
+		}
+	}
 	var pairs []store.ListBeforeAfterRow
 	if beforeAfterShown {
 		if pairs, err = s.q.ListBeforeAfter(c.Request.Context(), ids); err != nil {
@@ -437,9 +448,11 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		Body          string     `json:"body"`
 		Status        string     `json:"status"`
 		Parts         []partLine `json:"parts"`          // parts used, taken from stock (even below zero)
-		PhotoKeys     []string   `json:"photo_keys"`     // uploaded photos (tmp/log-photo/<id>/...)
-		PhotoCaptions []string   `json:"photo_captions"` // their captions, in the same order (optional)
-		ToolIDs       []int64    `json:"tool_ids"`       // tools used (the workshop\'s, not the item itself)
+		PhotoKeys       []string   `json:"photo_keys"`       // uploaded photos (tmp/log-photo/<id>/...)
+		PhotoCaptions   []string   `json:"photo_captions"`   // their captions, in the same order (optional)
+		AttachmentKeys  []string   `json:"attachment_keys"`  // uploaded attachments (tmp/log-file/<id>/...)
+		AttachmentNames []string   `json:"attachment_names"` // their file names, in the same order
+		ToolIDs         []int64    `json:"tool_ids"`         // tools used (the workshop\'s, not the item itself)
 		// Repairs, projects: parts found needed; they add to its parts needed.
 		Needed []neededLine `json:"needed"`
 		// Finishing one's working notes: they come first in the text (each
@@ -528,6 +541,10 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "too_many_photos", fmt.Sprintf("An entry can have at most %d photos.", maxPhotosPerEntry))
 		return
 	}
+	if len(in.AttachmentKeys) > maxAttachmentsPerEntry {
+		apiError(c, http.StatusBadRequest, "too_many_attachments", fmt.Sprintf("An entry can have at most %d attachments.", maxAttachmentsPerEntry))
+		return
+	}
 	toolIDs, ok := toolList(c, in.ToolIDs, ac.a.ID)
 	if !ok {
 		return
@@ -536,8 +553,8 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", "This item no longer belongs to a workshop with tools.")
 		return
 	}
-	if body == "" && !status.Valid && len(partIDs) == 0 && len(in.PhotoKeys) == 0 && len(toolIDs) == 0 && len(needed) == 0 {
-		apiError(c, http.StatusBadRequest, "empty", "Write what you did or found, change the status, or add parts or photos.")
+	if body == "" && !status.Valid && len(partIDs) == 0 && len(in.PhotoKeys) == 0 && len(in.AttachmentKeys) == 0 && len(toolIDs) == 0 && len(needed) == 0 {
+		apiError(c, http.StatusBadRequest, "empty", "Write what you did or found, change the status, or add parts, photos, or attachments.")
 		return
 	}
 	captions, msg := photoCaptions(in.PhotoCaptions, len(in.PhotoKeys))
@@ -547,6 +564,14 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 	}
 	photos, ok := s.storeLogPhotos(c, ac.a.ID, in.PhotoKeys)
 	if !ok {
+		return
+	}
+	attachments, ok := s.storeLogAttachments(c, ac.a.ID, in.AttachmentKeys, in.AttachmentNames)
+	if !ok {
+		for _, p := range photos {
+			s.deleteQuietly(p.key)
+			s.deleteQuietly(p.thumb)
+		}
 		return
 	}
 	reason := stockReason(body)
@@ -615,6 +640,17 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 			}
 			resp.Photos = append(resp.Photos, s.toLogPhoto(logPhotoRow(added)))
 		}
+		for _, a := range attachments {
+			added, err := q.AddLogEntryAttachment(ctx, store.AddLogEntryAttachmentParams{
+				EntryID: e.ID, AssetID: ac.a.ID, Key: a.key, Size: a.size, Name: a.name, CreatedBy: me,
+			})
+			if err != nil {
+				return err
+			}
+			resp.Attachments = append(resp.Attachments, logAttachment{
+				ID: added.ID, Name: added.Name, URL: s.store.URL(added.Key), Size: added.Size,
+			})
+		}
 		// The notes' photos join it (each with its note as the caption); the notes end.
 		for _, n := range draftNotes {
 			if !n.PhotoKey.Valid {
@@ -636,10 +672,13 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		}
 		return nil
 	})
-	if err != nil { // the entry was not saved: neither are its photos
+	if err != nil { // the entry was not saved: neither are its photos or attachments
 		for _, p := range photos {
 			s.deleteQuietly(p.key)
 			s.deleteQuietly(p.thumb)
+		}
+		for _, a := range attachments {
+			s.deleteQuietly(a.key)
 		}
 	}
 	if _, handled := err.(errHandled); handled {
@@ -689,9 +728,11 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		return
 	}
 	var in struct {
-		Body          string   `json:"body"`
-		PhotoKeys     []string `json:"photo_keys"`     // photos to add
-		PhotoCaptions []string `json:"photo_captions"` // their captions, in the same order
+		Body            string   `json:"body"`
+		PhotoKeys       []string `json:"photo_keys"`       // photos to add
+		PhotoCaptions   []string `json:"photo_captions"`   // their captions, in the same order
+		AttachmentKeys  []string `json:"attachment_keys"`  // attachments to add
+		AttachmentNames []string `json:"attachment_names"` // their file names, in the same order
 		Captions      []struct {
 			ID      int64  `json:"id"`
 			Caption string `json:"caption"`
@@ -714,6 +755,11 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	have, err := s.q.CountLogEntryPhotos(ctx, e.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	haveAttachments, err := s.q.CountLogEntryAttachments(ctx, e.ID)
 	if err != nil {
 		internalError(c, err)
 		return
@@ -791,7 +837,9 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 	case msg != "":
 	case int(have)+len(in.PhotoKeys) > maxPhotosPerEntry:
 		msg = fmt.Sprintf("An entry can have at most %d photos.", maxPhotosPerEntry)
-	case body == "" && !status.Valid && have == 0 && len(in.PhotoKeys) == 0 && partsAfter == 0 && toolsAfter == 0 && neededAfter == 0:
+	case int(haveAttachments)+len(in.AttachmentKeys) > maxAttachmentsPerEntry:
+		msg = fmt.Sprintf("An entry can have at most %d attachments.", maxAttachmentsPerEntry)
+	case body == "" && !status.Valid && have == 0 && len(in.PhotoKeys) == 0 && haveAttachments == 0 && len(in.AttachmentKeys) == 0 && partsAfter == 0 && toolsAfter == 0 && neededAfter == 0:
 		msg = "Write what you did or found."
 	}
 	if msg != "" {
@@ -810,6 +858,14 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 	}
 	photos, ok := s.storeLogPhotos(c, ac.a.ID, in.PhotoKeys)
 	if !ok {
+		return
+	}
+	attachments, ok := s.storeLogAttachments(c, ac.a.ID, in.AttachmentKeys, in.AttachmentNames)
+	if !ok {
+		for _, p := range photos {
+			s.deleteQuietly(p.key)
+			s.deleteQuietly(p.thumb)
+		}
 		return
 	}
 	var u store.AssetLogEntry
@@ -868,12 +924,22 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 				return err
 			}
 		}
+		for _, a := range attachments {
+			if _, err := q.AddLogEntryAttachment(ctx, store.AddLogEntryAttachmentParams{
+				EntryID: e.ID, AssetID: ac.a.ID, Key: a.key, Size: a.size, Name: a.name, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
+			}); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	if err != nil {
 		for _, p := range photos {
 			s.deleteQuietly(p.key)
 			s.deleteQuietly(p.thumb)
+		}
+		for _, a := range attachments {
+			s.deleteQuietly(a.key)
 		}
 		if _, handled := err.(errHandled); handled {
 			return
@@ -899,6 +965,11 @@ func (s *Server) deleteAssetLogEntry(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	attKeys, err := s.q.ListLogAttachmentKeysOfEntry(c.Request.Context(), e.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	commentKeys, err := s.q.ListCommentPhotoKeysOfEntry(c.Request.Context(), e.ID)
 	if err != nil {
 		internalError(c, err)
@@ -911,6 +982,9 @@ func (s *Server) deleteAssetLogEntry(c *gin.Context) {
 	for _, k := range keys {
 		s.deleteQuietly(k.Key)
 		s.deleteQuietly(k.ThumbKey)
+	}
+	for _, k := range attKeys {
+		s.deleteQuietly(k)
 	}
 	for _, k := range commentKeys {
 		s.deleteQuietly(k.Key)

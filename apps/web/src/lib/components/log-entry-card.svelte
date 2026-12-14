@@ -9,6 +9,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import RichText from '#lib/components/rich-text.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
+	import EntryAttachments from '#lib/components/entry-attachments.svelte';
 	import BeforeAfter from '#lib/components/before-after.svelte';
 	import EntrySocial from '#lib/components/entry-social.svelte';
 	import { page } from '$app/state';
@@ -73,5 +74,6 @@
 		<BeforeAfter before={e.before_after.before} after={e.before_after.after} label={e.asset_name} />
 		{#if (e.photos?.length ?? 0) > 1}<EntryPhotos photos={e.photos!.slice(1)} label={e.asset_name} />{/if}
 	{:else if e.photos?.length}<EntryPhotos photos={e.photos} label={e.asset_name} />{/if}
+	{#if e.attachments?.length}<EntryAttachments attachments={e.attachments} />{/if}
 	<EntrySocial entry={e} assetId={e.asset_id} href={`${item}/log/${e.id}`} canLike={!!page.data.me} />
 </article>

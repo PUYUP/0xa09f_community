@@ -295,6 +295,37 @@ FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role 
 UPDATE media m SET caption = @caption FROM asset_log_entries e
 WHERE m.id = @id AND e.id = @entry_id AND m.content_id = e.content_id AND m.role = 'photo';
 
+-- ---- logbook attachments --------------------------------------------------------------
+
+-- A logbook entry's attachments are media on its content (role document), oldest first.
+
+-- name: ListLogEntryAttachments :many
+SELECT m.id, e.id AS entry_id, e.asset_id, m.caption AS name, m.key::text AS key, coalesce(m.size, 0)::bigint AS size, m.created_by, m.created_at
+FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'document'
+WHERE e.id = ANY(@ids::bigint[]) AND m.key IS NOT NULL ORDER BY e.id, m.id;
+
+-- name: CountLogEntryAttachments :one
+SELECT count(*)::int FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'document' WHERE e.id = $1;
+
+-- name: AddLogEntryAttachment :one
+INSERT INTO media (content_id, role, key, size, caption, created_by)
+SELECT e.content_id, 'document', @key::text, @size::bigint, @name, @created_by
+FROM asset_log_entries e WHERE e.id = @entry_id AND e.asset_id = @asset_id
+RETURNING id, @entry_id::bigint AS entry_id, @asset_id::bigint AS asset_id, caption AS name, key::text AS key, coalesce(size, 0)::bigint AS size, created_by, created_at;
+
+-- name: DeleteLogEntryAttachment :one
+DELETE FROM media m USING asset_log_entries e
+WHERE m.id = @id AND e.id = @entry_id AND m.content_id = e.content_id AND m.role = 'document'
+RETURNING m.key::text AS key;
+
+-- name: ListLogAttachmentKeysOfEntry :many
+SELECT m.key::text AS key
+FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'document' WHERE e.id = $1 AND m.key IS NOT NULL;
+
+-- name: ListLogAttachmentKeysOfAsset :many
+SELECT m.key::text AS key
+FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'document' WHERE e.asset_id = $1 AND m.key IS NOT NULL;
+
 -- name: ListLogEntryMovements :many
 -- An entry's stock movements, to change the parts it used.
 SELECT id, asset_id, (-delta)::int AS quantity FROM stock_movements WHERE log_entry_id = $1 ORDER BY id;

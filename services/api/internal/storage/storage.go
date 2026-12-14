@@ -160,15 +160,25 @@ func (s *Store) Peek(ctx context.Context, key string, n int64) ([]byte, error) {
 // (an upload), with the given content type. Keys are never reused, so it can
 // be cached forever.
 func (s *Store) Copy(ctx context.Context, src, dst, contentType string) error {
+	return s.CopyWithDisposition(ctx, src, dst, contentType, "")
+}
+
+// CopyWithDisposition is Copy with an optional Content-Disposition header
+// (for example, `attachment; filename="dump.bin"`).
+func (s *Store) CopyWithDisposition(ctx context.Context, src, dst, contentType, contentDisposition string) error {
 	source := s.cfg.Bucket + "/" + (&url.URL{Path: src}).EscapedPath()
-	_, err := s.client.CopyObject(ctx, &s3.CopyObjectInput{
+	in := &s3.CopyObjectInput{
 		Bucket:            &s.cfg.Bucket,
 		Key:               &dst,
 		CopySource:        &source,
 		ContentType:       &contentType,
 		CacheControl:      aws.String("public, max-age=31536000, immutable"),
 		MetadataDirective: types.MetadataDirectiveReplace,
-	})
+	}
+	if contentDisposition != "" {
+		in.ContentDisposition = &contentDisposition
+	}
+	_, err := s.client.CopyObject(ctx, in)
 	return err
 }
 

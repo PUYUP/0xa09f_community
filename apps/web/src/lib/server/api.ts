@@ -262,7 +262,11 @@ export type LogEntry = {
 	needed?: { part_id: number; part_name: string; quantity: number; note?: string }[];
 	/** photos of what was found or done */
 	photos?: { id: number; url: string; thumb_url: string; width: number; height: number; caption: string }[];
+	/** attached files (PDFs, logs, archives, etc.) */
+	attachments?: LogAttachment[];
 };
+
+export type LogAttachment = { id: number; name: string; url: string; size: number };
 
 export type WorkshopLogEntry = {
 	id: number;

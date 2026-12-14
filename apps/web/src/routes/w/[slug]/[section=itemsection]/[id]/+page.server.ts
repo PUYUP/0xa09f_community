@@ -246,6 +246,8 @@ export const actions: Actions = {
 					body: String(data.get('body') ?? '').trim(),
 					photo_keys: data.getAll('photo_key').map(String),
 					photo_captions: data.getAll('photo_caption').map(String),
+					attachment_keys: data.getAll('attachment_key').map(String),
+					attachment_names: data.getAll('attachment_name').map(String),
 					// captions of the photos already there: caption_<photo id>
 					captions: [...data.keys()]
 						.filter((k) => /^caption_\d+$/.test(k))
@@ -279,6 +281,15 @@ export const actions: Actions = {
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/log/${id}/photos/${photo}`, { method: 'DELETE' }));
 		if (!r.ok) return fail(r.status, { logError: r.message, logId: id });
 		flash(cookies, 'Photo removed from the entry.');
+	},
+
+	deleteLogAttachment: async ({ request, locals, params, cookies }) => {
+		const data = await request.formData();
+		const id = Number(data.get('entry_id'));
+		const attachment = Number(data.get('attachment_id'));
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/log/${id}/attachments/${attachment}`, { method: 'DELETE' }));
+		if (!r.ok) return fail(r.status, { logError: r.message, logId: id });
+		flash(cookies, 'Attachment removed from the entry.');
 	},
 
 	deleteLog: async ({ request, locals, params, cookies }) => {

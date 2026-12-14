@@ -195,6 +195,56 @@ func (q *Queries) AddAssetUnit(ctx context.Context, arg AddAssetUnitParams) (Ass
 	return i, err
 }
 
+const addLogEntryAttachment = `-- name: AddLogEntryAttachment :one
+INSERT INTO media (content_id, role, key, size, caption, created_by)
+SELECT e.content_id, 'document', $1::text, $2::bigint, $3, $4
+FROM asset_log_entries e WHERE e.id = $5 AND e.asset_id = $6
+RETURNING id, $5::bigint AS entry_id, $6::bigint AS asset_id, caption AS name, key::text AS key, coalesce(size, 0)::bigint AS size, created_by, created_at
+`
+
+type AddLogEntryAttachmentParams struct {
+	Key       string      `json:"key"`
+	Size      int64       `json:"size"`
+	Name      string      `json:"name"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	EntryID   int64       `json:"entry_id"`
+	AssetID   int64       `json:"asset_id"`
+}
+
+type AddLogEntryAttachmentRow struct {
+	ID        int64       `json:"id"`
+	EntryID   int64       `json:"entry_id"`
+	AssetID   int64       `json:"asset_id"`
+	Name      string      `json:"name"`
+	Key       string      `json:"key"`
+	Size      int64       `json:"size"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
+func (q *Queries) AddLogEntryAttachment(ctx context.Context, arg AddLogEntryAttachmentParams) (AddLogEntryAttachmentRow, error) {
+	row := q.db.QueryRow(ctx, addLogEntryAttachment,
+		arg.Key,
+		arg.Size,
+		arg.Name,
+		arg.CreatedBy,
+		arg.EntryID,
+		arg.AssetID,
+	)
+	var i AddLogEntryAttachmentRow
+	err := row.Scan(
+		&i.ID,
+		&i.EntryID,
+		&i.AssetID,
+		&i.Name,
+		&i.Key,
+		&i.Size,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const addLogEntryNeeded = `-- name: AddLogEntryNeeded :exec
 INSERT INTO asset_log_needed (entry_id, asset_id, part_id, quantity, note) VALUES ($1, $2, $3, $4, $5)
 `
@@ -456,6 +506,17 @@ SELECT count(*)::int FROM asset_bom WHERE asset_id = $1
 
 func (q *Queries) CountBOM(ctx context.Context, assetID int64) (int32, error) {
 	row := q.db.QueryRow(ctx, countBOM, assetID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countLogEntryAttachments = `-- name: CountLogEntryAttachments :one
+SELECT count(*)::int FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'document' WHERE e.id = $1
+`
+
+func (q *Queries) CountLogEntryAttachments(ctx context.Context, id int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countLogEntryAttachments, id)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -754,6 +815,24 @@ func (q *Queries) DeleteBOMLine(ctx context.Context, arg DeleteBOMLineParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteLogEntryAttachment = `-- name: DeleteLogEntryAttachment :one
+DELETE FROM media m USING asset_log_entries e
+WHERE m.id = $1 AND e.id = $2 AND m.content_id = e.content_id AND m.role = 'document'
+RETURNING m.key::text AS key
+`
+
+type DeleteLogEntryAttachmentParams struct {
+	ID      int64 `json:"id"`
+	EntryID int64 `json:"entry_id"`
+}
+
+func (q *Queries) DeleteLogEntryAttachment(ctx context.Context, arg DeleteLogEntryAttachmentParams) (string, error) {
+	row := q.db.QueryRow(ctx, deleteLogEntryAttachment, arg.ID, arg.EntryID)
+	var key string
+	err := row.Scan(&key)
+	return key, err
 }
 
 const deleteLogEntryNeeded = `-- name: DeleteLogEntryNeeded :exec
@@ -1441,6 +1520,106 @@ func (q *Queries) ListBeforeAfter(ctx context.Context, entryIds []int64) ([]List
 			&i.BeforeThumb,
 			&i.BeforeWidth,
 			&i.BeforeHeight,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLogAttachmentKeysOfAsset = `-- name: ListLogAttachmentKeysOfAsset :many
+SELECT m.key::text AS key
+FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'document' WHERE e.asset_id = $1 AND m.key IS NOT NULL
+`
+
+func (q *Queries) ListLogAttachmentKeysOfAsset(ctx context.Context, assetID int64) ([]string, error) {
+	rows, err := q.db.Query(ctx, listLogAttachmentKeysOfAsset, assetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLogAttachmentKeysOfEntry = `-- name: ListLogAttachmentKeysOfEntry :many
+SELECT m.key::text AS key
+FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'document' WHERE e.id = $1 AND m.key IS NOT NULL
+`
+
+func (q *Queries) ListLogAttachmentKeysOfEntry(ctx context.Context, id int64) ([]string, error) {
+	rows, err := q.db.Query(ctx, listLogAttachmentKeysOfEntry, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLogEntryAttachments = `-- name: ListLogEntryAttachments :many
+
+
+SELECT m.id, e.id AS entry_id, e.asset_id, m.caption AS name, m.key::text AS key, coalesce(m.size, 0)::bigint AS size, m.created_by, m.created_at
+FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'document'
+WHERE e.id = ANY($1::bigint[]) AND m.key IS NOT NULL ORDER BY e.id, m.id
+`
+
+type ListLogEntryAttachmentsRow struct {
+	ID        int64       `json:"id"`
+	EntryID   int64       `json:"entry_id"`
+	AssetID   int64       `json:"asset_id"`
+	Name      string      `json:"name"`
+	Key       string      `json:"key"`
+	Size      int64       `json:"size"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
+// ---- logbook attachments --------------------------------------------------------------
+// A logbook entry's attachments are media on its content (role document), oldest first.
+func (q *Queries) ListLogEntryAttachments(ctx context.Context, ids []int64) ([]ListLogEntryAttachmentsRow, error) {
+	rows, err := q.db.Query(ctx, listLogEntryAttachments, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLogEntryAttachmentsRow{}
+	for rows.Next() {
+		var i ListLogEntryAttachmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EntryID,
+			&i.AssetID,
+			&i.Name,
+			&i.Key,
+			&i.Size,
+			&i.CreatedBy,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
