@@ -581,4 +581,4 @@ export type PostTile = {
 	comments: number;
 	workshop?: { slug: string; name: string };
 };
-export type PostTiles = { posts: PostTile[]; has_more: boolean; before?: number };
+export type PostTiles = { posts: PostTile[]; has_more: boolean; before?: number; /** first page: how many in all */ total?: number };

@@ -649,6 +649,14 @@ func (s *Server) listProfilePosts(c *gin.Context) {
 	if more {
 		res["before"] = rows[len(rows)-1].ID
 	}
+	if before == 0 { // the first page says how many there are
+		total, err := s.q.CountProfilePosts(ctx, store.CountProfilePostsParams{AuthorID: prof.UserID, Viewer: viewer.UserID})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		res["total"] = total
+	}
 	c.JSON(http.StatusOK, res)
 }
 

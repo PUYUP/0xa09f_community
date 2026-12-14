@@ -107,7 +107,7 @@
 	{#if data.posts.posts.length || p.is_me}
 		<section class="space-y-4" aria-labelledby="posts-title">
 			<div class="flex items-center justify-between gap-3">
-				<h2 id="posts-title" class="text-lg font-semibold sm:text-xl">Posts</h2>
+				<h2 id="posts-title" class="flex items-center gap-2 text-lg font-semibold"><Icon.Image class="text-muted-foreground size-5" aria-hidden="true" />Posts{#if data.posts.posts.length}<span class="text-muted-foreground text-base font-normal">{data.posts.total ?? data.posts.posts.length}</span>{/if}</h2>
 				{#if p.is_me && data.posts.posts.length}<Button href="/p/new" variant="outline" class="h-10 text-base"><Icon.AddPhotos data-icon="inline-start" class="size-4" aria-hidden="true" /> Share photos</Button>{/if}
 			</div>
 			{#if data.posts.posts.length}
