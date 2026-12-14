@@ -313,7 +313,18 @@ func (s *Server) createPost(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"id": post.ID})
 }
 
-// PATCH /v1/posts/:pid {caption}: its author.
+// postPhotoEdit is one photo of a post as it should be after an edit: one
+// it has (id), or a new upload (key); in the order they come.
+type postPhotoEdit struct {
+	ID      int64  `json:"id"`
+	Key     string `json:"key"`
+	Caption string `json:"caption"`
+}
+
+// PATCH /v1/posts/:pid {caption, photos?}: its author. With photos, the
+// post's photos become exactly these, in this order (the first is the
+// cover): kept ones by id (their caption may change), new uploads by key;
+// the ones left out are removed (with their files).
 func (s *Server) editPost(c *gin.Context) {
 	ac, row, ok := s.loadPost(c)
 	if !ok {
@@ -324,7 +335,8 @@ func (s *Server) editPost(c *gin.Context) {
 		return
 	}
 	var in struct {
-		Caption string `json:"caption"`
+		Caption string           `json:"caption"`
+		Photos  *[]postPhotoEdit `json:"photos"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -336,15 +348,104 @@ func (s *Server) editPost(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	var photos []postPhotoEdit
+	var removed []store.ListPostPhotoRowsRow
+	var stored []storedPhoto
+	if in.Photos != nil {
+		photos = *in.Photos
+		switch {
+		case len(photos) == 0:
+			msg = "A post needs at least one photo."
+		case len(photos) > maxPostPhotos:
+			msg = fmt.Sprintf("A post can have at most %d photos.", maxPostPhotos)
+		}
+		if msg != "" {
+			apiError(c, http.StatusBadRequest, "invalid", msg)
+			return
+		}
+		current, err := s.q.ListPostPhotoRows(ctx, row.ContentID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		has := map[int64]bool{}
+		for _, p := range current {
+			has[p.ID] = true
+		}
+		kept := map[int64]bool{}
+		var keys []string
+		for i := range photos {
+			p := &photos[i]
+			if (p.ID == 0) == (p.Key == "") || (p.ID != 0 && (!has[p.ID] || kept[p.ID])) {
+				apiError(c, http.StatusBadRequest, "invalid", "Those are not this post's photos. Reload the page and try again.")
+				return
+			}
+			clean, msg := cleanCaption(p.Caption)
+			if msg != "" {
+				apiError(c, http.StatusBadRequest, "invalid", msg)
+				return
+			}
+			p.Caption = clean
+			if p.ID != 0 {
+				kept[p.ID] = true
+			} else {
+				keys = append(keys, p.Key)
+			}
+		}
+		for _, p := range current {
+			if !kept[p.ID] {
+				removed = append(removed, p)
+			}
+		}
+		if len(keys) > 0 {
+			if stored, ok = s.storePhotos(c, tmpPostPhotoPrefix(ac.user.UserID), fmt.Sprintf("posts/%d/", row.AuthorID), keys); !ok {
+				return
+			}
+		}
+	}
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		if _, err := q.UpdatePostCaption(ctx, store.UpdatePostCaptionParams{ID: row.ID, Caption: caption}); err != nil {
 			return err
 		}
+		if in.Photos != nil {
+			for _, p := range removed {
+				if err := q.DeletePostPhoto(ctx, store.DeletePostPhotoParams{ID: p.ID, ContentID: row.ContentID}); err != nil {
+					return err
+				}
+			}
+			next := 0
+			for i, p := range photos {
+				if p.ID != 0 {
+					if err := q.UpdatePostPhoto(ctx, store.UpdatePostPhotoParams{ID: p.ID, ContentID: row.ContentID, Caption: p.Caption, Position: int32(i)}); err != nil {
+						return err
+					}
+					continue
+				}
+				sp := stored[next]
+				next++
+				if err := q.AddPostPhoto(ctx, store.AddPostPhotoParams{
+					ContentID: row.ContentID, Key: sp.key, ThumbKey: sp.thumb, Width: sp.width, Height: sp.height,
+					Caption: p.Caption, Position: int32(i), CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
+				}); err != nil {
+					return err
+				}
+			}
+		}
 		return syncTags(ctx, q, row.ContentID, "text", extractTags(caption))
 	})
 	if err != nil {
+		for _, p := range stored {
+			s.deleteQuietly(p.key)
+			s.deleteQuietly(p.thumb)
+		}
 		internalError(c, err)
 		return
+	}
+	for _, p := range removed {
+		s.deleteQuietly(p.Key)
+		if p.ThumbKey != "" {
+			s.deleteQuietly(p.ThumbKey)
+		}
 	}
 	c.Status(http.StatusNoContent)
 }

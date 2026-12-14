@@ -124,6 +124,20 @@ func (q *Queries) DeletePost(ctx context.Context, id int64) error {
 	return err
 }
 
+const deletePostPhoto = `-- name: DeletePostPhoto :exec
+DELETE FROM media WHERE id = $1 AND content_id = $2::bigint AND role = 'photo'
+`
+
+type DeletePostPhotoParams struct {
+	ID        int64 `json:"id"`
+	ContentID int64 `json:"content_id"`
+}
+
+func (q *Queries) DeletePostPhoto(ctx context.Context, arg DeletePostPhotoParams) error {
+	_, err := q.db.Exec(ctx, deletePostPhoto, arg.ID, arg.ContentID)
+	return err
+}
+
 const getPost = `-- name: GetPost :one
 SELECT p.id, p.content_id, p.author_id, p.workshop_id, p.caption, p.created_at, p.edited_at, coalesce(pr.handle, '')::text AS author_handle, coalesce(pr.display_name, '')::text AS author_name,
        coalesce(w.slug, '')::text AS workshop_slug, coalesce(w.name, '')::text AS workshop_name,
@@ -283,6 +297,38 @@ func (q *Queries) ListPostFileKeys(ctx context.Context, contentID int64) ([]List
 	for rows.Next() {
 		var i ListPostFileKeysRow
 		if err := rows.Scan(&i.Key, &i.ThumbKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPostPhotoRows = `-- name: ListPostPhotoRows :many
+SELECT m.id, m.key::text AS key, coalesce(m.thumb_key, '')::text AS thumb_key FROM media m
+WHERE m.content_id = $1::bigint AND m.role = 'photo'
+`
+
+type ListPostPhotoRowsRow struct {
+	ID       int64  `json:"id"`
+	Key      string `json:"key"`
+	ThumbKey string `json:"thumb_key"`
+}
+
+// A post's photos as they are stored (to change them).
+func (q *Queries) ListPostPhotoRows(ctx context.Context, contentID int64) ([]ListPostPhotoRowsRow, error) {
+	rows, err := q.db.Query(ctx, listPostPhotoRows, contentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPostPhotoRowsRow{}
+	for rows.Next() {
+		var i ListPostPhotoRowsRow
+		if err := rows.Scan(&i.ID, &i.Key, &i.ThumbKey); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -509,4 +555,26 @@ func (q *Queries) UpdatePostCaption(ctx context.Context, arg UpdatePostCaptionPa
 		&i.EditedAt,
 	)
 	return i, err
+}
+
+const updatePostPhoto = `-- name: UpdatePostPhoto :exec
+UPDATE media SET caption = $1, position = $2
+WHERE id = $3 AND content_id = $4::bigint AND role = 'photo'
+`
+
+type UpdatePostPhotoParams struct {
+	Caption   string `json:"caption"`
+	Position  int32  `json:"position"`
+	ID        int64  `json:"id"`
+	ContentID int64  `json:"content_id"`
+}
+
+func (q *Queries) UpdatePostPhoto(ctx context.Context, arg UpdatePostPhotoParams) error {
+	_, err := q.db.Exec(ctx, updatePostPhoto,
+		arg.Caption,
+		arg.Position,
+		arg.ID,
+		arg.ContentID,
+	)
+	return err
 }

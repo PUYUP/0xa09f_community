@@ -57,6 +57,31 @@ st, post = call("GET", API + P)
 check("its author edits the caption (tags follow)", post["caption"] == f"Recapped the board #recap{u}" and post.get("edited_at")
       and [t["name"] for t in post.get("tags", [])] == [f"recap{u}"], post)
 
+# changing its photos: order, captions, remove one, add one (one save)
+ids = [x["id"] for x in post["photos"]]
+gone_url = post["photos"][1]["url"]
+new_key = upload(a)[0]
+st, r = a.api("PATCH", P, {"caption": post["caption"], "photos": [
+    {"id": ids[2], "caption": "After, now the cover"}, {"key": new_key, "caption": "Added later"}, {"id": ids[0], "caption": "Before"}]})
+check("its author changes its photos in one save", st == 204, (st, r))
+st, post = call("GET", API + P)
+check("...in the new order, with their captions", [x["caption"] for x in post["photos"]] == ["After, now the cover", "Added later", "Before"]
+      and post["photos"][0]["id"] == ids[2] and post["photos"][2]["id"] == ids[0], post["photos"])
+check("...the one left out is removed, with its file", ids[1] not in [x["id"] for x in post["photos"]] and gone(gone_url), gone_url)
+st, grid = call("GET", API + f"/v1/profiles/{a.handle}/posts")
+check("...and the profile shows the new cover", grid["posts"][0]["cover_thumb_url"] == post["photos"][0]["thumb_url"] and grid["posts"][0]["photos"] == 3, grid["posts"][0])
+st, r = a.api("PATCH", P, {"caption": "x", "photos": []})
+check("a post keeps at least one photo", st == 400, (st, r))
+st, r = a.api("PATCH", P, {"caption": "x", "photos": [{"id": ids[2]}, {"id": ids[2]}]})
+check("...each photo once", st == 400, (st, r))
+st, other = b.api("POST", "/v1/posts", {"caption": "mine", "photo_keys": upload(b)})
+oid = call("GET", API + f"/v1/posts/{other['id']}")[1]["photos"][0]["id"]
+st, r = a.api("PATCH", P, {"caption": "x", "photos": [{"id": oid}]})
+check("...and only its own photos", st == 400, (st, r))
+b.api("DELETE", f"/v1/posts/{other['id']}")
+st, r = a.api("PATCH", P, {"caption": "x", "photos": [{"key": new_key}]})
+check("...an upload is used once", st == 400, (st, r))
+
 st, r = call("GET", API + f"/v1/tags/recap{u}?kind=post")
 check("it is listed on its tag", st == 200 and r["counts"]["posts"] == 1 and r["items"][0]["post"]["id"] == p["id"], r)
 
@@ -121,6 +146,22 @@ mb = Browser()
 mb.login(b)
 st, loc, _ = mb.post(f"/p/{p['id']}?/comment", post_id=str(p["id"]), asset_id="0", entry_id="0", parent_id="0", body="Posted from the page")
 check("web: a comment written on the post's page (no JavaScript)", any(x["body"] == "Posted from the page" for x in call("GET", API + P + "/comments")[1]["comments"]), (st, loc))
+ma = Browser()
+ma.login(a)
+cur = call("GET", API + P)[1]["photos"]
+st, loc, _ = ma.post(f"/p/{p['id']}/edit", caption=f"Recapped the board #recap{u}",
+                     photo=[f"id:{cur[2]['id']}", f"id:{cur[0]['id']}"], photo_caption=["Before, first again", "After"])
+cur2 = call("GET", API + P)[1]["photos"]
+check("web: the edit page saves order and captions (no JavaScript)", st == 303 and loc.endswith(f"/p/{p['id']}")
+      and [x["id"] for x in cur2] == [cur[2]["id"], cur[0]["id"]] and cur2[0]["caption"] == "Before, first again", (st, loc, cur2))
+st, _, html = mb.get(f"/p/{p['id']}/edit")
+check("web: only its author opens the edit page", st == 403, st)
+key2 = upload(b)[0]
+st, loc, _ = mb.post("/p/new", caption="From the form", workshop="", photo=f"key:{key2}", photo_caption="One caption")
+newp = call("GET", API + loc.replace("/p/", "/v1/posts/"))[1] if loc.startswith("/p/") else {}
+check("web: sharing from the form keeps each photo's caption", st == 303 and newp.get("photos", [{}])[0].get("caption") == "One caption", (st, loc))
+if newp:
+    b.api("DELETE", f"/v1/posts/{newp['id']}")
 st, loc, _ = mb.post(f"/p/{p['id']}?/likePost", post_id=str(p["id"]), on="0")
 check("web: unliking from the page", call("GET", API + P)[1]["likes"] == 0, st)
 st, _, html = web.get(f"/p/{q['id']}")

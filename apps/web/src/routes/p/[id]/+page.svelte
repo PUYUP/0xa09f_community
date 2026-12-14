@@ -8,6 +8,7 @@
 	import Seo from '#lib/components/seo.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
 	import * as Icon from '#lib/icons.js';
 	import PostPhotos from '#lib/components/post-photos.svelte';
@@ -34,7 +35,6 @@
 	const description = $derived(p.caption ? summarize(p.caption) : `${p.photos.length} photo${p.photos.length === 1 ? '' : 's'} shared by ${who}${p.workshop ? ` in ${p.workshop.name}` : ''}.`);
 	const postError = $derived((form as { postError?: string } | null)?.postError ?? '');
 
-	let editing = $state(false);
 	let deleting = $state(false);
 	let reporting = $state(false);
 	let saving = $state(false);
@@ -43,7 +43,6 @@
 		return async ({ update, result }: { update: (o?: { reset?: boolean }) => Promise<void>; result: { type: string } }) => {
 			saving = false;
 			if (result.type === 'success') {
-				editing = false;
 				reporting = false;
 			}
 			await update({ reset: false });
@@ -102,7 +101,7 @@
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end" class="min-w-52">
 					{#if p.can_edit}
-						<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => (editing = true)}><Icon.Edit class="size-5" aria-hidden="true" />Edit caption</DropdownMenu.Item>
+						<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(`/p/${p.id}/edit`)}><Icon.Edit class="size-5" aria-hidden="true" />Edit post</DropdownMenu.Item>
 					{/if}
 					{#if me && !p.can_edit}
 						<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => (reporting = true)}><Icon.Flag class="size-5" aria-hidden="true" />Report</DropdownMenu.Item>
@@ -125,19 +124,9 @@
 		</a>
 	</div>
 
-	{#if postError && !editing && !reporting}<Alert variant="destructive"><AlertDescription>{postError}</AlertDescription></Alert>{/if}
+	{#if postError && !reporting}<Alert variant="destructive"><AlertDescription>{postError}</AlertDescription></Alert>{/if}
 
-	{#if editing}
-		<form method="POST" action="?/editPost" use:enhance={done} class="space-y-2">
-			<Label for="caption" class="text-base" optional>Caption</Label>
-			<Textarea id="caption" name="caption" rows={4} maxlength={2200} value={(form as { caption?: string } | null)?.caption ?? p.caption} class="text-base" />
-			{#if postError}<p class="text-destructive text-sm" role="alert">{postError}</p>{/if}
-			<div class="flex gap-2">
-				<Button type="submit" class="h-10 text-base" disabled={saving}><Icon.Save data-icon="inline-start" class="size-4" aria-hidden="true" /> {saving ? 'Saving…' : 'Save'}</Button>
-				<Button type="button" variant="ghost" class="h-10 text-base" onclick={() => (editing = false)}><Icon.Cancel data-icon="inline-start" class="size-4" aria-hidden="true" /> Cancel</Button>
-			</div>
-		</form>
-	{:else if p.caption}
+	{#if p.caption}
 		<div class="text-base leading-relaxed break-words"><RichText text={p.caption} /></div>
 	{/if}
 

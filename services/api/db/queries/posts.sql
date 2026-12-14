@@ -96,3 +96,15 @@ ON CONFLICT (content_id, reporter_id) DO NOTHING;
 SELECT w.id, w.slug, w.name, w.visibility FROM workshops w
 JOIN workshop_members m ON m.workshop_id = w.id AND m.user_id = $1 AND m.role IN ('owner', 'admin', 'member')
 ORDER BY w.name;
+
+-- name: ListPostPhotoRows :many
+-- A post's photos as they are stored (to change them).
+SELECT m.id, m.key::text AS key, coalesce(m.thumb_key, '')::text AS thumb_key FROM media m
+WHERE m.content_id = @content_id::bigint AND m.role = 'photo';
+
+-- name: UpdatePostPhoto :exec
+UPDATE media SET caption = @caption, position = @position
+WHERE id = @id AND content_id = @content_id::bigint AND role = 'photo';
+
+-- name: DeletePostPhoto :exec
+DELETE FROM media WHERE id = @id AND content_id = @content_id::bigint AND role = 'photo';

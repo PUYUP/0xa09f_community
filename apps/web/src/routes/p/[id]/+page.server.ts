@@ -19,13 +19,6 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 export const actions: Actions = {
 	...commentActions,
 
-	editPost: async ({ request, locals, params, cookies }) => {
-		const caption = String((await request.formData()).get('caption') ?? '').trim();
-		const r = await tryApi(() => api(locals, `/v1/posts/${params.id}`, { method: 'PATCH', body: { caption } }));
-		if (!r.ok) return fail(r.status, { postError: r.message, caption });
-		flash(cookies, 'Post saved.');
-	},
-
 	deletePost: async ({ locals, params, cookies }) => {
 		const post = await tryApi(() => api<Post>(locals, `/v1/posts/${params.id}`));
 		const r = await tryApi(() => api(locals, `/v1/posts/${params.id}`, { method: 'DELETE' }));

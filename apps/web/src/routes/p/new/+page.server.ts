@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { api, tryApi } from '#lib/server/api.js';
 import { flash } from '#lib/server/flash.js';
+import { postPhotos } from '#lib/server/post-form.js';
 import type { Actions, PageServerLoad } from './$types';
 
 type Target = { slug: string; name: string; visibility: string };
@@ -18,9 +19,14 @@ export const actions: Actions = {
 		const data = await request.formData();
 		const caption = String(data.get('caption') ?? '').trim();
 		const workshop = String(data.get('workshop') ?? '');
-		const keys = data.getAll('photo_key').map(String).filter(Boolean);
-		if (!keys.length) return fail(400, { error: 'Add at least one photo.', caption, workshop });
-		const r = await tryApi(() => api<{ id: number }>(locals, '/v1/posts', { method: 'POST', body: { caption, workshop, photo_keys: keys } }));
+		const photos = postPhotos(data).filter((p) => p.key);
+		if (!photos.length) return fail(400, { error: 'Add at least one photo.', caption, workshop });
+		const r = await tryApi(() =>
+			api<{ id: number }>(locals, '/v1/posts', {
+				method: 'POST',
+				body: { caption, workshop, photo_keys: photos.map((p) => p.key), photo_captions: photos.map((p) => p.caption) }
+			})
+		);
 		if (!r.ok) return fail(r.status, { error: r.message, caption, workshop });
 		flash(cookies, 'Shared.');
 		redirect(303, `/p/${r.value.id}`);
