@@ -11,6 +11,7 @@
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { MAX_ENTRY_PHOTOS } from '#lib/limits.js';
 
 	export type LogUpload = { id: number; name: string; preview: string; progress: number; caption: string; key?: string; error?: string };
 
@@ -18,7 +19,7 @@
 		slug,
 		assetId,
 		uploads = $bindable([]),
-		room = 6,
+		room = MAX_ENTRY_PHOTOS,
 		inputId = 'log-photo-input',
 		empty = '',
 		buttonClass = 'h-10 w-32 shrink-0 justify-center px-2 text-sm sm:w-36 sm:px-3 sm:text-base',

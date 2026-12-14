@@ -16,6 +16,7 @@
   asset_id). Posts to `action`.
 -->
 <script lang="ts">
+	import { MAX_ENTRY_PHOTOS } from '#lib/limits.js';
 	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
 	import { onMount } from 'svelte';
@@ -64,7 +65,7 @@
 	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
 	const statuses = $derived(statusesFor(a.kind));
 	const rowButton = 'h-9 w-24 shrink-0 justify-center px-2 text-sm';
-	const MAX_PHOTOS = 6;
+	const MAX_PHOTOS = MAX_ENTRY_PHOTOS;
 
 	// ---- the draft ----------------------------------------------------------------
 	let bodyText = $state('');

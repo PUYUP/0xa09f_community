@@ -178,4 +178,10 @@ check("...and its photos are gone", gone(photo_url), photo_url)
 check("...and its tag", call("GET", API + f"/v1/tags/recap{u}")[0] == 404, "")
 st, _ = a.api("DELETE", Q)
 
+# photos are processed a few at a time: the order still holds
+st, many = a.api("POST", "/v1/posts", {"caption": "eight", "photo_keys": upload(a, 8), "photo_captions": [str(i) for i in range(8)]})
+got = [x["caption"] for x in call("GET", API + f"/v1/posts/{many['id']}")[1]["photos"]]
+check("many photos keep their order", st == 201 and got == [str(i) for i in range(8)], got)
+a.api("DELETE", f"/v1/posts/{many['id']}")
+
 print("all post checks passed")

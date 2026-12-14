@@ -6,6 +6,7 @@
   JavaScript.
 -->
 <script lang="ts">
+	import { MAX_ENTRY_PHOTOS } from '#lib/limits.js';
 	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
 	import * as Icon from '#lib/icons.js';
@@ -284,7 +285,7 @@
 					<!-- Photos last: those already in the entry (caption, Remove), then the new ones. -->
 					{#if editUploads[e.id]}
 						<div class="pt-2">
-							<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={editUploads[e.id]} buttonClass={rowButton} buttonLabel="Add" room={6 - (e.photos?.length ?? 0)} inputId={`log-photo-input-${e.id}`} empty={e.photos?.length ? '' : 'No photos. Up to 6, to show what you found or did.'}>
+							<LogPhotoUploader slug={a.workshop?.slug ?? ''} assetId={a.id} bind:uploads={editUploads[e.id]} buttonClass={rowButton} buttonLabel="Add" room={MAX_ENTRY_PHOTOS - (e.photos?.length ?? 0)} inputId={`log-photo-input-${e.id}`} empty={e.photos?.length ? '' : `No photos. Up to ${MAX_ENTRY_PHOTOS}, to show what you found or did.`}>
 								{#if e.photos?.length}
 									<ul class="divide-y rounded-lg border" aria-label="Photos of this entry">
 										{#each e.photos as p (p.id)}

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -959,7 +960,7 @@ func (s *Server) listWorkshopLog(c *gin.Context) {
 // to a temporary key), then sent with the entry, which processes them like
 // item photos (resized, all metadata such as GPS removed). At most 6.
 
-const maxPhotosPerEntry = 6
+const maxPhotosPerEntry = 100
 
 type logPhoto struct {
 	ID       int64  `json:"id"`
@@ -1019,40 +1020,82 @@ func (s *Server) storePhotos(c *gin.Context, tmpPrefix, prefix string, keys []st
 			return nil, false
 		}
 	}
-	for _, k := range keys {
-		raw, err := s.store.Get(ctx, k, imaging.MaxPhotoBytes)
-		s.deleteQuietly(k)
-		if err != nil {
-			undo()
-			apiError(c, http.StatusBadRequest, "upload_missing", "A photo did not arrive. Please add it again.")
-			return nil, false
-		}
-		photo, err := imaging.ProcessPhoto(raw)
-		if err != nil {
-			undo()
-			if errors.Is(err, imaging.ErrNotAnImage) || errors.Is(err, imaging.ErrTooLarge) || errors.Is(err, imaging.ErrPhotoTooSmall) {
-				apiError(c, http.StatusBadRequest, "invalid_image", capitalize(err.Error())+".")
-			} else {
-				internalError(c, err)
+	// A few at a time (an entry can have many): each is fetched, resized and
+	// stored; the order is kept. On any problem every stored one is removed.
+	results := make([]storeResult, len(keys)) // status 0: fine
+	work := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < min(photoWorkers, len(keys)); w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range work {
+				results[i] = s.storeOnePhoto(ctx, keys[i], prefix)
 			}
-			return nil, false
+		}()
+	}
+	for i := range keys {
+		work <- i
+	}
+	close(work)
+	wg.Wait()
+	for _, r := range results {
+		if r.status == 0 {
+			done = append(done, r.p)
 		}
-		base := prefix + randomHex(8)
-		p := storedPhoto{key: base + ".jpg", thumb: base + "-thumb.jpg", width: int32(photo.Width), height: int32(photo.Height)}
-		if err := s.store.Put(ctx, p.key, "image/jpeg", photo.Large); err != nil {
-			undo()
-			internalError(c, err)
-			return nil, false
+	}
+	for _, r := range results {
+		if r.status == 0 {
+			continue
 		}
-		if err := s.store.Put(ctx, p.thumb, "image/jpeg", photo.Thumb); err != nil {
-			s.deleteQuietly(p.key)
-			undo()
-			internalError(c, err)
-			return nil, false
+		undo()
+		if r.status == http.StatusInternalServerError {
+			internalError(c, r.err)
+		} else {
+			apiError(c, r.status, r.code, r.msg)
 		}
-		done = append(done, p)
+		return nil, false
 	}
 	return done, true
+}
+
+// photoWorkers: photos resized at once for one request (memory: a decoded
+// 12 MP photo is about 50 MB).
+const photoWorkers = 3
+
+type storeResult = struct {
+	p      storedPhoto
+	status int
+	code   string
+	msg    string
+	err    error
+}
+
+// storeOnePhoto fetches one upload, resizes it, stores the photo and its
+// thumbnail under prefix, and removes the upload.
+func (s *Server) storeOnePhoto(ctx context.Context, k, prefix string) storeResult {
+	raw, err := s.store.Get(ctx, k, imaging.MaxPhotoBytes)
+	s.deleteQuietly(k)
+	if err != nil {
+		return storeResult{status: http.StatusBadRequest, code: "upload_missing", msg: "A photo did not arrive. Please add it again."}
+	}
+	photo, err := imaging.ProcessPhoto(raw)
+	if err != nil {
+		if errors.Is(err, imaging.ErrNotAnImage) || errors.Is(err, imaging.ErrTooLarge) || errors.Is(err, imaging.ErrPhotoTooSmall) {
+			return storeResult{status: http.StatusBadRequest, code: "invalid_image", msg: capitalize(err.Error()) + "."}
+		}
+		return storeResult{status: http.StatusInternalServerError, err: err}
+	}
+	base := prefix + randomHex(8)
+	p := storedPhoto{key: base + ".jpg", thumb: base + "-thumb.jpg", width: int32(photo.Width), height: int32(photo.Height)}
+	if err := s.store.Put(ctx, p.key, "image/jpeg", photo.Large); err != nil {
+		return storeResult{status: http.StatusInternalServerError, err: err}
+	}
+	if err := s.store.Put(ctx, p.thumb, "image/jpeg", photo.Thumb); err != nil {
+		s.deleteQuietly(p.key)
+		return storeResult{status: http.StatusInternalServerError, err: err}
+	}
+	return storeResult{p: p}
 }
 
 func (s *Server) toLogPhoto(p logPhotoRow) logPhoto {
