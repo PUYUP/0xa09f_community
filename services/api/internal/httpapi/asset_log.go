@@ -55,6 +55,11 @@ type logEntryResponse struct {
 	BeforeAfter *beforeAfter `json:"before_after,omitempty"`
 }
 
+// beforeAfterShown: a finished repair's entry paired with the item's first
+// photo ("before") and its own ("after"). Off: people found it showing on
+// its own, unasked. The code stays for a later, chosen version.
+const beforeAfterShown = false
+
 type beforeAfter struct {
 	Before logPhoto `json:"before"`
 	After  logPhoto `json:"after"`
@@ -340,9 +345,11 @@ func (s *Server) decorateLog(c *gin.Context, out []logEntryResponse, ids []int64
 			out[i].Photos = append(out[i].Photos, s.toLogPhoto(p))
 		}
 	}
-	pairs, err := s.q.ListBeforeAfter(c.Request.Context(), ids)
-	if err != nil {
-		return err
+	var pairs []store.ListBeforeAfterRow
+	if beforeAfterShown {
+		if pairs, err = s.q.ListBeforeAfter(c.Request.Context(), ids); err != nil {
+			return err
+		}
 	}
 	for _, p := range pairs {
 		if i, ok := at[p.EntryID]; ok {
