@@ -43,7 +43,7 @@
 			return;
 		}
 		if (isRichHtml(next)) {
-			quill.clipboard.dangerouslyPasteHTML(sanitizeRichHtml(next), 'silent');
+			quill.clipboard.dangerouslyPasteHTML(sanitizeRichHtml(next, false), 'silent');
 		} else {
 			quill.setText(next, 'silent');
 		}

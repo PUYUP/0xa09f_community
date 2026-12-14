@@ -186,11 +186,48 @@ export function isRichHtml(text: string): boolean {
 }
 
 /**
- * Strict allowlist sanitizer for Quill HTML output (works in SSR and browser):
- * keeps only safe formatting, headings, lists, quotes, code, and http(s) links.
+ * Auto-link bare http(s) URLs and #hashtags in text nodes of already-sanitized
+ * HTML (skipping text inside <a>, <code>, or <pre>).
  */
-export function sanitizeRichHtml(html: string): string {
-	return html.replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, (full, rawTag: string, attrs: string) => {
+function linkifyHtml(html: string): string {
+	let anchorDepth = 0;
+	let codeDepth = 0;
+	return html.replace(/(<[^>]+>)|([^<]+)/g, (match, tag: string | undefined, text: string | undefined) => {
+		if (tag) {
+			const m = tag.match(/^<\/?([a-zA-Z][a-zA-Z0-9]*)/);
+			const name = m?.[1]?.toLowerCase() ?? '';
+			const closing = tag.startsWith('</');
+			if (name === 'a') anchorDepth = Math.max(0, anchorDepth + (closing ? -1 : 1));
+			else if (name === 'code' || name === 'pre') codeDepth = Math.max(0, codeDepth + (closing ? -1 : 1));
+			return tag;
+		}
+		if (!text || anchorDepth > 0 || codeDepth > 0) return match;
+		let out = '';
+		for (const piece of linkify(text)) {
+			if (piece.href) {
+				const safeHref = piece.href.replace(/"/g, '&quot;');
+				out += `<a href="${safeHref}" target="_blank" rel="noopener noreferrer nofollow ugc" class="break-all underline">${piece.text}</a>`;
+			} else {
+				for (const hp of hashtags(piece.text)) {
+					if (hp.tag) {
+						out += `<a href="/tags/${encodeURIComponent(hp.tag)}" class="text-primary font-medium no-underline hover:underline">${hp.text}</a>`;
+					} else {
+						out += hp.text;
+					}
+				}
+			}
+		}
+		return out;
+	});
+}
+
+/**
+ * Strict allowlist sanitizer for Quill HTML output (works in SSR and browser):
+ * keeps only safe formatting, headings, lists, quotes, code, and http(s) links,
+ * and auto-links bare URLs and #hashtags in text nodes.
+ */
+export function sanitizeRichHtml(html: string, autoLink = true): string {
+	const clean = html.replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, (full, rawTag: string, attrs: string) => {
 		const tag = rawTag.toLowerCase();
 		if (!ALLOWED_TAGS.has(tag)) return '';
 		if (full.startsWith('</')) return SELF_CLOSING.has(tag) ? '' : `</${tag}>`;
@@ -205,4 +242,5 @@ export function sanitizeRichHtml(html: string): string {
 		}
 		return `<${tag}>`;
 	});
+	return autoLink ? linkifyHtml(clean) : clean;
 }
