@@ -22,6 +22,7 @@
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import LogAttachmentUploader, { type LogAttachmentUpload } from '#lib/components/log-attachment-uploader.svelte';
+	import QuillEditor from '#lib/components/quill-editor.svelte';
 	import StatusPicker from '#lib/components/status-picker.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
 	import EntryAttachments from '#lib/components/entry-attachments.svelte';
@@ -84,6 +85,7 @@
 			.catch(() => {});
 	});
 	// Photos and attachments being added to entries that are being edited, per entry.
+	let editBody = $state<Record<number, string>>({});
 	let editUploads = $state<Record<number, LogUpload[]>>({});
 	let editAttachmentUploads = $state<Record<number, LogAttachmentUpload[]>>({});
 	// Parts of entries being edited, per entry: start from what the entry
@@ -99,6 +101,7 @@
 	const toolsOf = (e: LogEntry): PickedTool[] => (e.tools ?? []).map((t) => ({ id: t.tool_id, name: t.tool_name }));
 	$effect.pre(() => {
 		for (const e of entries) {
+			if (!(e.id in editBody)) editBody[e.id] = e.body;
 			if (!(e.id in editUploads)) editUploads[e.id] = [];
 			if (!(e.id in editAttachmentUploads)) editAttachmentUploads[e.id] = [];
 			if (!(e.id in editPicked)) editPicked[e.id] = partsOf(e);
@@ -118,11 +121,17 @@
 	const textareaClass =
 		'border-input focus-visible:ring-ring/50 bg-background w-full resize-none overflow-hidden rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none';
 
-	// Opening the editor: sized to the text, the cursor at its end.
+	// Opening the editor: focus the editor.
 	function openEditor(e: Event) {
 		const details = e.currentTarget as HTMLDetailsElement;
+		if (!details.open) return;
+		const ql = details.querySelector<HTMLElement>('.ql-editor');
+		if (ql) {
+			ql.focus();
+			return;
+		}
 		const area = details.querySelector('textarea');
-		if (!details.open || !area) return;
+		if (!area) return;
 		grow(area);
 		area.focus();
 		area.setSelectionRange(area.value.length, area.value.length);
@@ -140,6 +149,7 @@
 		if (id in editAttachmentUploads) editAttachmentUploads[id] = [];
 		const entry = entries.find((x) => x.id === id);
 		if (entry) {
+			editBody[id] = entry.body;
 			editPicked[id] = partsOf(entry);
 			editTools[id] = toolsOf(entry);
 			editNeeded[id] = neededOf(entry);
@@ -245,6 +255,7 @@
 							savingEntry = null;
 							if (result.type === 'success') {
 								// Saved: back to reading the entry (its parts again from the server).
+								delete editBody[e.id];
 								editUploads[e.id] = [];
 								editAttachmentUploads[e.id] = [];
 								delete editPicked[e.id];
@@ -258,7 +269,7 @@
 				>
 					<input type="hidden" name="entry_id" value={e.id} />
 					<label for={`log-body-${e.id}`} class="sr-only">Entry text</label>
-					<textarea id={`log-body-${e.id}`} name="body" rows="2" maxlength="5000" value={e.body} defaultValue={e.body} oninput={(ev) => grow(ev.currentTarget)} class={textareaClass}></textarea>
+					<QuillEditor id={`log-body-${e.id}`} name="body" bind:value={editBody[e.id]} maxlength={5000} minHeight="4.5rem" />
 					<!-- As when writing: one row each, [label]   [button]. The device's
 					     status follows the latest entry that has one. -->
 					{#if statusesFor(a.kind).length}

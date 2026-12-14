@@ -35,6 +35,7 @@
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import LogAttachmentUploader, { type LogAttachmentUpload } from '#lib/components/log-attachment-uploader.svelte';
+	import QuillEditor from '#lib/components/quill-editor.svelte';
 	import StatusPicker from '#lib/components/status-picker.svelte';
 	import { kindOf, statusesFor, statusLabel, statusTitle } from '#lib/assets.js';
 	import type { BomLine, LogDraft, LogPhoto } from '#lib/server/api.js';
@@ -82,7 +83,7 @@
 	const storeKey = $derived(`a09f:entry:${a.id}`);
 	let mounted = $state(false);
 	let formEl: HTMLFormElement | undefined = $state();
-	let bodyEl: HTMLTextAreaElement | undefined = $state();
+	let bodyEl: QuillEditor | undefined = $state();
 	let moreOpen = $state(false);
 
 	// Its photos, kept on the server with it (a note each, without text).
@@ -113,9 +114,7 @@
 	function focusNotes() {
 		const go = () => {
 			formEl?.scrollIntoView({ block: 'start' });
-			bodyEl?.focus({ preventScroll: true });
-			const end = bodyEl?.value.length ?? 0;
-			bodyEl?.setSelectionRange(end, end);
+			bodyEl?.focus();
 		};
 		requestAnimationFrame(() => setTimeout(go, 60));
 	}
@@ -161,20 +160,8 @@
 
 	// Add time: "22:31 " at the cursor, on a line of its own if the line has text.
 	function addTime() {
-		const el = bodyEl;
 		const stamp = `${hhmm(new Date())} `;
-		const at = el ? el.selectionStart : bodyText.length;
-		const before = bodyText.slice(0, at);
-		const after = bodyText.slice(el ? el.selectionEnd : at);
-		const lineStart = before.lastIndexOf('\n') + 1;
-		const insert = before.slice(lineStart).trim() ? `\n${stamp}` : stamp;
-		bodyText = before + insert + after;
-		const caret = before.length + insert.length;
-		queueMicrotask(() => {
-			el?.focus();
-			el?.setSelectionRange(caret, caret);
-			if (el) grow(el);
-		});
+		bodyText = bodyText ? `${bodyText}\n${stamp}` : stamp;
 	}
 
 	// Photos: straight to the store, then kept with the draft.
@@ -284,6 +271,7 @@
 	}
 	function reset() {
 		bodyText = '';
+		bodyEl?.reset('');
 		statusValue = '';
 		draftId = 0;
 		savedAt = '';
@@ -347,18 +335,15 @@
 			<Label for="log-body" class="text-base">Notes <span class="text-destructive">*</span></Label>
 			{#if a.workshop}<span class="text-muted-foreground text-xs" aria-live="polite">{savingDraft ? 'Saving draft…' : savedAt ? `Draft saved · ${hhmm(new Date(savedAt))}` : ''}</span>{/if}
 		</div>
-		<textarea
+		<QuillEditor
 			id="log-body"
 			name="body"
 			bind:this={bodyEl}
 			bind:value={bodyText}
-			rows="3"
-			maxlength="5000"
+			maxlength={5000}
 			required={!photos.length && !newUploads.some((u) => u.key) && !attachmentUploads.some((u) => u.key)}
 			placeholder={{ device: 'What did you do or find? Replaced C12 and C13. Hum gone, FM still weak.', project: 'What did you do or find? Wired the DHT22 to D2: reads 23.5 °C.', tool: 'What did you do or find? Calibrated against the reference.' }[a.kind] ?? 'What did you do or find?'}
-			oninput={(ev) => grow(ev.currentTarget)}
-			class={textareaClass}
-		></textarea>
+		/>
 		<p class="text-muted-foreground text-xs">
 			{#if a.workshop}Saved as a draft while you write: come back to it any time.{/if}{#if a.kind === 'project'}{' '}Code: put it between two lines of ```.{/if}
 		</p>

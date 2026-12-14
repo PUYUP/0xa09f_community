@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -250,9 +251,12 @@ func takeNeeded(ctx context.Context, q *store.Queries, ac assetCtx, entryID int6
 	return q.DeleteLogEntryNeeded(ctx, entryID)
 }
 
+var htmlTagRe = regexp.MustCompile(`<[^>]+>`)
+
 // stockReason: a part's history says where it went, the entry's first line.
 func stockReason(body string) string {
-	reason := strings.TrimSpace(strings.SplitN(body, "\n", 2)[0])
+	plain := htmlTagRe.ReplaceAllString(body, " ")
+	reason := strings.TrimSpace(strings.SplitN(plain, "\n", 2)[0])
 	if reason == "" {
 		reason = "Logbook entry"
 	}

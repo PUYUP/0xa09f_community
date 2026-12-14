@@ -41,6 +41,7 @@
 	},
 	"dependencies": {
 		"photoswipe": "^5.4.4",
+		"quill": "^2.0.3",
 		"sortablejs": "^1.15.7",
 		"uqr": "^0.1.3"
 	}

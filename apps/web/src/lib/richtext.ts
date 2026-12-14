@@ -1,15 +1,47 @@
 /**
- * Plain text with a little structure, as pieces to render (never as HTML):
- * ```fenced blocks``` are code (an optional language word after the opening
- * fence is dropped), `backticks` are inline code, and outside code the web
- * addresses become links (see linkify) and #hashtags links to their page
- * (/tags/<name>; the same rules as the API's: 2–40 letters, digits, - or _,
- * at least one letter, not glued to a word).
+ * Plain text / Markdown with a little structure, as pieces to render:
+ * - ```fenced blocks``` are code
+ * - # / ## / ### headings, > blockquotes, - / * bullet lists, 1. ordered lists
+ * - `backticks` inline code, **bold**, *italic*, [label](url), bare URLs, #hashtags
+ * - Plus strict HTML sanitizer for Quill rich editor output.
  */
 import { linkify, type TextPiece } from '#lib/linkify.js';
 
-export type RichPiece = { kind: 'text'; pieces: Inline[] } | { kind: 'code'; code: string };
-export type Inline = TextPiece & { code?: boolean; tag?: string };
+export type Inline = TextPiece & { code?: boolean; tag?: string; bold?: boolean; italic?: boolean };
+export type RichPiece =
+	| { kind: 'text'; pieces: Inline[] }
+	| { kind: 'code'; code: string }
+	| { kind: 'heading'; level: 1 | 2 | 3; pieces: Inline[] }
+	| { kind: 'quote'; pieces: Inline[] }
+	| { kind: 'list'; ordered: boolean; items: Inline[][] };
+
+function styleInline(text: string): Inline[] {
+	const out: Inline[] = [];
+	const re = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g;
+	let at = 0;
+	for (const m of text.matchAll(re)) {
+		const start = m.index ?? 0;
+		if (start > at) {
+			for (const piece of linkify(text.slice(at, start))) {
+				out.push(...(piece.href ? [piece] : hashtags(piece.text)));
+			}
+		}
+		if (m[1] !== undefined && m[2] !== undefined) {
+			out.push({ text: m[1], href: m[2] });
+		} else if (m[3] !== undefined) {
+			out.push({ text: m[3], bold: true });
+		} else if (m[4] !== undefined) {
+			out.push({ text: m[4], italic: true });
+		}
+		at = start + m[0].length;
+	}
+	if (at < text.length) {
+		for (const piece of linkify(text.slice(at))) {
+			out.push(...(piece.href ? [piece] : hashtags(piece.text)));
+		}
+	}
+	return out;
+}
 
 function inline(text: string): Inline[] {
 	const out: Inline[] = [];
@@ -17,7 +49,7 @@ function inline(text: string): Inline[] {
 	for (const p of parts) {
 		if (!p) continue;
 		if (p.length > 2 && p.startsWith('`') && p.endsWith('`')) out.push({ text: p.slice(1, -1), code: true });
-		else for (const piece of linkify(p)) out.push(...(piece.href ? [piece] : hashtags(piece.text)));
+		else out.push(...styleInline(p));
 	}
 	return out;
 }
@@ -40,17 +72,137 @@ export function hashtags(text: string): Inline[] {
 	return out;
 }
 
+function parseMarkdownBlocks(chunk: string): RichPiece[] {
+	const out: RichPiece[] = [];
+	const lines = chunk.split('\n');
+	let textBuf: string[] = [];
+	let listBuf: { ordered: boolean; items: Inline[][] } | null = null;
+	let quoteBuf: string[] = [];
+
+	const flushText = () => {
+		if (!textBuf.length) return;
+		const joined = textBuf.join('\n').replace(/^\n+|\n+$/g, '');
+		if (joined) out.push({ kind: 'text', pieces: inline(joined) });
+		textBuf = [];
+	};
+	const flushList = () => {
+		if (!listBuf) return;
+		out.push({ kind: 'list', ordered: listBuf.ordered, items: listBuf.items });
+		listBuf = null;
+	};
+	const flushQuote = () => {
+		if (!quoteBuf.length) return;
+		out.push({ kind: 'quote', pieces: inline(quoteBuf.join('\n')) });
+		quoteBuf = [];
+	};
+
+	for (const line of lines) {
+		const hMatch = line.match(/^(#{1,3})\s+(.+)$/);
+		if (hMatch) {
+			flushText();
+			flushList();
+			flushQuote();
+			out.push({ kind: 'heading', level: hMatch[1].length as 1 | 2 | 3, pieces: inline(hMatch[2]) });
+			continue;
+		}
+		const qMatch = line.match(/^>\s?(.*)$/);
+		if (qMatch) {
+			flushText();
+			flushList();
+			quoteBuf.push(qMatch[1]);
+			continue;
+		}
+		flushQuote();
+
+		const ulMatch = line.match(/^[-*]\s+(.+)$/);
+		if (ulMatch) {
+			flushText();
+			if (!listBuf || listBuf.ordered) {
+				flushList();
+				listBuf = { ordered: false, items: [] };
+			}
+			listBuf.items.push(inline(ulMatch[1]));
+			continue;
+		}
+		const olMatch = line.match(/^\d+\.\s+(.+)$/);
+		if (olMatch) {
+			flushText();
+			if (!listBuf || !listBuf.ordered) {
+				flushList();
+				listBuf = { ordered: true, items: [] };
+			}
+			listBuf.items.push(inline(olMatch[1]));
+			continue;
+		}
+		flushList();
+		textBuf.push(line);
+	}
+	flushQuote();
+	flushList();
+	flushText();
+	return out;
+}
+
 export function richText(text: string): RichPiece[] {
 	const out: RichPiece[] = [];
 	const re = /```[^\n`]*\n?([\s\S]*?)```/g;
 	let at = 0;
 	for (const m of text.matchAll(re)) {
 		const start = m.index ?? 0;
-		if (start > at) out.push({ kind: 'text', pieces: inline(text.slice(at, start).replace(/\n$/, '')) });
+		if (start > at) out.push(...parseMarkdownBlocks(text.slice(at, start).replace(/\n$/, '')));
 		out.push({ kind: 'code', code: m[1].replace(/\n$/, '') });
 		at = start + m[0].length;
 		if (text[at] === '\n') at += 1;
 	}
-	if (at < text.length) out.push({ kind: 'text', pieces: inline(text.slice(at)) });
+	if (at < text.length) out.push(...parseMarkdownBlocks(text.slice(at)));
 	return out;
+}
+
+const HTML_BLOCK_RE = /^\s*<(p|ol|ul|div|h[1-6]|blockquote|pre)\b/i;
+const ALLOWED_TAGS = new Set([
+	'p',
+	'br',
+	'strong',
+	'b',
+	'em',
+	'i',
+	'u',
+	'ol',
+	'ul',
+	'li',
+	'a',
+	'h1',
+	'h2',
+	'h3',
+	'blockquote',
+	'pre',
+	'code'
+]);
+const SELF_CLOSING = new Set(['br']);
+
+/** True when text is HTML from the Quill rich editor (as opposed to plain text). */
+export function isRichHtml(text: string): boolean {
+	return HTML_BLOCK_RE.test(text);
+}
+
+/**
+ * Strict allowlist sanitizer for Quill HTML output (works in SSR and browser):
+ * keeps only safe formatting, headings, lists, quotes, code, and http(s) links.
+ */
+export function sanitizeRichHtml(html: string): string {
+	return html.replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, (full, rawTag: string, attrs: string) => {
+		const tag = rawTag.toLowerCase();
+		if (!ALLOWED_TAGS.has(tag)) return '';
+		if (full.startsWith('</')) return SELF_CLOSING.has(tag) ? '' : `</${tag}>`;
+		if (tag === 'a') {
+			const m = attrs.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+			const href = (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').trim();
+			if (/^https?:\/\//i.test(href)) {
+				const safeHref = href.replace(/"/g, '&quot;');
+				return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer nofollow ugc" class="break-all underline">`;
+			}
+			return '<a>';
+		}
+		return `<${tag}>`;
+	});
 }
