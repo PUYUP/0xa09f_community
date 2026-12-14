@@ -179,7 +179,7 @@
 <Dialog.Root bind:open>
 	<Dialog.Content
 		showCloseButton={false}
-		class="flex max-h-[88svh] flex-col gap-3 p-4 sm:max-w-lg"
+		class="flex max-h-[88svh] w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] flex-col gap-3 overflow-x-hidden p-4 sm:w-full sm:max-w-lg"
 		onCloseAutoFocus={(e) => {
 			if (leaving) e.preventDefault();
 			leaving = false;
@@ -190,7 +190,7 @@
 			<Dialog.Description class="text-base">Share photos, continue a draft, or choose what to write about.</Dialog.Description>
 		</Dialog.Header>
 
-		<div class="min-h-40 flex-1 space-y-3 overflow-y-auto" aria-busy={loading}>
+		<div class="min-h-40 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto" aria-busy={loading}>
 			<!-- Photos only: no item needed (on one's profile, or in a workshop). -->
 			<a href="/p/new" onclick={() => (open = false)} class="hover:bg-muted flex items-center gap-3 rounded-lg border p-3 no-underline">
 				<span class="bg-primary/10 text-primary grid size-10 shrink-0 place-items-center rounded-full"><Icon.AddPhotos class="size-5" aria-hidden="true" /></span>
@@ -213,15 +213,15 @@
 				{#if data.drafts.length}
 					<section class="space-y-1.5" aria-labelledby="drafts-title">
 						<h3 id="drafts-title" class="text-muted-foreground text-sm font-medium">Continue a draft</h3>
-						<ul class="divide-y rounded-lg border border-green-600/40">
+						<ul class="divide-y overflow-hidden rounded-lg border border-green-600/40">
 							{#each data.drafts as d (d.id)}
-								<li>
-									<button type="button" class="hover:bg-muted flex w-full items-start gap-3 p-3 text-left" onclick={() => write(d.workshop.slug, d.item)}>
+								<li class="min-w-0">
+									<button type="button" class="hover:bg-muted flex w-full min-w-0 items-start gap-3 p-3 text-left" onclick={() => write(d.workshop.slug, d.item)}>
 										<span class="mt-1.5 size-2.5 shrink-0 rounded-full bg-green-600" aria-hidden="true"></span>
 										<span class="min-w-0 flex-1">
 											<span class="block truncate text-base font-medium">{d.item.name}</span>
-											<span class="text-muted-foreground block text-sm">{d.workshop.name} · {d.notes ? `${d.notes} ${d.notes === 1 ? 'photo' : 'photos'} · ` : ''}<time datetime={d.updated_at}>{timeAgo(d.updated_at)}</time></span>
-											{#if d.body || d.last_note}<span class="text-muted-foreground line-clamp-1 block text-sm">“{d.body || d.last_note}”</span>{/if}
+											<span class="text-muted-foreground block truncate text-sm">{d.workshop.name} · {d.notes ? `${d.notes} ${d.notes === 1 ? 'photo' : 'photos'} · ` : ''}<time datetime={d.updated_at}>{timeAgo(d.updated_at)}</time></span>
+											{#if d.body || d.last_note}<span class="text-muted-foreground line-clamp-1 block break-all text-sm">“{(d.body || d.last_note || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}”</span>{/if}
 										</span>
 										<span class="text-primary shrink-0 pt-1 text-sm font-medium">Continue</span>
 									</button>
@@ -234,9 +234,9 @@
 				<section class="space-y-2" aria-labelledby="new-title">
 					<h3 id="new-title" class="text-muted-foreground text-sm font-medium">{data.drafts.length ? 'Or a new entry' : 'What is it about?'}</h3>
 					{#if data.workshops.length > 1}
-						<label class="flex items-center gap-2 text-sm">
+						<label class="flex min-w-0 items-center gap-2 text-sm">
 							<span class="text-muted-foreground shrink-0">Workshop</span>
-							<select class="border-input bg-background h-10 min-w-0 flex-1 rounded-md border px-2 text-base" value={data.workshop} onchange={(e) => { q = ''; found = []; load(e.currentTarget.value); }}>
+							<select class="border-input bg-background h-10 w-full min-w-0 flex-1 rounded-md border px-2 text-base" value={data.workshop} onchange={(e) => { q = ''; found = []; load(e.currentTarget.value); }}>
 								{#each data.workshops as w (w.slug)}<option value={w.slug}>{w.name}</option>{/each}
 							</select>
 						</label>
@@ -247,7 +247,7 @@
 						<Input id="new-entry-search" type="search" bind:value={q} oninput={typed} placeholder="Search: Grundig, weather station, Fluke…" autocomplete="off" class="h-11 pl-10 text-base" />
 					</div>
 					{#if groups.length}
-						<div class="rounded-lg border">
+						<div class="min-w-0 overflow-hidden rounded-lg border">
 							{#each groups as g (g.title)}
 								<p class="text-muted-foreground bg-muted/40 border-b px-3 py-2 text-sm font-medium">{g.title}</p>
 								<ul class="divide-y border-b last:border-b-0">{#each g.items as it (it.kind + it.id)}{@render row(it)}{/each}</ul>
