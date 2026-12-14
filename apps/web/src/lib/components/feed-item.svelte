@@ -10,6 +10,7 @@
 	import RichText from '#lib/components/rich-text.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
 	import LogEntryCard from '#lib/components/log-entry-card.svelte';
+	import PostCard from '#lib/components/post-card.svelte';
 	import { itemHref, jobLabel, kindOf } from '#lib/assets.js';
 	import { timeAgo } from '#lib/format.js';
 	import type { FeedItem } from '#lib/server/api.js';
@@ -33,6 +34,7 @@
 		return n === 1 ? ` and ${c.others[0]}` : ` and ${n} others`;
 	});
 	const verb = $derived.by(() => {
+		if (it.type === 'post') return it.post && it.post.photos.length > 1 ? `shared ${it.post.photos.length} photos` : 'shared a photo';
 		if (it.type === 'help') return 'asked for help with';
 		if (it.type === 'solved') return 'solved a problem on';
 		if (it.type === 'item') return `added ${kind.label === 'Tool' ? 'a tool' : `a ${job}`}`;
@@ -62,8 +64,8 @@
 		<p class="text-sm leading-snug">
 			{#if it.actor?.handle}<a href={`/u/${it.actor.handle}`} class="text-foreground font-semibold no-underline hover:underline">{who}</a>{:else}<span class="font-semibold">{who}</span>{/if}<span class="text-muted-foreground">{others}</span>
 			<span class="text-muted-foreground">{' '}{verb}{' '}</span>
-			{#if it.type !== 'entry' || !it.first}<a href={it.type === 'comment' ? conversation : href} class="text-foreground font-medium no-underline hover:underline">{it.asset.name}</a>{/if}
-			{#if showWorkshop}<span class="text-muted-foreground">{' in '}</span><a href={`/w/${it.workshop.slug}`} class="text-foreground font-medium no-underline hover:underline">{it.workshop.name}</a>{/if}
+			{#if it.type === 'post'}{#if it.workshop.slug}<span class="text-muted-foreground">{' in '}</span><a href={`/w/${it.workshop.slug}`} class="text-foreground font-medium no-underline hover:underline">{it.workshop.name}</a>{/if}{:else if it.type !== 'entry' || !it.first}<a href={it.type === 'comment' ? conversation : href} class="text-foreground font-medium no-underline hover:underline">{it.asset.name}</a>{/if}
+			{#if showWorkshop && it.type !== 'post'}<span class="text-muted-foreground">{' in '}</span><a href={`/w/${it.workshop.slug}`} class="text-foreground font-medium no-underline hover:underline">{it.workshop.name}</a>{/if}
 			<span class="text-muted-foreground">{' · '}<time datetime={it.at}>{timeAgo(it.at)}</time></span>
 		</p>
 
@@ -73,7 +75,9 @@
 			</p>
 		{/if}
 
-		{#if it.type === 'entry' && it.entry}
+		{#if it.type === 'post' && it.post}
+			<PostCard post={it.post} label={`photos by ${who}`} />
+		{:else if it.type === 'entry' && it.entry}
 			<LogEntryCard entry={it.entry} slug={it.workshop.slug} />
 		{:else if it.type === 'help' && it.help}
 			<div class="space-y-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 sm:p-4">

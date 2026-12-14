@@ -53,7 +53,8 @@ type feedItem struct {
 	// entry: a logbook entry (first: the item was started with it);
 	// comment: one or more comments on one conversation; item: an item
 	// added without a logbook entry; help: a repair or project asking for
-	// help; solved: its help request solved (maybe by a comment).
+	// help; solved: its help request solved (maybe by a comment); post:
+	// photos shared (Asset is empty; Workshop too when on a profile).
 	Type     string            `json:"type"`
 	Key      string            `json:"key"`
 	At       time.Time         `json:"at"`
@@ -65,6 +66,16 @@ type feedItem struct {
 	Comment  *feedComment      `json:"comment,omitempty"`
 	Help     *helpWanted       `json:"help,omitempty"`
 	Helped   *helpAnswer       `json:"helped,omitempty"` // solved: the comment that helped
+	Post     *feedPost         `json:"post,omitempty"`
+}
+
+type feedPost struct {
+	ID       int64      `json:"id"`
+	Caption  string     `json:"caption"`
+	Photos   []logPhoto `json:"photos"`
+	Likes    int32      `json:"likes"`
+	Liked    bool       `json:"liked"`
+	Comments int32      `json:"comments"`
 }
 
 type feedResponse struct {
@@ -90,7 +101,7 @@ func (s *Server) listGlobalFeed(c *gin.Context) {
 
 func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 	show := c.Query("show")
-	if show != "" && show != "entry" && show != "comment" {
+	if show != "" && show != "entry" && show != "comment" && show != "post" {
 		apiError(c, http.StatusBadRequest, "invalid", "Unknown filter.")
 		return
 	}
@@ -122,7 +133,7 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 
 	// Logbook entries in full (photos, parts, likes, comments), as on the Logbook.
 	var entries []logEntryResponse
-	var entryIDs, commentIDs []int64
+	var entryIDs, commentIDs, postContents []int64
 	for _, r := range rows {
 		switch r.Type {
 		case "entry":
@@ -135,6 +146,24 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 			entryIDs = append(entryIDs, r.EntryID)
 		case "comment":
 			commentIDs = append(commentIDs, r.CommentID)
+		case "post":
+			postContents = append(postContents, r.PostContentID)
+		}
+	}
+	posts := map[int64]*feedPost{}
+	if len(postContents) > 0 {
+		ps, err := s.q.ListPostsByContent(ctx, store.ListPostsByContentParams{Ids: postContents, Viewer: viewer.UserID})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		pics, err := s.postPhotos(c, postContents)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		for _, p := range ps {
+			posts[p.ContentID] = &feedPost{ID: p.ID, Caption: p.Caption, Photos: pics[p.ContentID], Likes: p.Likes, Liked: p.Liked, Comments: p.Comments}
 		}
 	}
 	if err := s.decorateLog(c, entries, entryIDs, member); err != nil {
@@ -210,6 +239,12 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 			it.Help = &helpWanted{Note: r.Body, CommentID: r.HelpCommentID}
 			if r.Type == "solved" {
 				it.Helped = helpAnswerOf(r.WorkshopSlug, r.AssetKind, r.AssetID, r.HelpedCommentID, r.HelpedEntryID, r.HelpedBody, r.HelperHandle, r.HelperName)
+			}
+		case "post":
+			it.Key = "post-" + strconv.FormatInt(r.PostID, 10)
+			it.Post = posts[r.PostContentID]
+			if it.Post == nil {
+				continue
 			}
 		default:
 			it.Key = "item-" + strconv.FormatInt(r.AssetID, 10)

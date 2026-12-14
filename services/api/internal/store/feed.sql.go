@@ -54,28 +54,30 @@ func (q *Queries) ListCommentPhotosByIDs(ctx context.Context, ids []int64) ([]Li
 
 const listFeed = `-- name: ListFeed :many
 
-SELECT act.id AS activity_id, x.type::text AS type, act.created_at, a.id AS asset_id, act.first,
+SELECT act.id AS activity_id, x.type::text AS type, act.created_at, coalesce(a.id, 0)::bigint AS asset_id, act.first,
+       coalesce(po.id, 0)::bigint AS post_id, coalesce(po.content_id, 0)::bigint AS post_content_id,
        coalesce(e.id, ct_thread.entry_id, 0)::bigint AS entry_id, coalesce(c.id, 0)::bigint AS comment_id,
        coalesce(act.actor_id, 0)::bigint AS actor_id,
-       coalesce(CASE x.type WHEN 'entry' THEN e.body WHEN 'comment' THEN c.body WHEN 'help' THEN hr.note WHEN 'solved' THEN hr.note END, '')::text AS body,
+       coalesce(CASE x.type WHEN 'entry' THEN e.body WHEN 'comment' THEN c.body WHEN 'help' THEN hr.note WHEN 'solved' THEN hr.note WHEN 'post' THEN po.caption END, '')::text AS body,
        coalesce(hr.comment_id, 0)::bigint AS help_comment_id, coalesce(hr.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(ht.entry_id, 0)::bigint AS helped_entry_id,
        coalesce(CASE WHEN hc.deleted_at IS NULL AND hc.hidden_at IS NULL THEN hc.body END, '')::text AS helped_body,
        coalesce(hp.handle, '')::text AS helper_handle, coalesce(hp.display_name, '')::text AS helper_name,
        coalesce(CASE WHEN x.type = 'entry' THEN e.status END, '')::text AS status,
        coalesce(c.parent_id, 0)::bigint AS parent_id,
-       a.kind AS asset_kind, a.name AS asset_name, coalesce(a.status, '')::text AS asset_status,
+       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.name, '')::text AS asset_name, coalesce(a.status, '')::text AS asset_status,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
-       w.slug AS workshop_slug, w.name AS workshop_name, coalesce(w.logo_key, '')::text AS workshop_logo_key,
+       coalesce(w.slug, '')::text AS workshop_slug, coalesce(w.name, '')::text AS workshop_name, coalesce(w.logo_key, '')::text AS workshop_logo_key,
        coalesce(p.handle, '')::text AS actor_handle, coalesce(p.display_name, '')::text AS actor_name
 FROM activities act
 JOIN contents ct ON ct.id = act.content_id
 CROSS JOIN LATERAL (SELECT CASE WHEN act.verb = 'created' THEN ct.kind ELSE act.verb END AS type) x
-JOIN workshops w ON w.id = ct.workshop_id
+LEFT JOIN workshops w ON w.id = ct.workshop_id
 LEFT JOIN assets ia ON ia.content_id = ct.id AND ct.kind = 'item'
 LEFT JOIN asset_log_entries e ON e.content_id = ct.id AND ct.kind = 'entry'
 LEFT JOIN comments c ON c.content_id = ct.id AND ct.kind = 'comment'
 LEFT JOIN threads ct_thread ON ct_thread.content_id = c.on_content_id
-JOIN assets a ON a.id = coalesce(ia.id, e.asset_id, ct_thread.asset_id)
+LEFT JOIN posts po ON po.content_id = ct.id AND ct.kind = 'post'
+LEFT JOIN assets a ON a.id = coalesce(ia.id, e.asset_id, ct_thread.asset_id)
 LEFT JOIN profiles p ON p.user_id = act.actor_id
 LEFT JOIN help_requests hr ON hr.id = act.help_request_id
 LEFT JOIN comments hc ON hc.id = hr.helped_comment_id
@@ -84,7 +86,7 @@ LEFT JOIN profiles hp ON hp.user_id = hc.author_id
 WHERE (CASE WHEN $1::bigint = 0
             THEN ct.id IN (SELECT id FROM visible_contents($2::bigint))
             ELSE ct.workshop_id = $1 END)
-  AND ct.live
+  AND ct.live AND (a.id IS NOT NULL OR po.id IS NOT NULL)
   AND (x.type <> 'comment' OR NOT EXISTS (SELECT 1 FROM help_requests hx WHERE hx.comment_id = c.id))
   AND ($3::text = '' OR x.type = $3 OR ($3 = 'entry' AND x.type = 'item') OR ($3 = 'comment' AND x.type IN ('help', 'solved')))
   AND ($4::bigint = 0 OR (act.created_at, act.id) < (SELECT b.created_at, b.id FROM activities b WHERE b.id = $4))
@@ -106,6 +108,8 @@ type ListFeedRow struct {
 	CreatedAt       time.Time `json:"created_at"`
 	AssetID         int64     `json:"asset_id"`
 	First           bool      `json:"first"`
+	PostID          int64     `json:"post_id"`
+	PostContentID   int64     `json:"post_content_id"`
 	EntryID         int64     `json:"entry_id"`
 	CommentID       int64     `json:"comment_id"`
 	ActorID         int64     `json:"actor_id"`
@@ -132,8 +136,9 @@ type ListFeedRow struct {
 // ---- feed: what happened, newest first (from activities) -------------------------------
 // One timeline of a workshop (workshop_id), or of every workshop the viewer
 // may see (workshop_id 0: public ones, "a09f members" ones when signed in,
-// and their own). kind: ” (all), 'entry' (with items added) or 'comment'
-// (with help asked and solved). type: what the row shows - the content's
+// and their own). kind: ” (all), 'entry' (with items added), 'comment'
+// (with help asked and solved) or 'post'. A post (on a profile: no workshop)
+// has no item: its asset columns are empty, post_id names it. type: what the row shows - the content's
 // kind for verb 'created' (item, entry, comment), else the verb (help,
 // solved). before: the last activity shown (0: from the newest). Content
 // removed or hidden (contents.live) is left out.
@@ -158,6 +163,8 @@ func (q *Queries) ListFeed(ctx context.Context, arg ListFeedParams) ([]ListFeedR
 			&i.CreatedAt,
 			&i.AssetID,
 			&i.First,
+			&i.PostID,
+			&i.PostContentID,
 			&i.EntryID,
 			&i.CommentID,
 			&i.ActorID,

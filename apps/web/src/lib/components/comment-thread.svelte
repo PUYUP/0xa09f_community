@@ -27,6 +27,7 @@
 		thread,
 		assetId,
 		entryId = 0,
+		postId = 0,
 		action = '',
 		form = null,
 		title = 'Comments',
@@ -38,6 +39,8 @@
 		assetId: number;
 		/** 0: the item's discussion */
 		entryId?: number;
+		/** a post's comments (assetId 0) */
+		postId?: number;
 		/** the page whose actions handle the forms ('' : this page) */
 		action?: string;
 		form?: Record<string, unknown> | null;
@@ -127,6 +130,7 @@
 	<form method="POST" action={`${action}?/comment`} use:enhance={keepOpen} class="space-y-2">
 		<input type="hidden" name="asset_id" value={assetId} />
 		<input type="hidden" name="entry_id" value={entryId} />
+		<input type="hidden" name="post_id" value={postId} />
 		<input type="hidden" name="parent_id" value={parent} />
 		<label for={id} class="sr-only">{label}</label>
 		<textarea
@@ -145,7 +149,7 @@
 			placeholder={parent ? 'Write a reply…' : placeholder}
 			class="border-input focus-visible:ring-ring/50 bg-background w-full resize-none rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none"
 		></textarea>
-		<CommentPhotos bind:this={pickers[id]} {assetId} inputId={`${id}-photos`} />
+		<CommentPhotos bind:this={pickers[id]} {assetId} uploadUrl={postId ? `/p/${postId}/comment-photos` : undefined} inputId={`${id}-photos`} />
 		{#if errorFor(parent)}<p class="text-destructive text-sm">{errorFor(parent)}</p>{/if}
 		<div class="flex flex-wrap items-center gap-2">
 			<Button type="submit" class="h-10 px-4 text-base"><Icon.Send data-icon="inline-start" class="size-4" aria-hidden="true" /> {parent ? 'Reply' : 'Post'}</Button>
@@ -263,6 +267,7 @@
 				<form method="POST" action={`${action}?/muteThread`} use:enhance={quiet}>
 					<input type="hidden" name="asset_id" value={assetId} />
 					<input type="hidden" name="entry_id" value={entryId} />
+					<input type="hidden" name="post_id" value={postId} />
 					<input type="hidden" name="on" value={thread.muted ? '0' : '1'} />
 					<button type="submit" class="hover:bg-muted text-muted-foreground inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm" aria-pressed={thread.muted ? 'true' : 'false'} title={thread.muted ? 'You get no notifications from this conversation' : 'Stop notifications from this conversation'}>
 						{#if thread.muted}<Icon.BellOff class="size-4" aria-hidden="true" /> Muted{:else}<Icon.Bell class="size-4" aria-hidden="true" /> Mute{/if}
@@ -310,7 +315,7 @@
 			{/each}
 		</ul>
 	{:else}
-		<EmptyState compact icon={Icon.Comment} title="No comments yet" text={thread.can_comment ? 'Be the first: a tip, a question, a thank you. Stuck? “Ask for help” starts a thread anyone can answer.' : 'Questions, tips and answers show up here.'} />
+		<EmptyState compact icon={Icon.Comment} title="No comments yet" text={thread.can_comment ? (postId ? 'Be the first: a question, a tip, a compliment.' : 'Be the first: a tip, a question, a thank you. Stuck? “Ask for help” starts a thread anyone can answer.') : 'Questions, tips and answers show up here.'} />
 	{/if}
 </section>
 

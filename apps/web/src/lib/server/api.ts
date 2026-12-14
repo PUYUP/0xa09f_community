@@ -442,7 +442,7 @@ export type HelpPage = { items: HelpItem[]; has_more: boolean; total: number; so
 
 /** One row of a Feed (a workshop's, or everyone's on /explore). */
 export type FeedItem = {
-	type: 'entry' | 'comment' | 'item' | 'help' | 'solved';
+	type: 'entry' | 'comment' | 'item' | 'help' | 'solved' | 'post';
 	key: string;
 	at: string;
 	actor?: { handle: string; name: string };
@@ -462,6 +462,8 @@ export type FeedItem = {
 	};
 	help?: HelpWanted;
 	helped?: HelpAnswer;
+	/** type post: photos shared (asset empty; workshop empty when on a profile) */
+	post?: PostCard;
 };
 export type FeedPage = { items: FeedItem[]; has_more: boolean; before?: string };
 
@@ -528,9 +530,9 @@ export type TagRef = { name: string; label: string; manual?: boolean };
 /** Everything tagged #name the reader may see, newest first. */
 export type TagPage = {
 	tag: TagRef;
-	counts: { items: number; entries: number; comments: number };
+	counts: { items: number; entries: number; comments: number; posts: number };
 	items: {
-		kind: 'item' | 'entry' | 'comment';
+		kind: 'item' | 'entry' | 'comment' | 'post';
 		at: string;
 		item?: DeviceModel['items'][number];
 		entry?: WorkshopLogbookEntry;
@@ -541,6 +543,7 @@ export type TagPage = {
 			url: string;
 			item: { id: number; kind: string; name: string; workshop: { slug: string } };
 		};
+		post?: PostCard & { author: CommentAuthor; workshop?: { slug: string; name: string } };
 	}[];
 	has_more: boolean;
 	before?: string;
@@ -548,3 +551,34 @@ export type TagPage = {
 
 /** Tags with how often they are used: suggestions, or trending. */
 export type TagUse = { name: string; label: string; uses: number };
+
+/** A post's photo (its caption is also the alt text). */
+export type PostPhoto = { id: number; url: string; thumb_url: string; width: number; height: number; caption: string };
+
+/** A post as lists show it (the Feed, a tag's page). */
+export type PostCard = { id: number; caption: string; photos: PostPhoto[]; likes: number; liked: boolean; comments: number };
+
+/** Photos with a caption, on someone's profile (workshop absent) or in a workshop. */
+export type Post = PostCard & {
+	created_at: string;
+	edited_at?: string;
+	author: CommentAuthor;
+	workshop?: { slug: string; name: string };
+	tags?: TagRef[];
+	can_edit: boolean;
+	can_delete: boolean;
+	thread: Thread;
+};
+
+/** A post in someone's profile grid. */
+export type PostTile = {
+	id: number;
+	caption: string;
+	created_at: string;
+	cover_thumb_url: string;
+	photos: number;
+	likes: number;
+	comments: number;
+	workshop?: { slug: string; name: string };
+};
+export type PostTiles = { posts: PostTile[]; has_more: boolean; before?: number };

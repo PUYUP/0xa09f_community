@@ -35,7 +35,8 @@
 	const FILTERS = [
 		{ value: '', label: 'All', icon: Icon.Feed },
 		{ value: 'entry', label: 'Logbook', icon: Icon.Logbook },
-		{ value: 'comment', label: 'Discussions', icon: Icon.Comment }
+		{ value: 'comment', label: 'Discussions', icon: Icon.Comment },
+		{ value: 'post', label: 'Photos', icon: Icon.Image }
 	];
 
 	// Older pages added in place; back to the first page when the filter changes.

@@ -308,7 +308,8 @@ func (q *Queries) EntryTopComments(ctx context.Context, entryIds []int64) ([]Ent
 }
 
 const getComment = `-- name: GetComment :one
-SELECT c.id, c.parent_id, c.author_id, c.body, c.helped_at, c.helped_by, c.pinned_at, c.hidden_at, c.hidden_by, c.deleted_at, c.edited_at, c.created_at, c.content_id, c.on_content_id, coalesce(t.asset_id, 0)::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id
+SELECT c.id, c.parent_id, c.author_id, c.body, c.helped_at, c.helped_by, c.pinned_at, c.hidden_at, c.hidden_by, c.deleted_at, c.edited_at, c.created_at, c.content_id, c.on_content_id, coalesce(t.asset_id, 0)::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id,
+       coalesce(t.post_id, 0)::bigint AS post_id
 FROM comments c LEFT JOIN threads t ON t.content_id = c.on_content_id
 WHERE c.id = $1
 `
@@ -330,9 +331,10 @@ type GetCommentRow struct {
 	OnContentID int64              `json:"on_content_id"`
 	AssetID     int64              `json:"asset_id"`
 	EntryID     int64              `json:"entry_id"`
+	PostID      int64              `json:"post_id"`
 }
 
-// A comment, and the item (and entry) its thread is on.
+// A comment, and the item (and entry), or the post, its thread is on.
 func (q *Queries) GetComment(ctx context.Context, id int64) (GetCommentRow, error) {
 	row := q.db.QueryRow(ctx, getComment, id)
 	var i GetCommentRow
@@ -353,6 +355,7 @@ func (q *Queries) GetComment(ctx context.Context, id int64) (GetCommentRow, erro
 		&i.OnContentID,
 		&i.AssetID,
 		&i.EntryID,
+		&i.PostID,
 	)
 	return i, err
 }

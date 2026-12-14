@@ -30,6 +30,7 @@ const (
 	WorkshopDeleted              = "workshop.deleted"
 	CommentOnEntry               = "comment.on_entry"
 	CommentOnItem                = "comment.on_item"
+	CommentOnPost                = "comment.on_post"
 	CommentReply                 = "comment.reply"
 	CommentThread                = "comment.thread"
 	CommentMention               = "comment.mention"
@@ -83,9 +84,12 @@ func (v View) item() string {
 	return "an item"
 }
 
-// commentURL opens the comment: in its logbook entry's page, or in the
-// item's discussion.
+// commentURL opens the comment: under its post, in its logbook entry's
+// page, or in the item's discussion.
 func (v View) commentURL() string {
+	if p := v.Data["post_id"]; p != "" {
+		return "/p/" + p + "#comment-" + v.Data["comment_id"]
+	}
 	slug, section, id := v.Data["workshop_slug"], v.Data["item_section"], v.Data["item_id"]
 	if slug == "" || section == "" || id == "" {
 		return "/workshops"
@@ -240,6 +244,16 @@ var kinds = []Kind{
 		Groupable:   true,
 		Render: func(v View) (string, string) {
 			return fmt.Sprintf("%s commented on %s.", v.actors(), v.item()), v.commentURL()
+		},
+		Emailable: true, EmailDefault: true, Throttled: true,
+	},
+	{
+		Key:         CommentOnPost,
+		Label:       "Comments on your posts",
+		Description: "Someone comments on a post of yours.",
+		Groupable:   true,
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s commented on your post.", v.actors()), v.commentURL()
 		},
 		Emailable: true, EmailDefault: true, Throttled: true,
 	},

@@ -89,6 +89,9 @@ func (n *Notifier) Add(ctx context.Context, tx pgx.Tx, in Input) error {
 		if e := in.Data["entry_id"]; e != "" {
 			key = "e:" + e
 		}
+		if p := in.Data["post_id"]; p != "" {
+			key = "p:" + p
+		}
 		slot, err := q.TakeEmailSlot(ctx, store.TakeEmailSlotParams{RecipientID: in.Recipient, ThreadKey: key})
 		if err != nil {
 			return err

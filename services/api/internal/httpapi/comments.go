@@ -83,13 +83,23 @@ type threadResponse struct {
 // mayComment: signed in and able to see the item (loadAsset checked the
 // latter), in a workshop that still exists.
 func (ac assetCtx) mayComment() bool {
-	return ac.user.UserID != 0 && ac.w != nil
+	return ac.user.UserID != 0 && (ac.w != nil || ac.post != nil)
 }
 
-func (ac assetCtx) mayModerate() bool { return ac.role.Can(workshop.EditSettings) }
+// mayModerate: hide and pin comments. A workshop's admins; a post's author on it.
+func (ac assetCtx) mayModerate() bool {
+	return ac.role.Can(workshop.EditSettings) || (ac.post != nil && ac.user.UserID != 0 && ac.post.AuthorID == ac.user.UserID)
+}
 
 // threadEntry reads ?entry= (or a body's entry_id): 0 is the item's discussion.
 func (s *Server) threadEntry(c *gin.Context, ac assetCtx, raw string) (store.AssetLogEntry, int64, bool) {
+	if ac.post != nil { // a post has one thread: its own
+		if raw != "" && raw != "0" {
+			apiError(c, http.StatusNotFound, "not_found", "Logbook entry not found.")
+			return store.AssetLogEntry{}, 0, false
+		}
+		return store.AssetLogEntry{}, 0, true
+	}
 	if raw == "" || raw == "0" {
 		if !hasBOM(ac.a.Kind) {
 			apiError(c, http.StatusBadRequest, "no_discussion", "Only repairs and projects have a discussion.")
@@ -137,7 +147,7 @@ func threadAuthor(ac assetCtx, e store.AssetLogEntry, entryID int64) int64 {
 // GET /v1/assets/:id/comments?entry=<id>&sort=top|new (entry 0 or absent:
 // the item's discussion).
 func (s *Server) listComments(c *gin.Context) {
-	ac, ok := s.loadAsset(c)
+	ac, ok := s.loadThread(c)
 	if !ok {
 		return
 	}
@@ -312,7 +322,7 @@ var mentionPattern = regexp.MustCompile(`(?:^|[^a-z0-9_@])@([a-z0-9_]{3,30})`)
 
 // POST /v1/assets/:id/comments {entry_id, parent_id, body}
 func (s *Server) addComment(c *gin.Context) {
-	ac, ok := s.loadAsset(c)
+	ac, ok := s.loadThread(c)
 	if !ok {
 		return
 	}
@@ -369,7 +379,8 @@ func (s *Server) addComment(c *gin.Context) {
 		apiError(c, http.StatusTooManyRequests, "too_many", msg)
 		return
 	}
-	stored, ok := s.storePhotos(c, tmpCommentPhotoPrefix(ac.a.ID, ac.user.UserID), fmt.Sprintf("comments/%d/", ac.a.ID), in.PhotoKeys)
+	tmp, final := commentPhotoPrefixes(ac)
+	stored, ok := s.storePhotos(c, tmp, final, in.PhotoKeys)
 	if !ok {
 		return
 	}
@@ -424,6 +435,13 @@ func (s *Server) commentRateLimit(ctx context.Context, user int64) string {
 
 // commentData is what notifications about a comment need to name and link it.
 func commentData(ac assetCtx, entryID, commentID int64) map[string]string {
+	if ac.post != nil {
+		d := map[string]string{"post_id": strconv.FormatInt(ac.post.ID, 10), "comment_id": strconv.FormatInt(commentID, 10), "item_name": "a post"}
+		if ac.w != nil {
+			d["workshop_name"], d["workshop_slug"] = ac.w.Name, ac.w.Slug
+		}
+		return d
+	}
 	d := workshopData(*ac.w, "item_name", ac.a.Name, "item_section", itemSection(ac.a.Kind),
 		"item_id", strconv.FormatInt(ac.a.ID, 10), "comment_id", strconv.FormatInt(commentID, 10))
 	if entryID != 0 {
@@ -487,7 +505,7 @@ func (s *Server) notifyComment(ctx context.Context, tx pgx.Tx, q *store.Queries,
 			return err
 		}
 		for _, p := range people {
-			if workshop.Visibility(ac.w.Visibility) == workshop.Private {
+			if ac.w != nil && workshop.Visibility(ac.w.Visibility) == workshop.Private {
 				if _, err := q.GetMemberRole(ctx, store.GetMemberRoleParams{WorkshopID: ac.w.ID, UserID: p.UserID}); err != nil {
 					continue
 				}
@@ -498,7 +516,9 @@ func (s *Server) notifyComment(ctx context.Context, tx pgx.Tx, q *store.Queries,
 		}
 	}
 	kind := notify.CommentOnEntry
-	if entryID == 0 {
+	if ac.post != nil {
+		kind = notify.CommentOnPost
+	} else if entryID == 0 {
 		kind = notify.CommentOnItem
 	}
 	if err := send(threadAuthor(ac, e, entryID), kind); err != nil {
@@ -528,7 +548,13 @@ func (s *Server) loadComment(c *gin.Context) (assetCtx, store.GetCommentRow, boo
 		internalError(c, err)
 		return assetCtx{}, cm, false
 	}
-	ac, ok := s.loadAssetID(c, cm.AssetID)
+	var ac assetCtx
+	var ok bool
+	if cm.PostID != 0 {
+		ac, _, ok = s.loadPostID(c, cm.PostID)
+	} else {
+		ac, ok = s.loadAssetID(c, cm.AssetID)
+	}
 	if !ok {
 		return ac, cm, false
 	}
@@ -817,10 +843,19 @@ func tmpCommentPhotoPrefix(assetID, userID int64) string {
 	return fmt.Sprintf("tmp/comment-photo/%d/%d/", assetID, userID)
 }
 
+// commentPhotoPrefixes: where a thread's comment photos are uploaded, and
+// where they are kept (an item's, or a post's).
+func commentPhotoPrefixes(ac assetCtx) (tmp, final string) {
+	if ac.post != nil {
+		return fmt.Sprintf("tmp/comment-photo/p%d/%d/", ac.post.ID, ac.user.UserID), fmt.Sprintf("posts/%d/comments/", ac.post.AuthorID)
+	}
+	return tmpCommentPhotoPrefix(ac.a.ID, ac.user.UserID), fmt.Sprintf("comments/%d/", ac.a.ID)
+}
+
 // POST /v1/assets/:id/comments/photos/upload {content_type, size} -> a
 // presigned PUT. Whoever may comment; accounts from their second day on.
 func (s *Server) presignCommentPhoto(c *gin.Context) {
-	ac, ok := s.loadAsset(c)
+	ac, ok := s.loadThread(c)
 	if !ok {
 		return
 	}
@@ -849,7 +884,8 @@ func (s *Server) presignCommentPhoto(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "too_large", "A photo can be at most 15 MB.")
 		return
 	}
-	up, err := s.store.PresignPut(ctx, tmpCommentPhotoPrefix(ac.a.ID, ac.user.UserID)+randomHex(16), in.ContentType, in.Size)
+	tmp, _ := commentPhotoPrefixes(ac)
+	up, err := s.store.PresignPut(ctx, tmp+randomHex(16), in.ContentType, in.Size)
 	if err != nil {
 		internalError(c, err)
 		return
@@ -860,7 +896,7 @@ func (s *Server) presignCommentPhoto(c *gin.Context) {
 // PUT / DELETE /v1/assets/:id/mute?entry=: mute (or unmute) a conversation's
 // notifications for oneself (entry 0: the item's discussion).
 func (s *Server) muteThread(c *gin.Context) {
-	ac, ok := s.loadAsset(c)
+	ac, ok := s.loadThread(c)
 	if !ok {
 		return
 	}

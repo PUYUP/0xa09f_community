@@ -32,7 +32,7 @@ SELECT * FROM tags WHERE name = $1;
 
 -- name: ListTagged :many
 -- What carries a tag, newest first (removed or hidden content and parts
--- are not listed). kind: '' or 'item', 'entry', 'comment'. before: older
+-- are not listed). kind: '' or 'item', 'entry', 'comment', 'post'. before: older
 -- than this.
 SELECT c.id AS content_id, c.kind, c.created_at AS at
 FROM contents c
@@ -47,7 +47,8 @@ LIMIT @max_rows;
 -- name: CountTagged :one
 SELECT count(*) FILTER (WHERE c.kind = 'item')::int AS items,
        count(*) FILTER (WHERE c.kind = 'entry')::int AS entries,
-       count(*) FILTER (WHERE c.kind = 'comment')::int AS comments
+       count(*) FILTER (WHERE c.kind = 'comment')::int AS comments,
+       count(*) FILTER (WHERE c.kind = 'post')::int AS posts
 FROM contents c
 WHERE c.id IN (SELECT g.content_id FROM taggings g WHERE g.tag_id = @tag_id)
   AND c.live
@@ -90,9 +91,12 @@ FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.content_id = ANY(@ids::bigint[]);
 
 -- name: ListCommentsByContent :many
-SELECT c.content_id, c.id, t.asset_id::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id, c.body, c.created_at,
-       a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug,
+-- (on an item or entry: asset columns; on a post: post_id)
+SELECT c.content_id, c.id, coalesce(t.asset_id, 0)::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id,
+       coalesce(t.post_id, 0)::bigint AS post_id, c.body, c.created_at,
+       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.name, '')::text AS asset_name, coalesce(w.slug, '')::text AS workshop_slug,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
-FROM comments c JOIN threads t ON t.content_id = c.on_content_id JOIN assets a ON a.id = t.asset_id JOIN workshops w ON w.id = a.workshop_id
+FROM comments c JOIN threads t ON t.content_id = c.on_content_id
+LEFT JOIN assets a ON a.id = t.asset_id LEFT JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = c.author_id
 WHERE c.content_id = ANY(@ids::bigint[]);

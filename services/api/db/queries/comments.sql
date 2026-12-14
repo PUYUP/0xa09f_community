@@ -14,8 +14,9 @@ ORDER BY c.created_at, c.id
 LIMIT 1000;
 
 -- name: GetComment :one
--- A comment, and the item (and entry) its thread is on.
-SELECT c.*, coalesce(t.asset_id, 0)::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id
+-- A comment, and the item (and entry), or the post, its thread is on.
+SELECT c.*, coalesce(t.asset_id, 0)::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id,
+       coalesce(t.post_id, 0)::bigint AS post_id
 FROM comments c LEFT JOIN threads t ON t.content_id = c.on_content_id
 WHERE c.id = $1;
 

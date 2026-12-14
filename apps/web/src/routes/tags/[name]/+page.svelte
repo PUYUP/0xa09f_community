@@ -11,6 +11,7 @@
 	import LogEntryCard from '#lib/components/log-entry-card.svelte';
 	import RichText from '#lib/components/rich-text.svelte';
 	import ShowOlder from '#lib/components/show-older.svelte';
+	import PostCard from '#lib/components/post-card.svelte';
 	import { timeAgo } from '#lib/format.js';
 	import type { TagPage } from '#lib/server/api.js';
 	import type { PageProps } from './$types';
@@ -22,7 +23,8 @@
 	const kind = $derived(page.url.searchParams.get('kind') ?? '');
 	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 	const FILTERS = $derived([
-		{ value: '', label: 'All', icon: Icon.Hashtag, n: t.counts.items + t.counts.entries + t.counts.comments },
+		{ value: '', label: 'All', icon: Icon.Hashtag, n: t.counts.items + t.counts.entries + t.counts.comments + (t.counts.posts ?? 0) },
+		{ value: 'post', label: 'Posts', icon: Icon.Image, n: t.counts.posts ?? 0 },
 		{ value: 'item', label: 'Items', icon: Icon.Inventory, n: t.counts.items },
 		{ value: 'entry', label: 'Logbook', icon: Icon.Logbook, n: t.counts.entries },
 		{ value: 'comment', label: 'Discussions', icon: Icon.Comment, n: t.counts.comments }
@@ -32,7 +34,8 @@
 		[
 			t.counts.items && plural(t.counts.items, 'item', 'items'),
 			t.counts.entries && plural(t.counts.entries, 'logbook entry', 'logbook entries'),
-			t.counts.comments && plural(t.counts.comments, 'discussion', 'discussions')
+			t.counts.comments && plural(t.counts.comments, 'discussion', 'discussions'),
+			t.counts.posts && plural(t.counts.posts, 'post', 'posts')
 		]
 			.filter(Boolean)
 			.join(', ')
@@ -49,7 +52,7 @@
 		older = [];
 		next = null;
 	});
-	const keyOf = (it: TagPage['items'][number]) => `${it.kind}-${it.item?.id ?? it.entry?.id ?? it.comment?.id}`;
+	const keyOf = (it: TagPage['items'][number]) => `${it.kind}-${it.item?.id ?? it.entry?.id ?? it.comment?.id ?? it.post?.id}`;
 	const items = $derived.by(() => {
 		const seen = new Set(t.items.map(keyOf));
 		return [...t.items, ...older.filter((i) => !seen.has(keyOf(i)))];
@@ -124,7 +127,17 @@
 		<ul class="space-y-3">
 			{#each items as it (keyOf(it))}
 				<li>
-					{#if it.item}
+					{#if it.post}
+						{@const po = it.post}
+						<article class="space-y-2 rounded-lg border p-3 sm:p-4">
+							<p class="text-muted-foreground text-sm">
+								<a href={`/u/${po.author.handle}`} class="text-foreground font-medium">{po.author.name || po.author.handle}</a>
+								{#if po.workshop}<span> in </span><a href={`/w/${po.workshop.slug}`}>{po.workshop.name}</a>{/if}
+								<span aria-hidden="true">·</span> <time datetime={it.at}>{timeAgo(it.at)}</time>
+							</p>
+							<PostCard post={po} label={`photos by ${po.author.name || po.author.handle}`} />
+						</article>
+					{:else if it.item}
 						<ItemTile item={it.item} />
 					{:else if it.entry}
 						<LogEntryCard entry={it.entry} slug={it.entry.workshop_slug ?? ''} />

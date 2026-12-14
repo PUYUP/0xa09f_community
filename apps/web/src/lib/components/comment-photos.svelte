@@ -14,7 +14,7 @@
 
 	type Upload = { id: number; name: string; preview: string; progress: number; key?: string; error?: string };
 
-	let { assetId, inputId, room = 4 }: { assetId: number; inputId: string; room?: number } = $props();
+	let { assetId, inputId, room = 4, uploadUrl }: { assetId: number; inputId: string; room?: number; /** where to ask for an upload (default: the item's) */ uploadUrl?: string } = $props();
 
 	const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 	const MAX_BYTES = 15 * 1024 * 1024;
@@ -40,7 +40,7 @@
 
 	async function upload(f: File, item: Upload) {
 		try {
-			const res = await fetch(`/w/${page.params.slug}/inventory/${assetId}/comment-photos`, {
+			const res = await fetch(uploadUrl ?? `/w/${page.params.slug}/inventory/${assetId}/comment-photos`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' },
 				body: JSON.stringify({ content_type: f.type, size: f.size })

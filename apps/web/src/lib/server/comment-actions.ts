@@ -1,7 +1,8 @@
 /**
  * Form actions for comments, the same on every page that shows them (an
  * entry's page, an item's Discussion tab, logbook lists): each form names its
- * item, entry and comment in hidden fields (asset_id, entry_id, comment_id),
+ * item, entry and comment in hidden fields (asset_id, entry_id, comment_id;
+ * post_id for a post's comments),
  * so one set of actions serves them all. Spread into a page's actions:
  *   export const actions = { ...commentActions, ... };
  */
@@ -14,6 +15,8 @@ const id = (data: FormData, key: string) => {
 	return Number.isInteger(v) && v > 0 ? v : 0;
 };
 const on = (data: FormData) => data.get('on') !== '0'; // toggles: on=1 sets, on=0 clears
+/** the API path of what the comments are on: a post, or an item */
+const thread = (data: FormData) => (id(data, 'post_id') ? `/v1/posts/${id(data, 'post_id')}` : `/v1/assets/${id(data, 'asset_id')}`);
 
 export type CommentFormState = { commentError?: string; commentFor?: number; body?: string };
 
@@ -36,7 +39,7 @@ export const commentActions: Record<string, Action> = {
 		const photoKeys = data.getAll('photo_key').map(String).filter(Boolean);
 		if (!body && !photoKeys.length) return fail(400, { commentError: 'Write something first.', commentFor: parent, body } satisfies CommentFormState);
 		const r = await tryApi(() =>
-			api(locals, `/v1/assets/${id(data, 'asset_id')}/comments`, {
+			api(locals, `${thread(data)}/comments`, {
 				method: 'POST',
 				body: { entry_id: id(data, 'entry_id'), parent_id: parent, body, photo_keys: photoKeys }
 			})
@@ -93,10 +96,16 @@ export const commentActions: Record<string, Action> = {
 		const data = await request.formData();
 		const mute = on(data);
 		const r = await tryApi(() =>
-			api(locals, `/v1/assets/${id(data, 'asset_id')}/mute?entry=${id(data, 'entry_id')}`, { method: mute ? 'PUT' : 'DELETE' })
+			api(locals, `${thread(data)}/mute${id(data, 'post_id') ? '' : `?entry=${id(data, 'entry_id')}`}`, { method: mute ? 'PUT' : 'DELETE' })
 		);
 		if (!r.ok) return fail(r.status, { commentError: r.message } satisfies CommentFormState);
 		flash(cookies, mute ? 'Muted. You will not get notifications from this conversation (unless someone @mentions you).' : 'Unmuted. You will get notifications from this conversation again.');
+	},
+
+	likePost: async ({ request, locals }) => {
+		const data = await request.formData();
+		const r = await tryApi(() => api(locals, `/v1/posts/${id(data, 'post_id')}/like`, { method: on(data) ? 'POST' : 'DELETE' }));
+		if (!r.ok) return fail(r.status, { commentError: r.message } satisfies CommentFormState);
 	},
 
 	likeEntry: async ({ request, locals }) => {

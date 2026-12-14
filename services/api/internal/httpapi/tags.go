@@ -112,6 +112,13 @@ type taggedItem struct {
 	Item    *modelItem        `json:"item,omitempty"`
 	Entry   *workshopLogEntry `json:"entry,omitempty"`
 	Comment *taggedComment    `json:"comment,omitempty"`
+	Post    *taggedPost       `json:"post,omitempty"`
+}
+
+type taggedPost struct {
+	feedPost
+	Author   commentAuthor `json:"author"`
+	Workshop *feedWorkshop `json:"workshop,omitempty"`
 }
 
 type taggedComment struct {
@@ -140,7 +147,7 @@ func (s *Server) getTag(c *gin.Context) {
 		return
 	}
 	kind := c.Query("kind")
-	if kind != "" && kind != "item" && kind != "entry" && kind != "comment" {
+	if kind != "" && kind != "item" && kind != "entry" && kind != "comment" && kind != "post" {
 		apiError(c, http.StatusBadRequest, "invalid", "Unknown kind.")
 		return
 	}
@@ -156,7 +163,7 @@ func (s *Server) getTag(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	if counts.Items+counts.Entries+counts.Comments == 0 {
+	if counts.Items+counts.Entries+counts.Comments+counts.Posts == 0 {
 		apiError(c, http.StatusNotFound, "not_found", "Nothing is tagged #"+tag.Label+" yet.")
 		return
 	}
@@ -171,13 +178,15 @@ func (s *Server) getTag(c *gin.Context) {
 		rows = rows[:page]
 	}
 	// by content id: what each listed row is
-	var assetIDs, entryIDs, commentIDs []int64
+	var assetIDs, entryIDs, commentIDs, postIDs []int64
 	for _, r := range rows {
 		switch r.Kind {
 		case "item":
 			assetIDs = append(assetIDs, r.ContentID)
 		case "entry":
 			entryIDs = append(entryIDs, r.ContentID)
+		case "post":
+			postIDs = append(postIDs, r.ContentID)
 		default:
 			commentIDs = append(commentIDs, r.ContentID)
 		}
@@ -241,11 +250,35 @@ func (s *Server) getTag(c *gin.Context) {
 			if r.EntryID != 0 {
 				url = base + "/log/" + itoa64(r.EntryID) + "#comment-" + itoa64(r.ID)
 			}
+			if r.PostID != 0 {
+				url = "/p/" + itoa64(r.PostID) + "#comment-" + itoa64(r.ID)
+			}
 			tc := &taggedComment{ID: r.ID, Body: excerpt(r.Body, 400), URL: url, Item: modelItemRef{ID: r.AssetID, Kind: r.AssetKind, Name: r.AssetName, Workshop: feedWorkshop{Slug: r.WorkshopSlug}}}
 			if r.AuthorHandle != "" {
 				tc.Author = &commentAuthor{Handle: r.AuthorHandle, Name: r.AuthorName}
 			}
 			comments[r.ContentID] = tc
+		}
+	}
+	posts := map[int64]*taggedPost{}
+	if len(postIDs) > 0 {
+		ps, err := s.q.ListPostsByContent(ctx, store.ListPostsByContentParams{Ids: postIDs, Viewer: viewer.UserID})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		pics, err := s.postPhotos(c, postIDs)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		for _, p := range ps {
+			tp := &taggedPost{feedPost: feedPost{ID: p.ID, Caption: excerpt(p.Caption, 400), Photos: pics[p.ContentID], Likes: p.Likes, Liked: p.Liked, Comments: p.Comments},
+				Author: commentAuthor{Handle: p.AuthorHandle, Name: p.AuthorName}}
+			if p.WorkshopSlug != "" {
+				tp.Workshop = &feedWorkshop{Slug: p.WorkshopSlug, Name: p.WorkshopName}
+			}
+			posts[p.ContentID] = tp
 		}
 	}
 	out := make([]taggedItem, 0, len(rows))
@@ -256,10 +289,12 @@ func (s *Server) getTag(c *gin.Context) {
 			it.Item = items[r.ContentID]
 		case "entry":
 			it.Entry = entries[r.ContentID]
+		case "post":
+			it.Post = posts[r.ContentID]
 		default:
 			it.Comment = comments[r.ContentID]
 		}
-		if it.Item == nil && it.Entry == nil && it.Comment == nil {
+		if it.Item == nil && it.Entry == nil && it.Comment == nil && it.Post == nil {
 			continue
 		}
 		out = append(out, it)

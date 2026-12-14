@@ -7,6 +7,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import WorkshopCard from '#lib/components/workshop-card.svelte';
 	import ProfileReputation from '#lib/components/profile-reputation.svelte';
+	import PostGrid from '#lib/components/post-grid.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -82,6 +83,22 @@
 	</header>
 
 	<ProfileReputation profile={p} />
+
+	{#if data.posts.posts.length || p.is_me}
+		<section class="space-y-4" aria-labelledby="posts-title">
+			<div class="flex items-center justify-between gap-3">
+				<h2 id="posts-title" class="text-lg font-semibold sm:text-xl">Posts</h2>
+				{#if p.is_me && data.posts.posts.length}<Button href="/p/new" variant="outline" class="h-10 text-base"><Icon.AddPhotos data-icon="inline-start" class="size-4" aria-hidden="true" /> Share photos</Button>{/if}
+			</div>
+			{#if data.posts.posts.length}
+				<PostGrid first={data.posts} more={`/u/${p.handle}/posts`} />
+			{:else}
+				<EmptyState compact icon={Icon.AddPhotos} title="Show what is on your bench" text="Share photos of a build, a find or a repair: no item needed.">
+					<Button href="/p/new" class="h-11 text-base"><Icon.AddPhotos data-icon="inline-start" class="size-5" aria-hidden="true" /> Share photos</Button>
+				</EmptyState>
+			{/if}
+		</section>
+	{/if}
 
 	<section class="space-y-4" aria-labelledby="workshops-title">
 		<h2 id="workshops-title" class="text-lg font-semibold sm:text-xl">Workshops</h2>

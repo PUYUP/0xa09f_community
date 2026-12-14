@@ -32,7 +32,8 @@ func (q *Queries) AddTaggings(ctx context.Context, arg AddTaggingsParams) error 
 const countTagged = `-- name: CountTagged :one
 SELECT count(*) FILTER (WHERE c.kind = 'item')::int AS items,
        count(*) FILTER (WHERE c.kind = 'entry')::int AS entries,
-       count(*) FILTER (WHERE c.kind = 'comment')::int AS comments
+       count(*) FILTER (WHERE c.kind = 'comment')::int AS comments,
+       count(*) FILTER (WHERE c.kind = 'post')::int AS posts
 FROM contents c
 WHERE c.id IN (SELECT g.content_id FROM taggings g WHERE g.tag_id = $1)
   AND c.live
@@ -48,12 +49,18 @@ type CountTaggedRow struct {
 	Items    int32 `json:"items"`
 	Entries  int32 `json:"entries"`
 	Comments int32 `json:"comments"`
+	Posts    int32 `json:"posts"`
 }
 
 func (q *Queries) CountTagged(ctx context.Context, arg CountTaggedParams) (CountTaggedRow, error) {
 	row := q.db.QueryRow(ctx, countTagged, arg.TagID, arg.Viewer)
 	var i CountTaggedRow
-	err := row.Scan(&i.Items, &i.Entries, &i.Comments)
+	err := row.Scan(
+		&i.Items,
+		&i.Entries,
+		&i.Comments,
+		&i.Posts,
+	)
 	return i, err
 }
 
@@ -143,10 +150,12 @@ func (q *Queries) ListAssetsByContent(ctx context.Context, ids []int64) ([]ListA
 }
 
 const listCommentsByContent = `-- name: ListCommentsByContent :many
-SELECT c.content_id, c.id, t.asset_id::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id, c.body, c.created_at,
-       a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug,
+SELECT c.content_id, c.id, coalesce(t.asset_id, 0)::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id,
+       coalesce(t.post_id, 0)::bigint AS post_id, c.body, c.created_at,
+       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.name, '')::text AS asset_name, coalesce(w.slug, '')::text AS workshop_slug,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
-FROM comments c JOIN threads t ON t.content_id = c.on_content_id JOIN assets a ON a.id = t.asset_id JOIN workshops w ON w.id = a.workshop_id
+FROM comments c JOIN threads t ON t.content_id = c.on_content_id
+LEFT JOIN assets a ON a.id = t.asset_id LEFT JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = c.author_id
 WHERE c.content_id = ANY($1::bigint[])
 `
@@ -156,6 +165,7 @@ type ListCommentsByContentRow struct {
 	ID           int64     `json:"id"`
 	AssetID      int64     `json:"asset_id"`
 	EntryID      int64     `json:"entry_id"`
+	PostID       int64     `json:"post_id"`
 	Body         string    `json:"body"`
 	CreatedAt    time.Time `json:"created_at"`
 	AssetKind    string    `json:"asset_kind"`
@@ -165,6 +175,7 @@ type ListCommentsByContentRow struct {
 	AuthorName   string    `json:"author_name"`
 }
 
+// (on an item or entry: asset columns; on a post: post_id)
 func (q *Queries) ListCommentsByContent(ctx context.Context, ids []int64) ([]ListCommentsByContentRow, error) {
 	rows, err := q.db.Query(ctx, listCommentsByContent, ids)
 	if err != nil {
@@ -179,6 +190,7 @@ func (q *Queries) ListCommentsByContent(ctx context.Context, ids []int64) ([]Lis
 			&i.ID,
 			&i.AssetID,
 			&i.EntryID,
+			&i.PostID,
 			&i.Body,
 			&i.CreatedAt,
 			&i.AssetKind,
@@ -322,7 +334,7 @@ type ListTaggedRow struct {
 }
 
 // What carries a tag, newest first (removed or hidden content and parts
-// are not listed). kind: ” or 'item', 'entry', 'comment'. before: older
+// are not listed). kind: ” or 'item', 'entry', 'comment', 'post'. before: older
 // than this.
 func (q *Queries) ListTagged(ctx context.Context, arg ListTaggedParams) ([]ListTaggedRow, error) {
 	rows, err := q.db.Query(ctx, listTagged,

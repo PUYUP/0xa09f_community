@@ -391,6 +391,9 @@ type assetCtx struct {
 	// canSeeOwner: the device owner's personal details go to the workshop's
 	// people (any role) and, once the workshop is gone, to whoever added it.
 	canSeeOwner bool
+	// post: comments on a post (posts.go) use this context too; a is then
+	// only its content id, kind "post" and author.
+	post *store.Post
 }
 
 // withOwner adds the device owner's details to r when the caller may see them.

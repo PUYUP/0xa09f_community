@@ -123,6 +123,7 @@ type Content struct {
 	AuthorID   pgtype.Int8 `json:"author_id"`
 	Live       bool        `json:"live"`
 	CreatedAt  time.Time   `json:"created_at"`
+	Public     bool        `json:"public"`
 }
 
 type EmailThrottle struct {
@@ -204,6 +205,16 @@ type NotificationPreference struct {
 	Enabled bool   `json:"enabled"`
 }
 
+type Post struct {
+	ID         int64              `json:"id"`
+	ContentID  int64              `json:"content_id"`
+	AuthorID   int64              `json:"author_id"`
+	WorkshopID pgtype.Int8        `json:"workshop_id"`
+	Caption    string             `json:"caption"`
+	CreatedAt  time.Time          `json:"created_at"`
+	EditedAt   pgtype.Timestamptz `json:"edited_at"`
+}
+
 type Profile struct {
 	UserID          int64              `json:"user_id"`
 	Handle          string             `json:"handle"`
@@ -262,6 +273,7 @@ type Thread struct {
 	Kind      string      `json:"kind"`
 	AssetID   int64       `json:"asset_id"`
 	EntryID   pgtype.Int8 `json:"entry_id"`
+	PostID    pgtype.Int8 `json:"post_id"`
 }
 
 type Workshop struct {

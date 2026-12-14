@@ -187,10 +187,19 @@
 	>
 		<Dialog.Header>
 			<Dialog.Title class="text-xl">New entry</Dialog.Title>
-			<Dialog.Description class="text-base">Continue a draft, or choose what to write about.</Dialog.Description>
+			<Dialog.Description class="text-base">Share photos, continue a draft, or choose what to write about.</Dialog.Description>
 		</Dialog.Header>
 
 		<div class="min-h-40 flex-1 space-y-3 overflow-y-auto" aria-busy={loading}>
+			<!-- Photos only: no item needed (on one's profile, or in a workshop). -->
+			<a href="/p/new" onclick={() => (open = false)} class="hover:bg-muted flex items-center gap-3 rounded-lg border p-3 no-underline">
+				<span class="bg-primary/10 text-primary grid size-10 shrink-0 place-items-center rounded-full"><Icon.AddPhotos class="size-5" aria-hidden="true" /></span>
+				<span class="min-w-0 flex-1">
+					<span class="text-foreground block text-base font-medium">Share photos</span>
+					<span class="text-muted-foreground block text-sm">Your bench, a find, a build: on your profile or in a workshop.</span>
+				</span>
+				<Icon.Continue class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
+			</a>
 			{#if failed}
 				<p class="text-destructive text-base">{failed}</p>
 			{:else if !data}
