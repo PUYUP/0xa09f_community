@@ -65,7 +65,7 @@ check("Yours is the other tab", 'href="/workshops" aria-current="page"' in html,
 st, _, html = vb.get("/workshops/discover?page=nonsense")
 check("a nonsense page number falls back to page 1", st == 200 and f"Open Bench {tag}" in html, st)
 st, _, html = vb.get("/workshops/discover?page=9999")
-check("a page past the end offers the first page", st == 200 and "Go to the first page" in html, st)
+check("a page past the end offers the first page", st == 200 and "Nothing on this page" in html and "First page" in html, st)
 
 st, _, html = anon.get("/")
 check("signed out: the home page leads to Discover", 'href="/workshops/discover"' in html and "Discover workshops" in html, st)

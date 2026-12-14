@@ -55,7 +55,7 @@ const addAssetLogEntry = `-- name: AddAssetLogEntry :one
 
 INSERT INTO asset_log_entries (asset_id, body, status, created_by)
 VALUES ($1, $2, $3, $4)
-RETURNING id, asset_id, body, status, created_by, created_at, updated_at
+RETURNING id, asset_id, body, status, created_by, created_at, updated_at, content_id
 `
 
 type AddAssetLogEntryParams struct {
@@ -82,6 +82,7 @@ func (q *Queries) AddAssetLogEntry(ctx context.Context, arg AddAssetLogEntryPara
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ContentID,
 	)
 	return i, err
 }
@@ -543,7 +544,7 @@ INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, 
                     owner_name, owner_address, owner_contact, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14)
-RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key
+RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id
 `
 
 type CreateAssetParams struct {
@@ -601,6 +602,7 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset
 		&i.OwnerContact,
 		&i.BrandKey,
 		&i.ModelKey,
+		&i.ContentID,
 	)
 	return i, err
 }
@@ -758,7 +760,7 @@ func (q *Queries) DropFromBOM(ctx context.Context, arg DropFromBOMParams) error 
 }
 
 const getAsset = `-- name: GetAsset :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key FROM assets WHERE id = $1
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id FROM assets WHERE id = $1
 `
 
 func (q *Queries) GetAsset(ctx context.Context, id int64) (Asset, error) {
@@ -784,12 +786,13 @@ func (q *Queries) GetAsset(ctx context.Context, id int64) (Asset, error) {
 		&i.OwnerContact,
 		&i.BrandKey,
 		&i.ModelKey,
+		&i.ContentID,
 	)
 	return i, err
 }
 
 const getAssetForUpdate = `-- name: GetAssetForUpdate :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key FROM assets WHERE id = $1 FOR UPDATE
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id FROM assets WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetAssetForUpdate(ctx context.Context, id int64) (Asset, error) {
@@ -815,12 +818,13 @@ func (q *Queries) GetAssetForUpdate(ctx context.Context, id int64) (Asset, error
 		&i.OwnerContact,
 		&i.BrandKey,
 		&i.ModelKey,
+		&i.ContentID,
 	)
 	return i, err
 }
 
 const getAssetLogEntry = `-- name: GetAssetLogEntry :one
-SELECT id, asset_id, body, status, created_by, created_at, updated_at FROM asset_log_entries WHERE id = $1 AND asset_id = $2
+SELECT id, asset_id, body, status, created_by, created_at, updated_at, content_id FROM asset_log_entries WHERE id = $1 AND asset_id = $2
 `
 
 type GetAssetLogEntryParams struct {
@@ -839,6 +843,7 @@ func (q *Queries) GetAssetLogEntry(ctx context.Context, arg GetAssetLogEntryPara
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ContentID,
 	)
 	return i, err
 }
@@ -869,7 +874,7 @@ func (q *Queries) GetWorkshopDevice(ctx context.Context, arg GetWorkshopDevicePa
 }
 
 const getWorkshopPartForUpdate = `-- name: GetWorkshopPartForUpdate :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key FROM assets WHERE id = $1 AND workshop_id = $2 AND kind = 'part' FOR UPDATE
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id FROM assets WHERE id = $1 AND workshop_id = $2 AND kind = 'part' FOR UPDATE
 `
 
 type GetWorkshopPartForUpdateParams struct {
@@ -901,6 +906,7 @@ func (q *Queries) GetWorkshopPartForUpdate(ctx context.Context, arg GetWorkshopP
 		&i.OwnerContact,
 		&i.BrandKey,
 		&i.ModelKey,
+		&i.ContentID,
 	)
 	return i, err
 }
@@ -1827,7 +1833,7 @@ func (q *Queries) ListToolUsesPage(ctx context.Context, arg ListToolUsesPagePara
 }
 
 const listWorkshopAssets = `-- name: ListWorkshopAssets :many
-SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key,
+SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id,
        coalesce((SELECT p.thumb_key FROM asset_photos p WHERE p.asset_id = a.id ORDER BY p.position, p.id LIMIT 1), '')::text AS cover_thumb_key,
        (SELECT count(*) FROM asset_photos p WHERE p.asset_id = a.id)::int AS photo_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
@@ -1888,6 +1894,7 @@ type ListWorkshopAssetsRow struct {
 	OwnerContact          string      `json:"owner_contact"`
 	BrandKey              pgtype.Text `json:"brand_key"`
 	ModelKey              pgtype.Text `json:"model_key"`
+	ContentID             int64       `json:"content_id"`
 	CoverThumbKey         string      `json:"cover_thumb_key"`
 	PhotoCount            int32       `json:"photo_count"`
 	UnitCount             int32       `json:"unit_count"`
@@ -1942,6 +1949,7 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 			&i.OwnerContact,
 			&i.BrandKey,
 			&i.ModelKey,
+			&i.ContentID,
 			&i.CoverThumbKey,
 			&i.PhotoCount,
 			&i.UnitCount,
@@ -2399,7 +2407,7 @@ SET name = $1, brand = $2, model = $3, year = $4, serial = $5,
     notes = $6, status = $7,
     owner_name = $8, owner_address = $9, owner_contact = $10, updated_at = now()
 WHERE id = $11
-RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key
+RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id
 `
 
 type UpdateAssetParams struct {
@@ -2452,6 +2460,7 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Asset
 		&i.OwnerContact,
 		&i.BrandKey,
 		&i.ModelKey,
+		&i.ContentID,
 	)
 	return i, err
 }
@@ -2459,7 +2468,7 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Asset
 const updateAssetLogEntry = `-- name: UpdateAssetLogEntry :one
 UPDATE asset_log_entries SET body = $1, updated_at = now()
 WHERE id = $2 AND asset_id = $3
-RETURNING id, asset_id, body, status, created_by, created_at, updated_at
+RETURNING id, asset_id, body, status, created_by, created_at, updated_at, content_id
 `
 
 type UpdateAssetLogEntryParams struct {
@@ -2479,6 +2488,7 @@ func (q *Queries) UpdateAssetLogEntry(ctx context.Context, arg UpdateAssetLogEnt
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ContentID,
 	)
 	return i, err
 }

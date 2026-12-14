@@ -78,11 +78,9 @@ func normTag(s string) (tagRef, bool) {
 	return tagRef{Name: strings.ToLower(label), Label: label}, true
 }
 
-// tagTarget is the one thing tags go on.
-type tagTarget struct{ Asset, Entry, Comment int64 }
-
-// syncTags makes a thing's tags from one source exactly these.
-func syncTags(ctx context.Context, q *store.Queries, t tagTarget, workshopID int64, source string, tags []tagRef) error {
+// syncTags makes the tags of a piece of content (an item, an entry, a
+// comment: its content_id) from one source exactly these.
+func syncTags(ctx context.Context, q *store.Queries, contentID int64, source string, tags []tagRef) error {
 	names := make([]string, 0, len(tags))
 	labels := make([]string, 0, len(tags))
 	for _, tg := range tags {
@@ -90,7 +88,7 @@ func syncTags(ctx context.Context, q *store.Queries, t tagTarget, workshopID int
 		labels = append(labels, tg.Label)
 	}
 	if err := q.DropTaggingsExcept(ctx, store.DropTaggingsExceptParams{
-		Source: source, AssetID: t.Asset, EntryID: t.Entry, CommentID: t.Comment, Names: names,
+		ContentID: contentID, Source: source, Names: names,
 	}); err != nil {
 		return err
 	}
@@ -101,16 +99,10 @@ func syncTags(ctx context.Context, q *store.Queries, t tagTarget, workshopID int
 		return err
 	}
 	return q.AddTaggings(ctx, store.AddTaggingsParams{
-		AssetID: t.Asset, EntryID: t.Entry, CommentID: t.Comment, WorkshopID: workshopID, Source: source, Names: names,
+		ContentID: contentID, Source: source, Names: names,
 	})
 }
 
-func (ac assetCtx) workshopID() int64 {
-	if ac.w == nil {
-		return 0
-	}
-	return ac.w.ID
-}
 
 // ---- reading -----------------------------------------------------------------------
 
@@ -178,20 +170,21 @@ func (s *Server) getTag(c *gin.Context) {
 	if more {
 		rows = rows[:page]
 	}
+	// by content id: what each listed row is
 	var assetIDs, entryIDs, commentIDs []int64
 	for _, r := range rows {
 		switch r.Kind {
 		case "item":
-			assetIDs = append(assetIDs, r.ID)
+			assetIDs = append(assetIDs, r.ContentID)
 		case "entry":
-			entryIDs = append(entryIDs, r.ID)
+			entryIDs = append(entryIDs, r.ContentID)
 		default:
-			commentIDs = append(commentIDs, r.ID)
+			commentIDs = append(commentIDs, r.ContentID)
 		}
 	}
 	items := map[int64]*modelItem{}
 	if len(assetIDs) > 0 {
-		as, err := s.q.ListAssetsByIDs(ctx, assetIDs)
+		as, err := s.q.ListAssetsByContent(ctx, assetIDs)
 		if err != nil {
 			internalError(c, err)
 			return
@@ -202,12 +195,12 @@ func (s *Server) getTag(c *gin.Context) {
 				u := s.store.URL(a.CoverThumbKey)
 				mi.CoverThumbURL = &u
 			}
-			items[a.ID] = mi
+			items[a.ContentID] = mi
 		}
 	}
 	entries := map[int64]*workshopLogEntry{}
 	if len(entryIDs) > 0 {
-		es, err := s.q.ListEntriesByIDs(ctx, entryIDs)
+		es, err := s.q.ListEntriesByContent(ctx, entryIDs)
 		if err != nil {
 			internalError(c, err)
 			return
@@ -232,12 +225,12 @@ func (s *Server) getTag(c *gin.Context) {
 				u := s.store.URL(r.CoverThumbKey)
 				we.CoverThumbURL = &u
 			}
-			entries[r.ID] = we
+			entries[r.ContentID] = we
 		}
 	}
 	comments := map[int64]*taggedComment{}
 	if len(commentIDs) > 0 {
-		cs, err := s.q.ListCommentsByIDs(ctx, commentIDs)
+		cs, err := s.q.ListCommentsByContent(ctx, commentIDs)
 		if err != nil {
 			internalError(c, err)
 			return
@@ -252,7 +245,7 @@ func (s *Server) getTag(c *gin.Context) {
 			if r.AuthorHandle != "" {
 				tc.Author = &commentAuthor{Handle: r.AuthorHandle, Name: r.AuthorName}
 			}
-			comments[r.ID] = tc
+			comments[r.ContentID] = tc
 		}
 	}
 	out := make([]taggedItem, 0, len(rows))
@@ -260,11 +253,11 @@ func (s *Server) getTag(c *gin.Context) {
 		it := taggedItem{Kind: r.Kind, At: r.At}
 		switch r.Kind {
 		case "item":
-			it.Item = items[r.ID]
+			it.Item = items[r.ContentID]
 		case "entry":
-			it.Entry = entries[r.ID]
+			it.Entry = entries[r.ContentID]
 		default:
-			it.Comment = comments[r.ID]
+			it.Comment = comments[r.ContentID]
 		}
 		if it.Item == nil && it.Entry == nil && it.Comment == nil {
 			continue

@@ -618,10 +618,10 @@ func (s *Server) createAsset(c *gin.Context) {
 			return err
 		}
 		// Its tags: from its notes, and chosen on it.
-		if err := syncTags(ctx, q, tagTarget{Asset: a.ID}, wc.w.ID, "text", extractTags(in.Notes)); err != nil {
+		if err := syncTags(ctx, q, a.ContentID, "text", extractTags(in.Notes)); err != nil {
 			return err
 		}
-		if err := syncTags(ctx, q, tagTarget{Asset: a.ID}, wc.w.ID, "manual", manual); err != nil {
+		if err := syncTags(ctx, q, a.ContentID, "manual", manual); err != nil {
 			return err
 		}
 		// Repairs and projects start their logbook: received (or idea), when,
@@ -633,7 +633,7 @@ func (s *Server) createAsset(c *gin.Context) {
 			if err != nil {
 				return err
 			}
-			if err := syncTags(ctx, q, tagTarget{Entry: first.ID}, wc.w.ID, "text", extractTags(firstEntry)); err != nil {
+			if err := syncTags(ctx, q, first.ContentID, "text", extractTags(firstEntry)); err != nil {
 				return err
 			}
 		}
@@ -729,7 +729,7 @@ func (s *Server) getAsset(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	if tags, err := s.q.ListAssetTags(ctx, pgInt8(ac.a.ID)); err != nil {
+	if tags, err := s.q.ListContentTags(ctx, ac.a.ContentID); err != nil {
 		internalError(c, err)
 		return
 	} else {
@@ -905,12 +905,12 @@ func (s *Server) updateAsset(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	if err := syncTags(c.Request.Context(), s.q, tagTarget{Asset: a.ID}, ac.workshopID(), "text", extractTags(in.Notes)); err != nil {
+	if err := syncTags(c.Request.Context(), s.q, a.ContentID, "text", extractTags(in.Notes)); err != nil {
 		internalError(c, err)
 		return
 	}
 	if in.Tags != nil {
-		if err := syncTags(c.Request.Context(), s.q, tagTarget{Asset: a.ID}, ac.workshopID(), "manual", manual); err != nil {
+		if err := syncTags(c.Request.Context(), s.q, a.ContentID, "manual", manual); err != nil {
 			internalError(c, err)
 			return
 		}

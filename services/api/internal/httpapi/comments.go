@@ -374,7 +374,7 @@ func (s *Server) addComment(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		if err := syncTags(ctx, q, tagTarget{Comment: created.ID}, ac.workshopID(), "text", extractTags(body)); err != nil {
+		if err := syncTags(ctx, q, created.ContentID, "text", extractTags(body)); err != nil {
 			return err
 		}
 		for _, p := range stored {
@@ -566,7 +566,7 @@ func (s *Server) editComment(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	if err := syncTags(c.Request.Context(), s.q, tagTarget{Comment: cm.ID}, ac.workshopID(), "text", extractTags(body)); err != nil {
+	if err := syncTags(c.Request.Context(), s.q, cm.ContentID, "text", extractTags(body)); err != nil {
 		internalError(c, err)
 		return
 	}
@@ -610,7 +610,7 @@ func (s *Server) deleteComment(c *gin.Context) {
 	if err == nil {
 		if n > 0 {
 			if err = s.q.BlankComment(ctx, cm.ID); err == nil {
-				err = syncTags(ctx, s.q, tagTarget{Comment: cm.ID}, ac.workshopID(), "text", nil)
+				err = syncTags(ctx, s.q, cm.ContentID, "text", nil)
 			}
 		} else {
 			err = s.q.DeleteCommentRow(ctx, cm.ID)

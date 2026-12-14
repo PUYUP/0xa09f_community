@@ -15,7 +15,7 @@ import (
 const addComment = `-- name: AddComment :one
 INSERT INTO comments (asset_id, entry_id, parent_id, author_id, body)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, asset_id, entry_id, parent_id, author_id, body, helped_at, helped_by, pinned_at, hidden_at, hidden_by, deleted_at, edited_at, created_at
+RETURNING id, asset_id, entry_id, parent_id, author_id, body, helped_at, helped_by, pinned_at, hidden_at, hidden_by, deleted_at, edited_at, created_at, content_id
 `
 
 type AddCommentParams struct {
@@ -50,6 +50,7 @@ func (q *Queries) AddComment(ctx context.Context, arg AddCommentParams) (Comment
 		&i.DeletedAt,
 		&i.EditedAt,
 		&i.CreatedAt,
+		&i.ContentID,
 	)
 	return i, err
 }
@@ -181,7 +182,7 @@ func (q *Queries) DiscussionCount(ctx context.Context, assetID int64) (int32, er
 }
 
 const editComment = `-- name: EditComment :one
-UPDATE comments SET body = $1, edited_at = now() WHERE id = $2 AND deleted_at IS NULL RETURNING id, asset_id, entry_id, parent_id, author_id, body, helped_at, helped_by, pinned_at, hidden_at, hidden_by, deleted_at, edited_at, created_at
+UPDATE comments SET body = $1, edited_at = now() WHERE id = $2 AND deleted_at IS NULL RETURNING id, asset_id, entry_id, parent_id, author_id, body, helped_at, helped_by, pinned_at, hidden_at, hidden_by, deleted_at, edited_at, created_at, content_id
 `
 
 type EditCommentParams struct {
@@ -207,6 +208,7 @@ func (q *Queries) EditComment(ctx context.Context, arg EditCommentParams) (Comme
 		&i.DeletedAt,
 		&i.EditedAt,
 		&i.CreatedAt,
+		&i.ContentID,
 	)
 	return i, err
 }
@@ -310,7 +312,7 @@ func (q *Queries) EntryTopComments(ctx context.Context, entryIds []int64) ([]Ent
 }
 
 const getComment = `-- name: GetComment :one
-SELECT id, asset_id, entry_id, parent_id, author_id, body, helped_at, helped_by, pinned_at, hidden_at, hidden_by, deleted_at, edited_at, created_at FROM comments WHERE id = $1
+SELECT id, asset_id, entry_id, parent_id, author_id, body, helped_at, helped_by, pinned_at, hidden_at, hidden_by, deleted_at, edited_at, created_at, content_id FROM comments WHERE id = $1
 `
 
 func (q *Queries) GetComment(ctx context.Context, id int64) (Comment, error) {
@@ -331,6 +333,7 @@ func (q *Queries) GetComment(ctx context.Context, id int64) (Comment, error) {
 		&i.DeletedAt,
 		&i.EditedAt,
 		&i.CreatedAt,
+		&i.ContentID,
 	)
 	return i, err
 }

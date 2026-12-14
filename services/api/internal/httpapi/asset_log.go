@@ -559,7 +559,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		if err := syncTags(ctx, q, tagTarget{Entry: e.ID}, ac.workshopID(), "text", extractTags(body)); err != nil {
+		if err := syncTags(ctx, q, e.ContentID, "text", extractTags(body)); err != nil {
 			return err
 		}
 		for _, id := range partIDs {
@@ -810,7 +810,7 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		if u, err = q.UpdateAssetLogEntry(ctx, store.UpdateAssetLogEntryParams{ID: e.ID, AssetID: ac.a.ID, Body: body}); err != nil {
 			return err
 		}
-		if err := syncTags(ctx, q, tagTarget{Entry: e.ID}, ac.workshopID(), "text", extractTags(body)); err != nil {
+		if err := syncTags(ctx, q, e.ContentID, "text", extractTags(body)); err != nil {
 			return err
 		}
 		if in.Parts != nil {

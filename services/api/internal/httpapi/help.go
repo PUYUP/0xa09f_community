@@ -150,7 +150,7 @@ func (s *Server) askHelp(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		if err := syncTags(ctx, q, tagTarget{Comment: cm.ID}, ac.workshopID(), "text", extractTags(note)); err != nil {
+		if err := syncTags(ctx, q, cm.ContentID, "text", extractTags(note)); err != nil {
 			return err
 		}
 		h, err := q.AddHelpRequest(ctx, store.AddHelpRequestParams{
@@ -201,7 +201,7 @@ func (s *Server) loadHelp(c *gin.Context) (assetCtx, store.HelpRequest, bool) {
 
 // PATCH /v1/help/:rid {note}: change what is asked (its thread's first comment too).
 func (s *Server) editHelp(c *gin.Context) {
-	ac, h, ok := s.loadHelp(c)
+	_, h, ok := s.loadHelp(c)
 	if !ok {
 		return
 	}
@@ -215,10 +215,14 @@ func (s *Server) editHelp(c *gin.Context) {
 			return err
 		}
 		if h.CommentID.Valid {
-			if _, err := q.EditComment(ctx, store.EditCommentParams{ID: h.CommentID.Int64, Body: note}); err != nil && !isNotFound(err) {
+			cm, err := q.EditComment(ctx, store.EditCommentParams{ID: h.CommentID.Int64, Body: note})
+			if isNotFound(err) {
+				return nil // the thread was removed: the note alone changes
+			}
+			if err != nil {
 				return err
 			}
-			if err := syncTags(ctx, q, tagTarget{Comment: h.CommentID.Int64}, ac.workshopID(), "text", extractTags(note)); err != nil {
+			if err := syncTags(ctx, q, cm.ContentID, "text", extractTags(note)); err != nil {
 				return err
 			}
 		}

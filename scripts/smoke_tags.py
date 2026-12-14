@@ -84,4 +84,15 @@ st, loc, _ = mb.post(f"/w/{wa['slug']}/repairs/{d['id']}/edit?/save", name="Benc
 st, item = call("GET", API + f"/v1/assets/{d['id']}")
 check("web: tags edited from the form, spaces or commas, # or not", sorted(t["name"] for t in item.get("tags", [])) == sorted(["audio", f"bench{u}", f"linear{u}"]), item.get("tags"))
 
+# what goes away takes its tags with it (contents and taggings cascade)
+st, c2 = b.api("POST", f"/v1/assets/{d['id']}/comments", {"body": f"Gone soon #gone{u}"})
+st, r = call("GET", API + f"/v1/tags/gone{u}")
+check("a new comment's tag is listed", st == 200 and r["counts"]["comments"] == 1, (st, r.get("counts")))
+st, _ = b.api("DELETE", f"/v1/comments/{c2['id']}")
+st, r = call("GET", API + f"/v1/tags/gone{u}")
+check("...and not once the comment is removed", st == 404, st)
+st, _ = a.api("DELETE", f"/v1/assets/{d['id']}")
+st, r = call("GET", API + f"/v1/tags/bench{u}")
+check("deleting an item drops its tags, and those of its logbook", st == 404 and call("GET", API + f"/v1/tags/{T}")[0] == 404, st)
+
 print("all tag checks passed")

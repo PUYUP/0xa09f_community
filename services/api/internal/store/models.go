@@ -43,6 +43,7 @@ type Asset struct {
 	OwnerContact string      `json:"owner_contact"`
 	BrandKey     pgtype.Text `json:"brand_key"`
 	ModelKey     pgtype.Text `json:"model_key"`
+	ContentID    int64       `json:"content_id"`
 }
 
 type AssetBom struct {
@@ -73,6 +74,7 @@ type AssetLogEntry struct {
 	CreatedBy pgtype.Int8 `json:"created_by"`
 	CreatedAt time.Time   `json:"created_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
+	ContentID int64       `json:"content_id"`
 }
 
 type AssetLogNeeded struct {
@@ -146,6 +148,7 @@ type Comment struct {
 	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
 	EditedAt  pgtype.Timestamptz `json:"edited_at"`
 	CreatedAt time.Time          `json:"created_at"`
+	ContentID int64              `json:"content_id"`
 }
 
 type CommentLike struct {
@@ -179,6 +182,15 @@ type CommentReport struct {
 	Reason     string             `json:"reason"`
 	CreatedAt  time.Time          `json:"created_at"`
 	ResolvedAt pgtype.Timestamptz `json:"resolved_at"`
+}
+
+type Content struct {
+	ID         int64       `json:"id"`
+	Kind       string      `json:"kind"`
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	AuthorID   pgtype.Int8 `json:"author_id"`
+	Live       bool        `json:"live"`
+	CreatedAt  time.Time   `json:"created_at"`
 }
 
 type EmailThrottle struct {
@@ -284,14 +296,11 @@ type Tag struct {
 }
 
 type Tagging struct {
-	ID         int64       `json:"id"`
-	TagID      int64       `json:"tag_id"`
-	AssetID    pgtype.Int8 `json:"asset_id"`
-	EntryID    pgtype.Int8 `json:"entry_id"`
-	CommentID  pgtype.Int8 `json:"comment_id"`
-	WorkshopID pgtype.Int8 `json:"workshop_id"`
-	Source     string      `json:"source"`
-	CreatedAt  time.Time   `json:"created_at"`
+	ID        int64     `json:"id"`
+	TagID     int64     `json:"tag_id"`
+	Source    string    `json:"source"`
+	CreatedAt time.Time `json:"created_at"`
+	ContentID int64     `json:"content_id"`
 }
 
 type Workshop struct {

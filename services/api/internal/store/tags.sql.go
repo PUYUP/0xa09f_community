@@ -13,42 +13,30 @@ import (
 )
 
 const addTaggings = `-- name: AddTaggings :exec
-INSERT INTO taggings (tag_id, asset_id, entry_id, comment_id, workshop_id, source)
-SELECT t.id, nullif($1::bigint, 0), nullif($2::bigint, 0), nullif($3::bigint, 0), nullif($4::bigint, 0), $5
-FROM tags t WHERE t.name = ANY($6::text[])
+INSERT INTO taggings (tag_id, content_id, source)
+SELECT t.id, $1, $2 FROM tags t WHERE t.name = ANY($3::text[])
 ON CONFLICT DO NOTHING
 `
 
 type AddTaggingsParams struct {
-	AssetID    int64    `json:"asset_id"`
-	EntryID    int64    `json:"entry_id"`
-	CommentID  int64    `json:"comment_id"`
-	WorkshopID int64    `json:"workshop_id"`
-	Source     string   `json:"source"`
-	Names      []string `json:"names"`
+	ContentID int64    `json:"content_id"`
+	Source    string   `json:"source"`
+	Names     []string `json:"names"`
 }
 
 func (q *Queries) AddTaggings(ctx context.Context, arg AddTaggingsParams) error {
-	_, err := q.db.Exec(ctx, addTaggings,
-		arg.AssetID,
-		arg.EntryID,
-		arg.CommentID,
-		arg.WorkshopID,
-		arg.Source,
-		arg.Names,
-	)
+	_, err := q.db.Exec(ctx, addTaggings, arg.ContentID, arg.Source, arg.Names)
 	return err
 }
 
 const countTagged = `-- name: CountTagged :one
-SELECT count(DISTINCT g.asset_id) FILTER (WHERE g.asset_id IS NOT NULL AND a.kind IN ('device', 'project', 'tool'))::int AS items,
-       count(g.entry_id)::int AS entries,
-       count(g.comment_id) FILTER (WHERE c.deleted_at IS NULL AND c.hidden_at IS NULL)::int AS comments
-FROM taggings g
-JOIN workshops w ON w.id = g.workshop_id
-LEFT JOIN assets a ON a.id = g.asset_id
-LEFT JOIN comments c ON c.id = g.comment_id
-WHERE g.tag_id = $1
+SELECT count(*) FILTER (WHERE c.kind = 'item')::int AS items,
+       count(*) FILTER (WHERE c.kind = 'entry')::int AS entries,
+       count(*) FILTER (WHERE c.kind = 'comment')::int AS comments
+FROM contents c
+JOIN workshops w ON w.id = c.workshop_id
+WHERE c.id IN (SELECT g.content_id FROM taggings g WHERE g.tag_id = $1)
+  AND c.live
   AND (w.visibility = 'public' OR ($2::bigint <> 0 AND w.visibility = 'members')
        OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2))
 `
@@ -73,28 +61,19 @@ func (q *Queries) CountTagged(ctx context.Context, arg CountTaggedParams) (Count
 
 const dropTaggingsExcept = `-- name: DropTaggingsExcept :exec
 DELETE FROM taggings g
-WHERE g.source = $1
-  AND coalesce(g.asset_id, 0) = $2::bigint AND coalesce(g.entry_id, 0) = $3::bigint AND coalesce(g.comment_id, 0) = $4::bigint
-  AND NOT EXISTS (SELECT 1 FROM tags t WHERE t.id = g.tag_id AND t.name = ANY($5::text[]))
+WHERE g.content_id = $1 AND g.source = $2
+  AND NOT EXISTS (SELECT 1 FROM tags t WHERE t.id = g.tag_id AND t.name = ANY($3::text[]))
 `
 
 type DropTaggingsExceptParams struct {
+	ContentID int64    `json:"content_id"`
 	Source    string   `json:"source"`
-	AssetID   int64    `json:"asset_id"`
-	EntryID   int64    `json:"entry_id"`
-	CommentID int64    `json:"comment_id"`
 	Names     []string `json:"names"`
 }
 
-// One thing's tags from one source, all but these names.
+// One piece of content's tags from one source, all but these names.
 func (q *Queries) DropTaggingsExcept(ctx context.Context, arg DropTaggingsExceptParams) error {
-	_, err := q.db.Exec(ctx, dropTaggingsExcept,
-		arg.Source,
-		arg.AssetID,
-		arg.EntryID,
-		arg.CommentID,
-		arg.Names,
-	)
+	_, err := q.db.Exec(ctx, dropTaggingsExcept, arg.ContentID, arg.Source, arg.Names)
 	return err
 }
 
@@ -114,49 +93,15 @@ func (q *Queries) GetTag(ctx context.Context, name string) (Tag, error) {
 	return i, err
 }
 
-const listAssetTags = `-- name: ListAssetTags :many
-SELECT t.name, t.label, bool_or(g.source = 'manual')::boolean AS manual
-FROM taggings g JOIN tags t ON t.id = g.tag_id
-WHERE g.asset_id = $1
-GROUP BY t.id
-ORDER BY bool_or(g.source = 'manual') DESC, t.name
-`
-
-type ListAssetTagsRow struct {
-	Name   string `json:"name"`
-	Label  string `json:"label"`
-	Manual bool   `json:"manual"`
-}
-
-// An item's tags: chosen on it (manual) and written in its notes.
-func (q *Queries) ListAssetTags(ctx context.Context, assetID pgtype.Int8) ([]ListAssetTagsRow, error) {
-	rows, err := q.db.Query(ctx, listAssetTags, assetID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListAssetTagsRow{}
-	for rows.Next() {
-		var i ListAssetTagsRow
-		if err := rows.Scan(&i.Name, &i.Label, &i.Manual); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listAssetsByIDs = `-- name: ListAssetsByIDs :many
-SELECT a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, a.brand, a.model, w.slug AS workshop_slug, w.name AS workshop_name,
+const listAssetsByContent = `-- name: ListAssetsByContent :many
+SELECT a.content_id, a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, a.brand, a.model, w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
-WHERE a.id = ANY($1::bigint[])
+WHERE a.content_id = ANY($1::bigint[])
 `
 
-type ListAssetsByIDsRow struct {
+type ListAssetsByContentRow struct {
+	ContentID     int64  `json:"content_id"`
 	ID            int64  `json:"id"`
 	Kind          string `json:"kind"`
 	Name          string `json:"name"`
@@ -168,16 +113,17 @@ type ListAssetsByIDsRow struct {
 	CoverThumbKey string `json:"cover_thumb_key"`
 }
 
-func (q *Queries) ListAssetsByIDs(ctx context.Context, ids []int64) ([]ListAssetsByIDsRow, error) {
-	rows, err := q.db.Query(ctx, listAssetsByIDs, ids)
+func (q *Queries) ListAssetsByContent(ctx context.Context, ids []int64) ([]ListAssetsByContentRow, error) {
+	rows, err := q.db.Query(ctx, listAssetsByContent, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListAssetsByIDsRow{}
+	items := []ListAssetsByContentRow{}
 	for rows.Next() {
-		var i ListAssetsByIDsRow
+		var i ListAssetsByContentRow
 		if err := rows.Scan(
+			&i.ContentID,
 			&i.ID,
 			&i.Kind,
 			&i.Name,
@@ -198,16 +144,17 @@ func (q *Queries) ListAssetsByIDs(ctx context.Context, ids []int64) ([]ListAsset
 	return items, nil
 }
 
-const listCommentsByIDs = `-- name: ListCommentsByIDs :many
-SELECT c.id, c.asset_id, coalesce(c.entry_id, 0)::bigint AS entry_id, c.body, c.created_at,
+const listCommentsByContent = `-- name: ListCommentsByContent :many
+SELECT c.content_id, c.id, c.asset_id, coalesce(c.entry_id, 0)::bigint AS entry_id, c.body, c.created_at,
        a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
 FROM comments c JOIN assets a ON a.id = c.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = c.author_id
-WHERE c.id = ANY($1::bigint[])
+WHERE c.content_id = ANY($1::bigint[])
 `
 
-type ListCommentsByIDsRow struct {
+type ListCommentsByContentRow struct {
+	ContentID    int64     `json:"content_id"`
 	ID           int64     `json:"id"`
 	AssetID      int64     `json:"asset_id"`
 	EntryID      int64     `json:"entry_id"`
@@ -220,16 +167,17 @@ type ListCommentsByIDsRow struct {
 	AuthorName   string    `json:"author_name"`
 }
 
-func (q *Queries) ListCommentsByIDs(ctx context.Context, ids []int64) ([]ListCommentsByIDsRow, error) {
-	rows, err := q.db.Query(ctx, listCommentsByIDs, ids)
+func (q *Queries) ListCommentsByContent(ctx context.Context, ids []int64) ([]ListCommentsByContentRow, error) {
+	rows, err := q.db.Query(ctx, listCommentsByContent, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListCommentsByIDsRow{}
+	items := []ListCommentsByContentRow{}
 	for rows.Next() {
-		var i ListCommentsByIDsRow
+		var i ListCommentsByContentRow
 		if err := rows.Scan(
+			&i.ContentID,
 			&i.ID,
 			&i.AssetID,
 			&i.EntryID,
@@ -251,17 +199,53 @@ func (q *Queries) ListCommentsByIDs(ctx context.Context, ids []int64) ([]ListCom
 	return items, nil
 }
 
-const listEntriesByIDs = `-- name: ListEntriesByIDs :many
-SELECT e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.name AS asset_name,
+const listContentTags = `-- name: ListContentTags :many
+SELECT t.name, t.label, bool_or(g.source = 'manual')::boolean AS manual
+FROM taggings g JOIN tags t ON t.id = g.tag_id
+WHERE g.content_id = $1
+GROUP BY t.id
+ORDER BY bool_or(g.source = 'manual') DESC, t.name
+`
+
+type ListContentTagsRow struct {
+	Name   string `json:"name"`
+	Label  string `json:"label"`
+	Manual bool   `json:"manual"`
+}
+
+// A piece of content's tags: chosen on it (manual) first, then written in it.
+func (q *Queries) ListContentTags(ctx context.Context, contentID int64) ([]ListContentTagsRow, error) {
+	rows, err := q.db.Query(ctx, listContentTags, contentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListContentTagsRow{}
+	for rows.Next() {
+		var i ListContentTagsRow
+		if err := rows.Scan(&i.Name, &i.Label, &i.Manual); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEntriesByContent = `-- name: ListEntriesByContent :many
+SELECT e.content_id, e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.name AS asset_name,
        coalesce(a.status, '')::text AS asset_status, w.slug AS workshop_slug,
        coalesce((SELECT ph.thumb_key FROM asset_photos ph WHERE ph.asset_id = a.id ORDER BY ph.position, ph.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
-WHERE e.id = ANY($1::bigint[])
+WHERE e.content_id = ANY($1::bigint[])
 `
 
-type ListEntriesByIDsRow struct {
+type ListEntriesByContentRow struct {
+	ContentID     int64       `json:"content_id"`
 	ID            int64       `json:"id"`
 	Body          string      `json:"body"`
 	Status        pgtype.Text `json:"status"`
@@ -277,17 +261,18 @@ type ListEntriesByIDsRow struct {
 	ByHandle      string      `json:"by_handle"`
 }
 
-// Logbook entries by id (for lists across items: a tag's page).
-func (q *Queries) ListEntriesByIDs(ctx context.Context, ids []int64) ([]ListEntriesByIDsRow, error) {
-	rows, err := q.db.Query(ctx, listEntriesByIDs, ids)
+// Logbook entries by their content ids (for lists across items: a tag's page).
+func (q *Queries) ListEntriesByContent(ctx context.Context, ids []int64) ([]ListEntriesByContentRow, error) {
+	rows, err := q.db.Query(ctx, listEntriesByContent, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListEntriesByIDsRow{}
+	items := []ListEntriesByContentRow{}
 	for rows.Next() {
-		var i ListEntriesByIDsRow
+		var i ListEntriesByContentRow
 		if err := rows.Scan(
+			&i.ContentID,
 			&i.ID,
 			&i.Body,
 			&i.Status,
@@ -313,53 +298,42 @@ func (q *Queries) ListEntriesByIDs(ctx context.Context, ids []int64) ([]ListEntr
 }
 
 const listTagged = `-- name: ListTagged :many
-SELECT x.kind::text AS kind, x.id::bigint AS id, x.asset_id::bigint AS asset_id, x.at::timestamptz AS at
-FROM (
-    SELECT DISTINCT ON (g.asset_id) 'item' AS kind, g.asset_id AS id, g.asset_id, a.created_at AS at, g.workshop_id
-    FROM taggings g JOIN assets a ON a.id = g.asset_id
-    WHERE g.tag_id = $1 AND a.kind IN ('device', 'project', 'tool')
-    UNION ALL
-    SELECT 'entry', e.id, e.asset_id, e.created_at, g.workshop_id
-    FROM taggings g JOIN asset_log_entries e ON e.id = g.entry_id JOIN assets a ON a.id = e.asset_id
-    WHERE g.tag_id = $1 AND a.kind IN ('device', 'project', 'tool')
-    UNION ALL
-    SELECT 'comment', c.id, c.asset_id, c.created_at, g.workshop_id
-    FROM taggings g JOIN comments c ON c.id = g.comment_id
-    WHERE g.tag_id = $1 AND c.deleted_at IS NULL AND c.hidden_at IS NULL
-) x
-JOIN workshops w ON w.id = x.workshop_id
-WHERE (w.visibility = 'public' OR ($2::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2))
-  AND ($3::text = '' OR x.kind = $3)
-  AND x.at < $4::timestamptz
-ORDER BY x.at DESC, x.id DESC
+SELECT c.id AS content_id, c.kind, c.created_at AS at
+FROM contents c
+JOIN workshops w ON w.id = c.workshop_id
+WHERE c.id IN (SELECT g.content_id FROM taggings g WHERE g.tag_id = $1)
+  AND c.live
+  AND ($2::text = '' OR c.kind = $2)
+  AND c.created_at < $3::timestamptz
+  AND (w.visibility = 'public' OR ($4::bigint <> 0 AND w.visibility = 'members')
+       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $4))
+ORDER BY c.created_at DESC, c.id DESC
 LIMIT $5
 `
 
 type ListTaggedParams struct {
 	TagID   int64     `json:"tag_id"`
-	Viewer  int64     `json:"viewer"`
 	Kind    string    `json:"kind"`
 	Before  time.Time `json:"before"`
+	Viewer  int64     `json:"viewer"`
 	MaxRows int32     `json:"max_rows"`
 }
 
 type ListTaggedRow struct {
-	Kind    string    `json:"kind"`
-	ID      int64     `json:"id"`
-	AssetID int64     `json:"asset_id"`
-	At      time.Time `json:"at"`
+	ContentID int64     `json:"content_id"`
+	Kind      string    `json:"kind"`
+	At        time.Time `json:"at"`
 }
 
-// What carries a tag, newest first: items (repairs, projects, tools),
-// logbook entries and comments (not removed or hidden). kind: ” or
-// 'item', 'entry', 'comment'. before: older than this.
+// What carries a tag, newest first (removed or hidden content and parts
+// are not listed). kind: ” or 'item', 'entry', 'comment'. before: older
+// than this.
 func (q *Queries) ListTagged(ctx context.Context, arg ListTaggedParams) ([]ListTaggedRow, error) {
 	rows, err := q.db.Query(ctx, listTagged,
 		arg.TagID,
-		arg.Viewer,
 		arg.Kind,
 		arg.Before,
+		arg.Viewer,
 		arg.MaxRows,
 	)
 	if err != nil {
@@ -369,12 +343,7 @@ func (q *Queries) ListTagged(ctx context.Context, arg ListTaggedParams) ([]ListT
 	items := []ListTaggedRow{}
 	for rows.Next() {
 		var i ListTaggedRow
-		if err := rows.Scan(
-			&i.Kind,
-			&i.ID,
-			&i.AssetID,
-			&i.At,
-		); err != nil {
+		if err := rows.Scan(&i.ContentID, &i.Kind, &i.At); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -386,13 +355,13 @@ func (q *Queries) ListTagged(ctx context.Context, arg ListTaggedParams) ([]ListT
 }
 
 const suggestTags = `-- name: SuggestTags :many
-SELECT t.name, t.label, count(*)::int AS uses
-FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN workshops w ON w.id = g.workshop_id
-WHERE t.name LIKE $1::text || '%'
+SELECT t.name, t.label, count(DISTINCT g.content_id)::int AS uses
+FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id JOIN workshops w ON w.id = c.workshop_id
+WHERE t.name LIKE $1::text || '%' AND c.live
   AND (w.visibility = 'public' OR ($2::bigint <> 0 AND w.visibility = 'members')
        OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2))
 GROUP BY t.id
-ORDER BY count(*) DESC, t.name
+ORDER BY count(DISTINCT g.content_id) DESC, t.name
 LIMIT 8
 `
 
@@ -429,13 +398,13 @@ func (q *Queries) SuggestTags(ctx context.Context, arg SuggestTagsParams) ([]Sug
 }
 
 const trendingTags = `-- name: TrendingTags :many
-SELECT t.name, t.label, count(*)::int AS uses
-FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN workshops w ON w.id = g.workshop_id
-WHERE g.created_at >= $1::timestamptz
+SELECT t.name, t.label, count(DISTINCT g.content_id)::int AS uses
+FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id JOIN workshops w ON w.id = c.workshop_id
+WHERE g.created_at >= $1::timestamptz AND c.live
   AND (w.visibility = 'public' OR ($2::bigint <> 0 AND w.visibility = 'members')
        OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2))
 GROUP BY t.id
-ORDER BY count(*) DESC, t.name
+ORDER BY count(DISTINCT g.content_id) DESC, t.name
 LIMIT $3
 `
 
