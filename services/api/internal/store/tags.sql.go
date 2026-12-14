@@ -34,11 +34,9 @@ SELECT count(*) FILTER (WHERE c.kind = 'item')::int AS items,
        count(*) FILTER (WHERE c.kind = 'entry')::int AS entries,
        count(*) FILTER (WHERE c.kind = 'comment')::int AS comments
 FROM contents c
-JOIN workshops w ON w.id = c.workshop_id
 WHERE c.id IN (SELECT g.content_id FROM taggings g WHERE g.tag_id = $1)
   AND c.live
-  AND (w.visibility = 'public' OR ($2::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2))
+  AND c.id IN (SELECT id FROM visible_contents($2::bigint))
 `
 
 type CountTaggedParams struct {
@@ -300,13 +298,11 @@ func (q *Queries) ListEntriesByContent(ctx context.Context, ids []int64) ([]List
 const listTagged = `-- name: ListTagged :many
 SELECT c.id AS content_id, c.kind, c.created_at AS at
 FROM contents c
-JOIN workshops w ON w.id = c.workshop_id
 WHERE c.id IN (SELECT g.content_id FROM taggings g WHERE g.tag_id = $1)
   AND c.live
   AND ($2::text = '' OR c.kind = $2)
   AND c.created_at < $3::timestamptz
-  AND (w.visibility = 'public' OR ($4::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $4))
+  AND c.id IN (SELECT id FROM visible_contents($4::bigint))
 ORDER BY c.created_at DESC, c.id DESC
 LIMIT $5
 `
@@ -356,10 +352,9 @@ func (q *Queries) ListTagged(ctx context.Context, arg ListTaggedParams) ([]ListT
 
 const suggestTags = `-- name: SuggestTags :many
 SELECT t.name, t.label, count(DISTINCT g.content_id)::int AS uses
-FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id JOIN workshops w ON w.id = c.workshop_id
+FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id
 WHERE t.name LIKE $1::text || '%' AND c.live
-  AND (w.visibility = 'public' OR ($2::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2))
+  AND c.id IN (SELECT id FROM visible_contents($2::bigint))
 GROUP BY t.id
 ORDER BY count(DISTINCT g.content_id) DESC, t.name
 LIMIT 8
@@ -399,10 +394,9 @@ func (q *Queries) SuggestTags(ctx context.Context, arg SuggestTagsParams) ([]Sug
 
 const trendingTags = `-- name: TrendingTags :many
 SELECT t.name, t.label, count(DISTINCT g.content_id)::int AS uses
-FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id JOIN workshops w ON w.id = c.workshop_id
+FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id
 WHERE g.created_at >= $1::timestamptz AND c.live
-  AND (w.visibility = 'public' OR ($2::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2))
+  AND c.id IN (SELECT id FROM visible_contents($2::bigint))
 GROUP BY t.id
 ORDER BY count(DISTINCT g.content_id) DESC, t.name
 LIMIT $3

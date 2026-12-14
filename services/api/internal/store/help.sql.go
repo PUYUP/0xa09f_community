@@ -77,8 +77,7 @@ const countHelpRequests = `-- name: CountHelpRequests :one
 SELECT count(*)::int FROM help_requests h JOIN assets a ON a.id = h.asset_id JOIN workshops w ON w.id = a.workshop_id
 WHERE a.kind IN ('device', 'project')
   AND (CASE WHEN $1::boolean THEN h.outcome = 'solved' ELSE h.closed_at IS NULL END)
-  AND (w.visibility = 'public' OR ($2::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2))
+  AND w.id IN (SELECT id FROM visible_workshops($2::bigint))
 `
 
 type CountHelpRequestsParams struct {
@@ -241,8 +240,7 @@ LEFT JOIN profiles hp ON hp.user_id = c.author_id
 WHERE a.kind IN ('device', 'project')
   AND (CASE WHEN $1::boolean THEN h.outcome = 'solved' ELSE h.closed_at IS NULL END)
   AND ($2::text = '' OR a.kind = $2)
-  AND (w.visibility = 'public' OR ($3::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $3))
+  AND w.id IN (SELECT id FROM visible_workshops($3::bigint))
   AND ($4::bigint = 0 OR (CASE WHEN $1 THEN (h.closed_at, h.id) < (SELECT b.closed_at, b.id FROM help_requests b WHERE b.id = $4)
                                     ELSE (h.asked_at, h.id) < (SELECT b.asked_at, b.id FROM help_requests b WHERE b.id = $4) END))
 ORDER BY (CASE WHEN $1 THEN h.closed_at ELSE h.asked_at END) DESC, h.id DESC

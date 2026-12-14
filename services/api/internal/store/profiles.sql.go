@@ -130,19 +130,18 @@ SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.create
 FROM workshops w
 JOIN workshop_members o ON o.workshop_id = w.id AND o.role = 'owner'
 WHERE o.user_id = $1
-  AND (w.visibility = 'public' OR (w.visibility = 'members' AND $2::boolean))
+  AND w.id IN (SELECT id FROM visible_workshops($2::bigint))
 ORDER BY w.name
 `
 
 type ListProfileWorkshopsParams struct {
-	UserID   int64 `json:"user_id"`
-	SignedIn bool  `json:"signed_in"`
+	UserID int64 `json:"user_id"`
+	Viewer int64 `json:"viewer"`
 }
 
-// Workshops a person owns that the viewer may see on their profile: public
-// ones, plus "members" ones when the viewer is signed in.
+// Workshops a person owns that the viewer may see on their profile.
 func (q *Queries) ListProfileWorkshops(ctx context.Context, arg ListProfileWorkshopsParams) ([]Workshop, error) {
-	rows, err := q.db.Query(ctx, listProfileWorkshops, arg.UserID, arg.SignedIn)
+	rows, err := q.db.Query(ctx, listProfileWorkshops, arg.UserID, arg.Viewer)
 	if err != nil {
 		return nil, err
 	}

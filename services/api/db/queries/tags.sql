@@ -36,13 +36,11 @@ SELECT * FROM tags WHERE name = $1;
 -- than this.
 SELECT c.id AS content_id, c.kind, c.created_at AS at
 FROM contents c
-JOIN workshops w ON w.id = c.workshop_id
 WHERE c.id IN (SELECT g.content_id FROM taggings g WHERE g.tag_id = @tag_id)
   AND c.live
   AND (@kind::text = '' OR c.kind = @kind)
   AND c.created_at < @before::timestamptz
-  AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer))
+  AND c.id IN (SELECT id FROM visible_contents(@viewer::bigint))
 ORDER BY c.created_at DESC, c.id DESC
 LIMIT @max_rows;
 
@@ -51,19 +49,16 @@ SELECT count(*) FILTER (WHERE c.kind = 'item')::int AS items,
        count(*) FILTER (WHERE c.kind = 'entry')::int AS entries,
        count(*) FILTER (WHERE c.kind = 'comment')::int AS comments
 FROM contents c
-JOIN workshops w ON w.id = c.workshop_id
 WHERE c.id IN (SELECT g.content_id FROM taggings g WHERE g.tag_id = @tag_id)
   AND c.live
-  AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer));
+  AND c.id IN (SELECT id FROM visible_contents(@viewer::bigint));
 
 -- name: SuggestTags :many
 -- Tags starting with what is typed, the most used first (where the viewer may look).
 SELECT t.name, t.label, count(DISTINCT g.content_id)::int AS uses
-FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id JOIN workshops w ON w.id = c.workshop_id
+FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id
 WHERE t.name LIKE @prefix::text || '%' AND c.live
-  AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer))
+  AND c.id IN (SELECT id FROM visible_contents(@viewer::bigint))
 GROUP BY t.id
 ORDER BY count(DISTINCT g.content_id) DESC, t.name
 LIMIT 8;
@@ -71,10 +66,9 @@ LIMIT 8;
 -- name: TrendingTags :many
 -- The most used tags lately (where the viewer may look).
 SELECT t.name, t.label, count(DISTINCT g.content_id)::int AS uses
-FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id JOIN workshops w ON w.id = c.workshop_id
+FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id
 WHERE g.created_at >= @since::timestamptz AND c.live
-  AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer))
+  AND c.id IN (SELECT id FROM visible_contents(@viewer::bigint))
 GROUP BY t.id
 ORDER BY count(DISTINCT g.content_id) DESC, t.name
 LIMIT @max_rows;

@@ -5,9 +5,7 @@
 
 -- name: ProfileStats :one
 WITH vis AS (
-    SELECT w.id FROM workshops w
-    WHERE w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer)
+    SELECT w.id FROM workshops w WHERE w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
 )
 SELECT
     (SELECT count(DISTINCT e.asset_id) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
@@ -35,6 +33,5 @@ SELECT c.author_id::bigint AS user_id, count(*)::int AS helped
 FROM comments c JOIN contents ct ON ct.id = c.content_id JOIN workshops w ON w.id = ct.workshop_id
 WHERE c.author_id = ANY(@user_ids::bigint[]) AND c.helped_at IS NOT NULL AND ct.live
   AND (c.helped_by IS NULL OR c.helped_by <> c.author_id)
-  AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer))
+  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
 GROUP BY c.author_id;

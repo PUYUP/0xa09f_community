@@ -36,8 +36,7 @@ LEFT JOIN comments hc ON hc.id = hr.helped_comment_id
 LEFT JOIN threads ht ON ht.content_id = hc.on_content_id
 LEFT JOIN profiles hp ON hp.user_id = hc.author_id
 WHERE (CASE WHEN @workshop_id::bigint = 0
-            THEN w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-                 OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer)
+            THEN ct.id IN (SELECT id FROM visible_contents(@viewer::bigint))
             ELSE ct.workshop_id = @workshop_id END)
   AND ct.live
   AND (x.type <> 'comment' OR NOT EXISTS (SELECT 1 FROM help_requests hx WHERE hx.comment_id = c.id))

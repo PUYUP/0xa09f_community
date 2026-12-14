@@ -60,8 +60,7 @@ LEFT JOIN profiles hp ON hp.user_id = c.author_id
 WHERE a.kind IN ('device', 'project')
   AND (CASE WHEN @solved::boolean THEN h.outcome = 'solved' ELSE h.closed_at IS NULL END)
   AND (@kind::text = '' OR a.kind = @kind)
-  AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer))
+  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
   AND (@before::bigint = 0 OR (CASE WHEN @solved THEN (h.closed_at, h.id) < (SELECT b.closed_at, b.id FROM help_requests b WHERE b.id = @before)
                                     ELSE (h.asked_at, h.id) < (SELECT b.asked_at, b.id FROM help_requests b WHERE b.id = @before) END))
 ORDER BY (CASE WHEN @solved THEN h.closed_at ELSE h.asked_at END) DESC, h.id DESC
@@ -71,8 +70,7 @@ LIMIT @max_rows;
 SELECT count(*)::int FROM help_requests h JOIN assets a ON a.id = h.asset_id JOIN workshops w ON w.id = a.workshop_id
 WHERE a.kind IN ('device', 'project')
   AND (CASE WHEN @solved::boolean THEN h.outcome = 'solved' ELSE h.closed_at IS NULL END)
-  AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer));
+  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint));
 
 -- name: HelpAudience :many
 -- Who hears that a repair or project asks for help: its workshop's people,

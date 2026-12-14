@@ -54,19 +54,18 @@ func (q *Queries) AddWorkshopSlugHistory(ctx context.Context, arg AddWorkshopSlu
 const countDiscoverWorkshops = `-- name: CountDiscoverWorkshops :one
 SELECT count(*)::int
 FROM workshops w
-WHERE (w.visibility = 'public' OR (w.visibility = 'members' AND $1::boolean))
-  AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2)
-  AND ($3::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', $3::text))
+WHERE w.id IN (SELECT id FROM visible_workshops($1::bigint))
+  AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $1)
+  AND ($2::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', $2::text))
 `
 
 type CountDiscoverWorkshopsParams struct {
-	SignedIn bool   `json:"signed_in"`
 	ViewerID int64  `json:"viewer_id"`
 	Query    string `json:"query"`
 }
 
 func (q *Queries) CountDiscoverWorkshops(ctx context.Context, arg CountDiscoverWorkshopsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countDiscoverWorkshops, arg.SignedIn, arg.ViewerID, arg.Query)
+	row := q.db.QueryRow(ctx, countDiscoverWorkshops, arg.ViewerID, arg.Query)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -444,15 +443,14 @@ SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.create
 FROM workshops w
 JOIN workshop_members o ON o.workshop_id = w.id AND o.role = 'owner'
 JOIN profiles p ON p.user_id = o.user_id
-WHERE (w.visibility = 'public' OR (w.visibility = 'members' AND $1::boolean))
-  AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $2)
-  AND ($3::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', $3::text))
-ORDER BY CASE WHEN $3::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.description), to_tsquery('english', $3::text)) END DESC, w.created_at DESC, w.id DESC
-LIMIT $5 OFFSET $4
+WHERE w.id IN (SELECT id FROM visible_workshops($1::bigint))
+  AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $1)
+  AND ($2::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', $2::text))
+ORDER BY CASE WHEN $2::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.description), to_tsquery('english', $2::text)) END DESC, w.created_at DESC, w.id DESC
+LIMIT $4 OFFSET $3
 `
 
 type ListDiscoverWorkshopsParams struct {
-	SignedIn bool   `json:"signed_in"`
 	ViewerID int64  `json:"viewer_id"`
 	Query    string `json:"query"`
 	SkipRows int32  `json:"skip_rows"`
@@ -482,7 +480,6 @@ type ListDiscoverWorkshopsRow struct {
 // Best match first when searching, otherwise newest first.
 func (q *Queries) ListDiscoverWorkshops(ctx context.Context, arg ListDiscoverWorkshopsParams) ([]ListDiscoverWorkshopsRow, error) {
 	rows, err := q.db.Query(ctx, listDiscoverWorkshops,
-		arg.SignedIn,
 		arg.ViewerID,
 		arg.Query,
 		arg.SkipRows,

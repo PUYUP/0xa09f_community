@@ -299,7 +299,7 @@ func (s *Server) getPublicProfile(c *gin.Context) {
 		return
 	}
 	viewer, signedIn := authn.FromContext(c)
-	rows, err := s.q.ListProfileWorkshops(ctx, store.ListProfileWorkshopsParams{UserID: prof.UserID, SignedIn: signedIn})
+	rows, err := s.q.ListProfileWorkshops(ctx, store.ListProfileWorkshopsParams{UserID: prof.UserID, Viewer: viewer.UserID})
 	if err != nil {
 		internalError(c, err)
 		return

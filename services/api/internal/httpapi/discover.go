@@ -29,16 +29,16 @@ func (s *Server) discoverWorkshops(c *gin.Context) {
 	if in.Page == 0 {
 		in.Page = 1
 	}
-	viewer, signedIn := authn.FromContext(c)
+	viewer, _ := authn.FromContext(c)
 	query := searchQuery(in.Q)
 	ctx := c.Request.Context()
-	total, err := s.q.CountDiscoverWorkshops(ctx, store.CountDiscoverWorkshopsParams{SignedIn: signedIn, ViewerID: viewer.UserID, Query: query})
+	total, err := s.q.CountDiscoverWorkshops(ctx, store.CountDiscoverWorkshopsParams{ViewerID: viewer.UserID, Query: query})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
 	rows, err := s.q.ListDiscoverWorkshops(ctx, store.ListDiscoverWorkshopsParams{
-		SignedIn: signedIn, ViewerID: viewer.UserID, Query: query,
+		ViewerID: viewer.UserID, Query: query,
 		MaxRows: discoverPerPage, SkipRows: (in.Page - 1) * discoverPerPage,
 	})
 	if err != nil {

@@ -149,7 +149,7 @@ SELECT w.*,
 FROM workshops w
 JOIN workshop_members o ON o.workshop_id = w.id AND o.role = 'owner'
 JOIN profiles p ON p.user_id = o.user_id
-WHERE (w.visibility = 'public' OR (w.visibility = 'members' AND sqlc.arg(signed_in)::boolean))
+WHERE w.id IN (SELECT id FROM visible_workshops(sqlc.arg(viewer_id)::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = sqlc.arg(viewer_id))
   AND (sqlc.arg(query)::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', sqlc.arg(query)::text))
 ORDER BY CASE WHEN sqlc.arg(query)::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.description), to_tsquery('english', sqlc.arg(query)::text)) END DESC, w.created_at DESC, w.id DESC
@@ -158,7 +158,7 @@ LIMIT sqlc.arg(max_rows) OFFSET sqlc.arg(skip_rows);
 -- name: CountDiscoverWorkshops :one
 SELECT count(*)::int
 FROM workshops w
-WHERE (w.visibility = 'public' OR (w.visibility = 'members' AND sqlc.arg(signed_in)::boolean))
+WHERE w.id IN (SELECT id FROM visible_workshops(sqlc.arg(viewer_id)::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = sqlc.arg(viewer_id))
   AND (sqlc.arg(query)::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', sqlc.arg(query)::text));
 

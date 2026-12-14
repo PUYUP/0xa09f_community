@@ -8,8 +8,7 @@
 WITH m AS (
     SELECT a.* FROM assets a JOIN workshops w ON w.id = a.workshop_id
     WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND a.kind IN ('device', 'tool')
-      AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-           OR EXISTS (SELECT 1 FROM workshop_members wm WHERE wm.workshop_id = w.id AND wm.user_id = @viewer))
+      AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
 )
 SELECT (SELECT count(*) FROM m)::int AS items,
        (SELECT count(*) FROM m WHERE kind = 'device')::int AS repairs,
@@ -29,8 +28,7 @@ SELECT a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, a.updated_a
        (SELECT count(*) FROM asset_log_entries e WHERE e.asset_id = a.id)::int AS entries
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND a.kind IN ('device', 'tool')
-  AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer))
+  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
 ORDER BY a.updated_at DESC, a.id DESC
 LIMIT 60;
 
@@ -49,8 +47,7 @@ LEFT JOIN threads ht ON ht.content_id = c.on_content_id
 LEFT JOIN profiles hp ON hp.user_id = c.author_id
 WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND a.kind = 'device'
   AND (h.closed_at IS NULL OR h.outcome = 'solved')
-  AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer))
+  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
 ORDER BY (h.closed_at IS NULL) DESC, coalesce(h.closed_at, h.asked_at) DESC
 LIMIT 20;
 
@@ -64,8 +61,7 @@ FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND a.kind IN ('device', 'tool')
-  AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer))
+  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
 ORDER BY e.created_at DESC, e.id DESC
 LIMIT 10;
 
@@ -73,8 +69,7 @@ LIMIT 10;
 -- How many other repairs and tools of this model the viewer may look at.
 SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND a.kind IN ('device', 'tool') AND a.id <> @id
-  AND (w.visibility = 'public' OR (@viewer::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = @viewer));
+  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint));
 
 -- name: ListSitemapModels :many
 -- Models with at least one repair or tool in a public workshop.

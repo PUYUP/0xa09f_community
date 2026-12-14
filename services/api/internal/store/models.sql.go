@@ -77,8 +77,7 @@ FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE a.brand_key = $1 AND a.model_key = $2 AND a.kind IN ('device', 'tool')
-  AND (w.visibility = 'public' OR ($3::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $3))
+  AND w.id IN (SELECT id FROM visible_workshops($3::bigint))
 ORDER BY e.created_at DESC, e.id DESC
 LIMIT 10
 `
@@ -153,8 +152,7 @@ LEFT JOIN threads ht ON ht.content_id = c.on_content_id
 LEFT JOIN profiles hp ON hp.user_id = c.author_id
 WHERE a.brand_key = $1 AND a.model_key = $2 AND a.kind = 'device'
   AND (h.closed_at IS NULL OR h.outcome = 'solved')
-  AND (w.visibility = 'public' OR ($3::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $3))
+  AND w.id IN (SELECT id FROM visible_workshops($3::bigint))
 ORDER BY (h.closed_at IS NULL) DESC, coalesce(h.closed_at, h.asked_at) DESC
 LIMIT 20
 `
@@ -228,8 +226,7 @@ SELECT a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, a.updated_a
        (SELECT count(*) FROM asset_log_entries e WHERE e.asset_id = a.id)::int AS entries
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.brand_key = $1 AND a.model_key = $2 AND a.kind IN ('device', 'tool')
-  AND (w.visibility = 'public' OR ($3::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $3))
+  AND w.id IN (SELECT id FROM visible_workshops($3::bigint))
 ORDER BY a.updated_at DESC, a.id DESC
 LIMIT 60
 `
@@ -289,8 +286,7 @@ func (q *Queries) ModelItems(ctx context.Context, arg ModelItemsParams) ([]Model
 const modelOthers = `-- name: ModelOthers :one
 SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.brand_key = $1 AND a.model_key = $2 AND a.kind IN ('device', 'tool') AND a.id <> $3
-  AND (w.visibility = 'public' OR ($4::bigint <> 0 AND w.visibility = 'members')
-       OR EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $4))
+  AND w.id IN (SELECT id FROM visible_workshops($4::bigint))
 `
 
 type ModelOthersParams struct {
@@ -318,8 +314,7 @@ const modelSummary = `-- name: ModelSummary :one
 WITH m AS (
     SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id FROM assets a JOIN workshops w ON w.id = a.workshop_id
     WHERE a.brand_key = $1 AND a.model_key = $2 AND a.kind IN ('device', 'tool')
-      AND (w.visibility = 'public' OR ($3::bigint <> 0 AND w.visibility = 'members')
-           OR EXISTS (SELECT 1 FROM workshop_members wm WHERE wm.workshop_id = w.id AND wm.user_id = $3))
+      AND w.id IN (SELECT id FROM visible_workshops($3::bigint))
 )
 SELECT (SELECT count(*) FROM m)::int AS items,
        (SELECT count(*) FROM m WHERE kind = 'device')::int AS repairs,
