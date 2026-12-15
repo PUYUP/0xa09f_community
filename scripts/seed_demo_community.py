@@ -19,7 +19,7 @@ Adds:
   an answer, open with none; one on a demo person's bench solved too;
 - with --conversations: first private conversations, demo people asking the
   workshop about its services (seed_demo_workshop.py --services), answered
-  by its owner; the newest two not answered yet (they go with --remove too);
+  by its owner (they go with --remove too);
 - drafts still being written (Notes with timed lines): the owner's on one
   repair, one of a demo person's;
 everything dated over the last weeks. Only the workshop's demo items are
@@ -172,7 +172,8 @@ MARKED = "extract(microseconds from {col})::bigint % 1000000 = 434343"
 
 
 # First conversations: demo people asking the demo workshop about its services
-# (made by seed_demo_workshop.py --services), answered by its owner.
+# (made by seed_demo_workshop.py --services), all answered by its owner; the
+# two that end with the asker's thanks stay unread for the workshop.
 # (asker, service name, days ago it started, [(from: "asker"/"owner", hours later, text)])
 CONVERSATIONS = [
     ("marta_valves", "Valve radio restoration", 18, [
@@ -198,10 +199,18 @@ CONVERSATIONS = [
     ("olu_fixes", "Hi-fi amplifier and receiver repair", 3, [
         ("asker", 0, "Good evening. A Sansui AU-717 here: the protection relay clicks in and out after it warms up. "
                      "Shipping from Lagos is expensive, so: would you quote before I send it?"),
+        ("owner", 14, "Good evening Olu. That is almost always the relay contacts or a drifting DC offset; we have an AU-717 "
+                      "on the bench with the same fault right now. Contacts, offset and bias: $90, plus parts if a "
+                      "transistor is gone. Before shipping, try this: measure the DC at both speaker outputs after "
+                      "20 minutes. If one is above 50 mV, it is the offset, and a local tech could fix it for less "
+                      "than the courier costs."),
     ]),
     ("lucia_makes", "Synth and drum machine repair", 1, [
         ("asker", 0, "Hi! A Juno-60 with a leaked memory battery: green corrosion around the holder and two voices out of tune. "
                      "How much would a clean-up and a new battery holder be?"),
+        ("owner", 6, "Hi Lucía! Corrosion clean-up, a new holder and a coin cell: $70. The two voices out of tune usually "
+                     "come back after the voice calibration ($40 more), unless the corrosion reached the voice chips. "
+                     "Please take the battery out today if it is still in, so it does not spread further."),
     ]),
 ]
 
