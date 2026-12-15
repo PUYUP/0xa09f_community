@@ -7,6 +7,8 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const addProfileHandleHistory = `-- name: AddProfileHandleHistory :exec
@@ -63,7 +65,7 @@ func (q *Queries) EnsureProfile(ctx context.Context, arg EnsureProfileParams) (b
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email, handle_changed_at FROM profiles WHERE user_id = $1
+SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email, handle_changed_at, avatar_key FROM profiles WHERE user_id = $1
 `
 
 func (q *Queries) GetProfile(ctx context.Context, userID int64) (Profile, error) {
@@ -79,12 +81,13 @@ func (q *Queries) GetProfile(ctx context.Context, userID int64) (Profile, error)
 		&i.LastSeenAt,
 		&i.Email,
 		&i.HandleChangedAt,
+		&i.AvatarKey,
 	)
 	return i, err
 }
 
 const getProfileByEmail = `-- name: GetProfileByEmail :one
-SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email, handle_changed_at FROM profiles WHERE email = $1
+SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email, handle_changed_at, avatar_key FROM profiles WHERE email = $1
 `
 
 func (q *Queries) GetProfileByEmail(ctx context.Context, email string) (Profile, error) {
@@ -100,12 +103,13 @@ func (q *Queries) GetProfileByEmail(ctx context.Context, email string) (Profile,
 		&i.LastSeenAt,
 		&i.Email,
 		&i.HandleChangedAt,
+		&i.AvatarKey,
 	)
 	return i, err
 }
 
 const getProfileByHandle = `-- name: GetProfileByHandle :one
-SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email, handle_changed_at FROM profiles WHERE handle = $1
+SELECT user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email, handle_changed_at, avatar_key FROM profiles WHERE handle = $1
 `
 
 func (q *Queries) GetProfileByHandle(ctx context.Context, handle string) (Profile, error) {
@@ -121,6 +125,7 @@ func (q *Queries) GetProfileByHandle(ctx context.Context, handle string) (Profil
 		&i.LastSeenAt,
 		&i.Email,
 		&i.HandleChangedAt,
+		&i.AvatarKey,
 	)
 	return i, err
 }
@@ -184,6 +189,37 @@ func (q *Queries) MovedProfileHandle(ctx context.Context, oldHandle string) (str
 	return p_handle, err
 }
 
+const profileAvatars = `-- name: ProfileAvatars :many
+SELECT handle::text, avatar_key::text FROM profiles
+WHERE handle = ANY($1::text[]) AND avatar_key IS NOT NULL
+`
+
+type ProfileAvatarsRow struct {
+	Handle    string `json:"handle"`
+	AvatarKey string `json:"avatar_key"`
+}
+
+// The profile photos of the people a response names, by handle.
+func (q *Queries) ProfileAvatars(ctx context.Context, handles []string) ([]ProfileAvatarsRow, error) {
+	rows, err := q.db.Query(ctx, profileAvatars, handles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ProfileAvatarsRow{}
+	for rows.Next() {
+		var i ProfileAvatarsRow
+		if err := rows.Scan(&i.Handle, &i.AvatarKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const profileHandleHolder = `-- name: ProfileHandleHolder :one
 SELECT p.user_id FROM profiles p WHERE p.handle = $1
 UNION ALL
@@ -199,12 +235,38 @@ func (q *Queries) ProfileHandleHolder(ctx context.Context, wanted string) (int64
 	return user_id, err
 }
 
+const setProfileAvatar = `-- name: SetProfileAvatar :one
+WITH avatar AS (
+    INSERT INTO media (role, key, created_by) SELECT 'avatar', $2::text, $1 WHERE $2::text IS NOT NULL
+    RETURNING key
+)
+UPDATE profiles p SET avatar_key = (SELECT key FROM avatar), updated_at = now()
+FROM (SELECT avatar_key AS old_key FROM profiles WHERE user_id = $1) prev
+WHERE p.user_id = $1
+RETURNING prev.old_key
+`
+
+type SetProfileAvatarParams struct {
+	UserID    int64       `json:"user_id"`
+	AvatarKey pgtype.Text `json:"avatar_key"`
+}
+
+// The photo's file is media (role avatar); the old one's row goes with it
+// (trigger media_on_release). Returns the previous key so the old file can
+// be removed from storage.
+func (q *Queries) SetProfileAvatar(ctx context.Context, arg SetProfileAvatarParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, setProfileAvatar, arg.UserID, arg.AvatarKey)
+	var old_key pgtype.Text
+	err := row.Scan(&old_key)
+	return old_key, err
+}
+
 const updateProfile = `-- name: UpdateProfile :one
 UPDATE profiles
 SET display_name = $1, handle = $2, bio = $3, updated_at = now(),
     handle_changed_at = CASE WHEN profiles.handle IS DISTINCT FROM $2 AND $4::boolean THEN now() ELSE profiles.handle_changed_at END
 WHERE user_id = $5
-RETURNING user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email, handle_changed_at
+RETURNING user_id, handle, display_name, bio, created_at, updated_at, last_seen_at, email, handle_changed_at, avatar_key
 `
 
 type UpdateProfileParams struct {
@@ -236,6 +298,7 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (P
 		&i.LastSeenAt,
 		&i.Email,
 		&i.HandleChangedAt,
+		&i.AvatarKey,
 	)
 	return i, err
 }

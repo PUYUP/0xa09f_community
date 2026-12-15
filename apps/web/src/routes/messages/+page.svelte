@@ -4,6 +4,7 @@
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import WorkshopLogo from '#lib/components/workshop-logo.svelte';
+	import PersonAvatar from '#lib/components/person-avatar.svelte';
 	import { conversationSubtitle, conversationTitle } from '#lib/messages.js';
 	import type { PageProps } from './$types';
 
@@ -36,9 +37,7 @@
 						{#if c.workshop}
 							<WorkshopLogo workshop={c.workshop} size="sm" />
 						{:else}
-							<span class="bg-muted grid size-10 shrink-0 place-items-center rounded-lg" aria-hidden="true"
-								><Icon.Person class="text-muted-foreground size-6" aria-hidden="true" /></span
-							>
+							<PersonAvatar person={c.other} class="size-10 text-sm" />
 						{/if}
 						<div class="min-w-0 flex-1">
 							<div class="flex flex-wrap items-baseline justify-between gap-x-3">

@@ -26,26 +26,26 @@ import (
 )
 
 const (
-	maxPostPhotos   = 100
-	maxPostCaption  = 2200
-	maxPostsPerDay  = 30
-	postPageSize    = 24
+	maxPostPhotos  = 100
+	maxPostCaption = 2200
+	maxPostsPerDay = 30
+	postPageSize   = 24
 )
 
 type postResponse struct {
-	ID        int64          `json:"id"`
-	Caption   string         `json:"caption"`
-	CreatedAt time.Time      `json:"created_at"`
-	EditedAt  *time.Time     `json:"edited_at,omitempty"`
-	Author    commentAuthor  `json:"author"`
-	Workshop  *feedWorkshop  `json:"workshop,omitempty"` // nil: on the author's profile
-	Photos    []logPhoto     `json:"photos"`
-	Tags      []tagRef       `json:"tags,omitempty"`
-	Likes     int32          `json:"likes"`
-	Liked     bool           `json:"liked"`
-	Comments  int32          `json:"comments"`
-	CanEdit   bool           `json:"can_edit"`   // the author
-	CanDelete bool           `json:"can_delete"` // the author, or the workshop's admins
+	ID        int64           `json:"id"`
+	Caption   string          `json:"caption"`
+	CreatedAt time.Time       `json:"created_at"`
+	EditedAt  *time.Time      `json:"edited_at,omitempty"`
+	Author    commentAuthor   `json:"author"`
+	Workshop  *feedWorkshop   `json:"workshop,omitempty"` // nil: on the author's profile
+	Photos    []logPhoto      `json:"photos"`
+	Tags      []tagRef        `json:"tags,omitempty"`
+	Likes     int32           `json:"likes"`
+	Liked     bool            `json:"liked"`
+	Comments  int32           `json:"comments"`
+	CanEdit   bool            `json:"can_edit"`   // the author
+	CanDelete bool            `json:"can_delete"` // the author, or the workshop's admins
 	Thread    *threadResponse `json:"thread,omitempty"`
 }
 
@@ -184,7 +184,7 @@ func (s *Server) getPost(c *gin.Context) {
 		return
 	}
 	out.Thread = &th
-	c.JSON(http.StatusOK, out)
+	s.peopleJSON(c, http.StatusOK, out)
 }
 
 // POST /v1/posts/photos/upload {content_type, size} -> a presigned PUT.
@@ -211,7 +211,7 @@ func (s *Server) presignPostPhoto(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, up)
+	s.peopleJSON(c, http.StatusOK, up)
 }
 
 // errPhotoGone: a photo to put on a post is not one's own unused upload.
@@ -243,7 +243,7 @@ func (s *Server) processPostPhoto(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, logPhoto{ID: id, URL: s.store.URL(p.key), ThumbURL: s.store.URL(p.thumb), Width: p.width, Height: p.height})
+	s.peopleJSON(c, http.StatusCreated, logPhoto{ID: id, URL: s.store.URL(p.key), ThumbURL: s.store.URL(p.thumb), Width: p.width, Height: p.height})
 }
 
 func cleanPostCaption(raw string) (string, string) {
@@ -366,7 +366,7 @@ func (s *Server) createPost(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"id": post.ID})
+	s.peopleJSON(c, http.StatusCreated, gin.H{"id": post.ID})
 }
 
 // postPhotoEdit is one photo of a post as it should be after an edit: one
@@ -666,7 +666,7 @@ func (s *Server) listProfilePosts(c *gin.Context) {
 		}
 		res["total"] = total
 	}
-	c.JSON(http.StatusOK, res)
+	s.peopleJSON(c, http.StatusOK, res)
 }
 
 // GET /v1/me/post-targets: where one may post (besides one's profile).
@@ -686,5 +686,5 @@ func (s *Server) listPostTargets(c *gin.Context) {
 	for _, r := range rows {
 		out = append(out, target{Slug: r.Slug, Name: r.Name, Visibility: r.Visibility})
 	}
-	c.JSON(http.StatusOK, gin.H{"workshops": out})
+	s.peopleJSON(c, http.StatusOK, gin.H{"workshops": out})
 }

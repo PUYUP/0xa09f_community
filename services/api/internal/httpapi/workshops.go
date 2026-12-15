@@ -457,6 +457,7 @@ type memberResponse struct {
 	Role        string    `json:"role"`
 	JoinedAt    time.Time `json:"joined_at"`
 	IsMe        bool      `json:"is_me"`
+	AvatarURL   *string   `json:"avatar_url,omitempty"` // their profile photo (small)
 }
 
 // GET /v1/workshops/:slug/members (members only; names and handles, never emails)
@@ -481,7 +482,7 @@ func (s *Server) listMembers(c *gin.Context) {
 			Role: r.Role, JoinedAt: r.JoinedAt, IsMe: r.UserID == wc.user.UserID,
 		})
 	}
-	c.JSON(http.StatusOK, gin.H{"members": out})
+	s.peopleJSON(c, http.StatusOK, gin.H{"members": out})
 }
 
 type userIDParam struct {

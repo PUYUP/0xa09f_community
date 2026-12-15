@@ -85,6 +85,9 @@ export type Me = {
 	bio: string;
 	staff: boolean;
 	created_at: string;
+	/** profile photo, 256 and 128 px (absent: none) */
+	avatar_url?: string;
+	avatar_small_url?: string;
 	/** when the handle may change again (absent: now) */
 	handle_change_available_at?: string;
 };
@@ -143,7 +146,7 @@ export type WorkshopService = {
 };
 
 /** A person in a conversation; null when there is none or their account is gone. */
-export type MessagePerson = { handle: string; display_name: string } | null;
+export type MessagePerson = { handle: string; display_name: string; avatar_url?: string } | null;
 
 /** The workshop of a workshop conversation (null once it is deleted). */
 export type MessageWorkshop = { slug: string; name: string; logo_url: string | null } | null;
@@ -201,6 +204,7 @@ export type WorkshopMember = {
 	role: Role;
 	joined_at: string;
 	is_me: boolean;
+	avatar_url?: string;
 };
 
 export type WorkshopInvitation = {
@@ -252,6 +256,8 @@ export type PublicProfile = {
 	bio: string;
 	joined_at: string;
 	is_me: boolean;
+	/** profile photo, 256 px (absent: none) */
+	avatar_url?: string;
 	workshops: Workshop[];
 	/** reputation, counted where the viewer may look */
 	stats: ProfileStats;
@@ -464,7 +470,7 @@ export type AssetList = {
 };
 
 /** Who wrote a comment; badge: "author" (of the entry or item) or their workshop role. */
-export type CommentAuthor = { handle: string; name: string; badge?: string; /** answers of theirs that helped others */ helped?: number };
+export type CommentAuthor = { handle: string; name: string; badge?: string; /** answers of theirs that helped others */ helped?: number; /** profile photo, 128 px */ avatar_url?: string };
 
 /** A comment and (top-level only) its replies; see the Go API's commentResponse. */
 export type CommentPhoto = { id: number; url: string; thumb_url: string; width: number; height: number; caption: string };
@@ -522,7 +528,7 @@ export type FeedItem = {
 	type: 'entry' | 'comment' | 'item' | 'help' | 'solved' | 'post';
 	key: string;
 	at: string;
-	actor?: { handle: string; name: string };
+	actor?: { handle: string; name: string; avatar_url?: string };
 	first?: boolean;
 	asset: { id: number; kind: string; name: string; status?: string; cover_thumb_url: string | null };
 	workshop: { slug: string; name: string; logo_url: string | null };

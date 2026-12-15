@@ -9,6 +9,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import LeaveWorkshop from '#lib/components/leave-workshop.svelte';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
+	import PersonAvatar from '#lib/components/person-avatar.svelte';
 	import { assignableRoles, canManage, roleLabel } from '#lib/workshop-roles.js';
 	import type { PageProps } from './$types';
 
@@ -37,12 +38,15 @@
 		<ul class="divide-y rounded-lg border">
 			{#each data.members as m (m.user_id)}
 				<li class="flex flex-wrap items-center justify-between gap-3 p-4">
-					<div class="min-w-0">
-						<p class="text-lg font-medium">
-							<a href={`/u/${m.handle}`} class="hover:underline">{personName(m)}</a>{#if m.is_me}<span class="text-muted-foreground font-normal">&nbsp;(you)</span>{/if}
-						</p>
-						{#if m.display_name}<p class="text-muted-foreground truncate text-sm"><a href={`/u/${m.handle}`} class="underline">@{m.handle}</a></p>{/if}
-						<p class="text-muted-foreground text-sm">Joined {fmt(m.joined_at)}</p>
+					<div class="flex min-w-0 items-center gap-3">
+						<a href={`/u/${m.handle}`} class="shrink-0 rounded-full" tabindex="-1" aria-hidden="true"><PersonAvatar person={m} class="size-12 text-base" /></a>
+						<div class="min-w-0">
+							<p class="text-lg font-medium">
+								<a href={`/u/${m.handle}`} class="hover:underline">{personName(m)}</a>{#if m.is_me}<span class="text-muted-foreground font-normal">&nbsp;(you)</span>{/if}
+							</p>
+							{#if m.display_name}<p class="text-muted-foreground truncate text-sm"><a href={`/u/${m.handle}`} class="underline">@{m.handle}</a></p>{/if}
+							<p class="text-muted-foreground text-sm">Joined {fmt(m.joined_at)}</p>
+						</div>
 					</div>
 
 					<div class="flex flex-wrap items-center gap-2">

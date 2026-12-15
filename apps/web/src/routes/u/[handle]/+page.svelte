@@ -8,20 +8,12 @@
 	import ProfileWorkshops from '#lib/components/profile-workshops.svelte';
 	import ProfileReputation from '#lib/components/profile-reputation.svelte';
 	import PostGrid from '#lib/components/post-grid.svelte';
+	import PersonAvatar from '#lib/components/person-avatar.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const p = $derived(data.profile);
 	const name = $derived(p.display_name || '@' + p.handle);
-	const initials = $derived(
-		(p.display_name || p.handle)
-			.split(/\s+/)
-			.map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''))
-			.filter(Boolean)
-			.slice(0, 2)
-			.map((w) => w[0].toUpperCase())
-			.join('')
-	);
 	const joined = $derived(new Date(p.joined_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }));
 	const origin = $derived(siteOrigin(page.url.origin));
 </script>
@@ -33,6 +25,9 @@
 	description={p.bio ? summarize(p.bio) : `${name}${p.display_name ? ` (@${p.handle})` : ''} on a09f, the community for electronics hobbyists.`}
 	path={`/u/${p.handle}`}
 	type="profile"
+	image={p.avatar_url}
+	imageAlt={p.avatar_url ? `Profile photo of ${name}` : undefined}
+	imageSquare={!!p.avatar_url}
 	noindex={!(p.display_name || p.bio || p.workshops.some((w) => w.visibility === 'public'))}
 	schema={[
 		{
@@ -46,6 +41,7 @@
 				alternateName: `@${p.handle}`,
 				identifier: p.handle,
 				url: `${origin}/u/${p.handle}`,
+				...(p.avatar_url ? { image: p.avatar_url } : {}),
 				...(p.bio ? { description: p.bio } : {})
 			}
 		},
@@ -63,9 +59,7 @@
 		<div class="space-y-6 lg:border-r lg:pr-8">
 			<header class="space-y-4">
 				<div class="flex items-center gap-4">
-					<div class="bg-primary text-primary-foreground flex size-20 shrink-0 items-center justify-center rounded-full text-3xl font-bold" aria-hidden="true">
-						{initials}
-					</div>
+					<PersonAvatar person={p} letters={2} class="size-20 text-3xl" eager />
 					<div class="min-w-0 space-y-1">
 						<h1 class="text-2xl font-bold sm:text-3xl">{name}</h1>
 						{#if p.display_name}<p class="text-muted-foreground text-base sm:text-lg">@{p.handle}</p>{/if}

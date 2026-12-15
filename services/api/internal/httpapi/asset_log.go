@@ -449,9 +449,9 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		return
 	}
 	var in struct {
-		Body          string     `json:"body"`
-		Status        string     `json:"status"`
-		Parts         []partLine `json:"parts"`          // parts used, taken from stock (even below zero)
+		Body            string     `json:"body"`
+		Status          string     `json:"status"`
+		Parts           []partLine `json:"parts"`            // parts used, taken from stock (even below zero)
 		PhotoKeys       []string   `json:"photo_keys"`       // uploaded photos (tmp/log-photo/<id>/...)
 		PhotoCaptions   []string   `json:"photo_captions"`   // their captions, in the same order (optional)
 		AttachmentKeys  []string   `json:"attachment_keys"`  // uploaded attachments (tmp/log-file/<id>/...)
@@ -696,7 +696,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 	if e.Status.Valid {
 		resp.Status = &e.Status.String
 	}
-	c.JSON(http.StatusCreated, resp)
+	s.peopleJSON(c, http.StatusCreated, resp)
 }
 
 // loadLogEntry is loadAsset plus :entry_id, for its author or an admin.
@@ -737,7 +737,7 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		PhotoCaptions   []string `json:"photo_captions"`   // their captions, in the same order
 		AttachmentKeys  []string `json:"attachment_keys"`  // attachments to add
 		AttachmentNames []string `json:"attachment_names"` // their file names, in the same order
-		Captions      []struct {
+		Captions        []struct {
 			ID      int64  `json:"id"`
 			Caption string `json:"caption"`
 		} `json:"captions"` // new captions for photos already in the entry
@@ -955,7 +955,7 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 	if u.Status.Valid {
 		resp.Status = &u.Status.String
 	}
-	c.JSON(http.StatusOK, resp)
+	s.peopleJSON(c, http.StatusOK, resp)
 }
 
 // DELETE /v1/assets/:id/log/:entry_id (the repair status stays as it is)
@@ -1036,7 +1036,7 @@ func (s *Server) listWorkshopLog(c *gin.Context) {
 		}
 		out = append(out, e)
 	}
-	c.JSON(http.StatusOK, gin.H{"entries": out})
+	s.peopleJSON(c, http.StatusOK, gin.H{"entries": out})
 }
 
 // ---- logbook photos -------------------------------------------------------------------
@@ -1223,7 +1223,7 @@ func (s *Server) presignLogPhoto(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, up)
+	s.peopleJSON(c, http.StatusOK, up)
 }
 
 // DELETE /v1/assets/:id/log/:entry_id/photos/:photo_id (its author or an admin)
@@ -1405,5 +1405,5 @@ func (s *Server) listWorkshopLogbook(c *gin.Context) {
 		}
 		out = append(out, we)
 	}
-	c.JSON(http.StatusOK, gin.H{"entries": out, "has_more": more, "total": total, "can_write": wc.role.Can(workshop.EditContent)})
+	s.peopleJSON(c, http.StatusOK, gin.H{"entries": out, "has_more": more, "total": total, "can_write": wc.role.Can(workshop.EditContent)})
 }

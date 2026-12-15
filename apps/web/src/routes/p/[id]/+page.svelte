@@ -5,6 +5,7 @@
   may delete it too; others report it. Every removal asks first.
 -->
 <script lang="ts">
+	import PersonAvatar from '#lib/components/person-avatar.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -82,6 +83,7 @@
 
 <article class="mx-auto max-w-2xl space-y-4">
 	<header class="flex items-start gap-3">
+		<a href={`/u/${p.author.handle}`} class="shrink-0 rounded-full" tabindex="-1" aria-hidden="true"><PersonAvatar person={p.author} class="size-11 text-base" /></a>
 		<div class="min-w-0 flex-1">
 			<p class="text-base">
 				<a href={`/u/${p.author.handle}`} class="text-foreground font-semibold">{who}</a>

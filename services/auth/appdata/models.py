@@ -37,6 +37,7 @@ class Profile(models.Model):
     updated_at = models.DateTimeField()
     last_seen_at = models.DateTimeField()
     handle_changed_at = models.DateTimeField(null=True, blank=True)  # a chosen handle: once in 30 days
+    avatar_key = models.TextField(null=True, blank=True)  # profile photo in storage (256 px PNG; -sm is 128 px)
 
     class Meta:
         managed = False

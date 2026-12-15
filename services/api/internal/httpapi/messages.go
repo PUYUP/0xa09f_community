@@ -45,8 +45,9 @@ const (
 )
 
 type personRef struct {
-	Handle      string `json:"handle"`
-	DisplayName string `json:"display_name"`
+	Handle      string  `json:"handle"`
+	DisplayName string  `json:"display_name"`
+	AvatarURL   *string `json:"avatar_url,omitempty"` // their profile photo (small)
 }
 
 // otherPerson is nil when there is none (or their account is gone).
@@ -320,7 +321,7 @@ func (s *Server) listConversations(c *gin.Context) {
 			LastMessageAt: r.LastMessageAt, Unread: r.Unread,
 		})
 	}
-	c.JSON(http.StatusOK, gin.H{"conversations": out, "has_more": more})
+	s.peopleJSON(c, http.StatusOK, gin.H{"conversations": out, "has_more": more})
 }
 
 // GET /v1/conversations/:cid?before=<message id>: its messages, newest first.
@@ -373,7 +374,7 @@ func (s *Server) getConversation(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
+	s.peopleJSON(c, http.StatusOK, gin.H{
 		"id": cc.ID, "kind": cc.Kind,
 		"other":    otherPerson(cc.OtherID, cc.OtherHandle, cc.OtherName),
 		"workshop": s.workshopRef(cc.WorkshopSlug, cc.WorkshopName, cc.WorkshopLogoKey),

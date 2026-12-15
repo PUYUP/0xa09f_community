@@ -1,11 +1,12 @@
 <!--
-  One row of a Feed, the way social networks show it: who (initial), what
+  One row of a Feed, the way social networks show it: who (photo or initial), what
   they did and when, then the thing itself. A logbook entry in full (with ❤
   and comments in place), a comment (or several on one conversation: "Budi
   and 2 others"), or an item added. A repair done or a project working is
   celebrated. On everyone's feed the workshop is named too.
 -->
 <script lang="ts">
+	import PersonAvatar from '#lib/components/person-avatar.svelte';
 	import { smallUrl } from '#lib/photo-sizes.js';
 	import * as Icon from '#lib/icons.js';
 	import RichText from '#lib/components/rich-text.svelte';
@@ -22,7 +23,6 @@
 	const job = $derived(jobLabel(it.asset.kind).toLowerCase());
 	const href = $derived(itemHref(it.workshop.slug, it.asset.kind, it.asset.id));
 	const who = $derived(it.actor?.name || (it.actor?.handle ? `@${it.actor.handle}` : 'Someone'));
-	const hue = $derived([...(it.actor?.handle ?? '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7));
 	const status = $derived(it.entry?.status ?? '');
 	const finished = $derived(status === 'done' || status === 'working');
 	const c = $derived(it.comment);
@@ -48,14 +48,13 @@
 		if (status) return 'updated the status of';
 		return 'added a logbook entry to';
 	});
-	const names = $derived((it.actor?.name || it.actor?.handle || '?').slice(0, 1).toUpperCase());
 </script>
 
 <article class="flex gap-3">
-	<!-- Who: their initial; a thin line down to the next row, like a timeline. -->
+	<!-- Who: their photo or initial; a thin line down to the next row, like a timeline. -->
 	<div class="flex flex-col items-center">
 		{#if it.actor?.handle}
-			<a href={`/u/${it.actor.handle}`} class="grid size-10 shrink-0 place-items-center rounded-full text-sm font-semibold text-white no-underline" style:background-color={`hsl(${hue} 45% 42%)`} aria-label={who}>{names}</a>
+			<a href={`/u/${it.actor.handle}`} class="shrink-0 rounded-full no-underline" aria-label={who}><PersonAvatar person={it.actor} class="size-10 text-sm" /></a>
 		{:else}
 			<span class="bg-muted-foreground/40 grid size-10 shrink-0 place-items-center rounded-full text-sm font-semibold text-white" aria-hidden="true">?</span>
 		{/if}

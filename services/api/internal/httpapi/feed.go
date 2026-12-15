@@ -251,7 +251,7 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 		}
 		out.Items = append(out.Items, it)
 	}
-	c.JSON(http.StatusOK, out)
+	s.peopleJSON(c, http.StatusOK, out)
 }
 
 func contains(list []string, s string) bool {

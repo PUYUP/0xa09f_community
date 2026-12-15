@@ -103,7 +103,6 @@ func syncTags(ctx context.Context, q *store.Queries, contentID int64, source str
 	})
 }
 
-
 // ---- reading -----------------------------------------------------------------------
 
 type taggedItem struct {
@@ -303,7 +302,7 @@ func (s *Server) getTag(c *gin.Context) {
 	if more {
 		res["before"] = rows[len(rows)-1].At
 	}
-	c.JSON(http.StatusOK, res)
+	s.peopleJSON(c, http.StatusOK, res)
 }
 
 // GET /v1/tags?q=<prefix>: suggestions while typing #… (the most used
@@ -320,7 +319,7 @@ func (s *Server) listTags(c *gin.Context) {
 	if q := strings.TrimPrefix(strings.TrimSpace(c.Query("q")), "#"); q != "" {
 		prefix := strings.ToLower(q)
 		if !regexp.MustCompile(`^[\p{L}\p{N}_-]{1,40}$`).MatchString(prefix) {
-			c.JSON(http.StatusOK, gin.H{"tags": out})
+			s.peopleJSON(c, http.StatusOK, gin.H{"tags": out})
 			return
 		}
 		rows, err := s.q.SuggestTags(ctx, store.SuggestTagsParams{Prefix: prefix, Viewer: viewer.UserID})
@@ -331,7 +330,7 @@ func (s *Server) listTags(c *gin.Context) {
 		for _, r := range rows {
 			out = append(out, use{Name: r.Name, Label: r.Label, Uses: r.Uses})
 		}
-		c.JSON(http.StatusOK, gin.H{"tags": out})
+		s.peopleJSON(c, http.StatusOK, gin.H{"tags": out})
 		return
 	}
 	rows, err := s.q.TrendingTags(ctx, store.TrendingTagsParams{Since: time.Now().Add(-30 * 24 * time.Hour), Viewer: viewer.UserID, MaxRows: 30})
@@ -342,5 +341,5 @@ func (s *Server) listTags(c *gin.Context) {
 	for _, r := range rows {
 		out = append(out, use{Name: r.Name, Label: r.Label, Uses: r.Uses})
 	}
-	c.JSON(http.StatusOK, gin.H{"tags": out})
+	s.peopleJSON(c, http.StatusOK, gin.H{"tags": out})
 }

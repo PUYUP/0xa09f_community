@@ -9,7 +9,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ request, locals, cookies }) => {
+	save: async ({ request, locals, cookies }) => {
 		if (!locals.accessToken) redirect(303, '/login');
 		const data = await request.formData();
 		const input = {
@@ -21,5 +21,12 @@ export const actions: Actions = {
 		// Give back what was typed, so a refused handle does not wipe the form.
 		if (!r.ok) return fail(r.status, { error: r.message, field: r.field, values: input });
 		flash(cookies, 'Profile saved.');
+	},
+
+	removePhoto: async ({ locals, cookies }) => {
+		if (!locals.accessToken) redirect(303, '/login');
+		const r = await tryApi(() => api(locals, '/v1/me/avatar', { method: 'DELETE' }));
+		if (!r.ok) return fail(r.status, { error: r.message });
+		flash(cookies, 'Profile photo removed. Your initial is shown instead.');
 	}
 };

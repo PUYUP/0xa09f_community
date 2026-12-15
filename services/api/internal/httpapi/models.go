@@ -185,7 +185,7 @@ func (s *Server) getModel(c *gin.Context) {
 		}
 		out.Entries = append(out.Entries, we)
 	}
-	c.JSON(http.StatusOK, out)
+	s.peopleJSON(c, http.StatusOK, out)
 }
 
 func itoa64(n int64) string { return strconv.FormatInt(n, 10) }

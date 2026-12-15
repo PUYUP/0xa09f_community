@@ -8,6 +8,8 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import RequiredNote from '#lib/components/required-note.svelte';
+	import SquareImageUploader from '#lib/components/square-image-uploader.svelte';
+	import PersonAvatar from '#lib/components/person-avatar.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -23,7 +25,7 @@
 	const BIO_MAX = 300;
 </script>
 
-<Seo title="Your profile" description="Your name, handle and bio on a09f." noindex />
+<Seo title="Your profile" description="Your photo, name, handle and bio on a09f." noindex />
 
 <div class="max-w-2xl space-y-6">
 	<div class="space-y-2">
@@ -37,7 +39,24 @@
 		<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>
 	{/if}
 
-	<form method="POST" use:enhance={() => async ({ update }) => update({ reset: false })} class="space-y-6 rounded-lg border p-4 sm:p-6">
+	<section class="space-y-4 rounded-lg border p-4 sm:p-6" aria-labelledby="photo-title">
+		<h2 id="photo-title" class="text-lg font-semibold">Photo <span class="text-muted-foreground text-base font-normal">(optional)</span></h2>
+		<SquareImageUploader
+			endpoint="/settings/profile/photo"
+			hasImage={!!data.profile.avatar_url}
+			noun="photo"
+			current="Your profile photo. People see it next to your posts, comments and messages."
+			empty="No photo yet: your initial is shown instead."
+			removeAction="?/removePhoto"
+			removeDescription="Your initial is shown instead. You can upload a photo again at any time."
+		>
+			{#snippet preview(src)}
+				<PersonAvatar person={data.profile} {src} letters={2} class="size-20 text-3xl" eager />
+			{/snippet}
+		</SquareImageUploader>
+	</section>
+
+	<form method="POST" action="?/save" use:enhance={() => async ({ update }) => update({ reset: false })} class="space-y-6 rounded-lg border p-4 sm:p-6">
 		<RequiredNote />
 		<div class="space-y-2">
 			<Label for="display_name" class="text-base" optional>Name</Label>

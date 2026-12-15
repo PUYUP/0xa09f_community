@@ -86,12 +86,14 @@ func Logo(data []byte) ([]byte, error) {
 // (headers, lists); the LogoSize one is for the 80px workshop header.
 const LogoSmallSize = 128
 
-// LogoSmallKey names the small logo after the stored one:
-// workshops/1/logo-ab12.png -> workshops/1/logo-ab12-sm.png. It returns ""
-// for a key that is not a logo (or is already the small one).
+// LogoSmallKey names the small logo (or profile photo) after the stored one:
+// workshops/1/logo-ab12.png -> workshops/1/logo-ab12-sm.png,
+// profiles/1/avatar-ab12.png -> profiles/1/avatar-ab12-sm.png. It returns ""
+// for a key that is neither (or is already the small one).
 func LogoSmallKey(key string) string {
 	base, ok := strings.CutSuffix(key, ".png")
-	if !ok || !strings.HasPrefix(path.Base(base), "logo-") || strings.HasSuffix(base, "-sm") {
+	name := path.Base(base)
+	if !ok || !(strings.HasPrefix(name, "logo-") || strings.HasPrefix(name, "avatar-")) || strings.HasSuffix(base, "-sm") {
 		return ""
 	}
 	return base + "-sm.png"

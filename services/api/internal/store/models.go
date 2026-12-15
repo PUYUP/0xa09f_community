@@ -270,6 +270,7 @@ type Profile struct {
 	LastSeenAt      time.Time          `json:"last_seen_at"`
 	Email           string             `json:"email"`
 	HandleChangedAt pgtype.Timestamptz `json:"handle_changed_at"`
+	AvatarKey       pgtype.Text        `json:"avatar_key"`
 }
 
 type ProfileHandleHistory struct {

@@ -142,10 +142,12 @@ func TestLogoSmall(t *testing.T) {
 
 func TestLogoSmallKey(t *testing.T) {
 	cases := map[string]string{
-		"workshops/1/logo-ab12.png":    "workshops/1/logo-ab12-sm.png",
-		"workshops/1/logo-ab12-sm.png": "",
-		"posts/2/8e63-thumb.jpg":       "",
-		"workshops/1/other.png":        "",
+		"workshops/1/logo-ab12.png":     "workshops/1/logo-ab12-sm.png",
+		"workshops/1/logo-ab12-sm.png":  "",
+		"posts/2/8e63-thumb.jpg":        "",
+		"workshops/1/other.png":         "",
+		"profiles/7/avatar-cd34.png":    "profiles/7/avatar-cd34-sm.png",
+		"profiles/7/avatar-cd34-sm.png": "",
 	}
 	for in, want := range cases {
 		if got := LogoSmallKey(in); got != want {

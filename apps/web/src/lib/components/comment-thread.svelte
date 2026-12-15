@@ -9,6 +9,7 @@
   needs it. Every removal asks first.
 -->
 <script lang="ts">
+	import PersonAvatar from '#lib/components/person-avatar.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -100,8 +101,6 @@
 		if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
 		return new Date(iso).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
 	};
-	const initial = (c: Comment) => (c.author?.name || c.author?.handle || '?').slice(0, 1).toUpperCase();
-	const hue = (c: Comment) => [...(c.author?.handle ?? '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
 	type Done = { update: (o?: { reset?: boolean }) => Promise<void>; result: { type: string; data?: Record<string, unknown> } };
 	// After every form here: show its error in this thread, or tidy up and tell the list.
 	async function settle({ update, result }: Done, after?: () => void) {
@@ -164,7 +163,11 @@
 	<!-- [avatar] | name · Author · 2h        [⋯]
 	              | the comment, right under the name -->
 	<article id={`comment-${c.id}`} class="relative flex scroll-mt-24 gap-3 {c.hidden ? 'opacity-70' : ''}">
-		<span class="grid shrink-0 place-items-center rounded-full font-semibold text-white {c.id === root.id ? 'size-9 text-sm' : 'size-8 text-xs'} {c.removed ? 'bg-muted-foreground/40' : ''}" style:background-color={c.removed ? undefined : `hsl(${hue(c)} 45% 42%)`} aria-hidden="true">{c.removed ? '–' : initial(c)}</span>
+		{#if c.removed}
+			<span class="bg-muted-foreground/40 grid shrink-0 place-items-center rounded-full font-semibold text-white {c.id === root.id ? 'size-9 text-sm' : 'size-8 text-xs'}" aria-hidden="true">–</span>
+		{:else}
+			<PersonAvatar person={c.author} class={c.id === root.id ? 'size-9 text-sm' : 'size-8 text-xs'} />
+		{/if}
 		<div class="min-w-0 flex-1 pr-7">
 			<p class="text-sm leading-snug">
 				{#if c.author}

@@ -18,6 +18,7 @@
 	import { autogrowTextareas } from '#lib/client/autogrow.js';
 	import { tagSuggestions } from '#lib/client/tag-suggest.js';
 	import { isTheme, type Theme } from '#lib/theme.js';
+	import PersonAvatar from '#lib/components/person-avatar.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -180,7 +181,7 @@
 								<DropdownMenu.Trigger>
 									{#snippet child({ props })}
 										<Button {...props} variant="outline" size="lg" aria-label="Account menu">
-											<Icon.Account data-icon="inline-start" class="size-5" aria-hidden="true" />
+											<PersonAvatar person={{ ...data.me, avatar_url: data.me.avatar_small_url }} class="size-7 text-xs" eager />
 											<span class="hidden max-w-48 truncate md:inline">{personName(data.me)}</span>
 											<Icon.Expand data-icon="inline-end" class="size-4" aria-hidden="true" />
 										</Button>

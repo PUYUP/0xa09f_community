@@ -625,7 +625,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 		}
 		out = append(out, resp)
 	}
-	c.JSON(http.StatusOK, gin.H{
+	s.peopleJSON(c, http.StatusOK, gin.H{
 		"assets": out, "counts": byKind, "page": in.Page, "per_page": assetsPerPage, "total": total,
 		"can_add": wc.role.Can(workshop.EditContent),
 	})
@@ -763,7 +763,7 @@ func (s *Server) createAsset(c *gin.Context) {
 		}
 		resp.UnitCount, resp.UnitsNeedingAttention = &n, &attention
 	}
-	c.JSON(http.StatusCreated, resp)
+	s.peopleJSON(c, http.StatusCreated, resp)
 }
 
 // ---- one asset --------------------------------------------------------------------------
@@ -929,7 +929,7 @@ func (s *Server) getAsset(c *gin.Context) {
 		}
 		resp.Stock, resp.StockHasMore, resp.StockTotal = moves, more, &total
 	}
-	c.JSON(http.StatusOK, resp)
+	s.peopleJSON(c, http.StatusOK, resp)
 }
 
 // PATCH /v1/assets/:id (the kind cannot change; stock moves via /stock)
@@ -1016,7 +1016,7 @@ func (s *Server) updateAsset(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, resp)
+	s.peopleJSON(c, http.StatusOK, resp)
 }
 
 // DELETE /v1/assets/:id
@@ -1163,7 +1163,7 @@ func (s *Server) addStock(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"quantity": quantity})
+	s.peopleJSON(c, http.StatusOK, gin.H{"quantity": quantity})
 }
 
 // ---- photos -----------------------------------------------------------------------------
@@ -1206,7 +1206,7 @@ func (s *Server) presignAssetPhoto(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, up)
+	s.peopleJSON(c, http.StatusOK, up)
 }
 
 // POST /v1/assets/:id/photos {"key": "tmp/asset-photo/<id>/<random>", "caption": "optional"}
@@ -1284,7 +1284,7 @@ func (s *Server) addAssetPhoto(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, assetPhotoResponse{
+	s.peopleJSON(c, http.StatusCreated, assetPhotoResponse{
 		ID: added.ID, URL: s.store.URL(key), ThumbURL: s.store.URL(thumbKey), Width: added.Width, Height: added.Height,
 		Caption: added.Caption,
 	})
@@ -1321,7 +1321,7 @@ func (s *Server) setAssetPhotoCaption(c *gin.Context) {
 		apiError(c, http.StatusNotFound, "not_found", "Photo not found.")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"caption": caption})
+	s.peopleJSON(c, http.StatusOK, gin.H{"caption": caption})
 }
 
 func photoIDParam(c *gin.Context) (int64, bool) {
@@ -1530,7 +1530,7 @@ func (s *Server) addAssetUnit(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, toUnitResponse(u))
+	s.peopleJSON(c, http.StatusCreated, toUnitResponse(u))
 }
 
 // PATCH /v1/assets/:id/units/:unit_id (all fields are sent)
@@ -1565,7 +1565,7 @@ func (s *Server) updateAssetUnit(c *gin.Context) {
 		return
 	}
 	_ = s.q.TouchAsset(ctx, ac.a.ID)
-	c.JSON(http.StatusOK, toUnitResponse(u))
+	s.peopleJSON(c, http.StatusOK, toUnitResponse(u))
 }
 
 // DELETE /v1/assets/:id/units/:unit_id (a tool keeps at least one unit)

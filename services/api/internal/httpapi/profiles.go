@@ -109,11 +109,14 @@ type meResponse struct {
 	Bio         string    `json:"bio"`
 	Staff       bool      `json:"staff"`
 	CreatedAt   time.Time `json:"created_at"`
+	// Their profile photo, large and small (absent: none).
+	AvatarURL      *string `json:"avatar_url,omitempty"`
+	AvatarSmallURL *string `json:"avatar_small_url,omitempty"`
 	// When the handle may change again (absent: now).
 	HandleChangeAvailableAt *time.Time `json:"handle_change_available_at,omitempty"`
 }
 
-func toMeResponse(prof store.Profile, staff bool) meResponse {
+func (s *Server) toMeResponse(prof store.Profile, staff bool) meResponse {
 	r := meResponse{
 		UserID:      prof.UserID,
 		Email:       prof.Email,
@@ -122,6 +125,10 @@ func toMeResponse(prof store.Profile, staff bool) meResponse {
 		Bio:         prof.Bio,
 		Staff:       staff,
 		CreatedAt:   prof.CreatedAt,
+	}
+	if prof.AvatarKey.Valid {
+		big, small := s.avatarURLs(prof.AvatarKey.String)
+		r.AvatarURL, r.AvatarSmallURL = &big, &small
 	}
 	if at := changeAllowedAt(prof.HandleChangedAt); !isAutomaticHandle(prof.Handle) && time.Now().Before(at) {
 		r.HandleChangeAvailableAt = &at
@@ -142,7 +149,7 @@ func (s *Server) getMe(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, toMeResponse(prof, p.Staff))
+	c.JSON(http.StatusOK, s.toMeResponse(prof, p.Staff))
 }
 
 // ---- editing -------------------------------------------------------------------
@@ -261,7 +268,7 @@ func (s *Server) updateMe(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, toMeResponse(prof, p.Staff))
+	c.JSON(http.StatusOK, s.toMeResponse(prof, p.Staff))
 }
 
 // ---- public profile --------------------------------------------------------------
@@ -272,6 +279,7 @@ type publicProfileResponse struct {
 	Bio         string             `json:"bio"`
 	JoinedAt    time.Time          `json:"joined_at"`
 	IsMe        bool               `json:"is_me"`
+	AvatarURL   *string            `json:"avatar_url,omitempty"` // their profile photo (large)
 	Workshops   []workshopResponse `json:"workshops"`
 	// Reputation: counted where the viewer may look; badges from it; and
 	// on one's own profile, the next badge on each track.
@@ -311,6 +319,10 @@ func (s *Server) getPublicProfile(c *gin.Context) {
 		JoinedAt:    prof.CreatedAt,
 		IsMe:        signedIn && viewer.UserID == prof.UserID,
 		Workshops:   make([]workshopResponse, 0, len(rows)),
+	}
+	if prof.AvatarKey.Valid {
+		big, _ := s.avatarURLs(prof.AvatarKey.String)
+		out.AvatarURL = &big
 	}
 	for _, w := range rows {
 		resp := s.toWorkshopResponse(w, "")

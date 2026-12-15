@@ -10,6 +10,7 @@
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import LinkedText from '#lib/components/linked-text.svelte';
 	import WorkshopLogo from '#lib/components/workshop-logo.svelte';
+	import PersonAvatar from '#lib/components/person-avatar.svelte';
 	import { personName } from '#lib/people.js';
 	import { conversationSubtitle, conversationTitle } from '#lib/messages.js';
 	import { serviceCategoryLabel } from '#lib/services.js';
@@ -53,7 +54,7 @@
 	>
 	<header class="flex flex-wrap items-center justify-between gap-3">
 		<div class="flex min-w-0 items-center gap-3">
-			{#if isWorkshop && !c.as_staff && c.workshop}<WorkshopLogo workshop={c.workshop} size="md" />{/if}
+			{#if isWorkshop && !c.as_staff && c.workshop}<WorkshopLogo workshop={c.workshop} size="md" />{:else if c.other}<PersonAvatar person={c.other} class="size-12 text-lg" />{/if}
 			<div class="min-w-0">
 				<h1 class="text-2xl font-bold sm:text-3xl">
 					{#if titleHref}<a href={titleHref} class="hover:underline">{title}</a>{:else}{title}{/if}

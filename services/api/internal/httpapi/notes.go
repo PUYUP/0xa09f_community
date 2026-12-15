@@ -156,7 +156,7 @@ func (s *Server) addDraftNote(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, s.toDraftNote(draftNoteRow{
+	s.peopleJSON(c, http.StatusCreated, s.toDraftNote(draftNoteRow{
 		ID: n.ID, DraftID: d.ID, Body: body, PhotoKey: txt(photo.key), CreatedAt: n.CreatedAt,
 		PhotoThumb: txt(photo.thumb), PhotoW: pgtype.Int4{Int32: photo.width, Valid: photo.key != ""}, PhotoH: pgtype.Int4{Int32: photo.height, Valid: photo.key != ""},
 	}))
@@ -238,11 +238,11 @@ func (s *Server) saveDraftEntry(c *gin.Context) {
 			return
 		}
 		if _, err := s.q.GetLogDraft(ctx, d.ID); isNotFound(err) {
-			c.JSON(http.StatusOK, gin.H{"id": 0})
+			s.peopleJSON(c, http.StatusOK, gin.H{"id": 0})
 			return
 		}
 	}
-	c.JSON(http.StatusOK, gin.H{"id": d.ID, "updated_at": d.UpdatedAt})
+	s.peopleJSON(c, http.StatusOK, gin.H{"id": d.ID, "updated_at": d.UpdatedAt})
 }
 
 // POST /v1/assets/:id/draft/lines {line}: one more line at the end of one's
@@ -276,7 +276,7 @@ func (s *Server) appendDraftLine(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"id": d.ID, "updated_at": d.UpdatedAt})
+	s.peopleJSON(c, http.StatusOK, gin.H{"id": d.ID, "updated_at": d.UpdatedAt})
 }
 
 // DELETE /v1/drafts/:did: discard one's working notes (and their photos).

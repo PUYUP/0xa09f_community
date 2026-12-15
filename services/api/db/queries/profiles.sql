@@ -53,3 +53,21 @@ JOIN workshop_members o ON o.workshop_id = w.id AND o.role = 'owner'
 WHERE o.user_id = $1
   AND w.id IN (SELECT id FROM visible_workshops(sqlc.arg(viewer)::bigint))
 ORDER BY w.name;
+
+-- name: SetProfileAvatar :one
+-- The photo's file is media (role avatar); the old one's row goes with it
+-- (trigger media_on_release). Returns the previous key so the old file can
+-- be removed from storage.
+WITH avatar AS (
+    INSERT INTO media (role, key, created_by) SELECT 'avatar', sqlc.narg(avatar_key)::text, @user_id WHERE sqlc.narg(avatar_key)::text IS NOT NULL
+    RETURNING key
+)
+UPDATE profiles p SET avatar_key = (SELECT key FROM avatar), updated_at = now()
+FROM (SELECT avatar_key AS old_key FROM profiles WHERE user_id = @user_id) prev
+WHERE p.user_id = @user_id
+RETURNING prev.old_key;
+
+-- name: ProfileAvatars :many
+-- The profile photos of the people a response names, by handle.
+SELECT handle::text, avatar_key::text FROM profiles
+WHERE handle = ANY(@handles::text[]) AND avatar_key IS NOT NULL;

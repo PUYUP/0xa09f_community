@@ -40,6 +40,8 @@ type commentAuthor struct {
 	Badge string `json:"badge,omitempty"`
 	// How many of their answers helped others (where the viewer may look).
 	Helped int32 `json:"helped,omitempty"`
+	// Their profile photo (small); absent: show their initial.
+	AvatarURL *string `json:"avatar_url,omitempty"`
 }
 
 type commentResponse struct {
@@ -160,7 +162,7 @@ func (s *Server) listComments(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, out)
+	s.peopleJSON(c, http.StatusOK, out)
 }
 
 func (s *Server) thread(ctx context.Context, ac assetCtx, e store.AssetLogEntry, entryID int64, newest bool) (threadResponse, error) {
@@ -414,7 +416,7 @@ func (s *Server) addComment(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"id": created.ID})
+	s.peopleJSON(c, http.StatusCreated, gin.H{"id": created.ID})
 }
 
 // commentRateLimit: a message when someone has commented too much this hour.
@@ -743,7 +745,7 @@ func (s *Server) helpedComment(c *gin.Context) {
 		return
 	}
 	if solves {
-		c.JSON(http.StatusOK, gin.H{"help_solved": true})
+		s.peopleJSON(c, http.StatusOK, gin.H{"help_solved": true})
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -911,7 +913,7 @@ func (s *Server) presignCommentPhoto(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, up)
+	s.peopleJSON(c, http.StatusOK, up)
 }
 
 // PUT / DELETE /v1/assets/:id/mute?entry=: mute (or unmute) a conversation's
@@ -968,5 +970,5 @@ func (s *Server) getLogEntryThread(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"entry": entries[0], "thread": th})
+	s.peopleJSON(c, http.StatusOK, gin.H{"entry": entries[0], "thread": th})
 }
