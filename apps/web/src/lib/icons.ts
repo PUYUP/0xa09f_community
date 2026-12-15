@@ -112,3 +112,4 @@ export { default as Messages } from '@lucide/svelte/icons/message-square';
 export { default as Service } from '@lucide/svelte/icons/hand-helping';
 export { default as Block } from '@lucide/svelte/icons/ban';
 export { default as Unblock } from '@lucide/svelte/icons/circle-check';
+export { default as NewEntry } from '@lucide/svelte/icons/circle-plus';

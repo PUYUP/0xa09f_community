@@ -173,11 +173,18 @@
 	</li>
 {/snippet}
 
-<!-- A round + in the header, like the bell and Messages beside it: the name is
-     in its label and tooltip. -->
-<Button type="button" class="size-11 rounded-full p-0" onclick={show} aria-keyshortcuts="N" aria-label="New entry" title="New entry (N)">
-	<Icon.Create class="size-6" aria-hidden="true" />
-</Button>
+<!-- An outlined (+) in the header, drawn like the Messages and bell icons beside
+     it: the name is in its label and tooltip. -->
+<button
+	type="button"
+	class="hover:bg-muted inline-flex size-11 items-center justify-center rounded-lg"
+	onclick={show}
+	aria-keyshortcuts="N"
+	aria-label="New entry"
+	title="New entry (N)"
+>
+	<Icon.NewEntry class="size-6" aria-hidden="true" />
+</button>
 
 <Dialog.Root bind:open>
 	<Dialog.Content
