@@ -23,6 +23,7 @@ from .models import (
     EDITABLE,
     TOUCHED,
     Comment,
+    MessageReport,
     Notification,
     NotificationPreference,
     Profile,
@@ -252,6 +253,27 @@ class ReportAdmin(ReadOnlyAdmin):
     @admin.display(description="Content")
     def content_text(self, obj):
         return str(obj.content)
+
+
+@admin.register(MessageReport)
+class MessageReportAdmin(ReadOnlyAdmin):
+    """Private messages reported by the people who received them. Only
+    reported messages are readable here."""
+
+    list_display = ("message_text", "sender", "reason", "reporter", "created_at", "resolved_at")
+    search_fields = ("reason", "reporter__handle", "message__sender__handle")
+    list_select_related = ("message", "message__sender", "reporter")
+    date_hierarchy = "created_at"
+    readonly_fields = ("message_text", "sender", "reason", "reporter", "created_at", "resolved_at")
+    fields = readonly_fields
+
+    @admin.display(description="Message")
+    def message_text(self, obj):
+        return obj.message.body
+
+    @admin.display(description="Sender")
+    def sender(self, obj):
+        return obj.message.sender
 
 
 @admin.register(Comment)

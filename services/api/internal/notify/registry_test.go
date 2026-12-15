@@ -96,6 +96,14 @@ func TestMessageWording(t *testing.T) {
 	if text != "Budi sent you a message." || url != "/messages/12" {
 		t.Errorf("got %q %q", text, url)
 	}
+	ws := map[string]string{"conversation_id": "12", "workshop_name": "Cal Lab"}
+	if text, _ := k.Render(View{ActorName: "Budi", Data: ws}); text != "Budi of Cal Lab sent you a message." {
+		t.Errorf("answer from a workshop: %q", text)
+	}
+	ws["to_workshop"] = "1"
+	if text, _ := k.Render(View{ActorName: "Budi", Data: ws}); text != "Budi sent Cal Lab a message." {
+		t.Errorf("question to a workshop: %q", text)
+	}
 	if !k.Throttled || !k.EmailDefault {
 		t.Error("messages are emailed by default, at most one per conversation every 15 minutes")
 	}

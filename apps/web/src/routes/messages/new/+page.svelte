@@ -8,14 +8,14 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import { ownerLabel, personName } from '#lib/people.js';
+	import { personName } from '#lib/people.js';
 	import { serviceCategoryLabel } from '#lib/services.js';
 	import { pendingSubmit } from '#lib/forms.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const sending = pendingSubmit();
-	const recipient = $derived(data.workshop ? ownerLabel(data.workshop) || 'the owner' : data.person ? personName(data.person) : '');
+	const recipient = $derived(data.workshop ? data.workshop.name : data.person ? personName(data.person) : '');
 	const back = $derived(
 		data.workshop ? { href: `/w/${data.workshop.slug}/services`, label: data.workshop.name } : { href: `/u/${data.person?.handle}`, label: recipient }
 	);
@@ -32,8 +32,13 @@
 			{data.service ? 'Ask about a service' : 'New message'}
 		</h1>
 		<p class="text-muted-foreground text-base">
-			To <span class="text-foreground font-medium">{recipient}</span>{#if data.workshop}, owner of {data.workshop.name}{/if}.
-			Only the two of you can read it. They get an email and answer here, in Messages.
+			{#if data.workshop}
+				To <span class="text-foreground font-medium">{recipient}</span>: its owner and admins read it, get an email
+				and answer you here, in Messages. Nobody else can read it.
+			{:else}
+				To <span class="text-foreground font-medium">{recipient}</span>. Only the two of you can read it. They get an
+				email and answer here, in Messages.
+			{/if}
 		</p>
 	</div>
 

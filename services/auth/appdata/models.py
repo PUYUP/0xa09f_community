@@ -201,3 +201,41 @@ class Report(models.Model):
 
     def __str__(self):
         return f"Report on {self.content}"
+
+
+class Message(models.Model):
+    """A private message. Not listed in the admin on its own: staff read one
+    only when it is reported (MessageReport)."""
+
+    id = models.BigAutoField(primary_key=True)
+    conversation_id = models.BigIntegerField()
+    sender = models.ForeignKey(Profile, models.DO_NOTHING, related_name="+")
+    body = models.TextField()
+    service_id = models.BigIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = "messages"
+
+    def __str__(self):
+        return f"Message from {self.sender}"
+
+
+class MessageReport(models.Model):
+    """A private message reported to the a09f team by someone who received it."""
+
+    id = models.BigAutoField(primary_key=True)
+    message = models.ForeignKey(Message, models.DO_NOTHING, related_name="reports")
+    reporter = models.ForeignKey(Profile, models.DO_NOTHING, null=True, related_name="+")
+    reason = models.TextField()
+    created_at = models.DateTimeField()
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        managed = False
+        db_table = "message_reports"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Report on {self.message}"

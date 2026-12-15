@@ -48,6 +48,16 @@ export const actions: Actions = {
 		return { action: 'update', id, done: true };
 	},
 
+	// One place earlier or later in the list.
+	move: async ({ request, locals, cookies }) => {
+		const data = await request.formData();
+		const id = Number(field(data, 'id'));
+		const direction = field(data, 'direction') === 'up' ? 'up' : 'down';
+		const r = await tryApi(() => api(locals, `/v1/services/${id}/move`, { method: 'POST', body: { direction } }));
+		if (!r.ok) return fail(r.status, { action: 'move', id, error: r.message });
+		flash(cookies, `"${field(data, 'name') || 'Service'}" moved ${direction}.`);
+	},
+
 	remove: async ({ request, locals, cookies }) => {
 		const data = await request.formData();
 		const id = Number(field(data, 'id'));

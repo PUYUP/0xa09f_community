@@ -354,11 +354,17 @@ var kinds = []Kind{
 		// they have no line in the notification list (Notifier.Email).
 		Key:         MessageNew,
 		Label:       "Private messages",
-		Description: "Someone sends you a private message. At most one email per conversation every 15 minutes.",
+		Description: "Someone sends you, or a workshop you answer for, a private message. At most one email per conversation every 15 minutes.",
 		Render: func(v View) (string, string) {
 			url := "/messages"
 			if c := v.Data["conversation_id"]; c != "" {
 				url += "/" + c
+			}
+			switch {
+			case v.Data["to_workshop"] != "": // to its owner and admins
+				return fmt.Sprintf("%s sent %s a message.", v.actor(), v.workshop()), url
+			case v.Data["workshop_name"] != "": // an answer from the workshop
+				return fmt.Sprintf("%s of %s sent you a message.", v.actor(), v.workshop()), url
 			}
 			return fmt.Sprintf("%s sent you a message.", v.actor()), url
 		},

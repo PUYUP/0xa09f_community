@@ -15,6 +15,7 @@
 	let { signedIn }: { signedIn: boolean } = $props();
 
 	const q = $derived(page.url.searchParams.get('q')?.trim() ?? '');
+	const service = $derived(page.url.searchParams.get('service') ?? '');
 	// Switching tabs keeps the search.
 	const withQ = (href: string) => (q ? `${href}?q=${encodeURIComponent(q)}` : href);
 
@@ -65,6 +66,8 @@
 				class="h-11 pl-10 text-base"
 			/>
 		</div>
+		<!-- A search keeps the kind of service picked on Discover. -->
+		{#if service}<input type="hidden" name="service" value={service} />{/if}
 		<Button type="submit" class="h-11 text-base"><Icon.Search data-icon="inline-start" class="size-5" aria-hidden="true" /> Search</Button>
 	</form>
 </div>

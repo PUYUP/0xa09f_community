@@ -15,10 +15,11 @@ import (
 //
 // Only the workshop's own bookkeeping may disappear with it.
 var mayCascadeWithWorkshop = map[string]bool{
-	"workshop_members":      true, // who is in the workshop
-	"workshop_invitations":  true, // pending invitations to it
-	"workshop_slug_history": true, // the handles it gave up (they point at it)
-	"workshop_services":     true, // what it offers (its own listing)
+	"workshop_members":        true, // who is in the workshop
+	"workshop_invitations":    true, // pending invitations to it
+	"workshop_slug_history":   true, // the handles it gave up (they point at it)
+	"workshop_services":       true, // what it offers (its own listing)
+	"workshop_message_blocks": true, // who it takes no questions from, or who refuses its messages
 }
 
 var (

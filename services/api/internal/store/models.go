@@ -127,18 +127,22 @@ type Content struct {
 }
 
 type Conversation struct {
-	ID            int64     `json:"id"`
-	UserLow       int64     `json:"user_low"`
-	UserHigh      int64     `json:"user_high"`
-	StartedBy     int64     `json:"started_by"`
-	CreatedAt     time.Time `json:"created_at"`
-	LastMessageAt time.Time `json:"last_message_at"`
+	ID            int64       `json:"id"`
+	UserLow       pgtype.Int8 `json:"user_low"`
+	UserHigh      pgtype.Int8 `json:"user_high"`
+	StartedBy     int64       `json:"started_by"`
+	CreatedAt     time.Time   `json:"created_at"`
+	LastMessageAt time.Time   `json:"last_message_at"`
+	Kind          string      `json:"kind"`
+	WorkshopID    pgtype.Int8 `json:"workshop_id"`
+	AskerID       pgtype.Int8 `json:"asker_id"`
 }
 
 type ConversationMember struct {
 	ConversationID int64 `json:"conversation_id"`
 	UserID         int64 `json:"user_id"`
 	LastReadID     int64 `json:"last_read_id"`
+	HiddenUntilID  int64 `json:"hidden_until_id"`
 }
 
 type EmailThrottle struct {
@@ -215,6 +219,15 @@ type MessageBlock struct {
 	BlockerID int64     `json:"blocker_id"`
 	BlockedID int64     `json:"blocked_id"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type MessageReport struct {
+	ID         int64              `json:"id"`
+	MessageID  int64              `json:"message_id"`
+	ReporterID pgtype.Int8        `json:"reporter_id"`
+	Reason     string             `json:"reason"`
+	CreatedAt  time.Time          `json:"created_at"`
+	ResolvedAt pgtype.Timestamptz `json:"resolved_at"`
 }
 
 type Notification struct {
@@ -338,6 +351,13 @@ type WorkshopMember struct {
 	Role       string      `json:"role"`
 	InvitedBy  pgtype.Int8 `json:"invited_by"`
 	JoinedAt   time.Time   `json:"joined_at"`
+}
+
+type WorkshopMessageBlock struct {
+	WorkshopID int64     `json:"workshop_id"`
+	UserID     int64     `json:"user_id"`
+	ByWorkshop bool      `json:"by_workshop"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 type WorkshopService struct {

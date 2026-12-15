@@ -27,6 +27,22 @@ func (q *Queries) AddConversationMember(ctx context.Context, arg AddConversation
 	return err
 }
 
+const addMessageReport = `-- name: AddMessageReport :exec
+INSERT INTO message_reports (message_id, reporter_id, reason) VALUES ($1, $2, $3)
+ON CONFLICT (message_id, reporter_id) DO NOTHING
+`
+
+type AddMessageReportParams struct {
+	MessageID  int64       `json:"message_id"`
+	ReporterID pgtype.Int8 `json:"reporter_id"`
+	Reason     string      `json:"reason"`
+}
+
+func (q *Queries) AddMessageReport(ctx context.Context, arg AddMessageReportParams) error {
+	_, err := q.db.Exec(ctx, addMessageReport, arg.MessageID, arg.ReporterID, arg.Reason)
+	return err
+}
+
 const blockPerson = `-- name: BlockPerson :exec
 INSERT INTO message_blocks (blocker_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
 `
@@ -38,6 +54,21 @@ type BlockPersonParams struct {
 
 func (q *Queries) BlockPerson(ctx context.Context, arg BlockPersonParams) error {
 	_, err := q.db.Exec(ctx, blockPerson, arg.BlockerID, arg.BlockedID)
+	return err
+}
+
+const blockWorkshopPair = `-- name: BlockWorkshopPair :exec
+INSERT INTO workshop_message_blocks (workshop_id, user_id, by_workshop) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+`
+
+type BlockWorkshopPairParams struct {
+	WorkshopID int64 `json:"workshop_id"`
+	UserID     int64 `json:"user_id"`
+	ByWorkshop bool  `json:"by_workshop"`
+}
+
+func (q *Queries) BlockWorkshopPair(ctx context.Context, arg BlockWorkshopPairParams) error {
+	_, err := q.db.Exec(ctx, blockWorkshopPair, arg.WorkshopID, arg.UserID, arg.ByWorkshop)
 	return err
 }
 
@@ -58,24 +89,27 @@ func (q *Queries) CountConversationsStartedSince(ctx context.Context, arg CountC
 }
 
 const countUnreadConversations = `-- name: CountUnreadConversations :one
-SELECT count(*)::int FROM conversation_members m
-WHERE m.user_id = $1
-  AND EXISTS (SELECT 1 FROM messages u WHERE u.conversation_id = m.conversation_id AND u.id > m.last_read_id AND u.sender_id <> $1)
+SELECT count(*)::int FROM conversations c
+LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = $1::bigint
+WHERE c.id IN (SELECT v.id FROM visible_conversations($1::bigint) v)
+  AND EXISTS (SELECT 1 FROM messages u
+              WHERE u.conversation_id = c.id AND u.id > coalesce(m.last_read_id, 0) AND u.sender_id <> $1::bigint
+                AND (c.kind = 'person' OR c.asker_id = $1::bigint OR u.sender_id = c.asker_id))
 `
 
-// The Messages icon counts conversations with something new.
-func (q *Queries) CountUnreadConversations(ctx context.Context, userID int64) (int32, error) {
-	row := q.db.QueryRow(ctx, countUnreadConversations, userID)
+// The Messages icon counts conversations with something new from the other side.
+func (q *Queries) CountUnreadConversations(ctx context.Context, viewer int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countUnreadConversations, viewer)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
 }
 
 const createConversation = `-- name: CreateConversation :one
-INSERT INTO conversations (user_low, user_high, started_by)
-VALUES ($1, $2, $3)
+INSERT INTO conversations (kind, user_low, user_high, started_by)
+VALUES ('person', $1::bigint, $2::bigint, $3)
 ON CONFLICT (user_low, user_high) DO UPDATE SET user_low = EXCLUDED.user_low
-RETURNING id, user_low, user_high, started_by, created_at, last_message_at
+RETURNING id, user_low, user_high, started_by, created_at, last_message_at, kind, workshop_id, asker_id
 `
 
 type CreateConversationParams struct {
@@ -95,12 +129,45 @@ func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversation
 		&i.StartedBy,
 		&i.CreatedAt,
 		&i.LastMessageAt,
+		&i.Kind,
+		&i.WorkshopID,
+		&i.AskerID,
+	)
+	return i, err
+}
+
+const createWorkshopConversation = `-- name: CreateWorkshopConversation :one
+INSERT INTO conversations (kind, workshop_id, asker_id, started_by)
+VALUES ('workshop', $1::bigint, $2::bigint, $2::bigint)
+ON CONFLICT (workshop_id, asker_id) WHERE kind = 'workshop' DO UPDATE SET kind = EXCLUDED.kind
+RETURNING id, user_low, user_high, started_by, created_at, last_message_at, kind, workshop_id, asker_id
+`
+
+type CreateWorkshopConversationParams struct {
+	WorkshopID int64 `json:"workshop_id"`
+	AskerID    int64 `json:"asker_id"`
+}
+
+func (q *Queries) CreateWorkshopConversation(ctx context.Context, arg CreateWorkshopConversationParams) (Conversation, error) {
+	row := q.db.QueryRow(ctx, createWorkshopConversation, arg.WorkshopID, arg.AskerID)
+	var i Conversation
+	err := row.Scan(
+		&i.ID,
+		&i.UserLow,
+		&i.UserHigh,
+		&i.StartedBy,
+		&i.CreatedAt,
+		&i.LastMessageAt,
+		&i.Kind,
+		&i.WorkshopID,
+		&i.AskerID,
 	)
 	return i, err
 }
 
 const findConversation = `-- name: FindConversation :one
-SELECT id, user_low, user_high, started_by, created_at, last_message_at FROM conversations WHERE user_low = $1 AND user_high = $2
+
+SELECT id, user_low, user_high, started_by, created_at, last_message_at, kind, workshop_id, asker_id FROM conversations WHERE kind = 'person' AND user_low = $1::bigint AND user_high = $2::bigint
 `
 
 type FindConversationParams struct {
@@ -108,6 +175,10 @@ type FindConversationParams struct {
 	UserHigh int64 `json:"user_high"`
 }
 
+// Conversations are 'person' (two people) or 'workshop' (an asker and the
+// workshop's owner and admins). Who may read one: visible_conversations().
+// conversation_members holds each reader's state (what they read or hid);
+// for two-person conversations it is also who is in it.
 func (q *Queries) FindConversation(ctx context.Context, arg FindConversationParams) (Conversation, error) {
 	row := q.db.QueryRow(ctx, findConversation, arg.UserLow, arg.UserHigh)
 	var i Conversation
@@ -118,49 +189,130 @@ func (q *Queries) FindConversation(ctx context.Context, arg FindConversationPara
 		&i.StartedBy,
 		&i.CreatedAt,
 		&i.LastMessageAt,
+		&i.Kind,
+		&i.WorkshopID,
+		&i.AskerID,
 	)
 	return i, err
 }
 
-const getMyConversation = `-- name: GetMyConversation :one
-SELECT c.id, c.user_low, c.user_high, m.last_read_id,
-       p.user_id AS other_id, p.handle AS other_handle, p.display_name AS other_name
-FROM conversations c
-JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = $1
-LEFT JOIN profiles p ON p.user_id = CASE WHEN c.user_low = $1 THEN c.user_high ELSE c.user_low END
-WHERE c.id = $2
+const findWorkshopConversation = `-- name: FindWorkshopConversation :one
+SELECT id, user_low, user_high, started_by, created_at, last_message_at, kind, workshop_id, asker_id FROM conversations WHERE kind = 'workshop' AND workshop_id = $1::bigint AND asker_id = $2::bigint
 `
 
-type GetMyConversationParams struct {
-	UserID int64 `json:"user_id"`
-	ID     int64 `json:"id"`
+type FindWorkshopConversationParams struct {
+	WorkshopID int64 `json:"workshop_id"`
+	AskerID    int64 `json:"asker_id"`
 }
 
-type GetMyConversationRow struct {
-	ID          int64       `json:"id"`
-	UserLow     int64       `json:"user_low"`
-	UserHigh    int64       `json:"user_high"`
-	LastReadID  int64       `json:"last_read_id"`
-	OtherID     pgtype.Int8 `json:"other_id"`
-	OtherHandle pgtype.Text `json:"other_handle"`
-	OtherName   pgtype.Text `json:"other_name"`
-}
-
-// A conversation the caller is in, with the other person (NULL fields: their
-// account is gone).
-func (q *Queries) GetMyConversation(ctx context.Context, arg GetMyConversationParams) (GetMyConversationRow, error) {
-	row := q.db.QueryRow(ctx, getMyConversation, arg.UserID, arg.ID)
-	var i GetMyConversationRow
+func (q *Queries) FindWorkshopConversation(ctx context.Context, arg FindWorkshopConversationParams) (Conversation, error) {
+	row := q.db.QueryRow(ctx, findWorkshopConversation, arg.WorkshopID, arg.AskerID)
+	var i Conversation
 	err := row.Scan(
 		&i.ID,
 		&i.UserLow,
 		&i.UserHigh,
+		&i.StartedBy,
+		&i.CreatedAt,
+		&i.LastMessageAt,
+		&i.Kind,
+		&i.WorkshopID,
+		&i.AskerID,
+	)
+	return i, err
+}
+
+const getConversation = `-- name: GetConversation :one
+SELECT c.id, c.kind, coalesce(m.last_read_id, 0)::bigint AS last_read_id,
+       c.workshop_id, w.slug AS workshop_slug, w.name AS workshop_name, w.logo_key AS workshop_logo_key,
+       c.asker_id,
+       p.user_id AS other_id, p.handle AS other_handle, p.display_name AS other_name
+FROM conversations c
+LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = $1::bigint
+LEFT JOIN workshops w ON w.id = c.workshop_id
+LEFT JOIN profiles p ON p.user_id = CASE
+    WHEN c.kind = 'person' THEN CASE WHEN c.user_low = $1::bigint THEN c.user_high ELSE c.user_low END
+    WHEN c.asker_id = $1::bigint THEN NULL
+    ELSE c.asker_id END
+WHERE c.id = $2 AND c.id IN (SELECT v.id FROM visible_conversations($1::bigint) v)
+`
+
+type GetConversationParams struct {
+	Viewer int64 `json:"viewer"`
+	ID     int64 `json:"id"`
+}
+
+type GetConversationRow struct {
+	ID              int64       `json:"id"`
+	Kind            string      `json:"kind"`
+	LastReadID      int64       `json:"last_read_id"`
+	WorkshopID      pgtype.Int8 `json:"workshop_id"`
+	WorkshopSlug    pgtype.Text `json:"workshop_slug"`
+	WorkshopName    pgtype.Text `json:"workshop_name"`
+	WorkshopLogoKey pgtype.Text `json:"workshop_logo_key"`
+	AskerID         pgtype.Int8 `json:"asker_id"`
+	OtherID         pgtype.Int8 `json:"other_id"`
+	OtherHandle     pgtype.Text `json:"other_handle"`
+	OtherName       pgtype.Text `json:"other_name"`
+}
+
+// A conversation the viewer may read. other_*: the other person (two-person),
+// or the asker when the viewer answers for the workshop; NULL for the asker
+// (they talk to the workshop) or when that account is gone.
+func (q *Queries) GetConversation(ctx context.Context, arg GetConversationParams) (GetConversationRow, error) {
+	row := q.db.QueryRow(ctx, getConversation, arg.Viewer, arg.ID)
+	var i GetConversationRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
 		&i.LastReadID,
+		&i.WorkshopID,
+		&i.WorkshopSlug,
+		&i.WorkshopName,
+		&i.WorkshopLogoKey,
+		&i.AskerID,
 		&i.OtherID,
 		&i.OtherHandle,
 		&i.OtherName,
 	)
 	return i, err
+}
+
+const getMessage = `-- name: GetMessage :one
+SELECT id, conversation_id, sender_id, body, service_id, created_at FROM messages WHERE id = $1
+`
+
+func (q *Queries) GetMessage(ctx context.Context, id int64) (Message, error) {
+	row := q.db.QueryRow(ctx, getMessage, id)
+	var i Message
+	err := row.Scan(
+		&i.ID,
+		&i.ConversationID,
+		&i.SenderID,
+		&i.Body,
+		&i.ServiceID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const hideConversation = `-- name: HideConversation :exec
+INSERT INTO conversation_members (conversation_id, user_id, last_read_id, hidden_until_id)
+SELECT $1, $2, max(x.id), max(x.id) FROM messages x WHERE x.conversation_id = $1
+ON CONFLICT (conversation_id, user_id) DO UPDATE
+SET hidden_until_id = EXCLUDED.hidden_until_id,
+    last_read_id = greatest(conversation_members.last_read_id, EXCLUDED.last_read_id)
+`
+
+type HideConversationParams struct {
+	ConversationID int64 `json:"conversation_id"`
+	UserID         int64 `json:"user_id"`
+}
+
+// Hidden (and read) up to its newest message.
+func (q *Queries) HideConversation(ctx context.Context, arg HideConversationParams) error {
+	_, err := q.db.Exec(ctx, hideConversation, arg.ConversationID, arg.UserID)
+	return err
 }
 
 const insertMessage = `-- name: InsertMessage :one
@@ -211,11 +363,32 @@ func (q *Queries) IsBlocked(ctx context.Context, arg IsBlockedParams) (bool, err
 	return exists, err
 }
 
+const isWorkshopBlocked = `-- name: IsWorkshopBlocked :one
+SELECT EXISTS (SELECT 1 FROM workshop_message_blocks WHERE workshop_id = $1 AND user_id = $2 AND by_workshop = $3)
+`
+
+type IsWorkshopBlockedParams struct {
+	WorkshopID int64 `json:"workshop_id"`
+	UserID     int64 `json:"user_id"`
+	ByWorkshop bool  `json:"by_workshop"`
+}
+
+// by_workshop: the workshop takes no questions from the person; else the
+// person takes no messages from the workshop.
+func (q *Queries) IsWorkshopBlocked(ctx context.Context, arg IsWorkshopBlockedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isWorkshopBlocked, arg.WorkshopID, arg.UserID, arg.ByWorkshop)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listMessages = `-- name: ListMessages :many
 SELECT x.id, x.sender_id, x.body, x.created_at,
+       sp.handle AS sender_handle, sp.display_name AS sender_name,
        s.id AS service_id, s.name AS service_name, s.category AS service_category,
        w.slug AS service_workshop_slug, w.name AS service_workshop_name
 FROM messages x
+LEFT JOIN profiles sp ON sp.user_id = x.sender_id
 LEFT JOIN workshop_services s ON s.id = x.service_id
 LEFT JOIN workshops w ON w.id = s.workshop_id
 WHERE x.conversation_id = $1 AND ($2::bigint = 0 OR x.id < $2)
@@ -234,6 +407,8 @@ type ListMessagesRow struct {
 	SenderID            int64       `json:"sender_id"`
 	Body                string      `json:"body"`
 	CreatedAt           time.Time   `json:"created_at"`
+	SenderHandle        pgtype.Text `json:"sender_handle"`
+	SenderName          pgtype.Text `json:"sender_name"`
 	ServiceID           pgtype.Int8 `json:"service_id"`
 	ServiceName         pgtype.Text `json:"service_name"`
 	ServiceCategory     pgtype.Text `json:"service_category"`
@@ -256,6 +431,8 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]L
 			&i.SenderID,
 			&i.Body,
 			&i.CreatedAt,
+			&i.SenderHandle,
+			&i.SenderName,
 			&i.ServiceID,
 			&i.ServiceName,
 			&i.ServiceCategory,
@@ -273,41 +450,55 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]L
 }
 
 const listMyConversations = `-- name: ListMyConversations :many
-SELECT c.id, c.last_message_at,
+SELECT c.id, c.kind, c.last_message_at, c.asker_id,
+       w.slug AS workshop_slug, w.name AS workshop_name, w.logo_key AS workshop_logo_key,
        p.user_id AS other_id, p.handle AS other_handle, p.display_name AS other_name,
        last.body AS last_body, last.sender_id AS last_sender_id,
-       EXISTS (SELECT 1 FROM messages u WHERE u.conversation_id = c.id AND u.id > m.last_read_id AND u.sender_id <> $1)::boolean AS unread
-FROM conversation_members m
-JOIN conversations c ON c.id = m.conversation_id
-LEFT JOIN profiles p ON p.user_id = CASE WHEN c.user_low = $1 THEN c.user_high ELSE c.user_low END
-JOIN LATERAL (SELECT body, sender_id FROM messages x WHERE x.conversation_id = c.id ORDER BY x.id DESC LIMIT 1) last ON true
-WHERE m.user_id = $1
-  AND ($2::bigint = 0 OR (c.last_message_at, c.id) < (SELECT b.last_message_at, b.id FROM conversations b WHERE b.id = $2))
+       EXISTS (SELECT 1 FROM messages u
+               WHERE u.conversation_id = c.id AND u.id > coalesce(m.last_read_id, 0) AND u.sender_id <> $1::bigint
+                 AND (c.kind = 'person' OR c.asker_id = $1::bigint OR u.sender_id = c.asker_id))::boolean AS unread
+FROM conversations c
+LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = $1::bigint
+LEFT JOIN workshops w ON w.id = c.workshop_id
+LEFT JOIN profiles p ON p.user_id = CASE
+    WHEN c.kind = 'person' THEN CASE WHEN c.user_low = $1::bigint THEN c.user_high ELSE c.user_low END
+    WHEN c.asker_id = $1::bigint THEN NULL
+    ELSE c.asker_id END
+JOIN LATERAL (SELECT x.id, x.body, x.sender_id FROM messages x WHERE x.conversation_id = c.id ORDER BY x.id DESC LIMIT 1) last ON true
+WHERE c.id IN (SELECT v.id FROM visible_conversations($1::bigint) v)
+  AND last.id > coalesce(m.hidden_until_id, 0)
+  AND ($2::bigint = 0 OR (c.last_message_at, c.id) < (SELECT b.last_message_at, b.id FROM conversations b WHERE b.id = $2::bigint))
 ORDER BY c.last_message_at DESC, c.id DESC
 LIMIT $3
 `
 
 type ListMyConversationsParams struct {
-	UserID  int64 `json:"user_id"`
+	Viewer  int64 `json:"viewer"`
 	Before  int64 `json:"before"`
 	MaxRows int32 `json:"max_rows"`
 }
 
 type ListMyConversationsRow struct {
-	ID            int64       `json:"id"`
-	LastMessageAt time.Time   `json:"last_message_at"`
-	OtherID       pgtype.Int8 `json:"other_id"`
-	OtherHandle   pgtype.Text `json:"other_handle"`
-	OtherName     pgtype.Text `json:"other_name"`
-	LastBody      string      `json:"last_body"`
-	LastSenderID  int64       `json:"last_sender_id"`
-	Unread        bool        `json:"unread"`
+	ID              int64       `json:"id"`
+	Kind            string      `json:"kind"`
+	LastMessageAt   time.Time   `json:"last_message_at"`
+	AskerID         pgtype.Int8 `json:"asker_id"`
+	WorkshopSlug    pgtype.Text `json:"workshop_slug"`
+	WorkshopName    pgtype.Text `json:"workshop_name"`
+	WorkshopLogoKey pgtype.Text `json:"workshop_logo_key"`
+	OtherID         pgtype.Int8 `json:"other_id"`
+	OtherHandle     pgtype.Text `json:"other_handle"`
+	OtherName       pgtype.Text `json:"other_name"`
+	LastBody        string      `json:"last_body"`
+	LastSenderID    int64       `json:"last_sender_id"`
+	Unread          bool        `json:"unread"`
 }
 
-// Newest first, each with its last message and whether the caller has not
-// read something the other person sent.
+// Newest first, each with its last message and whether the viewer has not
+// read something from the other side. Hidden ones come back with a newer
+// message.
 func (q *Queries) ListMyConversations(ctx context.Context, arg ListMyConversationsParams) ([]ListMyConversationsRow, error) {
-	rows, err := q.db.Query(ctx, listMyConversations, arg.UserID, arg.Before, arg.MaxRows)
+	rows, err := q.db.Query(ctx, listMyConversations, arg.Viewer, arg.Before, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -317,7 +508,12 @@ func (q *Queries) ListMyConversations(ctx context.Context, arg ListMyConversatio
 		var i ListMyConversationsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Kind,
 			&i.LastMessageAt,
+			&i.AskerID,
+			&i.WorkshopSlug,
+			&i.WorkshopName,
+			&i.WorkshopLogoKey,
 			&i.OtherID,
 			&i.OtherHandle,
 			&i.OtherName,
@@ -336,18 +532,20 @@ func (q *Queries) ListMyConversations(ctx context.Context, arg ListMyConversatio
 }
 
 const markConversationRead = `-- name: MarkConversationRead :exec
-UPDATE conversation_members SET last_read_id = greatest(last_read_id, $1)
-WHERE conversation_id = $2 AND user_id = $3
+INSERT INTO conversation_members (conversation_id, user_id, last_read_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (conversation_id, user_id) DO UPDATE
+SET last_read_id = greatest(conversation_members.last_read_id, EXCLUDED.last_read_id)
 `
 
 type MarkConversationReadParams struct {
-	LastReadID     int64 `json:"last_read_id"`
 	ConversationID int64 `json:"conversation_id"`
 	UserID         int64 `json:"user_id"`
+	LastReadID     int64 `json:"last_read_id"`
 }
 
 func (q *Queries) MarkConversationRead(ctx context.Context, arg MarkConversationReadParams) error {
-	_, err := q.db.Exec(ctx, markConversationRead, arg.LastReadID, arg.ConversationID, arg.UserID)
+	_, err := q.db.Exec(ctx, markConversationRead, arg.ConversationID, arg.UserID, arg.LastReadID)
 	return err
 }
 
@@ -372,4 +570,44 @@ type UnblockPersonParams struct {
 func (q *Queries) UnblockPerson(ctx context.Context, arg UnblockPersonParams) error {
 	_, err := q.db.Exec(ctx, unblockPerson, arg.BlockerID, arg.BlockedID)
 	return err
+}
+
+const unblockWorkshopPair = `-- name: UnblockWorkshopPair :exec
+DELETE FROM workshop_message_blocks WHERE workshop_id = $1 AND user_id = $2 AND by_workshop = $3
+`
+
+type UnblockWorkshopPairParams struct {
+	WorkshopID int64 `json:"workshop_id"`
+	UserID     int64 `json:"user_id"`
+	ByWorkshop bool  `json:"by_workshop"`
+}
+
+func (q *Queries) UnblockWorkshopPair(ctx context.Context, arg UnblockWorkshopPairParams) error {
+	_, err := q.db.Exec(ctx, unblockWorkshopPair, arg.WorkshopID, arg.UserID, arg.ByWorkshop)
+	return err
+}
+
+const workshopStaff = `-- name: WorkshopStaff :many
+SELECT user_id FROM workshop_members WHERE workshop_id = $1 AND role IN ('owner', 'admin') ORDER BY user_id
+`
+
+// Who answers for a workshop: its owner and admins.
+func (q *Queries) WorkshopStaff(ctx context.Context, workshopID int64) ([]int64, error) {
+	rows, err := q.db.Query(ctx, workshopStaff, workshopID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var user_id int64
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

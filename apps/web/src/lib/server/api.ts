@@ -139,12 +139,25 @@ export type WorkshopService = {
 	updated_at: string;
 };
 
-/** The other person in a conversation; null when their account is gone. */
+/** A person in a conversation; null when there is none or their account is gone. */
 export type MessagePerson = { handle: string; display_name: string } | null;
+
+/** The workshop of a workshop conversation (null once it is deleted). */
+export type MessageWorkshop = { slug: string; name: string; logo_url: string | null } | null;
+
+/**
+ * 'person': two people. 'workshop': someone asking about a service, and the
+ * workshop's owner and admins (as_staff: the caller answers for it).
+ */
+export type ConversationKind = 'person' | 'workshop';
 
 export type ConversationSummary = {
 	id: number;
+	kind: ConversationKind;
+	/** the other person; null for the asker of a workshop conversation */
 	other: MessagePerson;
+	workshop: MessageWorkshop;
+	as_staff: boolean;
 	/** shortened */
 	last_message: string;
 	last_mine: boolean;
@@ -155,6 +168,8 @@ export type ConversationSummary = {
 export type Message = {
 	id: number;
 	mine: boolean;
+	/** null: their account is gone */
+	sender: MessagePerson;
 	body: string;
 	created_at: string;
 	/** the service it asks about (null: none, or since removed) */
@@ -164,9 +179,14 @@ export type Message = {
 /** GET /v1/conversations/{id}: messages newest first. */
 export type Conversation = {
 	id: number;
+	kind: ConversationKind;
 	other: MessagePerson;
-	/** the caller blocked the other person */
+	workshop: MessageWorkshop;
+	as_staff: boolean;
+	/** the caller blocked the other side */
 	blocked: boolean;
+	/** why the caller cannot write here ('' when they can) */
+	cannot_reply: string;
 	messages: Message[];
 	has_more: boolean;
 };

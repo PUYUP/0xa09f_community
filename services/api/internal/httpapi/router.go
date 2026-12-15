@@ -179,6 +179,7 @@ func (s *Server) Router() *gin.Engine {
 	authed.POST("/workshops/:slug/services", s.createWorkshopService)
 	authed.PATCH("/services/:sid", s.updateWorkshopService)
 	authed.DELETE("/services/:sid", s.deleteWorkshopService)
+	authed.POST("/services/:sid/move", s.moveWorkshopService)
 
 	authed.GET("/conversations", s.listConversations)
 	authed.POST("/conversations", s.startConversation)
@@ -186,6 +187,8 @@ func (s *Server) Router() *gin.Engine {
 	authed.POST("/conversations/:cid/messages", s.replyInConversation)
 	authed.PUT("/conversations/:cid/block", s.blockInConversation)
 	authed.DELETE("/conversations/:cid/block", s.blockInConversation)
+	authed.PUT("/conversations/:cid/hide", s.hideConversation)
+	authed.POST("/messages/:mid/report", s.reportMessage)
 
 	authed.GET("/notifications", s.listNotifications)
 	authed.GET("/notifications/count", s.countNotifications)

@@ -123,6 +123,45 @@ func (q *Queries) ListWorkshopServices(ctx context.Context, workshopID int64) ([
 	return items, nil
 }
 
+const lockWorkshopServices = `-- name: LockWorkshopServices :many
+SELECT id FROM workshop_services WHERE workshop_id = $1 ORDER BY position, id FOR UPDATE
+`
+
+// The workshop's services in order, locked while they are reordered.
+func (q *Queries) LockWorkshopServices(ctx context.Context, workshopID int64) ([]int64, error) {
+	rows, err := q.db.Query(ctx, lockWorkshopServices, workshopID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setWorkshopServicePosition = `-- name: SetWorkshopServicePosition :exec
+UPDATE workshop_services SET position = $1 WHERE id = $2
+`
+
+type SetWorkshopServicePositionParams struct {
+	Position int32 `json:"position"`
+	ID       int64 `json:"id"`
+}
+
+func (q *Queries) SetWorkshopServicePosition(ctx context.Context, arg SetWorkshopServicePositionParams) error {
+	_, err := q.db.Exec(ctx, setWorkshopServicePosition, arg.Position, arg.ID)
+	return err
+}
+
 const updateWorkshopService = `-- name: UpdateWorkshopService :one
 UPDATE workshop_services
 SET category = $1, name = $2, description = $3, price = $4, updated_at = now()

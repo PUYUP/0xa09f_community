@@ -57,15 +57,17 @@ FROM workshops w
 WHERE w.id IN (SELECT id FROM visible_workshops($1::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $1)
   AND ($2::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', $2::text))
+  AND ($3::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = $3::text))
 `
 
 type CountDiscoverWorkshopsParams struct {
 	ViewerID int64  `json:"viewer_id"`
 	Query    string `json:"query"`
+	Service  string `json:"service"`
 }
 
 func (q *Queries) CountDiscoverWorkshops(ctx context.Context, arg CountDiscoverWorkshopsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countDiscoverWorkshops, arg.ViewerID, arg.Query)
+	row := q.db.QueryRow(ctx, countDiscoverWorkshops, arg.ViewerID, arg.Query, arg.Service)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -439,49 +441,57 @@ const listDiscoverWorkshops = `-- name: ListDiscoverWorkshops :many
 
 SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at,
        (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
-       p.display_name AS owner_display_name, p.handle AS owner_handle
+       p.display_name AS owner_display_name, p.handle AS owner_handle,
+       -- what it offers, each kind once (chips on its card)
+       ARRAY(SELECT s.category FROM workshop_services s WHERE s.workshop_id = w.id
+             GROUP BY s.category ORDER BY min(s.position), min(s.id))::text[] AS service_categories
 FROM workshops w
 JOIN workshop_members o ON o.workshop_id = w.id AND o.role = 'owner'
 JOIN profiles p ON p.user_id = o.user_id
 WHERE w.id IN (SELECT id FROM visible_workshops($1::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $1)
   AND ($2::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', $2::text))
+  AND ($3::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = $3::text))
 ORDER BY CASE WHEN $2::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.description), to_tsquery('english', $2::text)) END DESC, w.created_at DESC, w.id DESC
-LIMIT $4 OFFSET $3
+LIMIT $5 OFFSET $4
 `
 
 type ListDiscoverWorkshopsParams struct {
 	ViewerID int64  `json:"viewer_id"`
 	Query    string `json:"query"`
+	Service  string `json:"service"`
 	SkipRows int32  `json:"skip_rows"`
 	MaxRows  int32  `json:"max_rows"`
 }
 
 type ListDiscoverWorkshopsRow struct {
-	ID               int64              `json:"id"`
-	Slug             string             `json:"slug"`
-	Name             string             `json:"name"`
-	Description      string             `json:"description"`
-	Visibility       string             `json:"visibility"`
-	CreatedBy        int64              `json:"created_by"`
-	CreatedAt        time.Time          `json:"created_at"`
-	UpdatedAt        time.Time          `json:"updated_at"`
-	LogoKey          pgtype.Text        `json:"logo_key"`
-	SlugChangedAt    pgtype.Timestamptz `json:"slug_changed_at"`
-	MemberCount      int32              `json:"member_count"`
-	OwnerDisplayName string             `json:"owner_display_name"`
-	OwnerHandle      string             `json:"owner_handle"`
+	ID                int64              `json:"id"`
+	Slug              string             `json:"slug"`
+	Name              string             `json:"name"`
+	Description       string             `json:"description"`
+	Visibility        string             `json:"visibility"`
+	CreatedBy         int64              `json:"created_by"`
+	CreatedAt         time.Time          `json:"created_at"`
+	UpdatedAt         time.Time          `json:"updated_at"`
+	LogoKey           pgtype.Text        `json:"logo_key"`
+	SlugChangedAt     pgtype.Timestamptz `json:"slug_changed_at"`
+	MemberCount       int32              `json:"member_count"`
+	OwnerDisplayName  string             `json:"owner_display_name"`
+	OwnerHandle       string             `json:"owner_handle"`
+	ServiceCategories []string           `json:"service_categories"`
 }
 
 // ---- discover ------------------------------------------------------------------
 // Workshops the viewer may open but is not in: public ones, plus "members"
 // ones for signed-in people. Never private ones. viewer_id is 0 when signed
 // out. query is a tsquery built by searchQuery() (” lists everything).
+// service: only those offering that kind of service (” any).
 // Best match first when searching, otherwise newest first.
 func (q *Queries) ListDiscoverWorkshops(ctx context.Context, arg ListDiscoverWorkshopsParams) ([]ListDiscoverWorkshopsRow, error) {
 	rows, err := q.db.Query(ctx, listDiscoverWorkshops,
 		arg.ViewerID,
 		arg.Query,
+		arg.Service,
 		arg.SkipRows,
 		arg.MaxRows,
 	)
@@ -506,6 +516,7 @@ func (q *Queries) ListDiscoverWorkshops(ctx context.Context, arg ListDiscoverWor
 			&i.MemberCount,
 			&i.OwnerDisplayName,
 			&i.OwnerHandle,
+			&i.ServiceCategories,
 		); err != nil {
 			return nil, err
 		}

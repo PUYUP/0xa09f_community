@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 
 	"a09f/api/internal/authn"
 	"a09f/api/internal/notify"
@@ -21,6 +22,15 @@ import (
 
 // serviceCategories in the order the forms offer them.
 var serviceCategories = []string{"calibration", "repair", "restoration", "testing", "modification", "other"}
+
+func knownServiceCategory(c string) bool {
+	for _, k := range serviceCategories {
+		if k == c {
+			return true
+		}
+	}
+	return false
+}
 
 const (
 	maxServiceName        = 80
@@ -59,12 +69,8 @@ func (in *serviceInput) clean() (field, msg string) {
 	in.Name = strings.TrimSpace(in.Name)
 	in.Description = strings.TrimSpace(strings.ReplaceAll(in.Description, "\r\n", "\n"))
 	in.Price = strings.TrimSpace(in.Price)
-	known := false
-	for _, c := range serviceCategories {
-		known = known || c == in.Category
-	}
 	switch {
-	case !known:
+	case !knownServiceCategory(in.Category):
 		return "category", "Choose what kind of service this is."
 	case in.Name == "":
 		return "name", "Please give the service a name."
@@ -237,6 +243,54 @@ func (s *Server) deleteWorkshopService(c *gin.Context) {
 		return
 	}
 	if err := s.q.DeleteWorkshopService(c.Request.Context(), svc.ID); err != nil {
+		internalError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// POST /v1/services/:sid/move {"direction": "up"|"down"} (admin+): one place
+// earlier or later in the workshop's list.
+func (s *Server) moveWorkshopService(c *gin.Context) {
+	svc, wc, ok := s.loadService(c)
+	if !ok || !require(c, wc, workshop.EditSettings) {
+		return
+	}
+	var in struct {
+		Direction string `json:"direction"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil || (in.Direction != "up" && in.Direction != "down") {
+		apiError(c, http.StatusBadRequest, "invalid", `Direction must be "up" or "down".`)
+		return
+	}
+	ctx := c.Request.Context()
+	err := s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
+		ids, err := q.LockWorkshopServices(ctx, svc.WorkshopID)
+		if err != nil {
+			return err
+		}
+		for i, id := range ids {
+			if id != svc.ID {
+				continue
+			}
+			j := i - 1
+			if in.Direction == "down" {
+				j = i + 1
+			}
+			if j >= 0 && j < len(ids) {
+				ids[i], ids[j] = ids[j], ids[i]
+			}
+			break
+		}
+		// Positions 1..n, so ties from the past cannot keep two in place.
+		for i, id := range ids {
+			if err := q.SetWorkshopServicePosition(ctx, store.SetWorkshopServicePositionParams{ID: id, Position: int32(i + 1)}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		internalError(c, err)
 		return
 	}

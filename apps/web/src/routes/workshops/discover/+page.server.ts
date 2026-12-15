@@ -1,4 +1,5 @@
 import { api, type Workshop } from '#lib/server/api.js';
+import { SERVICE_CATEGORIES } from '#lib/services.js';
 import { rememberWorkshopList } from '#lib/server/workshop-back.js';
 import type { PageServerLoad } from './$types';
 
@@ -12,6 +13,10 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const q = url.searchParams.get('q')?.trim().slice(0, 200) ?? '';
 	const params = new URLSearchParams({ page: String(page) });
 	if (q) params.set('q', q);
+	// ?service=calibration: only workshops offering that kind of service.
+	const picked = url.searchParams.get('service') ?? '';
+	const service = SERVICE_CATEGORIES.some((c) => c.value === picked) ? picked : '';
+	if (service) params.set('service', service);
 	const r = await api<DiscoverPage>(locals, `/v1/discover/workshops?${params}`);
-	return { ...r, q, signedIn: Boolean(locals.accessToken), pages: Math.max(1, Math.ceil(r.total / r.per_page)) };
+	return { ...r, q, service, signedIn: Boolean(locals.accessToken), pages: Math.max(1, Math.ceil(r.total / r.per_page)) };
 };

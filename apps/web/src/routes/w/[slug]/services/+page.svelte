@@ -160,7 +160,7 @@
 
 	{#if data.services.length}
 		<ul class="space-y-4">
-			{#each data.services as s (s.id)}
+			{#each data.services as s, i (s.id)}
 				<li>
 					<Card.Root>
 						<Card.Content class="space-y-3">
@@ -187,6 +187,25 @@
 										<Button href={`?edit=${s.id}`} variant="outline" class="h-11 text-base" onclick={show(s.id)}>
 											<Icon.Edit data-icon="inline-start" class="size-5" aria-hidden="true" /> Edit
 										</Button>
+										{#if data.services.length > 1}
+											<form method="POST" action="?/move" use:enhance class="flex gap-2">
+												<input type="hidden" name="id" value={s.id} />
+												<input type="hidden" name="name" value={s.name} />
+												<Button type="submit" name="direction" value="up" variant="ghost" class="h-11 text-base" disabled={i === 0}>
+													<Icon.MoveUp data-icon="inline-start" class="size-5" aria-hidden="true" /> Move up
+												</Button>
+												<Button
+													type="submit"
+													name="direction"
+													value="down"
+													variant="ghost"
+													class="h-11 text-base"
+													disabled={i === data.services.length - 1}
+												>
+													<Icon.MoveDown data-icon="inline-start" class="size-5" aria-hidden="true" /> Move down
+												</Button>
+											</form>
+										{/if}
 										<form method="POST" action="?/remove" use:enhance>
 											<input type="hidden" name="id" value={s.id} />
 											<input type="hidden" name="name" value={s.name} />

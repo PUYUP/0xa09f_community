@@ -54,8 +54,8 @@ type ThreadDigestArgs struct {
 	To          string `json:"to"`
 	ItemName    string `json:"item_name"`
 	Noun        string `json:"noun,omitempty"` // what was held back: "comment" (default) or "message"
-	URL         string `json:"url"`          // the conversation, absolute
-	SettingsURL string `json:"settings_url"` // where emails are chosen
+	URL         string `json:"url"`            // the conversation, absolute
+	SettingsURL string `json:"settings_url"`   // where emails are chosen
 }
 
 func (ThreadDigestArgs) Kind() string { return "thread_digest" }

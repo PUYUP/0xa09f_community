@@ -9,14 +9,31 @@
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import LinkedText from '#lib/components/linked-text.svelte';
+	import WorkshopLogo from '#lib/components/workshop-logo.svelte';
 	import { personName } from '#lib/people.js';
+	import { conversationSubtitle, conversationTitle } from '#lib/messages.js';
 	import { serviceCategoryLabel } from '#lib/services.js';
 	import { pendingSubmit } from '#lib/forms.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const c = $derived(data.conversation);
-	const name = $derived(c.other ? personName(c.other) : 'Deleted account');
+	const title = $derived(conversationTitle(c));
+	const subtitle = $derived(conversationSubtitle(c));
+	const isWorkshop = $derived(c.kind === 'workshop');
+	// What the title links to: the person's profile, or the workshop.
+	const titleHref = $derived(
+		isWorkshop && !c.as_staff ? (c.workshop ? `/w/${c.workshop.slug}/services` : null) : c.other ? `/u/${c.other.handle}` : null
+	);
+	// Who blocking is about, and what it does.
+	const blockWhat = $derived(
+		!isWorkshop
+			? { label: 'Block', title: `Block ${title}?`, text: 'They can no longer send you messages, and you cannot write to them. They are not told. You can unblock them here at any time.' }
+			: c.as_staff
+				? { label: 'Block person', title: `Block ${title}?`, text: `They can no longer write to ${c.workshop?.name ?? 'the workshop'} or ask about its services. They are not told. Every admin can unblock them here.` }
+				: { label: 'Block workshop', title: `Block ${title}?`, text: 'Its owner and admins can no longer send you messages, and you cannot write to them. They are not told. You can unblock it here at any time.' }
+	);
+	const canBlock = $derived(isWorkshop ? !!c.workshop : !!c.other);
 	const sending = pendingSubmit();
 	const oldest = $derived(c.messages[0]);
 
@@ -28,45 +45,64 @@
 	});
 </script>
 
-<Seo title={`Messages · ${name}`} description="A private conversation on a09f." noindex />
+<Seo title={`Messages · ${title}`} description="A private conversation on a09f." noindex />
 
 <div class="mx-auto max-w-3xl space-y-6">
 	<a href="/messages" class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"
 		><Icon.Back class="size-5" aria-hidden="true" />Messages</a
 	>
 	<header class="flex flex-wrap items-center justify-between gap-3">
-		<div class="min-w-0">
-			<h1 class="text-2xl font-bold sm:text-3xl">
-				{#if c.other}<a href={`/u/${c.other.handle}`} class="hover:underline">{name}</a>{:else}{name}{/if}
-			</h1>
-			{#if c.other?.display_name}<p class="text-muted-foreground text-base">@{c.other.handle}</p>{/if}
+		<div class="flex min-w-0 items-center gap-3">
+			{#if isWorkshop && !c.as_staff && c.workshop}<WorkshopLogo workshop={c.workshop} size="md" />{/if}
+			<div class="min-w-0">
+				<h1 class="text-2xl font-bold sm:text-3xl">
+					{#if titleHref}<a href={titleHref} class="hover:underline">{title}</a>{:else}{title}{/if}
+				</h1>
+				{#if subtitle}
+					<p class="text-muted-foreground text-base">
+						{#if c.as_staff && c.workshop}Asking <a href={`/w/${c.workshop.slug}/services`} class="underline">{c.workshop.name}</a>{:else}{subtitle}{/if}
+					</p>
+				{/if}
+			</div>
 		</div>
-		{#if c.other}
-			{#if c.blocked}
-				<form method="POST" action="?/unblock" use:enhance>
-					<input type="hidden" name="name" value={name} />
-					<Button type="submit" variant="outline" class="h-11 text-base"
-						><Icon.Unblock data-icon="inline-start" class="size-5" aria-hidden="true" /> Unblock</Button
-					>
-				</form>
-			{:else}
-				<form method="POST" action="?/block" use:enhance>
-					<input type="hidden" name="name" value={name} />
-					<ConfirmSubmit
-						title={`Block ${name}?`}
-						description="They can no longer send you messages. They are not told; their messages are refused. You can unblock them here at any time."
-						confirmLabel="Block"
-						confirmIcon={Icon.Block}
-						destructive
-						variant="ghost"
-						class="text-destructive h-11 text-base"
-					>
-						<Icon.Block data-icon="inline-start" class="size-5" aria-hidden="true" /> Block
-					</ConfirmSubmit>
-				</form>
+		<div class="flex flex-wrap gap-2">
+			<form method="POST" action="?/hide" use:enhance>
+				<Button type="submit" variant="outline" class="h-11 text-base"
+					><Icon.Hide data-icon="inline-start" class="size-5" aria-hidden="true" /> Hide</Button
+				>
+			</form>
+			{#if canBlock}
+				{#if c.blocked}
+					<form method="POST" action="?/unblock" use:enhance>
+						<input type="hidden" name="name" value={title} />
+						<Button type="submit" variant="outline" class="h-11 text-base"
+							><Icon.Unblock data-icon="inline-start" class="size-5" aria-hidden="true" /> Unblock</Button
+						>
+					</form>
+				{:else}
+					<form method="POST" action="?/block" use:enhance>
+						<input type="hidden" name="name" value={title} />
+						<ConfirmSubmit
+							title={blockWhat.title}
+							description={blockWhat.text}
+							confirmLabel={blockWhat.label}
+							confirmIcon={Icon.Block}
+							destructive
+							variant="ghost"
+							class="text-destructive h-11 text-base"
+						>
+							<Icon.Block data-icon="inline-start" class="size-5" aria-hidden="true" />
+							{blockWhat.label}
+						</ConfirmSubmit>
+					</form>
+				{/if}
 			{/if}
-		{/if}
+		</div>
 	</header>
+
+	{#if form?.error && !('body' in form)}
+		<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>
+	{/if}
 
 	{#if c.has_more && oldest}
 		<Button href={`?before=${oldest.id}`} variant="outline" class="h-11 text-base"
@@ -76,6 +112,7 @@
 
 	<ol class="space-y-4" aria-label="Messages">
 		{#each c.messages as m (m.id)}
+			{@const who = m.mine ? 'You' : m.sender ? personName(m.sender) : 'Deleted account'}
 			<li class="flex {m.mine ? 'justify-end' : 'justify-start'}">
 				<div class="max-w-[85%] space-y-1.5">
 					{#if m.service}
@@ -87,6 +124,8 @@
 							<span>About <span class="font-medium">{m.service.name}</span> · {m.service.workshop_name}</span>
 						</a>
 					{/if}
+					<!-- In a workshop conversation several people may write: say who. -->
+					{#if isWorkshop && !m.mine}<p class="text-muted-foreground px-1 text-sm font-medium">{who}</p>{/if}
 					<div
 						class="rounded-2xl px-4 py-3 text-base break-words whitespace-pre-line {m.mine
 							? 'bg-primary text-primary-foreground [&_a]:text-primary-foreground'
@@ -94,9 +133,25 @@
 					>
 						<LinkedText text={m.body} />
 					</div>
-					<p class="text-muted-foreground px-1 text-xs {m.mine ? 'text-right' : ''}">
-						<span class="sr-only">{m.mine ? 'You' : name}, </span><time datetime={m.created_at}>{m.when}</time>
-					</p>
+					<div class="text-muted-foreground flex items-center gap-2 px-1 text-xs {m.mine ? 'justify-end' : ''}">
+						<span class="sr-only">{who}, </span><time datetime={m.created_at}>{m.when}</time>
+						{#if !m.mine}
+							<form method="POST" action="?/report" use:enhance>
+								<input type="hidden" name="message_id" value={m.id} />
+								<ConfirmSubmit
+									title="Report this message?"
+									description="The a09f team reads it and acts if it breaks the rules (spam, abuse, scams). The sender is not told who reported it."
+									confirmLabel="Report"
+									confirmIcon={Icon.Flag}
+									destructive
+									variant="ghost"
+									class="text-muted-foreground h-8 px-2 text-xs"
+								>
+									<Icon.Flag data-icon="inline-start" class="size-3.5" aria-hidden="true" /> Report
+								</ConfirmSubmit>
+							</form>
+						{/if}
+					</div>
 				</div>
 			</li>
 		{/each}
@@ -106,10 +161,8 @@
 		<Button href="?" variant="outline" class="h-11 text-base"
 			><Icon.Expand data-icon="inline-start" class="size-5" aria-hidden="true" /> Newest messages</Button
 		>
-	{:else if !c.other}
-		<p class="text-muted-foreground text-base">This person's account no longer exists, so you cannot reply.</p>
-	{:else if c.blocked}
-		<p class="text-muted-foreground text-base">You blocked {name}. Unblock them to write again.</p>
+	{:else if c.cannot_reply}
+		<p class="text-muted-foreground text-base">{c.cannot_reply}</p>
 	{:else}
 		<form
 			method="POST"
@@ -117,18 +170,21 @@
 			use:enhance={sending.submit}
 			class="bg-background sticky bottom-0 space-y-3 border-t pt-4 pb-2"
 		>
-			{#if form?.error}
+			{#if form?.error && 'body' in form}
 				<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>
 			{/if}
-			<Label for="body" class="sr-only">Reply to {name}</Label>
+			{#if c.as_staff}
+				<p class="text-muted-foreground text-sm">You answer for {c.workshop?.name}. Its other admins see this conversation too.</p>
+			{/if}
+			<Label for="body" class="sr-only">Reply to {title}</Label>
 			<Textarea
 				id="body"
 				name="body"
 				required
 				maxlength={4000}
 				rows={3}
-				value={form?.error ? (form.body ?? '') : ''}
-				placeholder={`Reply to ${name}…`}
+				value={form?.error && 'body' in form ? (form.body ?? '') : ''}
+				placeholder={`Reply to ${title}…`}
 				class="text-base"
 			/>
 			<Button type="submit" class="h-11 text-base" disabled={sending.pending}>

@@ -8,6 +8,8 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { roleLabel, visibilityLabel } from '#lib/workshop-roles.js';
+	import { serviceCategoryLabel } from '#lib/services.js';
+	import * as Icon from '#lib/icons.js';
 	import { ownerLabel } from '#lib/people.js';
 	import type { Workshop } from '#lib/server/api.js';
 
@@ -42,6 +44,9 @@
 			{#if w.member_count !== undefined}
 				<span>{w.member_count} {w.member_count === 1 ? 'person' : 'people'}</span>
 			{/if}
+			{#each w.service_categories ?? [] as c (c)}
+				<Badge variant="secondary" class="gap-1"><Icon.Service class="size-3.5" aria-hidden="true" />{serviceCategoryLabel(c)}</Badge>
+			{/each}
 		</Card.Content>
 	</Card.Root>
 </a>

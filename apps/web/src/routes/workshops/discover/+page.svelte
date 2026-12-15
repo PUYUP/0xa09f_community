@@ -8,13 +8,15 @@
 	import WorkshopCard from '#lib/components/workshop-card.svelte';
 	import WorkshopsHeader from '#lib/components/workshops-header.svelte';
 	import SearchSummary from '#lib/components/search-summary.svelte';
+	import { SERVICE_CATEGORIES, serviceCategoryLabel } from '#lib/services.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	// Page links keep the search.
-	const href = (n: number) => {
+	// Page links keep the search and the kind of service.
+	const href = (n: number, service = data.service) => {
 		const p = new URLSearchParams();
 		if (data.q) p.set('q', data.q);
+		if (service) p.set('service', service);
 		if (n > 1) p.set('page', String(n));
 		const s = p.toString();
 		return s ? `/workshops/discover?${s}` : '/workshops/discover';
@@ -27,7 +29,7 @@
 	title={data.page > 1 ? `Discover workshops · page ${data.page}` : 'Discover workshops'}
 	description="Look around the workshops electronics hobbyists have opened to everyone: their benches, their projects and their repair log books."
 	path={data.page > 1 ? `/workshops/discover?page=${data.page}` : '/workshops/discover'}
-	noindex={Boolean(data.q)}
+	noindex={Boolean(data.q || data.service)}
 	schema={[
 		{
 			'@type': 'CollectionPage',
@@ -60,7 +62,32 @@
 		</p>
 	{/if}
 
-	{#if data.workshops.length === 0 && data.q && data.page === 1}
+	<!-- Plain links (?service=), so the filter works without JavaScript. -->
+	<nav aria-label="Filter by service" class="flex flex-wrap items-center gap-2">
+		<span class="text-muted-foreground inline-flex items-center gap-1.5 text-base"><Icon.Filter class="size-5" aria-hidden="true" /> Offers</span>
+		{#each [{ value: '', label: 'Anything' }, ...SERVICE_CATEGORIES] as c (c.value)}
+			{@const active = data.service === c.value}
+			<a
+				href={href(1, c.value)}
+				aria-current={active ? 'true' : undefined}
+				class="inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium {active
+					? 'border-primary bg-primary/10 text-foreground'
+					: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+			>
+				{#if c.value}<Icon.Service class="size-4" aria-hidden="true" />{/if}{c.label}
+			</a>
+		{/each}
+	</nav>
+
+	{#if data.workshops.length === 0 && data.service && data.page === 1}
+		<EmptyState
+			icon={Icon.Service}
+			title={`No workshops offer ${serviceCategoryLabel(data.service).toLowerCase()} yet`}
+			text={data.q ? 'Not with these words, at least. Try fewer words, or another kind of service.' : 'Try another kind of service, or look at every workshop.'}
+		>
+			<Button href={href(1, '')} variant="outline" class="h-11 text-base"><Icon.ClearSearch data-icon="inline-start" class="size-5" aria-hidden="true" /> Any service</Button>
+		</EmptyState>
+	{:else if data.workshops.length === 0 && data.q && data.page === 1}
 		<!-- SearchSummary already says nothing matched. -->
 	{:else if data.workshops.length === 0}
 		<EmptyState icon={Icon.Discover} title={data.page > 1 ? 'Nothing on this page' : 'No other workshops to show yet'} text={data.page > 1 ? '' : 'Be one of the first: open your workshop to everyone in its settings, and it shows up here.'}>

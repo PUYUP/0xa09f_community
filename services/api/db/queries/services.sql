@@ -28,3 +28,10 @@ RETURNING *;
 -- name: DeleteWorkshopService :exec
 DELETE FROM workshop_services WHERE id = $1;
 
+
+-- name: SetWorkshopServicePosition :exec
+UPDATE workshop_services SET position = @position WHERE id = @id;
+
+-- name: LockWorkshopServices :many
+-- The workshop's services in order, locked while they are reordered.
+SELECT id FROM workshop_services WHERE workshop_id = $1 ORDER BY position, id FOR UPDATE;
