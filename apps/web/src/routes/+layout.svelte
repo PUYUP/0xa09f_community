@@ -75,6 +75,34 @@
 		return () => stops.forEach((stop) => stop());
 	});
 	let logoutForm: HTMLFormElement | undefined = $state();
+
+	// The header hides while scrolling down (more room to read) and comes back
+	// as soon as one scrolls up, near the top, or tabs into it.
+	let headerHidden = $state(false);
+	let header: HTMLElement | undefined = $state();
+	onMount(() => {
+		let last = window.scrollY;
+		let queued = false;
+		const onScroll = () => {
+			if (queued) return;
+			queued = true;
+			requestAnimationFrame(() => {
+				queued = false;
+				const y = window.scrollY;
+				const keep = header?.contains(document.activeElement) || !!document.querySelector('[data-slot="dropdown-menu-content"]');
+				if (y <= (header?.offsetHeight ?? 70) || keep) headerHidden = false;
+				else if (y > last + 6) headerHidden = true;
+				else if (y < last - 6) headerHidden = false;
+				else return; // small jitters: keep the last position
+				last = y;
+			});
+		};
+		window.addEventListener('scroll', onScroll, { passive: true });
+		return () => window.removeEventListener('scroll', onScroll);
+	});
+	$effect(() => {
+		document.documentElement.classList.toggle('header-hidden', headerHidden);
+	});
 	$effect(() => {
 		const f = data.flash;
 		if (!mounted || !f || f.id === lastShown) return;
@@ -100,9 +128,15 @@
 <!-- Sticky footer: the page is a full-height column and <main> takes the
      spare space, so the footer sits at the bottom even on short pages. -->
 <div class="flex min-h-svh flex-col">
-	<!-- Stays at the top while scrolling, like most social sites: the menu,
-	     Messages and notifications are always one tap away. -->
-	<header class="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-0 z-40 h-(--header-h) border-b backdrop-blur print:hidden">
+	<!-- Sticks to the top; slides away while scrolling down and comes back
+	     when scrolling up, like most social sites. -->
+	<header
+		bind:this={header}
+		onfocusin={() => (headerHidden = false)}
+		class="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-0 z-40 h-(--header-h) border-b backdrop-blur transition-transform duration-300 motion-reduce:transition-none print:hidden {headerHidden
+			? '-translate-y-full'
+			: ''}"
+	>
 		<div class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
 			<a href="/" class="flex shrink-0 items-center" aria-label="a09f home">
 				<img src={logo} alt="" width="44" height="44" class="size-11 shrink-0" />
