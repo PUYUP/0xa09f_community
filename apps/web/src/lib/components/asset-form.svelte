@@ -29,8 +29,14 @@
 		canAddParts = true,
 		kinds = ['device', 'project', 'tool', 'part'],
 		formId = 'asset-form',
-		actions = true
+		actions = true,
+		services = [],
+		serviceId = 0
 	}: {
+		/** repairs: the workshop's services, one of which it may be done under */
+		services?: { id: number; name: string }[];
+		/** the service picked to start with (adding from a service's page) */
+		serviceId?: number;
 		/** editing this asset; absent when adding */
 		asset?: Asset;
 		kind?: AssetKind;
@@ -248,6 +254,20 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if kind === 'device' && services.length}
+		{@const picked = Number(values?.service_id ?? asset?.service?.id ?? serviceId ?? 0)}
+		<div class="space-y-2">
+			<Label for="service_id" class="text-base" optional>Service</Label>
+			<select id="service_id" name="service_id" class={selectClass}>
+				<option value="0" selected={!picked}>None</option>
+				{#each services as s (s.id)}
+					<option value={s.id} selected={picked === s.id}>{s.name}</option>
+				{/each}
+			</select>
+			<p class="text-muted-foreground text-sm">Which of this workshop's services the repair is done under. The service's page lists its repairs.</p>
+		</div>
+	{/if}
 
 	{#if kind === 'device'}
 		<!-- Whose device it is, to return it after the repair. Personal data:

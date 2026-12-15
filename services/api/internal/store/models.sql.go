@@ -312,7 +312,7 @@ func (q *Queries) ModelOthers(ctx context.Context, arg ModelOthersParams) (int32
 const modelSummary = `-- name: ModelSummary :one
 
 WITH m AS (
-    SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id FROM assets a JOIN workshops w ON w.id = a.workshop_id
+    SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id, a.service_id FROM assets a JOIN workshops w ON w.id = a.workshop_id
     WHERE a.brand_key = $1 AND a.model_key = $2 AND a.kind IN ('device', 'tool')
       AND w.id IN (SELECT id FROM visible_workshops($3::bigint))
 )

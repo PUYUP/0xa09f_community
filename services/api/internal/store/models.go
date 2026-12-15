@@ -41,6 +41,7 @@ type Asset struct {
 	BrandKey     pgtype.Text `json:"brand_key"`
 	ModelKey     pgtype.Text `json:"model_key"`
 	ContentID    int64       `json:"content_id"`
+	ServiceID    pgtype.Int8 `json:"service_id"`
 }
 
 type AssetBom struct {

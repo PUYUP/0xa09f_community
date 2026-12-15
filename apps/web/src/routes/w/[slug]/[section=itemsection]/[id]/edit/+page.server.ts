@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { api, tryApi, type Asset } from '#lib/server/api.js';
 import { assetBody } from '#lib/server/asset-form.js';
 import { loadAsset } from '#lib/server/asset-load.js';
+import { workshopServices } from '#lib/server/workshop-services.js';
 import { flash } from '#lib/server/flash.js';
 import { inSection } from '#lib/server/item-section.js';
 import { itemHref } from '#lib/assets.js';
@@ -11,7 +12,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const asset = await loadAsset(locals, params.slug, params.id);
 	inSection(url, params.slug, params.section, asset.kind, asset.id);
 	if (!asset.can_edit) redirect(303, itemHref(params.slug, asset.kind, params.id));
-	return { asset };
+	// Repairs: the services it may be done under.
+	const services = asset.kind === 'device' ? await workshopServices(locals, params.slug) : [];
+	return { asset, services };
 };
 
 const photoId = (data: FormData) => {

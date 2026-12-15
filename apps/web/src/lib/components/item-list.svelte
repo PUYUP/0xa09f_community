@@ -20,7 +20,17 @@
 	import { rememberInventoryList } from '#lib/inventory-back.js';
 	import type { AssetList } from '#lib/server/api.js';
 
-	type ListData = { list: AssetList; section: Section; kind: string; q: string; status: string; attention: boolean; pages: number };
+	type ListData = {
+		list: AssetList;
+		section: Section;
+		kind: string;
+		q: string;
+		status: string;
+		attention: boolean;
+		/** repairs done under this service only */
+		service?: { id: number; name: string } | null;
+		pages: number;
+	};
 	let { data, slug }: { data: ListData; slug: string } = $props();
 
 	const section = $derived(data.section);
@@ -38,20 +48,25 @@
 
 	// A list address. The search stays when the kind changes; the status and
 	// attention filters are dropped then.
-	const href = (kind: string, pageNo = 1, o: { status?: string; attention?: boolean; q?: string } = {}) => {
+	const href = (kind: string, pageNo = 1, o: { status?: string; attention?: boolean; q?: string; service?: number } = {}) => {
 		const p = new URLSearchParams();
 		if (inventory && kind) p.set('kind', kind);
 		const q = o.q ?? data.q;
 		if (q) p.set('q', q);
+		if (o.service) p.set('service', String(o.service));
 		if (o.status) p.set('status', o.status);
 		if (o.attention) p.set('attention', '1');
 		if (pageNo > 1) p.set('page', String(pageNo));
 		const s = p.toString();
 		return s ? `${base}?${s}` : base;
 	};
-	const current = $derived({ status: data.status, attention: data.attention });
-	const filtered = $derived(!!(data.q || data.status || data.attention));
-	const filterLabel = $derived(data.status ? statusLabel(data.status) : data.attention ? 'Needs attention' : '');
+	const current = $derived({ status: data.status, attention: data.attention, service: data.service?.id });
+	const filtered = $derived(!!(data.q || data.status || data.attention || data.service));
+	const filterLabel = $derived(
+		[data.service ? `Service: ${data.service.name}` : '', data.status ? statusLabel(data.status) : data.attention ? 'Needs attention' : '']
+			.filter(Boolean)
+			.join(' · ')
+	);
 	const chip = (active: boolean) =>
 		`inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium ${active ? 'bg-primary text-primary-foreground border-primary' : 'hover:bg-muted'}`;
 	// Labels for the page: the section's label sheet reads the same query.
@@ -93,6 +108,7 @@
 		<form method="GET" action={base} role="search" class="flex min-w-0 flex-1 gap-2" data-sveltekit-reset="false">
 			{#if inventory && data.kind}<input type="hidden" name="kind" value={data.kind} />{/if}
 			{#if data.status}<input type="hidden" name="status" value={data.status} />{/if}
+			{#if data.service}<input type="hidden" name="service" value={data.service.id} />{/if}
 			{#if data.attention}<input type="hidden" name="attention" value="1" />{/if}
 			<label for="items-search" class="sr-only">Search {SECTION_LABEL[section].toLowerCase()}</label>
 			<div class="relative min-w-0 flex-1">
@@ -119,7 +135,7 @@
 				{:else}
 					<DropdownMenu.Label class="text-muted-foreground text-sm font-normal">{statusTitle(data.kind)}</DropdownMenu.Label>
 					{#each statuses as st (st.value)}
-						<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(data.kind, 1, { status: st.value }), { reset: false })}>
+						<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(data.kind, 1, { status: st.value, service: data.service?.id }), { reset: false })}>
 							<Icon.Selected class="size-5 {data.status === st.value ? '' : 'invisible'}" aria-hidden="true" />{st.label}
 						</DropdownMenu.Item>
 					{/each}
@@ -165,7 +181,7 @@
 			{#if inventory}
 				<a href={href('tool', 1, { attention: true })} class={chip(data.attention)}>Needs attention</a>
 			{:else}
-				{#each statuses as st (st.value)}<a href={href(data.kind, 1, { status: st.value })} class={chip(data.status === st.value)}>{st.label}</a>{/each}
+				{#each statuses as st (st.value)}<a href={href(data.kind, 1, { status: st.value, service: data.service?.id })} class={chip(data.status === st.value)}>{st.label}</a>{/each}
 			{/if}
 		</nav>
 	</noscript>

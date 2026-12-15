@@ -225,3 +225,37 @@ func (q *Queries) WorkshopServiceCategories(ctx context.Context, workshopID int6
 	}
 	return items, nil
 }
+
+const workshopServiceRepairCounts = `-- name: WorkshopServiceRepairCounts :many
+SELECT a.service_id::bigint AS service_id, count(*)::int AS repairs, count(*) FILTER (WHERE a.status = 'done')::int AS done
+FROM assets a JOIN workshop_services s ON s.id = a.service_id
+WHERE s.workshop_id = $1
+GROUP BY a.service_id
+`
+
+type WorkshopServiceRepairCountsRow struct {
+	ServiceID int64 `json:"service_id"`
+	Repairs   int32 `json:"repairs"`
+	Done      int32 `json:"done"`
+}
+
+// Each service's repairs: how many, and how many are done.
+func (q *Queries) WorkshopServiceRepairCounts(ctx context.Context, workshopID int64) ([]WorkshopServiceRepairCountsRow, error) {
+	rows, err := q.db.Query(ctx, workshopServiceRepairCounts, workshopID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WorkshopServiceRepairCountsRow{}
+	for rows.Next() {
+		var i WorkshopServiceRepairCountsRow
+		if err := rows.Scan(&i.ServiceID, &i.Repairs, &i.Done); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

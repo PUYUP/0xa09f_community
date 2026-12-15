@@ -12,7 +12,10 @@ electronics bench, about a year of activity. Development databases only.
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --tools-used
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --projects
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --parts-needed
+    uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --services
 
+- six services the workshop offers (restoration, repairs, calibration, valve
+  testing), with the demo repairs done under them;
 - the parts' uses linked to the devices they went into (and to the logbook
   entry nearest in time, which then lists them);
 - document links (search pages for manuals and datasheets, never made-up files);
@@ -207,6 +210,60 @@ TOOL_UNITS = {
     "5384A": [("", "needs_calibration", "Timebase drifts by 3 ppm; needs a fresh calibration.")],
     "SDG1032X": [("", "partly_working", "Channel 2 output weak above 10 MHz.")],
 }
+
+# The workshop's services, and the demo repairs done under each (by "brand model").
+SERVICES = [
+    ("restoration", "Valve radio restoration", "From $150",
+     "Full restoration of valve and early transistor radios: recap, valve check, alignment, dial cord and lamps, "
+     "cabinet cleaning. Grundig, Telefunken, Philips, Nordmende, Braun and more.\n\nAbout four weeks. A full "
+     "logbook with photos of every step comes with the set.",
+     ["Grundig 5040 W/3D", "Telefunken Opus 7", "Philips BX998A", "Nordmende Fidelio", "Braun T 1000",
+      "Collins R-390A", "Grundig Satellit 2000", "Sony TR-610", "Philips TX 1410"]),
+    ("repair", "Hi-fi amplifier and receiver repair", "From $90",
+     "Receivers, integrated amplifiers and valve amps from the 50s to the 80s: protection faults, distortion, "
+     "crackling controls, bias and offset. Brought up slowly on a variac, soak-tested for 48 hours before it goes back.",
+     ["Marantz 2270", "Sansui AU-717", "Pioneer SA-9500", "Technics SU-V8", "Leak Stereo 20", "Quad II",
+      "McIntosh C28", "Stax SRD-7", "Fender Princeton Reverb", "Klipsch Heresy"]),
+    ("repair", "Tape deck and turntable service", "From $70",
+     "Belts, idlers, pinch rollers, head cleaning and demagnetising, speed and azimuth set with test tapes. "
+     "Reel-to-reel, cassette and turntables.",
+     ["Revox A77", "Akai GX-635D", "Nakamichi Dragon", "Sony TC-K777ES", "Technics SL-1200 MK2", "Thorens TD 160"]),
+    ("calibration", "Test equipment repair and calibration", "From $60",
+     "Oscilloscopes, signal generators and bench multimeters: repaired, then checked against our references "
+     "(Fluke 5500A calibrator, GPS-disciplined 10 MHz). A report with the readings before and after comes with it.",
+     ["Tektronix 465", "Hameg HM 203-6", "Hewlett-Packard 8640B", "Fluke 8840A", "Hewlett-Packard HP-35"]),
+    ("repair", "Synth and drum machine repair", "Ask for a quote",
+     "Analogue synths and drum machines: battery leaks, voice cards, tuning and calibration, noisy sliders.",
+     ["Roland Juno-60", "Roland TR-606"]),
+    ("testing", "Valve testing and matching", "$3 per valve",
+     "Send us your valves: each one is tested for emission, gas and shorts on a Funke W19, and output valves are "
+     "matched in pairs or quads. Results on a printed sheet.",
+     []),
+]
+
+
+def seed_services(db, workshop_id) -> tuple[int, int]:
+    """(Re)make the demo services and put the demo repairs under them."""
+    db.execute("""DELETE FROM workshop_services WHERE workshop_id = %s
+                  AND (extract(microseconds FROM created_at)::bigint %% 1000000) = %s""", [workshop_id, MARK_US])
+    devices = {f"{b} {m}": aid for aid, b, m in db.execute(
+        """SELECT id, brand, model FROM assets WHERE workshop_id = %s AND kind = 'device'
+           AND (extract(microseconds FROM created_at)::bigint %% 1000000) = %s""", [workshop_id, MARK_US]).fetchall()}
+    started = db.execute("SELECT min(created_at) FROM assets WHERE id = ANY(%s)", [list(devices.values())]).fetchone()[0]
+    at = (started or db.execute("SELECT now()").fetchone()[0]) - timedelta(days=2)
+    linked = 0
+    for position, (category, name, price, description, repairs) in enumerate(SERVICES, start=1):
+        sid = db.execute(
+            """INSERT INTO workshop_services (workshop_id, category, name, description, price, position, created_at, updated_at)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+            [workshop_id, category, name, description, price, position, at.replace(microsecond=MARK_US), at],
+        ).fetchone()[0]
+        ids = [devices[d] for d in repairs if d in devices]
+        if ids:
+            db.execute("UPDATE assets SET service_id = %s WHERE id = ANY(%s)", [sid, ids])
+            linked += len(ids)
+    return len(SERVICES), linked
+
 
 USE_REASONS = ["Used in the {d}", "Two for the {d}", "Recap of the {d}", "Tested and fitted in the {d}", "Spare for the {d}"]
 
@@ -556,6 +613,7 @@ def main():
     ap.add_argument("--tools-used", action="store_true", help="(re)set the tools used in the demo logbook only")
     ap.add_argument("--projects", action="store_true", help="add the demo maker parts and projects only (once)")
     ap.add_argument("--parts-needed", action="store_true", help="(re)set the parts needed of the demo repairs only")
+    ap.add_argument("--services", action="store_true", help="(re)make the demo services, with the demo repairs under them, only")
     args = ap.parse_args()
 
     with psycopg.connect(database_url(), options="-c search_path=app") as db:
@@ -582,7 +640,13 @@ def main():
                 sys.exit(f"The demo items have {photos} photos. Remove them first, with their files:\n"
                          f"  cd services/api && API_DEBUG=true go run ./cmd/seed-photos -remove -workshop {args.slug}")
             db.execute("DELETE FROM assets WHERE id = ANY(%s)", [existing])
+            db.execute("""DELETE FROM workshop_services WHERE workshop_id = %s
+                          AND (extract(microseconds FROM created_at)::bigint %% 1000000) = %s""", [workshop_id, MARK_US])
             print(f"Removed {len(existing)} demo items from {args.slug}.")
+            return
+        if args.services:
+            n, linked = seed_services(db, workshop_id)
+            print(f"Made {n} demo services in {args.slug}, with {linked} demo repairs under them.")
             return
         if args.units:
             n = seed_units(db, existing)
@@ -664,6 +728,7 @@ def main():
         seed_units(db, [r[0] for r in db.execute("SELECT id FROM assets WHERE workshop_id = %s AND kind = 'tool'", [workshop_id]).fetchall()])
         seed_owners(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
         seed_log(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()], owner, now, rng)
+        seed_services(db, workshop_id)
 
         movements = 0
         out_of_stock = 0

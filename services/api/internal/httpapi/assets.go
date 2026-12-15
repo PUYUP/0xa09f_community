@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -86,6 +87,9 @@ type assetInput struct {
 	FirstEntry string `json:"first_entry"`
 	// Tags chosen on it ("tube", "amplifier"); absent when editing: unchanged.
 	Tags *[]string `json:"tags"`
+	// Repairs: the workshop's service it is done under (0: none; absent when
+	// editing: unchanged).
+	ServiceID *int64 `json:"service_id"`
 }
 
 // manualTags: the item's Tags as typed, cleaned (and a message for a bad one).
@@ -354,6 +358,49 @@ type assetResponse struct {
 	NotesOpen bool       `json:"notes_open,omitempty"`
 	// Its tags (detail): chosen on it (manual) and from #tags in its notes.
 	Tags []tagRef `json:"tags,omitempty"`
+	// Repairs (detail): the workshop's service it is done under.
+	Service *assetService `json:"service,omitempty"`
+}
+
+type assetService struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+}
+
+// withService adds the service a repair is done under (if it has one).
+func (s *Server) withService(ctx context.Context, resp *assetResponse, a store.Asset) error {
+	if !a.ServiceID.Valid {
+		return nil
+	}
+	svc, err := s.q.GetWorkshopService(ctx, a.ServiceID.Int64)
+	if isNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	resp.Service = &assetService{ID: svc.ID, Name: svc.Name, Category: svc.Category}
+	return nil
+}
+
+// checkAssetService: a repair's service must be one of its workshop's own
+// (0 or nil: none). Returns the value to store and a message for a bad one.
+func (s *Server) checkAssetService(ctx context.Context, kind string, workshopID int64, id *int64) (pgtype.Int8, string, error) {
+	if id == nil || *id == 0 {
+		return pgtype.Int8{}, "", nil
+	}
+	if kind != "device" {
+		return pgtype.Int8{}, "Only repairs can be done under a service.", nil
+	}
+	svc, err := s.q.GetWorkshopService(ctx, *id)
+	if isNotFound(err) || (err == nil && svc.WorkshopID != workshopID) {
+		return pgtype.Int8{}, "Choose one of this workshop's services.", nil
+	}
+	if err != nil {
+		return pgtype.Int8{}, "", err
+	}
+	return pgtype.Int8{Int64: svc.ID, Valid: true}, "", nil
 }
 
 type assetWorkshop struct {
@@ -478,6 +525,7 @@ type assetListQuery struct {
 	Page      int32  `form:"page" binding:"omitempty,min=1,max=10000"`
 	Q         string `form:"q"`         // search words
 	Status    string `form:"status"`    // devices: one repair status
+	Service   int64  `form:"service"`   // devices done under this service
 	Attention bool   `form:"attention"` // tools: only those with a unit needing attention
 	Open      bool   `form:"open"`      // devices not done yet (on the bench)
 	Scope     string `form:"scope"`     // "inventory": tools and parts only (the Inventory page)
@@ -530,7 +578,8 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	rows, err := s.q.ListWorkshopAssets(ctx, store.ListWorkshopAssetsParams{
 		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, IncludeParts: members,
 		Words: words, Status: in.Status, Attention: in.Attention, OpenOnly: in.Open, InventoryOnly: in.Scope == "inventory",
-		MaxRows: assetsPerPage, SkipRows: (in.Page - 1) * assetsPerPage,
+		ServiceID: in.Service,
+		MaxRows:   assetsPerPage, SkipRows: (in.Page - 1) * assetsPerPage,
 	})
 	if err != nil {
 		internalError(c, err)
@@ -547,7 +596,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 			total += k.N
 		}
 	}
-	if in.Status != "" || in.Attention || in.Open { // narrower than a kind: the list counts itself
+	if in.Status != "" || in.Attention || in.Open || in.Service != 0 { // narrower than a kind: the list counts itself
 		total = 0
 		if len(rows) > 0 {
 			total = rows[0].TotalRows
@@ -607,10 +656,20 @@ func (s *Server) createAsset(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	serviceID, msg, err := s.checkAssetService(ctx, in.Kind, wc.w.ID, in.ServiceID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if msg != "" {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": "service_id", "message": msg})
+		return
+	}
 	var a store.Asset
-	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		var err error
 		a, err = q.CreateAsset(ctx, store.CreateAssetParams{
+			ServiceID:  serviceID,
 			WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Name: in.Name,
 			Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year), Serial: assetSerial(in), Notes: in.Notes,
 			Status: optText(in.Status), Quantity: optInt4(in.Quantity),
@@ -685,6 +744,10 @@ func (s *Server) createAsset(c *gin.Context) {
 		return
 	}
 	resp := s.toAssetResponse(a)
+	if err := s.withService(ctx, &resp, a); err != nil {
+		internalError(c, err)
+		return
+	}
 	resp.CanEdit, resp.CanDelete = true, true
 	assetCtx{canSeeOwner: true}.withOwner(&resp, a) // its maker is one of the workshop's people
 	if in.Kind == "tool" {
@@ -714,6 +777,10 @@ func (s *Server) getAsset(c *gin.Context) {
 	resp := s.toAssetResponse(ac.a)
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
 	ac.withOwner(&resp, ac.a)
+	if err := s.withService(ctx, &resp, ac.a); err != nil {
+		internalError(c, err)
+		return
+	}
 	if hasBOM(ac.a.Kind) {
 		n, err := s.q.DiscussionCount(ctx, ac.a.ContentID)
 		if err != nil {
@@ -881,6 +948,10 @@ func (s *Server) updateAsset(c *gin.Context) {
 		st := a.Status.String // a copy: decoding must not overwrite the old status
 		in.Status = &st
 	}
+	if a.ServiceID.Valid {
+		sid := a.ServiceID.Int64
+		in.ServiceID = &sid
+	}
 	if err := c.ShouldBindJSON(&in); err != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
 		return
@@ -899,8 +970,18 @@ func (s *Server) updateAsset(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
+	serviceID, msg, err := s.checkAssetService(c.Request.Context(), a.Kind, a.WorkshopID.Int64, in.ServiceID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if msg != "" {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": "service_id", "message": msg})
+		return
+	}
 	updated, err := s.q.UpdateAsset(c.Request.Context(), store.UpdateAssetParams{
-		ID: a.ID, Name: in.Name, Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year),
+		ServiceID: serviceID,
+		ID:        a.ID, Name: in.Name, Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year),
 		Serial: assetSerial(in), Notes: in.Notes, Status: optText(in.Status),
 		OwnerName: in.Owner.Name, OwnerAddress: in.Owner.Address, OwnerContact: in.Owner.Contact,
 	})
@@ -930,6 +1011,10 @@ func (s *Server) updateAsset(c *gin.Context) {
 	resp := s.toAssetResponse(updated)
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
 	ac.withOwner(&resp, updated)
+	if err := s.withService(c.Request.Context(), &resp, updated); err != nil {
+		internalError(c, err)
+		return
+	}
 	c.JSON(http.StatusOK, resp)
 }
 

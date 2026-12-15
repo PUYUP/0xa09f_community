@@ -47,6 +47,9 @@ type serviceResponse struct {
 	Price       string    `json:"price"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	// Repairs done under it (the list only): how many, and how many are done.
+	Repairs int32 `json:"repairs"`
+	Done    int32 `json:"done"`
 }
 
 func toServiceResponse(s store.WorkshopService) serviceResponse {
@@ -155,9 +158,20 @@ func (s *Server) listWorkshopServices(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	counts, err := s.q.WorkshopServiceRepairCounts(c.Request.Context(), wc.w.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	byService := map[int64]store.WorkshopServiceRepairCountsRow{}
+	for _, n := range counts {
+		byService[n.ServiceID] = n
+	}
 	out := make([]serviceResponse, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, toServiceResponse(r))
+		resp := toServiceResponse(r)
+		resp.Repairs, resp.Done = byService[r.ID].Repairs, byService[r.ID].Done
+		out = append(out, resp)
 	}
 	c.JSON(http.StatusOK, gin.H{"services": out, "categories": serviceCategories})
 }

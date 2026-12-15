@@ -21,6 +21,7 @@
 	let { data, form }: PageProps = $props();
 	const w = $derived(data.workshop);
 	const canEdit = $derived(w.permissions.includes('edit_settings'));
+	const canAddRepair = $derived(w.permissions.includes('edit_content'));
 	// The owner is who "Ask about this" writes to: not themselves.
 	const isOwner = $derived(w.my_role === 'owner');
 	const signedIn = $derived(!!page.data.me);
@@ -181,6 +182,21 @@
 								</div>
 								{#if s.description}
 									<p class="text-muted-foreground text-base whitespace-pre-line">{s.description}</p>
+								{/if}
+								<!-- Its track record: the repairs done under it. -->
+								{#if s.repairs || canAddRepair}
+									<p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-base">
+										{#if s.repairs}
+											<a href={`/w/${w.slug}/repairs?service=${s.id}`} class="inline-flex items-center gap-1.5 underline">
+												<Icon.Device class="size-4" aria-hidden="true" />{`${s.repairs} ${s.repairs === 1 ? 'repair' : 'repairs'}`}{#if s.done}, {s.done} done{/if}
+											</a>
+										{/if}
+										{#if canAddRepair}
+											<a href={`/w/${w.slug}/repairs/new?service=${s.id}`} class="text-muted-foreground inline-flex items-center gap-1.5 underline">
+												<Icon.Create class="size-4" aria-hidden="true" />Add a repair under it
+											</a>
+										{/if}
+									</p>
 								{/if}
 								{#if canEdit}
 									<div class="flex flex-wrap gap-2 border-t pt-3">

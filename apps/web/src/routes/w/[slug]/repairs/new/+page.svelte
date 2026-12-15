@@ -14,7 +14,7 @@
 	<h2 class="text-xl font-semibold sm:text-2xl">Add a repair</h2>
 	<Card.Root>
 		<Card.Content>
-			<AssetForm kind="device" kinds={['device']} error={form?.error ?? ''} values={form?.values} submitLabel="Add" cancelHref={`/w/${w.slug}/repairs`} />
+			<AssetForm kind="device" kinds={['device']} services={data.services} serviceId={data.serviceId} error={form?.error ?? ''} values={form?.values} submitLabel="Add" cancelHref={`/w/${w.slug}/repairs`} />
 		</Card.Content>
 	</Card.Root>
 </div>

@@ -194,6 +194,27 @@ check("nobody reports their own message", st == 400, st)
 st, _ = stranger.api("POST", f"/v1/messages/{theirs['id']}/report", {})
 check("nor one they cannot read", st == 404, st)
 
+# ---- repairs done under a service -------------------------------------------------------
+st, dev = admin.api("POST", f"{S}/assets", {"kind": "device", "name": "Fluke 87V", "brand": "Fluke", "model": "87V",
+                                             "status": "received", "service_id": cal["id"]})
+check("a repair is added under a service", st == 201 and dev.get("service", {}).get("id") == cal["id"], (st, dev))
+st, d = call("GET", API + f"/v1/assets/{dev['id']}")
+check("...which its page shows, to anyone", st == 200 and d["service"]["name"] == "Multimeter calibration", d.get("service"))
+st, other = owner.api("POST", f"{S}/assets", {"kind": "device", "name": "Rigol scope", "status": "done", "service_id": rep["id"]})
+st, r = owner.api("POST", f"{S}/assets", {"kind": "device", "name": "x", "status": "received", "service_id": hid["id"]})
+check("...only one of its own workshop's services", st == 400 and r.get("field") == "service_id", (st, r))
+st, r = owner.api("POST", f"{S}/assets", {"kind": "tool", "name": "Scope", "units": 1, "condition": "working", "service_id": cal["id"]})
+check("...and only repairs", st == 400, (st, r))
+st, r = admin.api("PATCH", f"/v1/assets/{dev['id']}", {"notes": "Display dim."})
+check("editing without it keeps the service", st == 200 and r["service"]["id"] == cal["id"], r.get("service"))
+st, r = call("GET", API + f"{S}/services")
+counts = {x["name"]: (x["repairs"], x["done"]) for x in r["services"]}
+check("each service counts its repairs and those done", counts["Multimeter calibration"] == (1, 0) and counts["Oscilloscope repair"] == (1, 1), counts)
+st, r = call("GET", API + f"{S}/assets?kind=device&service={cal['id']}")
+check("the repairs list filters by service", st == 200 and [a["id"] for a in r["assets"]] == [dev["id"]] and r["total"] == 1, r)
+st, r = admin.api("PATCH", f"/v1/assets/{other['id']}", {"service_id": 0})
+check("a repair leaves its service with 0", st == 200 and "service" not in r, r)
+
 # ---- removing a service keeps the messages --------------------------------------------
 st, _ = visitor.api("DELETE", f"/v1/services/{cal['id']}")
 check("visitors may not remove a service", st == 403, st)
@@ -201,6 +222,8 @@ st, _ = owner.api("DELETE", f"/v1/services/{cal['id']}")
 check("the owner removes a service", st == 204, st)
 st, full = owner.api("GET", C)
 check("messages about it stay, without the link", full["messages"][-1]["service"] is None and full["messages"][-1]["body"].startswith("Can you"), full["messages"][-1])
+st, d = call("GET", API + f"/v1/assets/{dev['id']}")
+check("...and its repairs stay, without the service", st == 200 and "service" not in d, d.get("service"))
 
 # ---- web pages -------------------------------------------------------------------
 b = Browser()
@@ -238,5 +261,14 @@ check("an admin adds a service from the web", tube is not None, r)
 st, loc, _ = ab.post(f"/w/{w['slug']}/services?/move", id=str(tube["id"]), name="Tube testing", direction="up")
 st, r = call("GET", API + f"{S}/services")
 check("...and moves it up from the web", [s["name"] for s in r["services"]][-2] == "Tube testing", r)
+st, _, html = ab.get(f"/w/{w['slug']}/repairs/new?service={tube['id']}")
+check("adding a repair from a service picks it", st == 200 and f'<option value="{tube["id"]}" selected' in html, st)
+st, loc, _ = ab.post(f"/w/{w['slug']}/repairs/new?/save", kind="device", name="Mullard EL34 quad", status="received",
+                     service_id=str(tube["id"]), owner_name="", owner_address="", owner_contact="")
+check("...and saving keeps it", st == 303, (st, loc))
+st, _, html = ab.get(f"/w/{w['slug']}/services")
+check("the services page links to the service's repairs", f"/w/{w['slug']}/repairs?service={tube['id']}" in html and "1 repair" in html, st)
+st, _, html = ab.get(f"/w/{w['slug']}/repairs?service={tube['id']}")
+check("...which the repairs page lists, filtered", st == 200 and "Mullard EL34 quad" in html and "Service: Tube testing" in html, st)
 
 print("smoke_messages: all checks passed")

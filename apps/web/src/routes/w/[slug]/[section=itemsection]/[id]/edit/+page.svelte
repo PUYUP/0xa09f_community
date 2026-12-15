@@ -21,7 +21,7 @@
 		<h2 id="details-title" class="text-xl font-semibold sm:text-2xl">Edit {a.name}</h2>
 		<Card.Root>
 			<Card.Content>
-				<AssetForm asset={a} error={form?.error ?? ''} values={form?.values} submitLabel="Save" cancelHref={back} actions={false} />
+				<AssetForm asset={a} services={data.services} error={form?.error ?? ''} values={form?.values} submitLabel="Save" cancelHref={back} actions={false} />
 			</Card.Content>
 		</Card.Root>
 	</section>

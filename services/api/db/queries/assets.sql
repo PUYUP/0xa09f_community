@@ -1,8 +1,8 @@
 -- name: CreateAsset :one
 INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, status, quantity,
-                    owner_name, owner_address, owner_contact, created_by)
+                    owner_name, owner_address, owner_contact, created_by, service_id)
 VALUES (@workshop_id, @kind, @name, @brand, @model, sqlc.narg(year), @serial, @notes, sqlc.narg(status), sqlc.narg(quantity),
-        @owner_name, @owner_address, @owner_contact, @created_by)
+        @owner_name, @owner_address, @owner_contact, @created_by, sqlc.narg(service_id))
 RETURNING *;
 
 -- name: GetAsset :one
@@ -16,7 +16,8 @@ SELECT * FROM assets WHERE id = $1 FOR UPDATE;
 UPDATE assets
 SET name = @name, brand = @brand, model = @model, year = sqlc.narg(year), serial = @serial,
     notes = @notes, status = sqlc.narg(status),
-    owner_name = @owner_name, owner_address = @owner_address, owner_contact = @owner_contact, updated_at = now()
+    owner_name = @owner_name, owner_address = @owner_address, owner_contact = @owner_contact,
+    service_id = sqlc.narg(service_id), updated_at = now()
 WHERE id = @id
 RETURNING *;
 
@@ -28,7 +29,8 @@ DELETE FROM assets WHERE id = $1;
 -- may see; parts are left out unless include_parts (members only).
 -- words: search words (LIKE-escaped), each must appear in the name, brand,
 -- model or serial, or in a tool unit's name or serial. status filters
--- devices, attention keeps tools with a unit needing attention.
+-- devices, attention keeps tools with a unit needing attention, service_id
+-- the repairs done under one service (0: any).
 SELECT a.*,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        (SELECT count(*) FROM media p WHERE p.content_id = a.content_id AND p.role = 'photo')::int AS photo_count,
@@ -49,6 +51,7 @@ WHERE a.workshop_id = @workshop_id
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
   AND (@status::text = '' OR a.status = @status::text)
+  AND (@service_id::bigint = 0 OR a.service_id = @service_id::bigint)
   AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT @attention::boolean OR EXISTS (
       SELECT 1 FROM asset_units u WHERE u.asset_id = a.id

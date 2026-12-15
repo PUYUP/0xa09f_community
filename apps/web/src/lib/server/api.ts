@@ -137,6 +137,9 @@ export type WorkshopService = {
 	price: string;
 	created_at: string;
 	updated_at: string;
+	/** repairs done under it, and how many of those are done (the list only) */
+	repairs?: number;
+	done?: number;
 };
 
 /** A person in a conversation; null when there is none or their account is gone. */
@@ -385,6 +388,8 @@ export type DeviceOwner = { name: string; address: string; contact: string };
 
 /** A workshop inventory entry: a device, a tool or a part. */
 export type Asset = {
+	/** repairs: the workshop's service it is done under */
+	service?: { id: number; name: string; category: ServiceCategory };
 	id: number;
 	kind: import('#lib/assets.js').AssetKind;
 	name: string;
