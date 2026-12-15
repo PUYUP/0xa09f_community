@@ -232,14 +232,13 @@
 				{/if}
 
 				<section class="space-y-2" aria-labelledby="new-title">
-					<h3 id="new-title" class="text-muted-foreground text-sm font-medium">{data.drafts.length ? 'Or a new entry' : 'What is it about?'}</h3>
 					{#if data.workshops.length > 1}
-						<label class="flex min-w-0 items-center gap-2 text-sm">
-							<span class="text-muted-foreground shrink-0">Workshop</span>
-							<select class="border-input bg-background h-10 w-full min-w-0 flex-1 rounded-md border px-2 text-base" value={data.workshop} onchange={(e) => { q = ''; found = []; load(e.currentTarget.value); }}>
-								{#each data.workshops as w (w.slug)}<option value={w.slug}>{w.name}</option>{/each}
-							</select>
-						</label>
+						<label id="new-title" for="new-entry-workshop" class="text-muted-foreground block text-sm font-medium">Select workshop</label>
+						<select id="new-entry-workshop" class="border-input bg-background h-10 w-full min-w-0 rounded-md border px-2 text-base" value={data.workshop} onchange={(e) => { q = ''; found = []; load(e.currentTarget.value); }}>
+							{#each data.workshops as w (w.slug)}<option value={w.slug}>{w.name}</option>{/each}
+						</select>
+					{:else}
+						<h3 id="new-title" class="text-muted-foreground text-sm font-medium">{data.drafts.length ? 'Or a new entry' : 'What is it about?'}</h3>
 					{/if}
 					<div class="relative">
 						<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
