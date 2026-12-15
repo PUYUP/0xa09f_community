@@ -50,6 +50,9 @@
 	--chart-4: oklch(0.371 0 0);
 	--chart-5: oklch(0.269 0 0);
 	--radius: 0.625rem;
+	/* The site header stays at the top while scrolling (+layout.svelte):
+	   what else sticks to the top goes below it. */
+	--header-h: 4.375rem;
 	--sidebar: oklch(0.985 0 0);
 	--sidebar-foreground: oklch(0.145 0 0);
 	--sidebar-primary: oklch(0.205 0 0);

@@ -103,7 +103,7 @@
 			<div class="lg:border-r lg:pr-4">
 			<nav
 				aria-label="Workshop sections"
-				class="mb-6 grid grid-cols-4 gap-1 border-b pb-3 lg:sticky lg:top-4 lg:mb-0 lg:flex lg:flex-col lg:border-b-0 lg:pb-0"
+				class="mb-6 grid grid-cols-4 gap-1 border-b pb-3 lg:sticky lg:top-[calc(var(--header-h)+1rem)] lg:mb-0 lg:flex lg:flex-col lg:border-b-0 lg:pb-0"
 			>
 				{#each tabs as tab (tab.href)}
 					{@const active = tab.href === base ? page.url.pathname === base : page.url.pathname.startsWith(tab.href)}

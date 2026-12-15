@@ -130,7 +130,7 @@
 		<div class="text-base leading-relaxed break-words"><RichText text={p.caption} /></div>
 	{/if}
 
-	<div id="comments" class="scroll-mt-20 border-t pt-4">
+	<div id="comments" class="scroll-mt-24 border-t pt-4">
 		<CommentThread thread={p.thread} assetId={0} postId={p.id} {form} title="Comments" placeholder="Say something about it, ask how it was done…" />
 	</div>
 </article>

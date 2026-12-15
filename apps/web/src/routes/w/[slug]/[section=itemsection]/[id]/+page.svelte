@@ -398,7 +398,7 @@
 	     workshop's people (links: no JavaScript needed, Back works; switching
 	     keeps the scroll position instead of jumping to the top). -->
 	{#if tabs.length > 1}
-		<nav id="item-tabs" class="grid scroll-mt-4 gap-1 sm:flex sm:flex-wrap sm:gap-2 {['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-3'][tabs.length]}" aria-label="Item sections">
+		<nav id="item-tabs" class="grid scroll-mt-24 gap-1 sm:flex sm:flex-wrap sm:gap-2 {['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-3'][tabs.length]}" aria-label="Item sections">
 			{#each tabs as t (t.value)}
 				{@const active = tab === t.value}
 				<a

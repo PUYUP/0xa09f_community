@@ -99,7 +99,7 @@
 
 		<!-- Actions sit above the list and stay in view while scrolling. -->
 		<div
-			class="bg-background/95 sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 border-b px-1 py-3 backdrop-blur"
+			class="bg-background/95 sticky top-(--header-h) z-10 -mx-1 flex flex-wrap items-center gap-2 border-b px-1 py-3 backdrop-blur"
 			role="toolbar"
 			aria-label="Actions for the ticked notifications"
 		>

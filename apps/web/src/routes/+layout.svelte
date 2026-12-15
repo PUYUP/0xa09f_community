@@ -100,7 +100,9 @@
 <!-- Sticky footer: the page is a full-height column and <main> takes the
      spare space, so the footer sits at the bottom even on short pages. -->
 <div class="flex min-h-svh flex-col">
-	<header class="border-b print:hidden">
+	<!-- Stays at the top while scrolling, like most social sites: the menu,
+	     Messages and notifications are always one tap away. -->
+	<header class="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-0 z-40 h-(--header-h) border-b backdrop-blur print:hidden">
 		<div class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
 			<a href="/" class="flex shrink-0 items-center" aria-label="a09f home">
 				<img src={logo} alt="" width="44" height="44" class="size-11 shrink-0" />
