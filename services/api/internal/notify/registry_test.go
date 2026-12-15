@@ -89,3 +89,14 @@ func TestLikeWording(t *testing.T) {
 		}
 	}
 }
+
+func TestMessageWording(t *testing.T) {
+	k := Get(MessageNew)
+	text, url := k.Render(View{Kind: MessageNew, ActorName: "Budi", Data: map[string]string{"conversation_id": "12"}})
+	if text != "Budi sent you a message." || url != "/messages/12" {
+		t.Errorf("got %q %q", text, url)
+	}
+	if !k.Throttled || !k.EmailDefault {
+		t.Error("messages are emailed by default, at most one per conversation every 15 minutes")
+	}
+}

@@ -134,7 +134,13 @@ func (s *Server) countNotifications(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"unread_count": count})
+	// The Messages icon's count comes along: both are shown on every page.
+	messages, err := s.q.CountUnreadConversations(c.Request.Context(), p.UserID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"unread_count": count, "unread_messages": messages})
 }
 
 // POST /v1/notifications/bulk {"action": "read"|"unread"|"delete", "ids": [..]}

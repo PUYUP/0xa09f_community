@@ -64,6 +64,27 @@ func (n *Notifier) Add(ctx context.Context, tx pgx.Tx, in Input) error {
 		return err
 	}
 
+	return n.email(ctx, tx, kind, in)
+}
+
+// Email sends the email of a kind that has no line in the notification list
+// (a private message: the Messages icon shows those), with the same
+// preferences and throttle as Add.
+func (n *Notifier) Email(ctx context.Context, tx pgx.Tx, in Input) error {
+	kind := Get(in.Kind)
+	if kind == nil {
+		return fmt.Errorf("notify: unknown kind %q", in.Kind)
+	}
+	if in.Recipient == in.Actor {
+		return nil
+	}
+	return n.email(ctx, tx, kind, in)
+}
+
+// email queues the email for a notification, if the recipient gets this
+// kind by email.
+func (n *Notifier) email(ctx context.Context, tx pgx.Tx, kind *Kind, in Input) error {
+	q := n.q.WithTx(tx)
 	if !kind.Emailable || kind.OwnEmail {
 		return nil
 	}
@@ -92,6 +113,9 @@ func (n *Notifier) Add(ctx context.Context, tx pgx.Tx, in Input) error {
 		if p := in.Data["post_id"]; p != "" {
 			key = "p:" + p
 		}
+		if k := in.Data["thread_key"]; k != "" {
+			key = k
+		}
 		slot, err := q.TakeEmailSlot(ctx, store.TakeEmailSlotParams{RecipientID: in.Recipient, ThreadKey: key})
 		if err != nil {
 			return err
@@ -103,7 +127,7 @@ func (n *Notifier) Add(ctx context.Context, tx pgx.Tx, in Input) error {
 			_, url := kind.Render(v)
 			_, err = n.jobs.InsertTx(ctx, tx, jobs.ThreadDigestArgs{
 				RecipientID: in.Recipient, ThreadKey: key, To: recipient.Email,
-				ItemName: in.Data["item_name"], URL: n.frontendURL + url,
+				ItemName: in.Data["item_name"], Noun: in.Data["noun"], URL: n.frontendURL + url,
 				SettingsURL: n.frontendURL + "/settings/notifications",
 			}, &river.InsertOpts{ScheduledAt: slot.SentAt.Add(throttleWindow), MaxAttempts: 10})
 			return err

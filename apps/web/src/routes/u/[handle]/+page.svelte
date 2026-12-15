@@ -83,6 +83,17 @@
 							<Icon.EditProfile data-icon="inline-start" class="size-5" aria-hidden="true" /> Edit profile
 						</Button>
 					</div>
+				{:else}
+					{@const target = `/messages/new?to=${encodeURIComponent(p.handle)}`}
+					<div>
+						<Button
+							href={page.data.me ? target : `/login?next=${encodeURIComponent(target)}`}
+							variant="outline"
+							class="h-11 w-full text-base sm:w-auto"
+						>
+							<Icon.Messages data-icon="inline-start" class="size-5" aria-hidden="true" /> Message
+						</Button>
+					</div>
 				{/if}
 			</header>
 

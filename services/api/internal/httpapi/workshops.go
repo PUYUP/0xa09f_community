@@ -35,6 +35,9 @@ type workshopResponse struct {
 	OwnerName string `json:"owner_name,omitempty"`
 	// Links "by ..." to /u/{handle}.
 	OwnerHandle string `json:"owner_handle,omitempty"`
+	// The kinds of service it offers (calibration, repair, ...), each once;
+	// only on a single workshop.
+	ServiceCategories []string `json:"service_categories,omitempty"`
 	// When its handle may change again (absent: now); for its settings.
 	HandleChangeAvailableAt *time.Time `json:"handle_change_available_at,omitempty"`
 }
@@ -279,6 +282,12 @@ func (s *Server) getWorkshop(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	cats, err := s.q.WorkshopServiceCategories(c.Request.Context(), wc.w.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	resp.ServiceCategories = cats
 	if wc.role.Valid() { // shown on the People tab
 		n, err := s.q.CountMembers(c.Request.Context(), wc.w.ID)
 		if err != nil {

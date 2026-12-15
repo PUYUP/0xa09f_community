@@ -77,6 +77,8 @@ func (s *Server) Router() *gin.Engine {
 	v1.GET("/assets/:id/stock", s.listAssetStock)
 	v1.GET("/assets/:id/parts-used", s.listAssetPartsUsed)
 	v1.GET("/assets/:id/used-in", s.listToolUses)
+	v1.GET("/workshops/:slug/services", s.listWorkshopServices)
+	v1.GET("/services/:sid", s.getWorkshopService)
 
 	authed := v1.Group("", authn.Required())
 	authed.GET("/me", s.getMe)
@@ -173,6 +175,17 @@ func (s *Server) Router() *gin.Engine {
 	authed.GET("/invitations", s.listMyInvitations)
 	authed.POST("/invitations/:id/accept", s.respondToInvitation(true))
 	authed.POST("/invitations/:id/decline", s.respondToInvitation(false))
+
+	authed.POST("/workshops/:slug/services", s.createWorkshopService)
+	authed.PATCH("/services/:sid", s.updateWorkshopService)
+	authed.DELETE("/services/:sid", s.deleteWorkshopService)
+
+	authed.GET("/conversations", s.listConversations)
+	authed.POST("/conversations", s.startConversation)
+	authed.GET("/conversations/:cid", s.getConversation)
+	authed.POST("/conversations/:cid/messages", s.replyInConversation)
+	authed.PUT("/conversations/:cid/block", s.blockInConversation)
+	authed.DELETE("/conversations/:cid/block", s.blockInConversation)
 
 	authed.GET("/notifications", s.listNotifications)
 	authed.GET("/notifications/count", s.countNotifications)

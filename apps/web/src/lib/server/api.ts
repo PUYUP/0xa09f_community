@@ -121,6 +121,54 @@ export type Workshop = {
 	owner_name?: string;
 	/** set when the owner has a handle: link to /u/{handle} */
 	owner_handle?: string;
+	/** kinds of service it offers, each once (single workshop only) */
+	service_categories?: ServiceCategory[];
+};
+
+export type ServiceCategory = 'calibration' | 'repair' | 'restoration' | 'testing' | 'modification' | 'other';
+
+/** What a workshop offers to others; asking about one messages its owner. */
+export type WorkshopService = {
+	id: number;
+	category: ServiceCategory;
+	name: string;
+	description: string;
+	/** free text, e.g. "From $40"; empty: not shown */
+	price: string;
+	created_at: string;
+	updated_at: string;
+};
+
+/** The other person in a conversation; null when their account is gone. */
+export type MessagePerson = { handle: string; display_name: string } | null;
+
+export type ConversationSummary = {
+	id: number;
+	other: MessagePerson;
+	/** shortened */
+	last_message: string;
+	last_mine: boolean;
+	last_message_at: string;
+	unread: boolean;
+};
+
+export type Message = {
+	id: number;
+	mine: boolean;
+	body: string;
+	created_at: string;
+	/** the service it asks about (null: none, or since removed) */
+	service: { id: number; name: string; category: ServiceCategory; workshop_slug: string; workshop_name: string } | null;
+};
+
+/** GET /v1/conversations/{id}: messages newest first. */
+export type Conversation = {
+	id: number;
+	other: MessagePerson;
+	/** the caller blocked the other person */
+	blocked: boolean;
+	messages: Message[];
+	has_more: boolean;
 };
 
 export type WorkshopMember = {

@@ -18,6 +18,7 @@ var mayCascadeWithWorkshop = map[string]bool{
 	"workshop_members":      true, // who is in the workshop
 	"workshop_invitations":  true, // pending invitations to it
 	"workshop_slug_history": true, // the handles it gave up (they point at it)
+	"workshop_services":     true, // what it offers (its own listing)
 }
 
 var (

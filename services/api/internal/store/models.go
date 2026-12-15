@@ -126,6 +126,21 @@ type Content struct {
 	Public     bool        `json:"public"`
 }
 
+type Conversation struct {
+	ID            int64     `json:"id"`
+	UserLow       int64     `json:"user_low"`
+	UserHigh      int64     `json:"user_high"`
+	StartedBy     int64     `json:"started_by"`
+	CreatedAt     time.Time `json:"created_at"`
+	LastMessageAt time.Time `json:"last_message_at"`
+}
+
+type ConversationMember struct {
+	ConversationID int64 `json:"conversation_id"`
+	UserID         int64 `json:"user_id"`
+	LastReadID     int64 `json:"last_read_id"`
+}
+
 type EmailThrottle struct {
 	RecipientID int64     `json:"recipient_id"`
 	ThreadKey   string    `json:"thread_key"`
@@ -185,6 +200,21 @@ type Medium struct {
 	Position  int32       `json:"position"`
 	CreatedBy pgtype.Int8 `json:"created_by"`
 	CreatedAt time.Time   `json:"created_at"`
+}
+
+type Message struct {
+	ID             int64       `json:"id"`
+	ConversationID int64       `json:"conversation_id"`
+	SenderID       int64       `json:"sender_id"`
+	Body           string      `json:"body"`
+	ServiceID      pgtype.Int8 `json:"service_id"`
+	CreatedAt      time.Time   `json:"created_at"`
+}
+
+type MessageBlock struct {
+	BlockerID int64     `json:"blocker_id"`
+	BlockedID int64     `json:"blocked_id"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type Notification struct {
@@ -308,6 +338,18 @@ type WorkshopMember struct {
 	Role       string      `json:"role"`
 	InvitedBy  pgtype.Int8 `json:"invited_by"`
 	JoinedAt   time.Time   `json:"joined_at"`
+}
+
+type WorkshopService struct {
+	ID          int64     `json:"id"`
+	WorkshopID  int64     `json:"workshop_id"`
+	Category    string    `json:"category"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Price       string    `json:"price"`
+	Position    int32     `json:"position"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type WorkshopSlugHistory struct {

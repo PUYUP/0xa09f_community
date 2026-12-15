@@ -108,6 +108,20 @@
 			<nav class="flex items-center gap-1 sm:gap-2">
 				{#if data.me}
 					{@const unread = data.unreadNotifications ?? 0}
+					{@const unreadMessages = data.unreadMessages ?? 0}
+					<a
+						href="/messages"
+						class="hover:bg-muted relative inline-flex size-11 items-center justify-center rounded-lg"
+						aria-label={unreadMessages ? `Messages, ${unreadMessages} unread` : 'Messages'}
+					>
+						<Icon.Messages class="size-6" aria-hidden="true" />
+						{#if unreadMessages}
+							<span
+								class="bg-badge absolute -top-0.5 -right-0.5 min-w-6 rounded-full px-1.5 text-center text-sm leading-6 font-bold text-white"
+								aria-hidden="true">{unreadMessages > 99 ? '99+' : unreadMessages}</span
+							>
+						{/if}
+					</a>
 					<a
 						href="/notifications"
 						class="hover:bg-muted relative inline-flex size-11 items-center justify-center rounded-lg"

@@ -53,6 +53,7 @@ type ThreadDigestArgs struct {
 	ThreadKey   string `json:"thread_key"`
 	To          string `json:"to"`
 	ItemName    string `json:"item_name"`
+	Noun        string `json:"noun,omitempty"` // what was held back: "comment" (default) or "message"
 	URL         string `json:"url"`          // the conversation, absolute
 	SettingsURL string `json:"settings_url"` // where emails are chosen
 }
@@ -86,13 +87,21 @@ func (w *threadDigestWorker) Work(ctx context.Context, job *river.Job[ThreadDige
 	if err != nil {
 		return err
 	}
-	what := "1 new comment"
-	if n > 1 {
-		what = fmt.Sprintf("%d new comments", n)
+	noun := a.Noun
+	if noun == "" {
+		noun = "comment"
 	}
-	body := fmt.Sprintf("Hello,\n\n%s on %s since our last email.\n\nOpen a09f: %s\n\nYou can choose which emails you get at %s\n\na09f\n",
-		what, a.ItemName, a.URL, a.SettingsURL)
-	return w.sender.Send(mail.Message{To: a.To, Subject: fmt.Sprintf("[a09f] %s on %s", what, a.ItemName), Body: body})
+	what := "1 new " + noun
+	if n > 1 {
+		what = fmt.Sprintf("%d new %ss", n, noun)
+	}
+	on := "on" // comments on an item; messages from a person
+	if noun == "message" {
+		on = "from"
+	}
+	body := fmt.Sprintf("Hello,\n\n%s %s %s since our last email.\n\nOpen a09f: %s\n\nYou can choose which emails you get at %s\n\na09f\n",
+		what, on, a.ItemName, a.URL, a.SettingsURL)
+	return w.sender.Send(mail.Message{To: a.To, Subject: fmt.Sprintf("[a09f] %s %s %s", what, on, a.ItemName), Body: body})
 }
 
 // NewClient builds the queue client with every worker registered. Call

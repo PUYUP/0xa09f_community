@@ -7,6 +7,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { roleLabel, visibilityLabel } from '#lib/workshop-roles.js';
+	import { serviceCategoryLabel } from '#lib/services.js';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -17,6 +18,14 @@
 	const tabs = $derived(
 		[
 			{ href: base, label: 'Feed', icon: Icon.Feed, show: true },
+			// What it offers to others: right after what it does, for visitors
+			// too. Hidden while empty, except to those who can add services.
+			{
+				href: `${base}/services`,
+				label: 'Services',
+				icon: Icon.Service,
+				show: !!w.service_categories?.length || w.permissions.includes('edit_settings')
+			},
 			{ href: `${base}/logbook`, label: 'Logbook', icon: Icon.Logbook, show: true },
 			// The work: devices being repaired and things being built (updated often)...
 			{ href: `${base}/repairs`, label: 'Repairs', icon: Icon.Device, show: true },
@@ -76,6 +85,11 @@
 				<Badge variant="secondary">You are visiting</Badge>
 			{/if}
 			<Badge variant="outline">{visibilityLabel(w.visibility)}</Badge>
+			{#each w.service_categories ?? [] as c (c)}
+				<a href={`${base}/services`} class="hover:underline">
+					<Badge variant="secondary" class="gap-1"><Icon.Service class="size-3.5" aria-hidden="true" />{serviceCategoryLabel(c)}</Badge>
+				</a>
+			{/each}
 		</div>
 	</header>
 

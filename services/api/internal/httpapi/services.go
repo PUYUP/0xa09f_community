@@ -1,0 +1,244 @@
+package httpapi
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"a09f/api/internal/authn"
+	"a09f/api/internal/notify"
+	"a09f/api/internal/store"
+	"a09f/api/internal/workshop"
+)
+
+// Services: what a workshop offers to others (calibration, repair, ...).
+// Seen by whoever may see the workshop, changed by its admins and owner.
+// "Ask about this" sends a private message to the owner (messages.go).
+
+// serviceCategories in the order the forms offer them.
+var serviceCategories = []string{"calibration", "repair", "restoration", "testing", "modification", "other"}
+
+const (
+	maxServiceName        = 80
+	maxServiceDescription = 2000
+	maxServicePrice       = 80
+	maxServicesPerShop    = 50
+)
+
+type serviceResponse struct {
+	ID          int64     `json:"id"`
+	Category    string    `json:"category"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Price       string    `json:"price"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+func toServiceResponse(s store.WorkshopService) serviceResponse {
+	return serviceResponse{
+		ID: s.ID, Category: s.Category, Name: s.Name, Description: s.Description, Price: s.Price,
+		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+	}
+}
+
+type serviceInput struct {
+	Category    string `json:"category"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Price       string `json:"price"`
+}
+
+// clean trims the input and returns the field at fault and why ("" if fine).
+func (in *serviceInput) clean() (field, msg string) {
+	in.Category = strings.TrimSpace(in.Category)
+	in.Name = strings.TrimSpace(in.Name)
+	in.Description = strings.TrimSpace(strings.ReplaceAll(in.Description, "\r\n", "\n"))
+	in.Price = strings.TrimSpace(in.Price)
+	known := false
+	for _, c := range serviceCategories {
+		known = known || c == in.Category
+	}
+	switch {
+	case !known:
+		return "category", "Choose what kind of service this is."
+	case in.Name == "":
+		return "name", "Please give the service a name."
+	case len([]rune(in.Name)) > maxServiceName:
+		return "name", fmt.Sprintf("The name can be at most %d characters.", maxServiceName)
+	case len([]rune(in.Description)) > maxServiceDescription:
+		return "description", fmt.Sprintf("The description can be at most %d characters.", maxServiceDescription)
+	case len([]rune(in.Price)) > maxServicePrice:
+		return "price", fmt.Sprintf("The price can be at most %d characters.", maxServicePrice)
+	}
+	return "", ""
+}
+
+func bindServiceInput(c *gin.Context) (serviceInput, bool) {
+	var in serviceInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return in, false
+	}
+	if field, msg := in.clean(); msg != "" {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": field, "message": msg})
+		return in, false
+	}
+	return in, true
+}
+
+// loadService resolves :sid and its workshop for the caller. Services of a
+// workshop the caller may not see answer 404, like the workshop.
+func (s *Server) loadService(c *gin.Context) (store.WorkshopService, workshopCtx, bool) {
+	id, err := strconv.ParseInt(c.Param("sid"), 10, 64)
+	if err != nil || id <= 0 {
+		apiError(c, http.StatusNotFound, "not_found", "Service not found.")
+		return store.WorkshopService{}, workshopCtx{}, false
+	}
+	return s.loadServiceID(c, id)
+}
+
+// loadServiceID is loadService for an id from elsewhere (a message's body).
+func (s *Server) loadServiceID(c *gin.Context, id int64) (store.WorkshopService, workshopCtx, bool) {
+	ctx := c.Request.Context()
+	notFound := func() (store.WorkshopService, workshopCtx, bool) {
+		apiError(c, http.StatusNotFound, "not_found", "Service not found.")
+		return store.WorkshopService{}, workshopCtx{}, false
+	}
+	svc, err := s.q.GetWorkshopService(ctx, id)
+	if isNotFound(err) {
+		return notFound()
+	}
+	if err != nil {
+		internalError(c, err)
+		return svc, workshopCtx{}, false
+	}
+	w, err := s.q.GetWorkshopByID(ctx, svc.WorkshopID)
+	if err != nil {
+		internalError(c, err)
+		return svc, workshopCtx{}, false
+	}
+	p, signedIn := authn.FromContext(c)
+	var role workshop.Role
+	if signedIn {
+		r, err := s.q.GetMemberRole(ctx, store.GetMemberRoleParams{WorkshopID: w.ID, UserID: p.UserID})
+		if err != nil && !isNotFound(err) {
+			internalError(c, err)
+			return svc, workshopCtx{}, false
+		}
+		role = workshop.Role(r)
+	}
+	if !workshop.CanView(workshop.Visibility(w.Visibility), role, signedIn) {
+		return notFound()
+	}
+	return svc, workshopCtx{w: w, role: role, user: p}, true
+}
+
+// GET /v1/workshops/:slug/services
+func (s *Server) listWorkshopServices(c *gin.Context) {
+	wc, ok := s.loadWorkshop(c)
+	if !ok {
+		return
+	}
+	rows, err := s.q.ListWorkshopServices(c.Request.Context(), wc.w.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	out := make([]serviceResponse, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, toServiceResponse(r))
+	}
+	c.JSON(http.StatusOK, gin.H{"services": out, "categories": serviceCategories})
+}
+
+// POST /v1/workshops/:slug/services (admin+)
+func (s *Server) createWorkshopService(c *gin.Context) {
+	wc, ok := s.loadWorkshop(c)
+	if !ok || !require(c, wc, workshop.EditSettings) {
+		return
+	}
+	in, ok := bindServiceInput(c)
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
+	n, err := s.q.CountWorkshopServices(ctx, wc.w.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if n >= maxServicesPerShop {
+		apiError(c, http.StatusBadRequest, "too_many", fmt.Sprintf("A workshop can list at most %d services.", maxServicesPerShop))
+		return
+	}
+	svc, err := s.q.CreateWorkshopService(ctx, store.CreateWorkshopServiceParams{
+		WorkshopID: wc.w.ID, Category: in.Category, Name: in.Name, Description: in.Description, Price: in.Price,
+	})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, toServiceResponse(svc))
+}
+
+// GET /v1/services/:sid: one service with its workshop (for "Ask about this").
+func (s *Server) getWorkshopService(c *gin.Context) {
+	svc, wc, ok := s.loadService(c)
+	if !ok {
+		return
+	}
+	w := s.toWorkshopResponse(wc.w, wc.role)
+	// Who the question goes to.
+	if owner, err := s.q.GetWorkshopOwnerName(c.Request.Context(), wc.w.ID); err == nil {
+		w.OwnerName = notify.DisplayName(owner.DisplayName, owner.Handle)
+		w.OwnerHandle = owner.Handle
+	} else if !isNotFound(err) {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"service": toServiceResponse(svc), "workshop": w})
+}
+
+// PATCH /v1/services/:sid (admin+ of its workshop)
+func (s *Server) updateWorkshopService(c *gin.Context) {
+	svc, wc, ok := s.loadService(c)
+	if !ok || !require(c, wc, workshop.EditSettings) {
+		return
+	}
+	in := serviceInput{Category: svc.Category, Name: svc.Name, Description: svc.Description, Price: svc.Price}
+	if err := c.ShouldBindJSON(&in); err != nil {
+		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	if field, msg := in.clean(); msg != "" {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": field, "message": msg})
+		return
+	}
+	updated, err := s.q.UpdateWorkshopService(c.Request.Context(), store.UpdateWorkshopServiceParams{
+		ID: svc.ID, Category: in.Category, Name: in.Name, Description: in.Description, Price: in.Price,
+	})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, toServiceResponse(updated))
+}
+
+// DELETE /v1/services/:sid (admin+ of its workshop). Messages sent about it
+// stay; they no longer name it.
+func (s *Server) deleteWorkshopService(c *gin.Context) {
+	svc, wc, ok := s.loadService(c)
+	if !ok || !require(c, wc, workshop.EditSettings) {
+		return
+	}
+	if err := s.q.DeleteWorkshopService(c.Request.Context(), svc.ID); err != nil {
+		internalError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

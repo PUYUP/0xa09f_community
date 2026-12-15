@@ -1,0 +1,30 @@
+-- name: ListWorkshopServices :many
+SELECT * FROM workshop_services WHERE workshop_id = $1 ORDER BY position, id;
+
+-- name: WorkshopServiceCategories :many
+-- What the workshop offers, for chips under its name (each kind once).
+SELECT category FROM workshop_services WHERE workshop_id = $1
+GROUP BY category ORDER BY min(position), min(id);
+
+-- name: CountWorkshopServices :one
+SELECT count(*)::int FROM workshop_services WHERE workshop_id = $1;
+
+-- name: GetWorkshopService :one
+SELECT * FROM workshop_services WHERE id = $1;
+
+-- name: CreateWorkshopService :one
+-- New services go last.
+INSERT INTO workshop_services (workshop_id, category, name, description, price, position)
+VALUES (@workshop_id, @category, @name, @description, @price,
+        (SELECT coalesce(max(position), 0) + 1 FROM workshop_services WHERE workshop_id = @workshop_id))
+RETURNING *;
+
+-- name: UpdateWorkshopService :one
+UPDATE workshop_services
+SET category = @category, name = @name, description = @description, price = @price, updated_at = now()
+WHERE id = @id
+RETURNING *;
+
+-- name: DeleteWorkshopService :exec
+DELETE FROM workshop_services WHERE id = $1;
+

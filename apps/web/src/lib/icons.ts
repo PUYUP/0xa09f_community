@@ -108,3 +108,7 @@ export { default as Badge } from '@lucide/svelte/icons/award';
 export { default as Helped } from '@lucide/svelte/icons/heart-handshake';
 export { default as Likes } from '@lucide/svelte/icons/thumbs-up';
 export { default as Clock } from '@lucide/svelte/icons/clock';
+export { default as Messages } from '@lucide/svelte/icons/message-square';
+export { default as Service } from '@lucide/svelte/icons/hand-helping';
+export { default as Block } from '@lucide/svelte/icons/ban';
+export { default as Unblock } from '@lucide/svelte/icons/circle-check';

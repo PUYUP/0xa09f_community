@@ -39,6 +39,7 @@ const (
 	LikeOnPost                   = "like.on_post"
 	LikeOnEntry                  = "like.on_entry"
 	LikeOnComment                = "like.on_comment"
+	MessageNew                   = "message.new"
 	DigestWeekly                 = "digest.weekly"
 )
 
@@ -347,6 +348,21 @@ var kinds = []Kind{
 		Render: func(v View) (string, string) {
 			return fmt.Sprintf("%s liked your comment on %s.", v.actors(), v.item()), v.commentURL()
 		},
+	},
+	{
+		// Email only: the Messages icon in the header shows new messages, so
+		// they have no line in the notification list (Notifier.Email).
+		Key:         MessageNew,
+		Label:       "Private messages",
+		Description: "Someone sends you a private message. At most one email per conversation every 15 minutes.",
+		Render: func(v View) (string, string) {
+			url := "/messages"
+			if c := v.Data["conversation_id"]; c != "" {
+				url += "/" + c
+			}
+			return fmt.Sprintf("%s sent you a message.", v.actor()), url
+		},
+		Emailable: true, EmailDefault: true, Throttled: true,
 	},
 	{
 		// Not a notification: the weekly summary email (package digest), off
