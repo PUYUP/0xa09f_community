@@ -16,6 +16,7 @@ import (
 
 	"a09f/api/internal/authn"
 	"a09f/api/internal/imaging"
+	"a09f/api/internal/notify"
 	"a09f/api/internal/store"
 	"a09f/api/internal/workshop"
 
@@ -563,12 +564,20 @@ func (s *Server) likePost(c *gin.Context) {
 		apiError(c, http.StatusUnauthorized, "unauthorized", "Sign in to like posts.")
 		return
 	}
-	var err error
-	if c.Request.Method == http.MethodDelete {
-		err = s.q.UnlikeContent(c.Request.Context(), store.UnlikeContentParams{ContentID: row.ContentID, UserID: ac.user.UserID})
-	} else {
-		err = s.q.LikeContent(c.Request.Context(), store.LikeContentParams{ContentID: row.ContentID, UserID: ac.user.UserID})
-	}
+	ctx, me := c.Request.Context(), ac.user.UserID
+	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		if c.Request.Method == http.MethodDelete {
+			if err := q.UnlikeContent(ctx, store.UnlikeContentParams{ContentID: row.ContentID, UserID: me}); err != nil {
+				return err
+			}
+			return s.notify.Unlike(ctx, tx, notify.LikeOnPost, row.ID, me)
+		}
+		if err := q.LikeContent(ctx, store.LikeContentParams{ContentID: row.ContentID, UserID: me}); err != nil {
+			return err
+		}
+		data := map[string]string{"post_id": strconv.FormatInt(row.ID, 10)}
+		return s.notify.Like(ctx, tx, notify.Input{Recipient: row.AuthorID, Kind: notify.LikeOnPost, Actor: me, ItemID: row.ID, Data: data})
+	})
 	if err != nil {
 		internalError(c, err)
 		return

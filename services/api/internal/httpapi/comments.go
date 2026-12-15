@@ -664,13 +664,23 @@ func (s *Server) likeComment(c *gin.Context) {
 	if !ok {
 		return
 	}
-	ctx := c.Request.Context()
-	var err error
-	if c.Request.Method == http.MethodDelete {
-		err = s.q.UnlikeComment(ctx, store.UnlikeCommentParams{CommentID: cm.ID, UserID: ac.user.UserID})
-	} else {
-		err = s.q.LikeComment(ctx, store.LikeCommentParams{CommentID: cm.ID, UserID: ac.user.UserID})
-	}
+	ctx, me := c.Request.Context(), ac.user.UserID
+	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		if c.Request.Method == http.MethodDelete {
+			if err := q.UnlikeComment(ctx, store.UnlikeCommentParams{CommentID: cm.ID, UserID: me}); err != nil {
+				return err
+			}
+			return s.notify.Unlike(ctx, tx, notify.LikeOnComment, cm.ID, me)
+		}
+		if err := q.LikeComment(ctx, store.LikeCommentParams{CommentID: cm.ID, UserID: me}); err != nil {
+			return err
+		}
+		if cm.DeletedAt.Valid || cm.HiddenAt.Valid || (ac.post == nil && ac.w == nil) {
+			return nil
+		}
+		return s.notify.Like(ctx, tx, notify.Input{Recipient: cm.AuthorID.Int64, Kind: notify.LikeOnComment, Actor: me, ItemID: cm.ID,
+			Data: commentData(ac, cm.EntryID, cm.ID)})
+	})
 	if err != nil {
 		internalError(c, err)
 		return
@@ -817,17 +827,28 @@ func (s *Server) likeEntry(c *gin.Context) {
 		apiError(c, http.StatusForbidden, "forbidden", "Sign in to like entries.")
 		return
 	}
-	_, entryID, ok := s.threadEntry(c, ac, c.Param("entry_id"))
+	e, entryID, ok := s.threadEntry(c, ac, c.Param("entry_id"))
 	if !ok || entryID == 0 {
 		return
 	}
-	ctx := c.Request.Context()
-	var err error
-	if c.Request.Method == http.MethodDelete {
-		err = s.q.UnlikeEntry(ctx, store.UnlikeEntryParams{EntryID: entryID, UserID: ac.user.UserID})
-	} else {
-		err = s.q.LikeEntry(ctx, store.LikeEntryParams{EntryID: entryID, UserID: ac.user.UserID})
-	}
+	ctx, me := c.Request.Context(), ac.user.UserID
+	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		if c.Request.Method == http.MethodDelete {
+			if err := q.UnlikeEntry(ctx, store.UnlikeEntryParams{EntryID: entryID, UserID: me}); err != nil {
+				return err
+			}
+			return s.notify.Unlike(ctx, tx, notify.LikeOnEntry, entryID, me)
+		}
+		if err := q.LikeEntry(ctx, store.LikeEntryParams{EntryID: entryID, UserID: me}); err != nil {
+			return err
+		}
+		if ac.w == nil {
+			return nil // links to the entry need its workshop
+		}
+		data := workshopData(*ac.w, "item_name", ac.a.Name, "item_section", itemSection(ac.a.Kind),
+			"item_id", strconv.FormatInt(ac.a.ID, 10), "entry_id", strconv.FormatInt(entryID, 10))
+		return s.notify.Like(ctx, tx, notify.Input{Recipient: e.CreatedBy.Int64, Kind: notify.LikeOnEntry, Actor: me, ItemID: entryID, Data: data})
+	})
 	if err != nil {
 		internalError(c, err)
 		return

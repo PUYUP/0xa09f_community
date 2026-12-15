@@ -13,11 +13,19 @@ import (
 )
 
 const countUnreadNotifications = `-- name: CountUnreadNotifications :one
-SELECT count(*)::int FROM notifications WHERE recipient_id = $1 AND read_at IS NULL
+SELECT count(DISTINCT CASE WHEN kind = ANY($1::text[]) THEN kind || ':' || item_id ELSE '#' || id END)::int
+FROM notifications WHERE recipient_id = $2 AND read_at IS NULL
 `
 
-func (q *Queries) CountUnreadNotifications(ctx context.Context, recipientID int64) (int32, error) {
-	row := q.db.QueryRow(ctx, countUnreadNotifications, recipientID)
+type CountUnreadNotificationsParams struct {
+	Groupable   []string `json:"groupable"`
+	RecipientID int64    `json:"recipient_id"`
+}
+
+// The bell counts lines as the list shows them: unread rows of a groupable
+// kind about the same item are one line ("Budi and 4 others liked...").
+func (q *Queries) CountUnreadNotifications(ctx context.Context, arg CountUnreadNotificationsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countUnreadNotifications, arg.Groupable, arg.RecipientID)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -57,6 +65,23 @@ func (q *Queries) DeleteNotificationsBySecondary(ctx context.Context, arg Delete
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteUnreadNotification = `-- name: DeleteUnreadNotification :exec
+DELETE FROM notifications
+WHERE kind = $1 AND item_id = $2 AND secondary_item_id = $3 AND read_at IS NULL
+`
+
+type DeleteUnreadNotificationParams struct {
+	Kind            string `json:"kind"`
+	ItemID          int64  `json:"item_id"`
+	SecondaryItemID int64  `json:"secondary_item_id"`
+}
+
+// A like taken back before it was seen: its notification goes too.
+func (q *Queries) DeleteUnreadNotification(ctx context.Context, arg DeleteUnreadNotificationParams) error {
+	_, err := q.db.Exec(ctx, deleteUnreadNotification, arg.Kind, arg.ItemID, arg.SecondaryItemID)
+	return err
 }
 
 const getNotificationPreference = `-- name: GetNotificationPreference :one
@@ -269,6 +294,32 @@ func (q *Queries) MarkNotificationsUnread(ctx context.Context, arg MarkNotificat
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const notificationExists = `-- name: NotificationExists :one
+SELECT EXISTS (SELECT 1 FROM notifications
+               WHERE recipient_id = $1 AND kind = $2 AND item_id = $3 AND secondary_item_id = $4)
+`
+
+type NotificationExistsParams struct {
+	RecipientID     int64  `json:"recipient_id"`
+	Kind            string `json:"kind"`
+	ItemID          int64  `json:"item_id"`
+	SecondaryItemID int64  `json:"secondary_item_id"`
+}
+
+// Whether someone was ever told this (read or not): a like taken back and
+// given again does not notify twice.
+func (q *Queries) NotificationExists(ctx context.Context, arg NotificationExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, notificationExists,
+		arg.RecipientID,
+		arg.Kind,
+		arg.ItemID,
+		arg.SecondaryItemID,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const setNotificationPreference = `-- name: SetNotificationPreference :exec

@@ -20,7 +20,21 @@ ORDER BY n.created_at DESC, n.id DESC
 LIMIT @max_rows;
 
 -- name: CountUnreadNotifications :one
-SELECT count(*)::int FROM notifications WHERE recipient_id = $1 AND read_at IS NULL;
+-- The bell counts lines as the list shows them: unread rows of a groupable
+-- kind about the same item are one line ("Budi and 4 others liked...").
+SELECT count(DISTINCT CASE WHEN kind = ANY(@groupable::text[]) THEN kind || ':' || item_id ELSE '#' || id END)::int
+FROM notifications WHERE recipient_id = @recipient_id AND read_at IS NULL;
+
+-- name: NotificationExists :one
+-- Whether someone was ever told this (read or not): a like taken back and
+-- given again does not notify twice.
+SELECT EXISTS (SELECT 1 FROM notifications
+               WHERE recipient_id = @recipient_id AND kind = @kind AND item_id = @item_id AND secondary_item_id = @secondary_item_id);
+
+-- name: DeleteUnreadNotification :exec
+-- A like taken back before it was seen: its notification goes too.
+DELETE FROM notifications
+WHERE kind = @kind AND item_id = @item_id AND secondary_item_id = @secondary_item_id AND read_at IS NULL;
 
 -- name: MarkNotificationsRead :execrows
 UPDATE notifications SET read_at = now()

@@ -114,6 +114,30 @@ func (n *Notifier) Add(ctx context.Context, tx pgx.Tx, in Input) error {
 	return err
 }
 
+// Like tells the author that someone liked their post, entry or comment
+// (kind LikeOn...). One row per person who liked it (SecondaryID), so the
+// list groups them; nobody is told twice about the same person's like.
+func (n *Notifier) Like(ctx context.Context, tx pgx.Tx, in Input) error {
+	if in.Recipient == 0 || in.Recipient == in.Actor {
+		return nil
+	}
+	in.SecondaryID = in.Actor
+	told, err := n.q.WithTx(tx).NotificationExists(ctx, store.NotificationExistsParams{
+		RecipientID: in.Recipient, Kind: in.Kind, ItemID: in.ItemID, SecondaryItemID: in.SecondaryID,
+	})
+	if err != nil || told {
+		return err
+	}
+	return n.Add(ctx, tx, in)
+}
+
+// Unlike removes the notification of a like taken back, if not seen yet.
+func (n *Notifier) Unlike(ctx context.Context, tx pgx.Tx, kind string, itemID, actor int64) error {
+	return n.q.WithTx(tx).DeleteUnreadNotification(ctx, store.DeleteUnreadNotificationParams{
+		Kind: kind, ItemID: itemID, SecondaryItemID: actor,
+	})
+}
+
 // EmailEnabled applies the member's choice, or the kind's default.
 func EmailEnabled(ctx context.Context, q *store.Queries, user int64, kind *Kind) (bool, error) {
 	if kind.EmailLocked {

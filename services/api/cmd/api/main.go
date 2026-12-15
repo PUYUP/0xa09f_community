@@ -20,10 +20,12 @@ import (
 	"a09f/api/internal/authn"
 	"a09f/api/internal/config"
 	"a09f/api/internal/db"
+	"a09f/api/internal/digest"
 	"a09f/api/internal/httpapi"
 	"a09f/api/internal/imaging"
 	"a09f/api/internal/jobs"
 	"a09f/api/internal/mail"
+	"a09f/api/internal/notify"
 	"a09f/api/internal/storage"
 	"a09f/api/internal/store"
 )
@@ -66,6 +68,7 @@ func run() error {
 	}
 
 	// Background jobs (emails) run in this same process.
+	digest.GroupableKinds = notify.GroupableKinds()
 	queue, err := jobs.NewClient(pool, mail.New(cfg.SMTP), cfg.FrontendURL)
 	if err != nil {
 		return err

@@ -60,7 +60,7 @@ n = notes(owner)
 check("several acceptances are grouped into one line",
       len(n) == 1 and n[0]["count"] == 2 and len(n[0]["ids"]) == 2
       and n[0]["text"] in ("%s and 1 other joined Signal Lab." % bob.name, "%s and 1 other joined Signal Lab." % alice.name), n)
-check("the count still counts each notification", unread(owner) == 2, unread(owner))
+check("the count counts the grouped line once", unread(owner) == 1, unread(owner))
 owner.api("GET", W)
 check("opening the workshop clears its notifications", unread(owner) == 0, notes(owner))
 

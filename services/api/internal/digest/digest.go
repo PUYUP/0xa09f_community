@@ -34,6 +34,11 @@ type Args struct {
 	Week   string `json:"week"`
 }
 
+// GroupableKinds are the notification kinds counted as one line per item,
+// as the bell counts them. Set at startup from notify (which this package
+// cannot import: notify queues jobs, and jobs run the digest).
+var GroupableKinds []string
+
 func (Args) Kind() string { return "weekly_digest" }
 
 func (Args) InsertOpts() river.InsertOpts {
@@ -150,7 +155,7 @@ func Build(ctx context.Context, q *store.Queries, site string, userID int64, now
 	if err != nil {
 		return mail.Message{}, false, err
 	}
-	unread, err := q.CountUnreadNotifications(ctx, userID)
+	unread, err := q.CountUnreadNotifications(ctx, store.CountUnreadNotificationsParams{RecipientID: userID, Groupable: GroupableKinds})
 	if err != nil {
 		return mail.Message{}, false, err
 	}

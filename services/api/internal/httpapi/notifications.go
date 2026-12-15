@@ -114,7 +114,7 @@ func (s *Server) listNotifications(c *gin.Context) {
 		rows = rows[:notificationsPage]
 		next = rows[len(rows)-1].ID
 	}
-	count, err := s.q.CountUnreadNotifications(ctx, p.UserID)
+	count, err := s.q.CountUnreadNotifications(ctx, store.CountUnreadNotificationsParams{RecipientID: p.UserID, Groupable: notify.GroupableKinds()})
 	if err != nil {
 		internalError(c, err)
 		return
@@ -129,7 +129,7 @@ func (s *Server) listNotifications(c *gin.Context) {
 // GET /v1/notifications/count: the bell (bp_notifications_get_unread_notification_count).
 func (s *Server) countNotifications(c *gin.Context) {
 	p, _ := authn.FromContext(c)
-	count, err := s.q.CountUnreadNotifications(c.Request.Context(), p.UserID)
+	count, err := s.q.CountUnreadNotifications(c.Request.Context(), store.CountUnreadNotificationsParams{RecipientID: p.UserID, Groupable: notify.GroupableKinds()})
 	if err != nil {
 		internalError(c, err)
 		return

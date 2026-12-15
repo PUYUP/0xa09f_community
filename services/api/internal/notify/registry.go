@@ -36,6 +36,9 @@ const (
 	CommentMention               = "comment.mention"
 	CommentHelped                = "comment.helped"
 	HelpAsked                    = "help.asked"
+	LikeOnPost                   = "like.on_post"
+	LikeOnEntry                  = "like.on_entry"
+	LikeOnComment                = "like.on_comment"
 	DigestWeekly                 = "digest.weekly"
 )
 
@@ -99,6 +102,14 @@ func (v View) commentURL() string {
 		return "/w/" + slug + "/" + section + "/" + id + "/log/" + e + anchor
 	}
 	return "/w/" + slug + "/" + section + "/" + id + "?tab=discussion" + anchor
+}
+
+// entryURL opens a logbook entry on its own page.
+func (v View) entryURL() string {
+	if v.Data["entry_id"] == "" {
+		return v.itemURL()
+	}
+	return v.itemURL() + "/log/" + v.Data["entry_id"]
 }
 
 // itemURL opens the repair or project itself.
@@ -308,6 +319,35 @@ var kinds = []Kind{
 		},
 		Emailable: true, EmailDefault: true,
 	},
+	// Likes: in the app only (no email), one line per post, entry or comment
+	// while unread; once read, new likes start a new line.
+	{
+		Key:         LikeOnPost,
+		Label:       "Likes on your posts",
+		Description: "Someone likes a post of yours. Shown here only, never by email.",
+		Groupable:   true,
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s liked your post.", v.actors()), "/p/" + v.Data["post_id"]
+		},
+	},
+	{
+		Key:         LikeOnEntry,
+		Label:       "Likes on your logbook entries",
+		Description: "Someone likes an entry you wrote. Shown here only, never by email.",
+		Groupable:   true,
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s liked your logbook entry on %s.", v.actors(), v.item()), v.entryURL()
+		},
+	},
+	{
+		Key:         LikeOnComment,
+		Label:       "Likes on your comments",
+		Description: "Someone likes a comment of yours. Shown here only, never by email.",
+		Groupable:   true,
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s liked your comment on %s.", v.actors(), v.item()), v.commentURL()
+		},
+	},
 	{
 		// Not a notification: the weekly summary email (package digest), off
 		// unless chosen. Listed here so it is chosen on the Email settings page.
@@ -354,4 +394,15 @@ func (k *Kind) EmailMessage(v View, frontendURL string) (subject, body string) {
 	body = fmt.Sprintf("Hello,\n\n%s\n\nOpen a09f: %s%s\n\nYou can choose which emails you get at %s/settings/notifications\n\na09f\n",
 		text, frontendURL, url, frontendURL)
 	return "[a09f] " + strings.TrimSuffix(text, "."), body
+}
+
+// GroupableKinds lists the kinds collapsed per item (the bell counts lines).
+func GroupableKinds() []string {
+	var out []string
+	for _, k := range kinds {
+		if k.Groupable {
+			out = append(out, k.Key)
+		}
+	}
+	return out
 }

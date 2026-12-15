@@ -63,3 +63,29 @@ func TestRenderWording(t *testing.T) {
 		t.Errorf("fallbacks: %q", got)
 	}
 }
+
+func TestLikeWording(t *testing.T) {
+	item := map[string]string{"workshop_slug": "tube-lab-ab12", "item_section": "repairs", "item_id": "5", "item_name": "Grundig Satellit", "entry_id": "9", "comment_id": "3"}
+	cases := []struct {
+		kind    string
+		others  int
+		data    map[string]string
+		text, u string
+	}{
+		{LikeOnPost, 0, map[string]string{"post_id": "20"}, "Budi liked your post.", "/p/20"},
+		{LikeOnPost, 4, map[string]string{"post_id": "20"}, "Budi and 4 others liked your post.", "/p/20"},
+		{LikeOnEntry, 1, item, "Budi and 1 other liked your logbook entry on Grundig Satellit.", "/w/tube-lab-ab12/repairs/5/log/9"},
+		{LikeOnComment, 0, item, "Budi liked your comment on Grundig Satellit.", "/w/tube-lab-ab12/repairs/5/log/9#comment-3"},
+		{LikeOnComment, 0, map[string]string{"post_id": "20", "comment_id": "3", "item_name": "a post"}, "Budi liked your comment on a post.", "/p/20#comment-3"},
+	}
+	for _, c := range cases {
+		k := Get(c.kind)
+		if k.HasEmail() || !k.Groupable {
+			t.Errorf("%s: likes are grouped and never emailed", c.kind)
+		}
+		text, u := k.Render(View{Kind: c.kind, ActorName: "Budi", OtherActors: c.others, Data: c.data})
+		if text != c.text || u != c.u {
+			t.Errorf("%s = %q %q, want %q %q", c.kind, text, u, c.text, c.u)
+		}
+	}
+}

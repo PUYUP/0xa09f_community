@@ -60,6 +60,7 @@ smoke: ## End-to-end checks (needs auth, api, web and infra running)
 	$(PY) scripts/smoke_workshops.py
 	$(PY) scripts/smoke_web_workshops.py
 	$(PY) scripts/smoke_notifications.py
+	$(PY) scripts/smoke_likes.py
 	$(PY) scripts/smoke_web_notifications.py
 	$(PY) scripts/smoke_logo.py
 	$(PY) scripts/smoke_assets.py
