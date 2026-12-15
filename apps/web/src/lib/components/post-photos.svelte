@@ -32,8 +32,9 @@
 		return ['col-start-1 row-start-1 row-span-3', 'col-start-1 row-start-4 row-span-3', 'col-start-2 row-start-1 row-span-2', 'col-start-2 row-start-3 row-span-2', 'col-start-2 row-start-5 row-span-2'][i];
 	}
 	const frame = $derived(n === 1 ? '' : n === 2 ? 'aspect-[2/1]' : 'aspect-square');
-	// image sizes for the browser to pick from: a big tile is about half the column
-	const sizes = $derived(n === 1 ? '(min-width: 768px) 640px, 100vw' : '(min-width: 768px) 320px, 50vw');
+	// image sizes for the browser to pick from: "auto" (lazy images) is the
+	// size shown; otherwise a big tile is about half the column
+	const sizes = $derived(n === 1 ? 'auto, (min-width: 768px) 640px, calc(100vw - 2rem)' : 'auto, (min-width: 768px) 320px, 50vw');
 
 	onMount(() => {
 		let lightbox: import('photoswipe/lightbox').default | undefined;

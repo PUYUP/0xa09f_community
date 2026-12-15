@@ -50,7 +50,7 @@
 	{#each posts as p (p.id)}
 		<li>
 			<a href={`/p/${p.id}`} class="group bg-muted relative block aspect-square overflow-hidden rounded-md no-underline" aria-label={`${p.caption || 'Photos'}${p.photos > 1 ? ` (${p.photos} photos)` : ''}`}>
-				{#if p.cover_thumb_url}<img src={p.cover_thumb_url} srcset={thumbSrcset(p.cover_thumb_url)} sizes="(min-width: 1024px) 20rem, 33vw" alt="" loading="lazy" class="size-full object-cover transition-transform duration-300 group-hover:scale-105" />{/if}
+				{#if p.cover_thumb_url}<img src={p.cover_thumb_url} srcset={thumbSrcset(p.cover_thumb_url)} sizes="auto, (min-width: 1024px) 20rem, 33vw" alt="" loading="lazy" class="size-full object-cover transition-transform duration-300 group-hover:scale-105" />{/if}
 				{#if p.photos > 1}<Icon.Image class="absolute top-1.5 right-1.5 size-5 text-white drop-shadow" aria-hidden="true" />{/if}
 				<span class="absolute inset-0 hidden items-center justify-center gap-4 bg-black/45 text-sm font-semibold text-white group-hover:flex" aria-hidden="true">
 					<span class="inline-flex items-center gap-1"><Icon.Heart class="size-4 fill-current" />{p.likes}</span>

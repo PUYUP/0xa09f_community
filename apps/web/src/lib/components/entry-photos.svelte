@@ -73,7 +73,7 @@
 					aria-label={`Open photo ${i + 1} of ${photos.length} large${p.caption ? `: ${p.caption}` : ''}`}
 					class="group bg-muted relative block aspect-square cursor-zoom-in overflow-hidden rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2"
 				>
-					<img src={p.thumb_url} srcset={cropSrcset(p)} sizes={wide ? '(min-width: 640px) 12rem, 33vw' : '7rem'} alt={p.caption} loading="lazy" class="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+					<img src={p.thumb_url} srcset={cropSrcset(p)} sizes={wide ? 'auto, (min-width: 640px) 12rem, 33vw' : 'auto, 7rem'} alt={p.caption} loading="lazy" class="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
 					{#if i === cut - 1 && cut < photos.length}
 						<span class="absolute inset-0 grid place-items-center bg-black/55 text-lg font-semibold text-white" aria-hidden="true">+{photos.length - cut}</span>
 					{:else}

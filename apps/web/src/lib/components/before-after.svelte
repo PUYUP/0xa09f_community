@@ -48,7 +48,7 @@
 				aria-label={`${x.tag}: open large`}
 				class="group bg-muted relative block aspect-[4/3] cursor-zoom-in overflow-hidden rounded-lg border"
 			>
-				<img src={x.p.thumb_url} srcset={cropSrcset(x.p)} sizes="(min-width: 30rem) 14rem, 50vw" alt={`${label}, ${x.tag.toLowerCase()}`} loading="lazy" class="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+				<img src={x.p.thumb_url} srcset={cropSrcset(x.p)} sizes="auto, (min-width: 30rem) 14rem, 50vw" alt={`${label}, ${x.tag.toLowerCase()}`} loading="lazy" class="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
 				<span class="absolute top-1.5 left-1.5 rounded-md px-2 py-0.5 text-xs font-semibold text-white {x.tag === 'After' ? 'bg-green-700/90' : 'bg-black/65'}">{x.tag}</span>
 			</a>
 		</li>
