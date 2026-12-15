@@ -7,6 +7,7 @@ notes and reputation have something to show.
 
     uv run --with "psycopg[binary]" scripts/seed_demo_community.py 0xbit
     uv run --with "psycopg[binary]" scripts/seed_demo_community.py 0xbit --remove
+    uv run --with "psycopg[binary]" scripts/seed_demo_community.py 0xbit --conversations
 
 Adds:
 - six demo people (profiles only, ids from 900001; no email, so no mail and
@@ -16,6 +17,9 @@ Adds:
   discussions, likes, answers marked as helped;
 - help requests (threads in the discussion): solved by an answer, open with
   an answer, open with none; one on a demo person's bench solved too;
+- with --conversations: first private conversations, demo people asking the
+  workshop about its services (seed_demo_workshop.py --services), answered
+  by its owner; the newest two not answered yet (they go with --remove too);
 - drafts still being written (Notes with timed lines): the owner's on one
   repair, one of a demo person's;
 everything dated over the last weeks. Only the workshop's demo items are
@@ -167,6 +171,79 @@ def at(days=0, minutes=0, hours=0):
 MARKED = "extract(microseconds from {col})::bigint % 1000000 = 434343"
 
 
+# First conversations: demo people asking the demo workshop about its services
+# (made by seed_demo_workshop.py --services), answered by its owner.
+# (asker, service name, days ago it started, [(from: "asker"/"owner", hours later, text)])
+CONVERSATIONS = [
+    ("marta_valves", "Valve radio restoration", 18, [
+        ("asker", 0, "Hello! I have a Grundig Majestic 9070 from 1958, untouched since the 70s. It powers up but only hums, "
+                     "no stations. Could you take it on for a full restoration? I am in Kraków, so it would come by courier."),
+        ("owner", 5, "Hi Marta, yes, gladly. A hum with no reception on those is usually the filter caps and a tired EZ80, "
+                     "then the alignment. Allow about four weeks; you get the full logbook with photos as we go."),
+        ("asker", 7, "Wonderful. Should I take the valves out for shipping?"),
+        ("owner", 9, "Leave them in, but pack the chassis tightly and put a sheet of foam over the valves. Send it whenever you like."),
+    ]),
+    ("dave_bench", "Test equipment repair and calibration", 12, [
+        ("asker", 0, "Hi, do you calibrate Fluke 8840A meters, with a report? Mine reads 0.04% high on the 20 V DC range."),
+        ("owner", 3, "Hi Dave, we do. Against the 5500A on every range, readings before and after in the report. "
+                     "$60 if nothing needs repairing; the backup battery is worth replacing while it is open."),
+        ("asker", 4, "Sounds good, replace the battery too. I'll drop it off on Thursday."),
+    ]),
+    ("kenji_tapes", "Tape deck and turntable service", 6, [
+        ("asker", 0, "My Nakamichi Dragon has the same stuck azimuth motor as the one on your bench. Did you find the cause?"),
+        ("owner", 20, "Not yet: the gear looks fine, so it is the motor or its driver. I will write it in the Dragon's logbook "
+                      "as soon as I know. Happy to look at yours after that."),
+        ("asker", 26, "Thank you, I'll follow the logbook. Please keep a slot for mine."),
+    ]),
+    ("olu_fixes", "Hi-fi amplifier and receiver repair", 3, [
+        ("asker", 0, "Good evening. A Sansui AU-717 here: the protection relay clicks in and out after it warms up. "
+                     "Shipping from Lagos is expensive, so: would you quote before I send it?"),
+    ]),
+    ("lucia_makes", "Synth and drum machine repair", 1, [
+        ("asker", 0, "Hi! A Juno-60 with a leaked memory battery: green corrosion around the holder and two voices out of tune. "
+                     "How much would a clean-up and a new battery holder be?"),
+    ]),
+]
+
+
+def seed_conversations(db, wid, owner) -> int:
+    """(Re)make the first conversations with the demo workshop."""
+    ids = [p[0] for p in PEOPLE]
+    db.execute("DELETE FROM conversations WHERE kind = 'workshop' AND workshop_id = %s AND asker_id = ANY(%s) AND "
+               + MARKED.format(col="created_at").replace("%", "%%"), (wid, ids))
+    services = dict(db.execute("SELECT name, id FROM workshop_services WHERE workshop_id = %s", (wid,)).fetchall())
+    made = 0
+    for handle, service, days, messages in CONVERSATIONS:
+        if service not in services:
+            sys.exit(f"No service {service!r}: run seed_demo_workshop.py --services first.")
+        asker = P[handle]
+        start = at(days=days)
+        conv = db.execute(
+            """INSERT INTO conversations (kind, workshop_id, asker_id, started_by, created_at, last_message_at)
+               VALUES ('workshop', %s, %s, %s, %s, %s) RETURNING id""", (wid, asker, asker, start, start)).fetchone()[0]
+        last = {}
+        for i, (side, hours, body) in enumerate(messages):
+            when = (start + timedelta(hours=hours)).replace(microsecond=MARK)
+            sender = asker if side == "asker" else owner
+            mid = db.execute(
+                "INSERT INTO messages (conversation_id, sender_id, body, service_id, created_at) VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                (conv, sender, body, services[service] if i == 0 else None, when)).fetchone()[0]
+            last[sender] = mid
+            db.execute("UPDATE conversations SET last_message_at = %s WHERE id = %s", (when, conv))
+        # Each side has read up to what they wrote: the asker's answers are read,
+        # questions not answered yet stay unread for the owner.
+        newest = max(last.values())
+        staff = [r[0] for r in db.execute(
+            "SELECT user_id FROM workshop_members WHERE workshop_id = %s AND role IN ('owner', 'admin')", (wid,)).fetchall()]
+        for user in [asker, *staff]:  # every admin sees what the owner sees
+            read = newest if (user == asker or messages[-1][0] == "owner") else last.get(user, 0)
+            db.execute("""INSERT INTO conversation_members (conversation_id, user_id, last_read_id) VALUES (%s, %s, %s)
+                          ON CONFLICT (conversation_id, user_id) DO UPDATE SET last_read_id = EXCLUDED.last_read_id""",
+                       (conv, user, read))
+        made += 1
+    return made
+
+
 def remove(db) -> None:
     ids = [p[0] for p in PEOPLE]
     db.execute("DELETE FROM log_drafts WHERE " + MARKED.format(col="started_at"))
@@ -185,6 +262,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("workshop", help="the demo workshop's slug")
     ap.add_argument("--remove", action="store_true", help="remove what this script added")
+    ap.add_argument("--conversations", action="store_true",
+                    help="(re)make the first conversations with the workshop about its services, only")
     args = ap.parse_args()
     with psycopg.connect(database_url(), autocommit=False) as conn:
         db = conn.cursor()
@@ -192,6 +271,15 @@ def main():
         if args.remove:
             remove(db)
             conn.commit()
+            return
+        if args.conversations:
+            row = db.execute("SELECT id, created_by FROM workshops WHERE slug = %s", (args.workshop,)).fetchone()
+            if not row:
+                sys.exit(f"No workshop {args.workshop}.")
+            owner = db.execute("SELECT user_id FROM workshop_members WHERE workshop_id = %s AND role = 'owner'", (row[0],)).fetchone()[0]
+            n = seed_conversations(db, row[0], owner)
+            conn.commit()
+            print(f"Made {n} demo conversations with {args.workshop} about its services.")
             return
         if db.execute("SELECT 1 FROM profiles WHERE user_id = %s", (FIRST_ID,)).fetchone():
             sys.exit("Already there: run with --remove first.")

@@ -76,7 +76,7 @@
 		{#if echo?.error}
 			<Alert variant="destructive"><AlertDescription>{echo.error}</AlertDescription></Alert>
 		{/if}
-		<div class="grid gap-5 sm:grid-cols-[12rem_1fr]">
+		<div class="space-y-5">
 			<div class="space-y-2">
 				<Label for={`category-${s?.id ?? 'new'}`} class="text-base" required>Kind</Label>
 				<select id={`category-${s?.id ?? 'new'}`} name="category" required class={selectClass}>
