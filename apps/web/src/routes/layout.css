@@ -164,20 +164,14 @@
 	}
 	html {
 		@apply font-sans;
-		/* Base size per device class; every rem-based size (text, spacing,
-		   buttons) scales with it, so layouts stay proportional.
-		   Phones and tablets 16px (touch, and iOS zooms into inputs under
-		   16px), desktops 15px for a denser, forum-like page. */
+		/* Base size: 16px on every device. Every rem-based size (text,
+		   spacing, buttons) scales with it. Below 16px Geist reads too small
+		   and iOS zooms into inputs. */
 		font-size: 100%;
 		/* Dialogs lock scrolling and pad the body by innerWidth - clientWidth
 		   (bits-ui). A stable gutter makes it skip that padding, so one stray
 		   wide element on a phone can never squeeze the page behind a dialog. */
 		scrollbar-gutter: stable;
-	}
-	@media (min-width: 1024px) {
-		html {
-			font-size: 93.75%;
-		}
 	}
 }
 
