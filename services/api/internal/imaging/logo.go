@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"path"
+	"strings"
 
 	// Decoders for the formats members may upload.
 	_ "golang.org/x/image/webp"
@@ -72,6 +74,37 @@ func Logo(data []byte) ([]byte, error) {
 	dst := image.NewNRGBA(image.Rect(0, 0, LogoSize, LogoSize))
 	draw.CatmullRom.Scale(dst, dst.Bounds(), src, crop, draw.Src, nil)
 
+	var out bytes.Buffer
+	enc := png.Encoder{CompressionLevel: png.BestCompression}
+	if err := enc.Encode(&out, dst); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+// LogoSmallSize is the second size of a logo, for the 40-48px places
+// (headers, lists); the LogoSize one is for the 80px workshop header.
+const LogoSmallSize = 128
+
+// LogoSmallKey names the small logo after the stored one:
+// workshops/1/logo-ab12.png -> workshops/1/logo-ab12-sm.png. It returns ""
+// for a key that is not a logo (or is already the small one).
+func LogoSmallKey(key string) string {
+	base, ok := strings.CutSuffix(key, ".png")
+	if !ok || !strings.HasPrefix(path.Base(base), "logo-") || strings.HasSuffix(base, "-sm") {
+		return ""
+	}
+	return base + "-sm.png"
+}
+
+// LogoSmall scales a logo made by Logo down to LogoSmallSize.
+func LogoSmall(logo []byte) ([]byte, error) {
+	src, err := png.Decode(bytes.NewReader(logo))
+	if err != nil {
+		return nil, ErrNotAnImage
+	}
+	dst := image.NewNRGBA(image.Rect(0, 0, LogoSmallSize, LogoSmallSize))
+	draw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
 	var out bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.BestCompression}
 	if err := enc.Encode(&out, dst); err != nil {

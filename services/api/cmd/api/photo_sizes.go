@@ -69,6 +69,57 @@ func backfillPhotoSizes(ctx context.Context, media *storage.Store, pool *pgxpool
 	}
 }
 
+// logoSizesDone: as photoSizesDone, for the small logos.
+const logoSizesDone = "meta/logo-sizes-v1"
+
+// backfillLogoSizes makes the small size (imaging.LogoSmallKey) of the
+// logos stored before there was one.
+func backfillLogoSizes(ctx context.Context, media *storage.Store, pool *pgxpool.Pool) {
+	if _, err := media.Size(ctx, logoSizesDone); err == nil {
+		return
+	}
+	rows, err := pool.Query(ctx, `SELECT logo_key FROM workshops WHERE logo_key IS NOT NULL`)
+	if err != nil {
+		slog.Warn("logo sizes: listing logos", "err", err)
+		return
+	}
+	var keys []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err == nil {
+			keys = append(keys, k)
+		}
+	}
+	rows.Close()
+	made, failed := 0, 0
+	for _, key := range keys {
+		small := imaging.LogoSmallKey(key)
+		if small == "" {
+			continue
+		}
+		if _, err := media.Size(ctx, small); err == nil {
+			continue
+		}
+		data, err := media.Get(ctx, key, imaging.MaxLogoBytes)
+		if err == nil {
+			var b []byte
+			if b, err = imaging.LogoSmall(data); err == nil {
+				err = media.Put(ctx, small, "image/png", b)
+			}
+		}
+		if err != nil {
+			slog.Warn("logo sizes", "key", key, "err", err)
+			failed++
+			continue
+		}
+		made++
+	}
+	slog.Info("logo sizes: backfill", "logos", len(keys), "made", made, "failed", failed)
+	if failed == 0 {
+		_ = media.Put(ctx, logoSizesDone, "text/plain", []byte(time.Now().UTC().Format(time.RFC3339)))
+	}
+}
+
 func makeSizes(ctx context.Context, media *storage.Store, key string, v []string) error {
 	data, err := media.Get(ctx, key, imaging.MaxPhotoBytes)
 	if err != nil {

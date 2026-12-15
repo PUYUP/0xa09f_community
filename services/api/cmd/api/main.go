@@ -90,7 +90,10 @@ func run() error {
 	}
 
 	go cleanAbandonedUploads(ctx, media, store.New(pool))
-	go backfillPhotoSizes(ctx, media, pool)
+	go func() {
+		backfillPhotoSizes(ctx, media, pool)
+		backfillLogoSizes(ctx, media, pool)
+	}()
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,

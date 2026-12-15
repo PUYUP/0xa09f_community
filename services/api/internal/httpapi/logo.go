@@ -103,8 +103,18 @@ func (s *Server) setWorkshopLogo(c *gin.Context) {
 		return
 	}
 
+	small, err := imaging.LogoSmall(logo)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	key := fmt.Sprintf("workshops/%d/logo-%s.png", wc.w.ID, randomHex(8))
 	if err := s.store.Put(ctx, key, "image/png", logo); err != nil {
+		internalError(c, err)
+		return
+	}
+	if err := s.store.Put(ctx, imaging.LogoSmallKey(key), "image/png", small); err != nil {
+		s.deleteQuietly(key)
 		internalError(c, err)
 		return
 	}
@@ -140,12 +150,17 @@ func (s *Server) deleteWorkshopLogo(c *gin.Context) {
 
 // deleteQuietly removes a file in the background; a leftover file is
 // harmless (keys are random and never reused), so failures are only logged.
-// A photo's thumbnail takes its other sizes (medium, small) with it.
+// A photo's thumbnail takes its other sizes (medium, small) with it, and a
+// logo its small one.
 func (s *Server) deleteQuietly(key string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		for _, k := range append([]string{key}, imaging.VariantKeys(key)...) {
+		keys := append([]string{key}, imaging.VariantKeys(key)...)
+		if k := imaging.LogoSmallKey(key); k != "" {
+			keys = append(keys, k)
+		}
+		for _, k := range keys {
 			if err := s.store.Delete(ctx, k); err != nil {
 				slog.Warn("delete object", "key", k, "err", err)
 			}

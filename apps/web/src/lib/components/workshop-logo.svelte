@@ -41,11 +41,18 @@
 	});
 
 	const image = $derived(src ?? workshop.logo_url);
+
+	// A stored logo is 256px with a 128px copy next to it (logo-<id>-sm.png,
+	// services/api/internal/imaging): the 40-48px places take the small one.
+	const srcset = $derived(!src && image && /\/logo-[^/]+\.png$/.test(image) ? `${image.replace(/\.png$/, '-sm.png')} 128w, ${image} 256w` : undefined);
+	const WIDTHS = { sm: '2.5rem', md: '3rem', lg: '5rem' } as const;
 </script>
 
 {#if image}
 	<img
 		src={image}
+		{srcset}
+		sizes={srcset ? WIDTHS[size] : undefined}
 		alt=""
 		class="{SIZES[size]} shrink-0 object-cover"
 		loading="lazy"

@@ -119,3 +119,37 @@ func TestLogoRefusesDecompressionBomb(t *testing.T) {
 		t.Fatalf("got %v, want ErrTooLarge", err)
 	}
 }
+
+func TestLogoSmall(t *testing.T) {
+	var src bytes.Buffer
+	_ = png.Encode(&src, solid(400, 300))
+	logo, err := Logo(src.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	small, err := LogoSmall(logo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(small))
+	if err != nil || format != "png" || cfg.Width != LogoSmallSize || cfg.Height != LogoSmallSize {
+		t.Fatalf("small logo = %s %dx%d (%v)", format, cfg.Width, cfg.Height, err)
+	}
+	if len(small) >= len(logo) {
+		t.Errorf("small logo (%d bytes) is not smaller than the logo (%d)", len(small), len(logo))
+	}
+}
+
+func TestLogoSmallKey(t *testing.T) {
+	cases := map[string]string{
+		"workshops/1/logo-ab12.png":    "workshops/1/logo-ab12-sm.png",
+		"workshops/1/logo-ab12-sm.png": "",
+		"posts/2/8e63-thumb.jpg":       "",
+		"workshops/1/other.png":        "",
+	}
+	for in, want := range cases {
+		if got := LogoSmallKey(in); got != want {
+			t.Errorf("LogoSmallKey(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
