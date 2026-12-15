@@ -94,7 +94,7 @@ type messageResponse struct {
 }
 
 func cleanMessageBody(raw string) (string, string) {
-	body := strings.TrimSpace(strings.ReplaceAll(raw, "\r\n", "\n"))
+	body := strings.TrimSpace(plainSpaces(strings.ReplaceAll(raw, "\r\n", "\n")))
 	switch {
 	case body == "":
 		return "", "Please write a message."

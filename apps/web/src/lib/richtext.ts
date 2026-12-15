@@ -180,6 +180,31 @@ const ALLOWED_TAGS = new Set([
 ]);
 const SELF_CLOSING = new Set(['br']);
 
+// Non-breaking spaces, as entities or the character: text pasted into the
+// editor (from Facebook, for one) has one between every word, which keeps a
+// paragraph on one line, broken only at hyphens ("TR-" / "123"). The API
+// stores ordinary spaces now; this covers anything older.
+const NBSP_RE = /&nbsp;|&#160;|&#x0*a0;|\u00a0/gi;
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+/**
+ * The words of rich or plain text, for titles, descriptions and previews:
+ * tags dropped, entities decoded (&amp; → &), spaces collapsed. Svelte
+ * escapes it again where it is shown.
+ */
+export function plainText(text: string): string {
+	return text
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, code: string) => {
+			if (code[0] !== '#') return ENTITIES[code.toLowerCase()] ?? whole;
+			const n = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+			return n === 0xa0 ? ' ' : n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : whole;
+		})
+		.replace(/\s+/g, ' ')
+		.trim();
+}
+
 /** True when text is HTML from the Quill rich editor (as opposed to plain text). */
 export function isRichHtml(text: string): boolean {
 	return HTML_BLOCK_RE.test(text);
@@ -227,7 +252,7 @@ function linkifyHtml(html: string): string {
  * and auto-links bare URLs and #hashtags in text nodes.
  */
 export function sanitizeRichHtml(html: string, autoLink = true): string {
-	const clean = html.replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, (full, rawTag: string, attrs: string) => {
+	const clean = html.replace(NBSP_RE, ' ').replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, (full, rawTag: string, attrs: string) => {
 		const tag = rawTag.toLowerCase();
 		if (!ALLOWED_TAGS.has(tag)) return '';
 		if (full.startsWith('</')) return SELF_CLOSING.has(tag) ? '' : `</${tag}>`;

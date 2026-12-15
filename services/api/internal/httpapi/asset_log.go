@@ -291,7 +291,7 @@ func (ac assetCtx) canManageEntry(createdBy pgtype.Int8) bool {
 }
 
 func cleanLogBody(s string) (string, string) {
-	s = strings.TrimSpace(s)
+	s = strings.TrimSpace(plainSpaces(s))
 	if strings.ContainsRune(s, 0) {
 		return "", "The text contains characters that cannot be stored."
 	}

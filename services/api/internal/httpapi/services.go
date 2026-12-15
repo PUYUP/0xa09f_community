@@ -70,7 +70,7 @@ type serviceInput struct {
 func (in *serviceInput) clean() (field, msg string) {
 	in.Category = strings.TrimSpace(in.Category)
 	in.Name = strings.TrimSpace(in.Name)
-	in.Description = strings.TrimSpace(strings.ReplaceAll(in.Description, "\r\n", "\n"))
+	in.Description = strings.TrimSpace(plainSpaces(strings.ReplaceAll(in.Description, "\r\n", "\n")))
 	in.Price = strings.TrimSpace(in.Price)
 	switch {
 	case !knownServiceCategory(in.Category):

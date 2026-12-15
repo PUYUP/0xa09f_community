@@ -207,4 +207,14 @@ got = [x["caption"] for x in call("GET", API + f"/v1/posts/{r['id']}")[1]["photo
 check("an edit takes photos processed on upload too", st2 == 204 and got == ["new first", "x"], (st2, got))
 a.api("DELETE", f"/v1/posts/{r['id']}")
 
+# Text pasted from elsewhere: &nbsp; between every word.
+st, nb = a.api("POST", "/v1/posts", {"caption": "<p>This&nbsp;55-year-old&nbsp;Heathkit&nbsp;TR-123&#160;R&amp;D</p>", "photo_keys": upload(a)})
+st, nbp = call("GET", API + f"/v1/posts/{nb['id']}")
+check("non-breaking spaces are stored as plain spaces", st == 200 and nbp["caption"] == "<p>This 55-year-old Heathkit TR-123 R&amp;D</p>", (st, nbp.get("caption")))
+st, _, html = Browser().get(f"/p/{nb['id']}")
+title = html.split("<title>", 1)[1].split("</title>", 1)[0] if "<title>" in html else ""
+check("...and the page title has words, not entities", st == 200 and "&amp;nbsp;" not in title and "nbsp" not in title
+      and title.startswith("This 55-year-old Heathkit TR-123 R&amp;D"), title)
+a.api("DELETE", f"/v1/posts/{nb['id']}")
+
 print("all post checks passed")

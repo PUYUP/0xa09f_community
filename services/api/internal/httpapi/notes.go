@@ -108,7 +108,7 @@ func (s *Server) addDraftNote(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
 		return
 	}
-	body := strings.TrimSpace(in.Body)
+	body := strings.TrimSpace(plainSpaces(in.Body))
 	switch {
 	case strings.ContainsRune(body, 0):
 		apiError(c, http.StatusBadRequest, "invalid", "The text contains characters that cannot be stored.")

@@ -9,6 +9,7 @@
   first, then goes there the same way.
 -->
 <script lang="ts">
+	import { plainText } from '#lib/richtext.js';
 	import { smallUrl } from '#lib/photo-sizes.js';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -231,7 +232,7 @@
 										<span class="min-w-0 flex-1">
 											<span class="block truncate text-base font-medium">{d.item.name}</span>
 											<span class="text-muted-foreground block truncate text-sm">{d.workshop.name} · {d.notes ? `${d.notes} ${d.notes === 1 ? 'photo' : 'photos'} · ` : ''}<time datetime={d.updated_at}>{timeAgo(d.updated_at)}</time></span>
-											{#if d.body || d.last_note}<span class="text-muted-foreground line-clamp-1 block break-all text-sm">“{(d.body || d.last_note || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}”</span>{/if}
+											{#if d.body || d.last_note}<span class="text-muted-foreground line-clamp-1 block break-all text-sm">“{plainText(d.body || d.last_note || '')}”</span>{/if}
 										</span>
 										<span class="text-primary shrink-0 pt-1 text-sm font-medium">Continue</span>
 									</button>

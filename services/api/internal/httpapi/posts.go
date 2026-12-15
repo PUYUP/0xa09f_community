@@ -247,7 +247,7 @@ func (s *Server) processPostPhoto(c *gin.Context) {
 }
 
 func cleanPostCaption(raw string) (string, string) {
-	caption := strings.TrimSpace(strings.ReplaceAll(raw, "\r\n", "\n"))
+	caption := strings.TrimSpace(plainSpaces(strings.ReplaceAll(raw, "\r\n", "\n")))
 	if len([]rune(caption)) > maxPostCaption {
 		return "", fmt.Sprintf("A caption can be at most %d characters.", maxPostCaption)
 	}

@@ -3,6 +3,7 @@
  * (schema.org). Pages describe themselves with <Seo> (components/seo.svelte);
  * this file holds the shared pieces.
  */
+import { plainText } from '#lib/richtext.js';
 import { SITE_URL } from '$app/env/public';
 
 export const SITE_NAME = 'a09f';
@@ -56,7 +57,7 @@ export function siteOrganization(origin: string) {
 
 /** Shorten text for a meta description (search engines show ~155 characters). */
 export function summarize(text: string, max = 155): string {
-	const flat = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+	const flat = plainText(text);
 	if (flat.length <= max) return flat;
 	const cut = flat.slice(0, max - 1);
 	return cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 20)).trimEnd() + '…';

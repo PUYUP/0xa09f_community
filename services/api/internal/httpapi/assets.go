@@ -133,7 +133,7 @@ func (in *assetInput) clean(kind string) string {
 	in.Brand = strings.TrimSpace(in.Brand)
 	in.Model = strings.TrimSpace(in.Model)
 	in.Serial = strings.TrimSpace(in.Serial)
-	in.Notes = strings.TrimSpace(in.Notes)
+	in.Notes = strings.TrimSpace(plainSpaces(in.Notes))
 	in.Owner.Name = strings.TrimSpace(in.Owner.Name)
 	in.Owner.Address = strings.TrimSpace(in.Owner.Address)
 	in.Owner.Contact = strings.TrimSpace(in.Owner.Contact)
@@ -252,7 +252,7 @@ const maxCaption = 500
 // cleanCaption tidies an optional photo caption ("" is fine). It may have
 // several lines (forms send them as \r\n).
 func cleanCaption(s string) (string, string) {
-	s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
+	s = strings.TrimSpace(plainSpaces(strings.ReplaceAll(s, "\r\n", "\n")))
 	if len([]rune(s)) > maxCaption || strings.ContainsRune(s, 0) {
 		return "", fmt.Sprintf("A caption can be at most %d characters.", maxCaption)
 	}
