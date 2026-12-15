@@ -96,8 +96,7 @@ func main() {
 			if err := rows.Scan(&id, &key, &thumb); err != nil {
 				log.Fatal(err)
 			}
-			_ = media.Delete(ctx, key)
-			_ = media.Delete(ctx, thumb)
+			deletePhoto(ctx, media, key, thumb)
 			n++
 		}
 		rows.Close()
@@ -148,6 +147,11 @@ func main() {
 			}
 			if err := media.Copy(ctx, p.thumb, base+"-thumb.jpg", "image/jpeg"); err != nil {
 				log.Fatal(err)
+			}
+			for i, k := range imaging.VariantKeys(base + "-thumb.jpg") {
+				if src := imaging.VariantKeys(p.thumb); len(src) == 2 {
+					_ = media.Copy(ctx, src[i], k, "image/jpeg")
+				}
 			}
 			if _, err := pool.Exec(ctx, `
 				INSERT INTO media (content_id, role, key, thumb_key, width, height, caption, created_at)
@@ -206,12 +210,7 @@ func main() {
 			for _, t := range targets {
 				base := fmt.Sprintf("logs/%d/demo-%d-%s", t.asset, t.entry, strings.TrimSuffix(filepath.Base(ph.File), filepath.Ext(ph.File)))
 				key, thumb := base+".jpg", base+"-thumb.jpg"
-				if err := media.Put(ctx, key, "image/jpeg", photo.Large); err != nil {
-					log.Fatal(err)
-				}
-				if err := media.Put(ctx, thumb, "image/jpeg", photo.Thumb); err != nil {
-					log.Fatal(err)
-				}
+				putPhoto(ctx, media, key, thumb, photo)
 				if _, err := pool.Exec(ctx, `
 					INSERT INTO media (content_id, role, key, thumb_key, width, height, caption, created_by, created_at)
 					SELECT e.content_id, 'photo', $2, $3, $4, $5, $6, e.created_by, e.created_at + interval '5 minutes'
@@ -248,8 +247,7 @@ func main() {
 		}
 		rows.Close()
 		for _, p := range photos {
-			_ = media.Delete(ctx, p.key)
-			_ = media.Delete(ctx, p.thumb)
+			deletePhoto(ctx, media, p.key, p.thumb)
 			if _, err := pool.Exec(ctx, `DELETE FROM media WHERE id = $1`, p.id); err != nil {
 				log.Fatal(err)
 			}
@@ -288,12 +286,7 @@ func main() {
 		}
 		base := fmt.Sprintf("assets/%d/demo-%s", e.AssetID, filepath.Base(e.File[:len(e.File)-len(filepath.Ext(e.File))]))
 		key, thumb := base+".jpg", base+"-thumb.jpg"
-		if err := media.Put(ctx, key, "image/jpeg", photo.Large); err != nil {
-			log.Fatal(err)
-		}
-		if err := media.Put(ctx, thumb, "image/jpeg", photo.Thumb); err != nil {
-			log.Fatal(err)
-		}
+		putPhoto(ctx, media, key, thumb, photo)
 		// Taken a little after the item was added, by whoever added it.
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO media (content_id, role, key, thumb_key, width, height, caption, position, created_by, created_at)
@@ -307,4 +300,24 @@ func main() {
 		added++
 	}
 	fmt.Printf("Added %d photos (%d skipped).\n", added, skipped)
+}
+
+// putPhoto stores every size of a processed photo (see imaging.VariantKeys).
+func putPhoto(ctx context.Context, media *storage.Store, key, thumb string, photo imaging.Photo) {
+	v := imaging.VariantKeys(thumb)
+	for _, f := range []struct {
+		key  string
+		data []byte
+	}{{key, photo.Large}, {thumb, photo.Thumb}, {v[0], photo.Medium}, {v[1], photo.Small}} {
+		if err := media.Put(ctx, f.key, "image/jpeg", f.data); err != nil {
+			log.Fatal(err)
+		}
+	}
+}
+
+// deletePhoto removes every size of a stored photo.
+func deletePhoto(ctx context.Context, media *storage.Store, key, thumb string) {
+	for _, k := range append([]string{key, thumb}, imaging.VariantKeys(thumb)...) {
+		_ = media.Delete(ctx, k)
+	}
 }

@@ -16,6 +16,7 @@
   asset_id). Posts to `action`.
 -->
 <script lang="ts">
+	import { smallUrl } from '#lib/photo-sizes.js';
 	import { MAX_ENTRY_ATTACHMENTS, MAX_ENTRY_PHOTOS } from '#lib/limits.js';
 	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
@@ -379,7 +380,7 @@
 							ondragend={() => (dragFrom = dragOver = null)}
 						>
 							<span class="text-muted-foreground hidden cursor-grab self-center sm:block" aria-hidden="true"><Icon.DragHandle class="size-5" /></span>
-							<img src={p.photo.thumb_url} alt="" class="bg-muted size-16 shrink-0 rounded-md border object-cover sm:size-20" />
+							<img src={smallUrl(p.photo.thumb_url)} alt="" class="bg-muted size-16 shrink-0 rounded-md border object-cover sm:size-20" />
 							<div class="min-w-0 flex-1 space-y-1">
 								<label for={`draft-caption-${p.id}`} class="sr-only">Caption for photo {i + 1}</label>
 								<Input id={`draft-caption-${p.id}`} bind:value={p.caption} onblur={() => saveCaption(p)} onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), saveCaption(p))} maxlength={500} placeholder="Caption (optional): R14, burnt" class="h-10 text-base" />

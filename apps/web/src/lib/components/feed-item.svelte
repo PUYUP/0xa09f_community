@@ -6,6 +6,7 @@
   celebrated. On everyone's feed the workshop is named too.
 -->
 <script lang="ts">
+	import { smallUrl } from '#lib/photo-sizes.js';
 	import * as Icon from '#lib/icons.js';
 	import RichText from '#lib/components/rich-text.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
@@ -100,7 +101,7 @@
 			<div class="space-y-2 rounded-lg border p-3 sm:p-4">
 				<a href={conversation} class="text-muted-foreground flex items-center gap-2 text-sm no-underline hover:underline">
 					<span class="bg-muted grid size-8 shrink-0 place-items-center overflow-hidden rounded border">
-						{#if it.asset.cover_thumb_url}<img src={it.asset.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-4" aria-hidden="true" />{/if}
+						{#if it.asset.cover_thumb_url}<img src={smallUrl(it.asset.cover_thumb_url)} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-4" aria-hidden="true" />{/if}
 					</span>
 					<span class="truncate">{it.asset.name} · {c.entry_id ? 'Logbook entry' : 'Discussion'}</span>
 				</a>
@@ -113,7 +114,7 @@
 		{:else}
 			<a href={href} class="hover:bg-muted flex items-center gap-3 rounded-lg border p-3 no-underline">
 				<span class="bg-muted text-muted-foreground grid size-14 shrink-0 place-items-center overflow-hidden rounded-md border">
-					{#if it.asset.cover_thumb_url}<img src={it.asset.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-6" aria-hidden="true" />{/if}
+					{#if it.asset.cover_thumb_url}<img src={smallUrl(it.asset.cover_thumb_url)} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-6" aria-hidden="true" />{/if}
 				</span>
 				<span class="min-w-0">
 					<span class="text-foreground block truncate text-base font-semibold">{it.asset.name}</span>

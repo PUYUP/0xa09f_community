@@ -21,6 +21,7 @@ import (
 	"a09f/api/internal/config"
 	"a09f/api/internal/db"
 	"a09f/api/internal/httpapi"
+	"a09f/api/internal/imaging"
 	"a09f/api/internal/jobs"
 	"a09f/api/internal/mail"
 	"a09f/api/internal/storage"
@@ -86,6 +87,7 @@ func run() error {
 	}
 
 	go cleanAbandonedUploads(ctx, media, store.New(pool))
+	go backfillPhotoSizes(ctx, media, pool)
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
@@ -140,6 +142,9 @@ func cleanAbandonedUploads(ctx context.Context, media *storage.Store, q *store.Q
 				_ = media.Delete(ctx, p.Key)
 				if p.ThumbKey != "" {
 					_ = media.Delete(ctx, p.ThumbKey)
+					for _, k := range imaging.VariantKeys(p.ThumbKey) {
+						_ = media.Delete(ctx, k)
+					}
 				}
 			}
 			slog.Info("cleaned unused photos", "removed", len(stray))

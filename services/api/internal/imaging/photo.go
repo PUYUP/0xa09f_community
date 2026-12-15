@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/jpeg"
+	"strings"
 
 	"golang.org/x/image/draw"
 )
@@ -14,15 +15,43 @@ const (
 	maxPhotoPixels = 60_000_000
 	minPhotoSide   = 64
 	PhotoMaxSide   = 2048 // the large image
+	MediumMaxSide  = 1280 // a photo across a phone screen
 	ThumbMaxSide   = 640  // list and gallery thumbnails
+	SmallMaxSide   = 320  // covers, avatars of items, grid cells on phones
 	photoQuality   = 82
 	thumbQuality   = 78
 )
 
-// Photo is a processed upload: a large image and a thumbnail, both JPEG.
+// Photo is a processed upload, all JPEG: the large image, a medium one and
+// two thumbnails, so pages can pick the size they show (srcset).
 type Photo struct {
-	Large, Thumb  []byte
-	Width, Height int // of the large image
+	Large, Medium, Thumb, Small []byte
+	Width, Height               int // of the large image
+}
+
+// The sizes sit next to the thumbnail in storage, named after it:
+// <base>.jpg, <base>-md.jpg, <base>-thumb.jpg, <base>-sm.jpg. The database
+// keeps only the large and thumbnail keys; the others follow from them.
+const thumbSuffix = "-thumb.jpg"
+
+// VariantKeys returns the medium and small keys for a thumbnail key, or
+// nothing when the key does not follow the naming.
+func VariantKeys(thumbKey string) []string {
+	base, ok := strings.CutSuffix(thumbKey, thumbSuffix)
+	if !ok || base == "" {
+		return nil
+	}
+	return []string{base + "-md.jpg", base + "-sm.jpg"}
+}
+
+// Variants makes the medium and small images from the large one (an
+// existing photo's, for the backfill).
+func Variants(large image.Image) (medium, small []byte, err error) {
+	if medium, err = encodeJPEG(fit(large, MediumMaxSide), photoQuality); err != nil {
+		return nil, nil, err
+	}
+	small, err = encodeJPEG(fit(large, SmallMaxSide), thumbQuality)
+	return medium, small, err
 }
 
 // ProcessPhoto checks an uploaded photo and returns a large JPEG (longest side
@@ -65,7 +94,11 @@ func ProcessPhoto(data []byte) (Photo, error) {
 	if err != nil {
 		return Photo{}, err
 	}
-	return Photo{Large: lb, Thumb: tb, Width: large.Bounds().Dx(), Height: large.Bounds().Dy()}, nil
+	mb, sb, err := Variants(large)
+	if err != nil {
+		return Photo{}, err
+	}
+	return Photo{Large: lb, Medium: mb, Thumb: tb, Small: sb, Width: large.Bounds().Dx(), Height: large.Bounds().Dy()}, nil
 }
 
 // fit scales an image down so its longest side is at most max (never up).

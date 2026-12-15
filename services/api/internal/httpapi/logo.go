@@ -140,12 +140,39 @@ func (s *Server) deleteWorkshopLogo(c *gin.Context) {
 
 // deleteQuietly removes a file in the background; a leftover file is
 // harmless (keys are random and never reused), so failures are only logged.
+// A photo's thumbnail takes its other sizes (medium, small) with it.
 func (s *Server) deleteQuietly(key string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if err := s.store.Delete(ctx, key); err != nil {
-			slog.Warn("delete object", "key", key, "err", err)
+		for _, k := range append([]string{key}, imaging.VariantKeys(key)...) {
+			if err := s.store.Delete(ctx, k); err != nil {
+				slog.Warn("delete object", "key", k, "err", err)
+			}
 		}
 	}()
+}
+
+// putPhoto stores a processed photo: the large image under key, the
+// thumbnail under thumbKey and the other sizes named after it. On failure
+// what was stored is removed again.
+func (s *Server) putPhoto(ctx context.Context, key, thumbKey string, photo imaging.Photo) error {
+	v := imaging.VariantKeys(thumbKey)
+	if len(v) != 2 {
+		return fmt.Errorf("thumbnail key %q does not end in -thumb.jpg", thumbKey)
+	}
+	if err := s.store.Put(ctx, key, "image/jpeg", photo.Large); err != nil {
+		return err
+	}
+	for _, f := range []struct {
+		key  string
+		data []byte
+	}{{thumbKey, photo.Thumb}, {v[0], photo.Medium}, {v[1], photo.Small}} {
+		if err := s.store.Put(ctx, f.key, "image/jpeg", f.data); err != nil {
+			s.deleteQuietly(key)
+			s.deleteQuietly(thumbKey)
+			return err
+		}
+	}
+	return nil
 }

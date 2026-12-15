@@ -9,6 +9,7 @@
   Without JavaScript each is a link to the full photo.
 -->
 <script lang="ts">
+	import { photoSrcset, cropSrcset } from '#lib/photo-sizes.js';
 	import { onMount } from 'svelte';
 	import type { PostPhoto } from '#lib/server/api.js';
 
@@ -96,8 +97,8 @@
 					{#if i < shown}
 						<img
 							src={p.thumb_url}
-							srcset={n === 1 ? `${p.thumb_url} 640w, ${p.url} ${p.width || 2048}w` : undefined}
-							sizes={n === 1 ? sizes : undefined}
+							srcset={n === 1 ? photoSrcset(p) : cropSrcset(p)}
+							{sizes}
 							alt={p.caption || `Photo ${i + 1}`}
 							loading={eager && i === 0 ? 'eager' : 'lazy'}
 							decoding="async"

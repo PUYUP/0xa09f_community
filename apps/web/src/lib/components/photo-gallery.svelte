@@ -13,6 +13,7 @@
   the full-size file.
 -->
 <script lang="ts">
+	import { photoSrcset, cropSrcset } from '#lib/photo-sizes.js';
 	import { onMount, untrack } from 'svelte';
 	import * as Icon from '#lib/icons.js';
 	import type { AssetPhoto } from '#lib/server/api.js';
@@ -119,7 +120,7 @@
 			>
 				<img
 					src={p.thumb_url}
-					srcset={`${p.thumb_url} 640w, ${p.url} ${p.width || 2048}w`}
+					srcset={photoSrcset(p)}
 					sizes="(min-width: 768px) 672px, 100vw"
 					alt={altOf(p, 0)}
 					width={p.width}
@@ -149,7 +150,7 @@
 						aria-label={`Open ${altOf(p, i)} large, photo ${i + 1} of ${photos.length}`}
 						class="group bg-card border-foreground/20 hover:border-primary relative block cursor-zoom-in rounded-lg border p-1 shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
 					>
-						<span class="bg-muted block overflow-hidden rounded-md"><img src={p.thumb_url} alt={altOf(p, i)} loading="lazy" class="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-105" /></span>
+						<span class="bg-muted block overflow-hidden rounded-md"><img src={p.thumb_url} srcset={cropSrcset(p)} sizes="(min-width: 640px) 12rem, 33vw" alt={altOf(p, i)} loading="lazy" class="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-105" /></span>
 						<span class="absolute right-2.5 bottom-2.5 grid size-7 place-items-center rounded-md bg-black/60 text-white" aria-hidden="true">
 							<Icon.Enlarge class="size-3.5" />
 						</span>

@@ -5,6 +5,7 @@
   helped and who wrote it.
 -->
 <script lang="ts">
+	import { smallUrl } from '#lib/photo-sizes.js';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { itemHref, jobLabel, kindOf } from '#lib/assets.js';
@@ -22,7 +23,7 @@
 <article class="flex h-full flex-col gap-3 rounded-lg border p-3 sm:p-4 {plain ? '' : it.solved_at ? 'border-green-600/30 bg-green-600/5' : 'border-amber-500/40 bg-amber-500/10'}">
 	<header class="flex items-center gap-3">
 		<a {href} class="bg-background text-muted-foreground grid size-14 shrink-0 place-items-center overflow-hidden rounded-md border" tabindex="-1" aria-hidden="true">
-			{#if it.cover_thumb_url}<img src={it.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-6" />{/if}
+			{#if it.cover_thumb_url}<img src={smallUrl(it.cover_thumb_url)} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-6" />{/if}
 		</a>
 		<div class="min-w-0 flex-1">
 			<a {href} class="text-foreground block truncate text-base font-semibold no-underline hover:underline">{it.name}</a>

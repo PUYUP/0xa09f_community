@@ -6,6 +6,7 @@
   of the kind chosen. Choosing goes to ?for=<id>, where the entry form opens.
 -->
 <script lang="ts">
+	import { smallUrl } from '#lib/photo-sizes.js';
 	import { goto } from '$app/navigation';
 	import * as Icon from '#lib/icons.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -110,7 +111,7 @@
 	<li>
 		<button type="button" class="hover:bg-muted flex w-full items-center gap-3 p-3 text-left" onclick={() => choose(it.id)}>
 			<span class="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border">
-				{#if it.cover_thumb_url}<img src={it.cover_thumb_url} alt="" class="size-full object-cover" />{:else}<k.icon class="size-5" aria-hidden="true" />{/if}
+				{#if it.cover_thumb_url}<img src={smallUrl(it.cover_thumb_url)} alt="" class="size-full object-cover" />{:else}<k.icon class="size-5" aria-hidden="true" />{/if}
 			</span>
 			<span class="min-w-0 flex-1">
 				<span class="block text-base break-words">{it.name}</span>

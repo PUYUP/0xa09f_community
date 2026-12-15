@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { smallUrl } from '#lib/photo-sizes.js';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { goto } from '$app/navigation';
 	import Seo from '#lib/components/seo.svelte';
@@ -99,7 +100,7 @@
 					<li class="flex items-center gap-3 rounded-lg border p-2">
 						<a href={itemHref(w.slug, d.kind, d.id)} class="flex min-w-0 flex-1 items-center gap-3">
 							<span class="bg-muted text-muted-foreground flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md border">
-								{#if d.cover_thumb_url}<img src={d.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />{:else}{@const K = kindOf(d.kind).icon}<K class="size-5" aria-hidden="true" />{/if}
+								{#if d.cover_thumb_url}<img src={smallUrl(d.cover_thumb_url)} alt="" loading="lazy" class="size-full object-cover" />{:else}{@const K = kindOf(d.kind).icon}<K class="size-5" aria-hidden="true" />{/if}
 							</span>
 							<span class="min-w-0">
 								<span class="block truncate text-sm font-medium">{d.name}</span>

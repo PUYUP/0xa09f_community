@@ -3,6 +3,7 @@
   brand/model/year, and the repair status (devices) or stock (parts).
 -->
 <script lang="ts">
+	import { thumbSrcset } from '#lib/photo-sizes.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Icon from '#lib/icons.js';
 	import { assetSubtitle, isFinished, kindOf, statusLabel } from '#lib/assets.js';
@@ -16,7 +17,7 @@
 <a {href} {id} class="asset-card hover:border-primary/50 bg-card flex h-full scroll-mt-24 flex-col overflow-hidden rounded-xl border transition-colors focus-visible:outline-2">
 	<div class="bg-muted relative aspect-[4/3] w-full shrink-0 overflow-hidden">
 		{#if a.cover_thumb_url}
-			<img src={a.cover_thumb_url} alt="" loading="lazy" class="absolute inset-0 size-full object-cover" />
+			<img src={a.cover_thumb_url} srcset={thumbSrcset(a.cover_thumb_url)} sizes="(min-width: 1024px) 20rem, (min-width: 640px) 50vw, 100vw" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" />
 		{:else}
 			<div class="text-muted-foreground flex size-full items-center justify-center">
 				<kind.icon class="size-12" aria-hidden="true" />

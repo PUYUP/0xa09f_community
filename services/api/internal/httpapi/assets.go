@@ -1162,12 +1162,7 @@ func (s *Server) addAssetPhoto(c *gin.Context) {
 	}
 	base := fmt.Sprintf("assets/%d/%s", ac.a.ID, randomHex(8))
 	key, thumbKey := base+".jpg", base+"-thumb.jpg"
-	if err := s.store.Put(ctx, key, "image/jpeg", photo.Large); err != nil {
-		internalError(c, err)
-		return
-	}
-	if err := s.store.Put(ctx, thumbKey, "image/jpeg", photo.Thumb); err != nil {
-		s.deleteQuietly(key)
+	if err := s.putPhoto(ctx, key, thumbKey, photo); err != nil {
 		internalError(c, err)
 		return
 	}

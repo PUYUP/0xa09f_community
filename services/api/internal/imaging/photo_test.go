@@ -75,6 +75,15 @@ func TestProcessPhotoSizes(t *testing.T) {
 	if cfg.Width != ThumbMaxSide {
 		t.Errorf("thumb width = %d, want %d", cfg.Width, ThumbMaxSide)
 	}
+	for name, f := range map[string]struct {
+		data []byte
+		want int
+	}{"medium": {p.Medium, MediumMaxSide}, "small": {p.Small, SmallMaxSide}} {
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(f.data))
+		if err != nil || cfg.Width != f.want || cfg.Height != f.want/2 {
+			t.Errorf("%s = %dx%d (%v), want %dx%d", name, cfg.Width, cfg.Height, err, f.want, f.want/2)
+		}
+	}
 
 	var small bytes.Buffer
 	_ = png.Encode(&small, solid(300, 200))
@@ -107,6 +116,18 @@ func TestApplyOrientationAll(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("orientation %d: %v, want %v", o, got, want)
+		}
+	}
+}
+
+func TestVariantKeys(t *testing.T) {
+	got := VariantKeys("posts/2/8e6372ff-thumb.jpg")
+	if len(got) != 2 || got[0] != "posts/2/8e6372ff-md.jpg" || got[1] != "posts/2/8e6372ff-sm.jpg" {
+		t.Errorf("VariantKeys = %v", got)
+	}
+	for _, k := range []string{"posts/2/8e6372ff.jpg", "-thumb.jpg", "logos/a.png", ""} {
+		if v := VariantKeys(k); v != nil {
+			t.Errorf("VariantKeys(%q) = %v, want none", k, v)
 		}
 	}
 }

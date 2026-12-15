@@ -6,6 +6,7 @@
   JavaScript.
 -->
 <script lang="ts">
+	import { smallUrl } from '#lib/photo-sizes.js';
 	import { MAX_ENTRY_ATTACHMENTS, MAX_ENTRY_PHOTOS } from '#lib/limits.js';
 	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
@@ -316,7 +317,7 @@
 									<ul class="divide-y rounded-lg border" aria-label="Photos of this entry">
 										{#each e.photos as p (p.id)}
 											<li class="flex gap-3 p-2.5">
-												<img src={p.thumb_url} alt="" class="bg-muted size-20 shrink-0 rounded-md border object-cover" />
+												<img src={smallUrl(p.thumb_url)} alt="" class="bg-muted size-20 shrink-0 rounded-md border object-cover" />
 												<div class="min-w-0 flex-1 space-y-1">
 													<label for={`caption-${p.id}`} class="sr-only">Caption</label>
 													<Input id={`caption-${p.id}`} name={`caption_${p.id}`} value={p.caption} defaultValue={p.caption} maxlength={500} placeholder="Caption (optional)" class="h-10 text-base" />

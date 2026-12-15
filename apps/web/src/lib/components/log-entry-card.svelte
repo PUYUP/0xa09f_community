@@ -5,6 +5,7 @@
   item's page ("Open" goes to the entry there).
 -->
 <script lang="ts">
+	import { smallUrl } from '#lib/photo-sizes.js';
 	import * as Icon from '#lib/icons.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import RichText from '#lib/components/rich-text.svelte';
@@ -26,7 +27,7 @@
 <article class="space-y-2 rounded-lg border p-3 sm:p-4">
 	<header class="flex items-center gap-3">
 		<a href={item} class="bg-muted text-muted-foreground flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border" tabindex="-1" aria-hidden="true">
-			{#if e.cover_thumb_url}<img src={e.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-6" />{/if}
+			{#if e.cover_thumb_url}<img src={smallUrl(e.cover_thumb_url)} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-6" />{/if}
 		</a>
 		<div class="min-w-0 flex-1">
 			<a href={item} class="block truncate text-base font-semibold hover:underline">{e.asset_name}</a>

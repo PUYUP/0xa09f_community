@@ -8,6 +8,7 @@
   go first, each with its time. Others' open notes: read only.
 -->
 <script lang="ts">
+	import { smallUrl } from '#lib/photo-sizes.js';
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import * as Icon from '#lib/icons.js';
@@ -116,7 +117,7 @@
 			{#each d.notes as n (n.id)}
 				<li class="flex gap-3 text-sm">
 					<time datetime={n.created_at} class="text-muted-foreground w-11 shrink-0 tabular-nums">{hhmm(n.created_at)}</time>
-					<span class="min-w-0 flex-1 break-words whitespace-pre-line">{n.body}{#if n.photo}<a href={n.photo.url} target="_blank" rel="noopener" class="mt-1 block size-20 overflow-hidden rounded border"><img src={n.photo.thumb_url} alt={n.body} class="size-full object-cover" loading="lazy" /></a>{/if}</span>
+					<span class="min-w-0 flex-1 break-words whitespace-pre-line">{n.body}{#if n.photo}<a href={n.photo.url} target="_blank" rel="noopener" class="mt-1 block size-20 overflow-hidden rounded border"><img src={smallUrl(n.photo.thumb_url)} alt={n.body} class="size-full object-cover" loading="lazy" /></a>{/if}</span>
 				</li>
 			{/each}
 		</ol>
@@ -141,7 +142,7 @@
 				{#each mine.notes as n (n.id)}
 					<li class="group flex items-start gap-3 text-base">
 						<time datetime={n.created_at} class="text-muted-foreground w-11 shrink-0 pt-0.5 text-sm tabular-nums">{hhmm(n.created_at)}</time>
-						<span class="min-w-0 flex-1 break-words whitespace-pre-line">{n.body}{#if n.photo}<a href={n.photo.url} target="_blank" rel="noopener" class="mt-1 block size-20 overflow-hidden rounded border"><img src={n.photo.thumb_url} alt={n.body} class="size-full object-cover" loading="lazy" /></a>{/if}</span>
+						<span class="min-w-0 flex-1 break-words whitespace-pre-line">{n.body}{#if n.photo}<a href={n.photo.url} target="_blank" rel="noopener" class="mt-1 block size-20 overflow-hidden rounded border"><img src={smallUrl(n.photo.thumb_url)} alt={n.body} class="size-full object-cover" loading="lazy" /></a>{/if}</span>
 						<button type="button" class="text-muted-foreground hover:text-destructive hover:bg-muted grid size-8 shrink-0 place-items-center rounded-full" aria-label="Take back this note" onclick={() => (removing = n)}><Icon.Delete class="size-4" aria-hidden="true" /></button>
 					</li>
 				{/each}

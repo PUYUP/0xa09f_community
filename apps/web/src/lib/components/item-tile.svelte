@@ -3,6 +3,7 @@
   its status and its latest logbook line (a device model's or a tag's page).
 -->
 <script lang="ts">
+	import { smallUrl } from '#lib/photo-sizes.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { itemHref, jobLabel, kindOf, statusLabel, isFinished } from '#lib/assets.js';
 	import type { DeviceModel } from '#lib/server/api.js';
@@ -13,7 +14,7 @@
 
 <a href={itemHref(it.workshop.slug, it.kind, it.id)} class="hover:bg-muted flex h-full gap-3 rounded-lg border p-3 no-underline">
 	<span class="bg-muted text-muted-foreground grid size-16 shrink-0 place-items-center overflow-hidden rounded-md border">
-		{#if it.cover_thumb_url}<img src={it.cover_thumb_url} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-7" aria-hidden="true" />{/if}
+		{#if it.cover_thumb_url}<img src={smallUrl(it.cover_thumb_url)} alt="" loading="lazy" class="size-full object-cover" />{:else}<kind.icon class="size-7" aria-hidden="true" />{/if}
 	</span>
 	<span class="min-w-0 flex-1 space-y-1">
 		<span class="text-foreground block truncate font-semibold">{it.name}</span>

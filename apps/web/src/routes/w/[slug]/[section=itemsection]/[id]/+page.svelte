@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { smallUrl, cropSrcset } from '#lib/photo-sizes.js';
 	import StatusChip from '#lib/components/status-chip.svelte';
 	import { goto } from '$app/navigation';
 	import EmptyState from '#lib/components/empty-state.svelte';
@@ -289,7 +290,7 @@
 	<header class="grid items-start gap-x-3 gap-y-2 sm:gap-x-4 {headerCols}">
 		{#if photos[0]}
 			<a href={`${self}?tab=photos`} onclick={openCover} class="bg-muted col-start-1 row-start-1 size-16 shrink-0 overflow-hidden rounded-lg border lg:hidden" aria-label={`Photos of ${a.name}`}>
-				<img src={photos[0].thumb_url} alt="" class="size-full object-cover" />
+				<img src={smallUrl(photos[0].thumb_url)} alt="" class="size-full object-cover" />
 			</a>
 		{/if}
 		<h2 class="row-start-1 min-w-0 self-center text-2xl font-bold break-words sm:text-3xl {photos[0] ? 'col-start-2 lg:col-start-1' : 'col-start-1'}">{a.name}</h2>
@@ -360,7 +361,7 @@
 	{#if photos[0]}
 		<div class="hidden space-y-2 lg:block">
 		<a href={`${self}?tab=photos`} onclick={openCover} class="group bg-muted relative block overflow-hidden rounded-lg border" aria-label={`Photos of ${a.name}`}>
-			<img src={photos[0].thumb_url} alt={photos[0].caption || a.name} class="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
+			<img src={photos[0].thumb_url} srcset={cropSrcset(photos[0])} sizes="20rem" alt={photos[0].caption || a.name} class="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
 			<span class="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white"><Icon.Gallery class="size-3.5" aria-hidden="true" />{photoCount} {photoCount === 1 ? 'photo' : 'photos'}</span>
 		</a>
 		{#if a.can_edit}<div class="grid grid-cols-2 gap-2 [&>a]:justify-center">{@render itemActions()}</div>{/if}

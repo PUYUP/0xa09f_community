@@ -1182,11 +1182,7 @@ func (s *Server) storeOnePhoto(ctx context.Context, k, prefix string) storeResul
 	}
 	base := prefix + randomHex(8)
 	p := storedPhoto{key: base + ".jpg", thumb: base + "-thumb.jpg", width: int32(photo.Width), height: int32(photo.Height)}
-	if err := s.store.Put(ctx, p.key, "image/jpeg", photo.Large); err != nil {
-		return storeResult{status: http.StatusInternalServerError, err: err}
-	}
-	if err := s.store.Put(ctx, p.thumb, "image/jpeg", photo.Thumb); err != nil {
-		s.deleteQuietly(p.key)
+	if err := s.putPhoto(ctx, p.key, p.thumb, photo); err != nil {
 		return storeResult{status: http.StatusInternalServerError, err: err}
 	}
 	return storeResult{p: p}
