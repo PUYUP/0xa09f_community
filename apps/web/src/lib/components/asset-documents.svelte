@@ -107,7 +107,7 @@
 					{/if}
 					<!-- Title on its own line (it wraps between words); kind, size and Remove below it. -->
 					<div class="min-w-0 flex-1 space-y-0.5">
-						<a href={d.url} target="_blank" rel="noopener noreferrer nofollow" class="text-base break-words underline">
+						<a href={d.url} target="_blank" rel="noopener noreferrer nofollow" class="relative text-base break-words underline">
 							{d.title}<Icon.External class="ml-1 inline size-3.5 align-baseline" aria-hidden="true" /><span class="sr-only">(opens in a new tab)</span>
 						</a>
 						<!-- Kind and size on the left, a small Remove on the right. -->

@@ -20,7 +20,7 @@
 		{#each attachments as a (a.id)}
 			<li class="flex items-center gap-2.5 px-3 py-2 text-sm">
 				<Icon.Attachment class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
-				<a href={a.url} target="_blank" rel="noopener noreferrer nofollow" class="min-w-0 flex-1 truncate underline">
+				<a href={a.url} target="_blank" rel="noopener noreferrer nofollow" class="relative min-w-0 flex-1 truncate underline">
 					{a.name}<Icon.External class="ml-1 inline size-3 align-baseline" aria-hidden="true" /><span class="sr-only">(opens in a new tab)</span>
 				</a>
 				<span class="text-muted-foreground shrink-0 text-xs tabular-nums">{formatSize(a.size)}</span>

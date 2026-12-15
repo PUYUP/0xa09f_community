@@ -160,6 +160,10 @@
 		   buttons) scales with it, so layouts stay proportional.
 		   Phones 16px, tablets 17px, desktops 18px (members are 30-60). */
 		font-size: 100%;
+		/* Dialogs lock scrolling and pad the body by innerWidth - clientWidth
+		   (bits-ui). A stable gutter makes it skip that padding, so one stray
+		   wide element on a phone can never squeeze the page behind a dialog. */
+		scrollbar-gutter: stable;
 	}
 	@media (min-width: 640px) {
 		html {
