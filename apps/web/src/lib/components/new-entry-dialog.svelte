@@ -173,8 +173,10 @@
 	</li>
 {/snippet}
 
-<Button type="button" variant="ghost" class="hover:bg-muted h-11 gap-1.5 px-2.5 text-sm sm:text-base" onclick={show} aria-keyshortcuts="N" title="New entry (N)">
-	<Icon.Edit class="size-4" aria-hidden="true" /><span class="sm:hidden">Entry</span><span class="hidden sm:inline">New entry</span>
+<!-- A round + in the header, like the bell and Messages beside it: the name is
+     in its label and tooltip. -->
+<Button type="button" class="size-11 rounded-full p-0" onclick={show} aria-keyshortcuts="N" aria-label="New entry" title="New entry (N)">
+	<Icon.Create class="size-6" aria-hidden="true" />
 </Button>
 
 <Dialog.Root bind:open>
