@@ -249,9 +249,10 @@ type assetPhotoResponse struct {
 
 const maxCaption = 500
 
-// cleanCaption tidies an optional photo caption ("" is fine).
+// cleanCaption tidies an optional photo caption ("" is fine). It may have
+// several lines (forms send them as \r\n).
 func cleanCaption(s string) (string, string) {
-	s = strings.TrimSpace(s)
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
 	if len([]rune(s)) > maxCaption || strings.ContainsRune(s, 0) {
 		return "", fmt.Sprintf("A caption can be at most %d characters.", maxCaption)
 	}

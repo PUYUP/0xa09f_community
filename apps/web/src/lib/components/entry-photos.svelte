@@ -80,7 +80,7 @@
 						<span class="absolute right-1 bottom-1 grid size-5 place-items-center rounded bg-black/60 text-white" aria-hidden="true"><Icon.Enlarge class="size-3" /></span>
 					{/if}
 				</a>
-				{#if p.caption}<figcaption class="text-muted-foreground line-clamp-2 text-xs break-words">{p.caption}</figcaption>{/if}
+				{#if p.caption}<figcaption class="text-muted-foreground line-clamp-2 text-xs break-words whitespace-pre-line">{p.caption}</figcaption>{/if}
 				{#if p.link}<a href={p.link.href} class="text-xs underline">{p.link.label}</a>{/if}
 			</figure>
 		</li>

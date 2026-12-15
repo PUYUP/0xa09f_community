@@ -14,7 +14,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import PartsPicker, { type PickedPart } from '#lib/components/parts-picker.svelte';
@@ -320,7 +320,7 @@
 												<img src={smallUrl(p.thumb_url)} alt="" class="bg-muted size-20 shrink-0 rounded-md border object-cover" />
 												<div class="min-w-0 flex-1 space-y-1">
 													<label for={`caption-${p.id}`} class="sr-only">Caption</label>
-													<Input id={`caption-${p.id}`} name={`caption_${p.id}`} value={p.caption} defaultValue={p.caption} maxlength={500} placeholder="Caption (optional)" class="h-10 text-base" />
+													<Textarea id={`caption-${p.id}`} name={`caption_${p.id}`} value={p.caption} defaultValue={p.caption} maxlength={500} placeholder="Caption (optional)" rows={1} class="min-h-10 resize-none py-2 text-base" />
 													<ConfirmSubmit form={`del-photo-${p.id}`} title="Remove this photo?" description="It is deleted from the entry for everyone. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive -ml-2 h-8 gap-1 px-2 text-sm">
 														<Icon.Delete class="size-4" aria-hidden="true" /> Remove
 													</ConfirmSubmit>

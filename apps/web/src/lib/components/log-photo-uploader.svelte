@@ -10,7 +10,7 @@
 	import * as Icon from '#lib/icons.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { MAX_ENTRY_PHOTOS } from '#lib/limits.js';
 
 	export type LogUpload = { id: number; name: string; preview: string; progress: number; caption: string; key?: string; error?: string };
@@ -135,7 +135,7 @@
 							<p class="text-destructive text-sm">{u.error}</p>
 						{:else}
 							<label for={`caption-new-${inputId}-${u.id}`} class="sr-only">Caption for {u.name}</label>
-							<Input id={`caption-new-${inputId}-${u.id}`} bind:value={u.caption} maxlength={500} placeholder="Caption (optional): R14, burnt" class="h-10 text-base" />
+							<Textarea id={`caption-new-${inputId}-${u.id}`} bind:value={u.caption} maxlength={500} placeholder="Caption (optional): R14, burnt" rows={1} class="min-h-10 resize-none py-2 text-base" />
 						{/if}
 						<Button type="button" variant="ghost" class="text-destructive -ml-2 h-8 gap-1 px-2 text-sm" onclick={() => (removing = u)}>
 							<Icon.Delete class="size-4" aria-hidden="true" /> Remove

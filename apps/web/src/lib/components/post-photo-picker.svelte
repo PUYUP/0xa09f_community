@@ -200,8 +200,7 @@
 							<p class="text-destructive text-sm">{u.error}</p>
 						{:else}
 							<label for={`${inputId}-caption-${u.id}`} class="sr-only">Caption for photo {i + 1}</label>
-							<!-- Grows with a long caption (no scrolling inside a small box); one
-							     paragraph, as it is also the photo's alt text: Enter adds no line. -->
+							<!-- Grows with a long caption (no scrolling inside a small box); Enter starts a new line. -->
 							<Textarea
 								id={`${inputId}-caption-${u.id}`}
 								bind:value={u.caption}
@@ -209,10 +208,6 @@
 								maxlength={500}
 								placeholder="Caption (optional): the burnt resistor"
 								class="min-h-10 resize-none py-2 text-base"
-								onkeydown={(e: KeyboardEvent) => {
-									if (e.key === 'Enter') e.preventDefault();
-								}}
-								oninput={() => (u.caption = u.caption.replace(/\s*\n\s*/g, ' '))}
 							/>
 						{/if}
 						<div class="flex flex-wrap items-center gap-1">

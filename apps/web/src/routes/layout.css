@@ -253,6 +253,7 @@
 	font-size: 1rem;
 	line-height: 1.5;
 	text-align: center;
+	white-space: pre-line; /* a caption may have several lines */
 }
 .pswp__counter {
 	font-size: 1rem;

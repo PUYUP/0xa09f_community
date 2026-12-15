@@ -132,7 +132,7 @@
 					<Icon.Enlarge class="size-4" aria-hidden="true" />View large{#if photos.length > 1}<span class="text-white/75">· 1 of {photos.length}</span>{/if}
 				</span>
 			</a>
-			{#if p.caption}<figcaption class="text-muted-foreground text-base">{p.caption}</figcaption>{/if}
+			{#if p.caption}<figcaption class="text-muted-foreground text-base break-words whitespace-pre-line">{p.caption}</figcaption>{/if}
 		</figure>
 	{/each}
 
@@ -155,7 +155,7 @@
 							<Icon.Enlarge class="size-3.5" />
 						</span>
 					</a>
-					{#if p.caption}<figcaption class="text-muted-foreground line-clamp-2 text-sm">{p.caption}</figcaption>{/if}
+					{#if p.caption}<figcaption class="text-muted-foreground line-clamp-2 text-sm break-words whitespace-pre-line">{p.caption}</figcaption>{/if}
 				</figure>
 			{/each}
 		</div>

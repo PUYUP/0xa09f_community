@@ -215,6 +215,12 @@ st2, r2 = member.api("GET", f"/v1/assets/{dev['id']}")
 mine = next(x for x in r2["log"] if x["id"] == pe["id"])
 check("logbook photos: more can be added when editing, and captions changed", st == 200 and [p["caption"] for p in mine["photos"]]
       == ["R14, the burnt one", "Next to it: C9, fine", "New R14 fitted"], (st, [p["caption"] for p in mine.get("photos", [])]))
+st, r = member.api("PATCH", f"{L}/{pe['id']}", {"body": "Burnt resistor R14 found; replaced.",
+                                              "captions": [{"id": pe["photos"][1]["id"], "caption": "Next to it: C9\r\nfine, measured 98 uF"}]})
+st2, r2 = member.api("GET", f"/v1/assets/{dev['id']}")
+mine = next(x for x in r2["log"] if x["id"] == pe["id"])
+check("logbook photos: a caption keeps its lines", st == 200 and mine["photos"][1]["caption"] == "Next to it: C9\nfine, measured 98 uF",
+      (st, [p["caption"] for p in mine.get("photos", [])]))
 st, r = member.api("PATCH", f"{L}/{pe['id']}", {"body": "x", "captions": [{"id": pe["photos"][0]["id"], "caption": "x" * 501}]})
 check("logbook photos: a caption is at most 500 characters", st == 400 and r.get("error") == "invalid_caption", (st, r))
 st, r = member.api("PATCH", f"{L}/{pe['id']}", {"body": "x", "photo_keys": [f"tmp/log-photo/{dev['id']}/x{i}" for i in range(98)]})
