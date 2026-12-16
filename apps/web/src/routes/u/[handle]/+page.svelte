@@ -9,6 +9,7 @@
 	import ProfileReputation from '#lib/components/profile-reputation.svelte';
 	import PostGrid from '#lib/components/post-grid.svelte';
 	import PersonAvatar from '#lib/components/person-avatar.svelte';
+	import ThemePicker from '#lib/components/theme-picker.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -81,12 +82,13 @@
 						<Button href="/settings/notifications" variant="outline" class="h-11 flex-1 text-base sm:flex-none md:hidden">
 							<Icon.EmailSettings data-icon="inline-start" class="size-5" aria-hidden="true" /> Email settings
 						</Button>
-						<form method="POST" action="/logout" class="w-full md:hidden">
-							<Button type="submit" variant="ghost" class="text-muted-foreground h-11 w-full text-base">
-								<Icon.LogOut data-icon="inline-start" class="size-5" aria-hidden="true" /> Log out
-							</Button>
-						</form>
 					</div>
+					<ThemePicker />
+					<form method="POST" action="/logout" class="md:hidden">
+						<Button type="submit" variant="ghost" class="text-muted-foreground h-11 w-full text-base">
+							<Icon.LogOut data-icon="inline-start" class="size-5" aria-hidden="true" /> Log out
+						</Button>
+					</form>
 				{:else}
 					{@const target = `/messages/new?to=${encodeURIComponent(p.handle)}`}
 					<div>

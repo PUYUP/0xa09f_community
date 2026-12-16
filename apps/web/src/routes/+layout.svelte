@@ -303,39 +303,42 @@
 				<a href="/privacy" class="hover:text-foreground inline-flex items-center gap-1.5 underline">Privacy</a>
 				<a href="/terms" class="hover:text-foreground inline-flex items-center gap-1.5 underline"><Icon.Terms class="size-4" aria-hidden="true" />Terms</a>
 			</nav>
-			<!-- Theme: a small drop-up, since it is rarely changed. <details> opens
+			<!-- Signed in, the theme is chosen on one's own profile (ThemePicker).
+			     For visitors: a small drop-up, since it is rarely changed. <details> opens
 			     and closes without JavaScript; with it, the menu also closes after a
 			     choice, on a click outside or on Escape. -->
-			<form method="POST" action="/theme" use:enhance={chooseTheme}>
-				<input type="hidden" name="back" value={page.url.pathname + page.url.search} />
-				<details bind:this={themeMenu} class="group relative">
-					<summary
-						class="hover:bg-muted hover:text-foreground inline-flex h-10 cursor-pointer list-none items-center gap-1.5 rounded-md border px-3 text-sm font-medium select-none [&::-webkit-details-marker]:hidden"
-					>
-						<currentTheme.icon class="size-4" aria-hidden="true" />
-						<span class="sr-only">Theme:</span>
-						{currentTheme.label}
-						<Icon.ExpandUp class="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
-					</summary>
-					<div class="bg-popover text-popover-foreground absolute right-0 bottom-full z-50 mb-2 min-w-44 rounded-lg border p-1 shadow-md" role="group" aria-label="Theme">
-						{#each THEME_OPTIONS as opt (opt.value)}
-							<button
-								type="submit"
-								name="theme"
-								value={opt.value}
-								aria-pressed={theme === opt.value}
-								class="hover:bg-accent hover:text-accent-foreground flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm {theme === opt.value
-									? 'text-foreground font-medium'
-									: 'text-muted-foreground'}"
-							>
-								<opt.icon class="size-4" aria-hidden="true" />
-								<span class="flex-1">{opt.label}</span>
-								{#if theme === opt.value}<Icon.Accept class="size-4" aria-hidden="true" />{/if}
-							</button>
-						{/each}
-					</div>
-				</details>
-			</form>
+			{#if !data.me}
+				<form method="POST" action="/theme" use:enhance={chooseTheme}>
+					<input type="hidden" name="back" value={page.url.pathname + page.url.search} />
+					<details bind:this={themeMenu} class="group relative">
+						<summary
+							class="hover:bg-muted hover:text-foreground inline-flex h-10 cursor-pointer list-none items-center gap-1.5 rounded-md border px-3 text-sm font-medium select-none [&::-webkit-details-marker]:hidden"
+						>
+							<currentTheme.icon class="size-4" aria-hidden="true" />
+							<span class="sr-only">Theme:</span>
+							{currentTheme.label}
+							<Icon.ExpandUp class="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+						</summary>
+						<div class="bg-popover text-popover-foreground absolute right-0 bottom-full z-50 mb-2 min-w-44 rounded-lg border p-1 shadow-md" role="group" aria-label="Theme">
+							{#each THEME_OPTIONS as opt (opt.value)}
+								<button
+									type="submit"
+									name="theme"
+									value={opt.value}
+									aria-pressed={theme === opt.value}
+									class="hover:bg-accent hover:text-accent-foreground flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm {theme === opt.value
+										? 'text-foreground font-medium'
+										: 'text-muted-foreground'}"
+								>
+									<opt.icon class="size-4" aria-hidden="true" />
+									<span class="flex-1">{opt.label}</span>
+									{#if theme === opt.value}<Icon.Accept class="size-4" aria-hidden="true" />{/if}
+								</button>
+							{/each}
+						</div>
+					</details>
+				</form>
+			{/if}
 		</div>
 	</footer>
 </div>
