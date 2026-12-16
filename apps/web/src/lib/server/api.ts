@@ -665,3 +665,20 @@ export type PostTile = {
 	workshop?: { slug: string; name: string };
 };
 export type PostTiles = { posts: PostTile[]; has_more: boolean; before?: number; /** first page: how many in all */ total?: number };
+
+/** GET /v1/search: across a09f, only what the viewer may see. Snippets mark matches with ⟦ ⟧. */
+export type SearchType = 'all' | 'items' | 'entries' | 'comments' | 'posts' | 'workshops' | 'people';
+export type SearchWorkshopRef = { slug: string; name: string };
+export type SearchResults = {
+	query: string;
+	type: SearchType;
+	page: number;
+	counts: Record<Exclude<SearchType, 'all'>, number>;
+	items: { id: number; kind: string; name: string; brand?: string; model?: string; status?: string; workshop: SearchWorkshopRef; cover_thumb_url: string | null; snippet?: string }[];
+	entries: { id: number; created_at: string; asset: { id: number; kind: string; name: string }; workshop: SearchWorkshopRef; author?: CommentAuthor; snippet: string }[];
+	comments: { id: number; created_at: string; is_reply: boolean; author?: CommentAuthor; asset?: { id: number; kind: string; name: string }; entry_id?: number; post_id?: number; workshop?: SearchWorkshopRef; snippet: string }[];
+	posts: { id: number; created_at: string; author: CommentAuthor; workshop?: SearchWorkshopRef; cover_thumb_url: string | null; snippet: string }[];
+	workshops: { slug: string; name: string; description: string; visibility: Visibility; logo_url: string | null; owner_handle?: string; owner_name?: string }[];
+	people: { handle: string; display_name: string; bio: string; avatar_url?: string }[];
+	has_more: boolean;
+};

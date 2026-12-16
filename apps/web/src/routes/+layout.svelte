@@ -55,6 +55,21 @@
 			document.removeEventListener('keydown', onKey);
 		};
 	});
+	// "/" goes to Search (not while typing somewhere), like many sites.
+	$effect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+			const t = e.target as HTMLElement | null;
+			if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+			if (document.querySelector('[role="dialog"]')) return;
+			e.preventDefault();
+			const box = document.querySelector<HTMLInputElement>('form[role="search"] input[name="q"]');
+			if (box) box.select();
+			else goto('/search');
+		};
+		document.addEventListener('keydown', onKey);
+		return () => document.removeEventListener('keydown', onKey);
+	});
 	const chooseTheme = ({ formData }: { formData: FormData }) => {
 		const next = formData.get('theme');
 		if (themeMenu) themeMenu.open = false;
@@ -143,6 +158,9 @@
 				<img src={logo} alt="" width="44" height="44" class="size-11 shrink-0" />
 			</a>
 			<nav class="flex items-center gap-1 sm:gap-2">
+				<a href="/search" class="hover:bg-muted inline-flex size-11 items-center justify-center rounded-lg" aria-label="Search" title="Search (/)">
+					<Icon.Search class="size-6" aria-hidden="true" />
+				</a>
 				{#if data.me}
 					{@const unread = data.unreadNotifications ?? 0}
 					{@const unreadMessages = data.unreadMessages ?? 0}

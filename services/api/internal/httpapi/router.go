@@ -61,6 +61,7 @@ func (s *Server) Router() *gin.Engine {
 	v1.GET("/workshops/:slug/log", s.listWorkshopLog)
 	v1.GET("/workshops/:slug/feed", s.listWorkshopFeed)
 	v1.GET("/feed", s.listGlobalFeed)
+	v1.GET("/search", s.search)
 	v1.GET("/help", s.listHelpWanted)
 	v1.GET("/models/:brand/:model", s.getModel)
 	v1.GET("/tags", s.listTags)
