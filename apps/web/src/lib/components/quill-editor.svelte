@@ -47,7 +47,24 @@
 		} else {
 			quill.setText(next, 'silent');
 		}
+		keepLineAfterCode(quill);
 		lastEmitted = next;
+	}
+
+	/**
+	 * Quill gives no way out of a code block that is the last line (only three
+	 * Enters), so there is always a plain line after one: click it, or press
+	 * the down arrow, to write below the code.
+	 */
+	function keepLineAfterCode(q: Quill) {
+		const lines = q.getLines();
+		const last = lines[lines.length - 1];
+		if (!last || !last.formats()['code-block']) return;
+		const sel = q.getSelection();
+		const len = q.getLength();
+		q.insertText(len - 1, '\n', 'silent');
+		q.formatLine(len, 1, 'code-block', false, 'silent');
+		if (sel) q.setSelection(sel, 'silent');
 	}
 
 	export function focus() {
@@ -163,8 +180,10 @@
 			if (value) setEditorContent(value);
 			q.on('text-change', (_delta, _oldDelta, source) => {
 				if (source === 'user') applyMarkdownShortcuts(q);
+				keepLineAfterCode(q);
 				const text = q.getText().trim();
-				const html = q.getSemanticHTML();
+				// The plain line kept after a code block is not content.
+				const html = q.getSemanticHTML().replace(/(<p>(<br\s*\/?>)?<\/p>)+$/, '');
 				const hasList = /<li[\s>]/i.test(html);
 				let next = !text && !hasList ? '' : html;
 				if (maxlength && next.length > maxlength) {
