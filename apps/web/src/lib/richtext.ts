@@ -267,5 +267,8 @@ export function sanitizeRichHtml(html: string, autoLink = true): string {
 		}
 		return `<${tag}>`;
 	});
-	return autoLink ? linkifyHtml(clean) : clean;
+	// Quill writes a code block as <pre>\ncode\n</pre>: the last newline would
+	// show as an empty line at the bottom of the block.
+	const tidy = clean.replace(/\n?<\/pre>/g, '</pre>');
+	return autoLink ? linkifyHtml(tidy) : tidy;
 }

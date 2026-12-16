@@ -2,12 +2,51 @@
   Text as written in notes and logbook entries: supports Quill rich HTML
   (sanitized) as well as plain text / Markdown (headings, lists, quotes,
   ```code blocks```, `inline code`, **bold**, *italic*, links, #hashtags).
+  Every code block gets a Copy button once the page runs in the browser.
 -->
 <script lang="ts">
 	import { isRichHtml, richText, sanitizeRichHtml, type Inline } from '#lib/richtext.js';
 	let { text }: { text: string } = $props();
 	const html = $derived(isRichHtml(text) ? sanitizeRichHtml(text) : '');
 	const blocks = $derived(html ? [] : richText(text));
+
+	const COPY_ICON =
+		'<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
+	const CHECK_ICON =
+		'<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+
+	/** Puts a Copy button in the corner of every code block inside node. */
+	function codeCopy(node: HTMLElement) {
+		void text; // run again when the text changes
+		const buttons: HTMLButtonElement[] = [];
+		for (const pre of node.querySelectorAll('pre')) {
+			const code = (pre.textContent ?? '').replace(/\n$/, '');
+			if (!code.trim()) continue;
+			pre.classList.add('relative', 'pt-10');
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.className =
+				'absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 font-sans text-xs text-muted-foreground hover:text-foreground';
+			const idle = () => (button.innerHTML = `${COPY_ICON}<span>Copy</span>`);
+			idle();
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			button.addEventListener('click', async () => {
+				try {
+					await navigator.clipboard.writeText(code);
+					button.innerHTML = `${CHECK_ICON}<span>Copied</span>`;
+					clearTimeout(timer);
+					timer = setTimeout(idle, 2000);
+				} catch {
+					/* clipboard refused: nothing to do */
+				}
+			});
+			pre.appendChild(button);
+			buttons.push(button);
+		}
+		return () => {
+			for (const b of buttons) b.remove();
+		};
+	}
 </script>
 
 {#snippet inlines(pieces: Inline[])}
@@ -15,12 +54,12 @@
 {/snippet}
 
 {#if html}
-	<div class="quill-content space-y-2 [&_b]:font-semibold [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_em]:italic [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:text-base [&_h3]:font-semibold [&_i]:italic [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:leading-relaxed [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-sm [&_strong]:font-semibold [&_u]:underline [&_u]:underline-offset-2 [&_ul]:list-disc [&_ul]:pl-6">
+	<div class="quill-content space-y-2 [&_b]:font-semibold [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_em]:italic [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:text-base [&_h3]:font-semibold [&_i]:italic [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:leading-relaxed [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-sm [&_strong]:font-semibold [&_u]:underline [&_u]:underline-offset-2 [&_ul]:list-disc [&_ul]:pl-6" {@attach codeCopy}>
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 		{@html html}
 	</div>
 {:else}
-	<div class="space-y-1.5">
+	<div class="space-y-1.5" {@attach codeCopy}>
 		{#each blocks as b, i (i)}
 			{#if b.kind === 'code'}
 				<pre class="bg-muted my-2 max-w-full overflow-x-auto rounded-md border p-3 text-sm leading-relaxed"><code class="font-mono">{b.code}</code></pre>

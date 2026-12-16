@@ -1,6 +1,7 @@
 <!--
   Simple Quill rich text editor with Markdown shortcuts:
-  - Toolbar: bold, italic, underline, ordered list, bullet list
+  - Toolbar: bold, italic, underline, ordered list, bullet list, inline code,
+    code block (monospace, keeps indentation; Tab indents inside it)
   - Markdown shortcuts: # / ## / ### headings, - / * bullet list,
     1. ordered list, > quote, ``` code block, **bold**, *italic*, `code`
   Syncs semantic HTML into a hidden input for form submission, and loads
@@ -134,9 +135,24 @@
 				placeholder,
 				formats: ['bold', 'italic', 'underline', 'list', 'header', 'blockquote', 'code-block', 'code', 'link'],
 				modules: {
-					toolbar: [['bold', 'italic', 'underline'], [{ list: 'ordered' }, { list: 'bullet' }]]
+					toolbar: [['bold', 'italic', 'underline'], [{ list: 'ordered' }, { list: 'bullet' }], ['code', 'code-block']]
 				}
 			});
+			const tips: Record<string, string> = {
+				'.ql-bold': 'Bold',
+				'.ql-italic': 'Italic',
+				'.ql-underline': 'Underline',
+				'.ql-list[value="ordered"]': 'Numbered list',
+				'.ql-list[value="bullet"]': 'Bullet list',
+				'.ql-code': 'Inline code',
+				'.ql-code-block': 'Code block'
+			};
+			const bar = (q.getModule('toolbar') as { container?: HTMLElement } | undefined)?.container;
+			for (const [sel, tip] of Object.entries(tips)) {
+				const b = bar?.querySelector(sel);
+				b?.setAttribute('title', tip);
+				b?.setAttribute('aria-label', tip);
+			}
 			quill = q;
 			mounted = true;
 			if (value) setEditorContent(value);
@@ -202,10 +218,24 @@
 		color: var(--muted-foreground);
 	}
 	.quill-wrap :global(.ql-editor code),
-	.quill-wrap :global(.ql-editor pre.ql-syntax) {
+	.quill-wrap :global(.ql-editor .ql-code-block-container) {
 		background-color: var(--muted);
 		color: var(--foreground);
 		border-radius: 0.25rem;
+	}
+	.quill-wrap :global(.ql-editor .ql-code-block-container) {
+		border: 1px solid var(--border);
+		border-radius: 0.375rem;
+		padding: 0.5rem 0.75rem;
+		margin: 0.25rem 0;
+		font-family: var(--font-mono, ui-monospace, monospace);
+		font-size: 0.875rem;
+		line-height: 1.5;
+		tab-size: 4;
+		overflow-x: auto;
+	}
+	.quill-wrap :global(.ql-editor .ql-code-block) {
+		white-space: pre;
 	}
 	.quill-wrap :global(.ql-snow .ql-stroke) {
 		stroke: var(--foreground);
