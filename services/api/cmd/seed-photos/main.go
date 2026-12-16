@@ -6,6 +6,12 @@
 //	API_DEBUG=true go run ./cmd/seed-photos -log-manifest logphotos/manifest.json -workshop 0xa09f-lab-hsyx
 //	API_DEBUG=true go run ./cmd/seed-photos -remove-log -workshop 0xa09f-lab-hsyx
 //	API_DEBUG=true go run ./cmd/seed-photos -before-after -workshop 0xa09f-lab-hsyx
+//	API_DEBUG=true go run ./cmd/seed-photos -avatars ../../scripts/demo_avatars
+//	API_DEBUG=true go run ./cmd/seed-photos -remove-avatars
+//
+// -avatars gives the demo people of scripts/seed_demo_community.py (ids from
+// 900001) the profile photo <handle>.png in that folder: illustrations, as
+// they are not real people.
 //
 // -before-after gives the demo repairs finished ("done") that have a photo
 // of the item and an earlier logbook photo an "after" photo on the entry
@@ -63,6 +69,8 @@ func main() {
 	logManifest := flag.String("log-manifest", "", "manifest.json of logbook photos to add")
 	removeLog := flag.Bool("remove-log", false, "remove the photos of the demo logbook entries instead")
 	beforeAfter := flag.Bool("before-after", false, "give finished demo repairs an after photo (a copy of their cover)")
+	avatars := flag.String("avatars", "", "folder of <handle>.png profile photos for the demo people")
+	removeAvatarsFlag := flag.Bool("remove-avatars", false, "remove the demo people's profile photos instead")
 	flag.Parse()
 
 	cfg, err := config.Load()
@@ -79,6 +87,15 @@ func main() {
 	}
 	defer pool.Close()
 	media := storage.New(cfg.S3)
+
+	if *avatars != "" {
+		seedAvatars(ctx, pool, media, *avatars)
+		return
+	}
+	if *removeAvatarsFlag {
+		removeAvatars(ctx, pool, media)
+		return
+	}
 
 	if *removeLog {
 		rows, err := pool.Query(ctx, `

@@ -180,7 +180,7 @@
 							<DropdownMenu.Root>
 								<DropdownMenu.Trigger>
 									{#snippet child({ props })}
-										<Button {...props} variant="outline" size="lg" aria-label="Account menu">
+										<Button {...props} variant="ghost" size="lg" aria-label="Account menu">
 											<PersonAvatar person={{ ...data.me, avatar_url: data.me.avatar_small_url }} class="size-7 text-xs" eager />
 											<span class="hidden max-w-48 truncate md:inline">{personName(data.me)}</span>
 											<Icon.Expand data-icon="inline-end" class="size-4" aria-hidden="true" />
