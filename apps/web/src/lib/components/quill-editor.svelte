@@ -130,6 +130,11 @@
 		(async () => {
 			const [{ default: QuillCtor }] = await Promise.all([import('quill'), import('quill/dist/quill.snow.css')]);
 			if (destroyed || !host) return;
+			// The two code buttons look alike in the snow theme: the code block
+			// gets a framed icon (lucide square-code), so the pair reads apart.
+			const icons = QuillCtor.import('ui/icons') as Record<string, string>;
+			icons['code-block'] =
+				'<svg viewBox="0 0 24 24"><rect class="ql-stroke" x="3" y="3" width="18" height="18" rx="2" fill="none" stroke-width="2"/><path class="ql-stroke" d="m10 9-3 3 3 3M14 15l3-3-3-3" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 			const q = new QuillCtor(host, {
 				theme: 'snow',
 				placeholder,
