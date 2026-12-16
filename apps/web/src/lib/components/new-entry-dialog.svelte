@@ -1,5 +1,6 @@
 <!--
-  "New entry" from anywhere: the header's button (or N). One dialog:
+  "New entry" from anywhere: the header's button, the bottom bar's on phones
+  (openNewEntry), or N. One dialog:
   - one's drafts first (working notes, an entry half written), to continue;
   - the workshop (remembered; no choice when there is one);
   - its repairs and projects still going, what one wrote about lately, and
@@ -12,6 +13,7 @@
 	import { plainText } from '#lib/richtext.js';
 	import { smallUrl } from '#lib/photo-sizes.js';
 	import { onMount } from 'svelte';
+	import { NEW_ENTRY_EVENT } from '#lib/new-entry.js';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import * as Icon from '#lib/icons.js';
@@ -62,7 +64,11 @@
 			show();
 		};
 		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
+		window.addEventListener(NEW_ENTRY_EVENT, show);
+		return () => {
+			window.removeEventListener('keydown', onKey);
+			window.removeEventListener(NEW_ENTRY_EVENT, show);
+		};
 	});
 
 	// A search across the workshop (repairs, projects, tools).
@@ -175,10 +181,10 @@
 {/snippet}
 
 <!-- An outlined (+) in the header, drawn like the Messages and bell icons beside
-     it: the name is in its label and tooltip. -->
+     it: the name is in its label and tooltip. On phones it is in the bottom bar. -->
 <button
 	type="button"
-	class="hover:bg-muted inline-flex size-11 items-center justify-center rounded-lg"
+	class="hover:bg-muted hidden size-11 items-center justify-center rounded-lg md:inline-flex"
 	onclick={show}
 	aria-keyshortcuts="N"
 	aria-label="New entry"

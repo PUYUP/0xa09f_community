@@ -72,10 +72,20 @@
 					<Icon.Joined class="size-5" aria-hidden="true" /> Joined {joined}
 				</p>
 				{#if p.is_me}
-					<div>
-						<Button href="/settings/profile" variant="outline" class="h-11 w-full text-base sm:w-auto">
+					<!-- On phones the header's account menu is gone (the bottom bar
+					     leads here): its settings and Log out are here instead. -->
+					<div class="flex flex-wrap gap-2">
+						<Button href="/settings/profile" variant="outline" class="h-11 flex-1 text-base sm:flex-none">
 							<Icon.EditProfile data-icon="inline-start" class="size-5" aria-hidden="true" /> Edit profile
 						</Button>
+						<Button href="/settings/notifications" variant="outline" class="h-11 flex-1 text-base sm:flex-none md:hidden">
+							<Icon.EmailSettings data-icon="inline-start" class="size-5" aria-hidden="true" /> Email settings
+						</Button>
+						<form method="POST" action="/logout" class="w-full md:hidden">
+							<Button type="submit" variant="ghost" class="text-muted-foreground h-11 w-full text-base">
+								<Icon.LogOut data-icon="inline-start" class="size-5" aria-hidden="true" /> Log out
+							</Button>
+						</form>
 					</div>
 				{:else}
 					{@const target = `/messages/new?to=${encodeURIComponent(p.handle)}`}

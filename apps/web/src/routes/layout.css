@@ -55,6 +55,8 @@
 	   below it: --header-offset is its height while shown, 0 while hidden. */
 	--header-h: 4.375rem;
 	--header-offset: var(--header-h);
+	/* The phones' bottom bar (bottom-nav.svelte): 0 where there is none. */
+	--bottom-nav-h: 0px;
 	--sidebar: oklch(0.985 0 0);
 	--sidebar-foreground: oklch(0.145 0 0);
 	--sidebar-primary: oklch(0.205 0 0);
@@ -323,6 +325,12 @@ button[data-loading]::before {
 	button[data-loading]::before,
 	.busy-bar > div {
 		animation-duration: 2.5s;
+	}
+}
+
+@media (max-width: 767.98px) {
+	.has-bottom-nav {
+		--bottom-nav-h: calc(4rem + env(safe-area-inset-bottom));
 	}
 }
 

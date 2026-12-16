@@ -12,6 +12,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import BackToTop from '#lib/components/back-to-top.svelte';
+	import BottomNav from '#lib/components/bottom-nav.svelte';
 	import BusyIndicator from '#lib/components/busy-indicator.svelte';
 	import NewEntryDialog from '#lib/components/new-entry-dialog.svelte';
 	import { keepQueryOnSubmit } from '#lib/client/keep-query.js';
@@ -143,7 +144,9 @@
 
 <!-- Sticky footer: the page is a full-height column and <main> takes the
      spare space, so the footer sits at the bottom even on short pages. -->
-<div class="flex min-h-svh flex-col">
+<!-- Signed in, phones get the bottom bar: the page leaves room for it
+     (--bottom-nav-h, layout.css). -->
+<div class="flex min-h-svh flex-col pb-(--bottom-nav-h) {data.me ? 'has-bottom-nav' : ''}">
 	<!-- Sticks to the top; slides away while scrolling down and comes back
 	     when scrolling up, like most social sites. -->
 	<header
@@ -158,7 +161,8 @@
 				<img src={logo} alt="" width="44" height="44" class="size-11 shrink-0" />
 			</a>
 			<nav class="flex items-center gap-1 sm:gap-2">
-				<a href="/search" class="hover:bg-muted inline-flex size-11 items-center justify-center rounded-lg" aria-label="Search" title="Search (/)">
+				<!-- Signed in on a phone, Search is in the bottom bar. -->
+				<a href="/search" class="hover:bg-muted size-11 items-center justify-center rounded-lg {data.me ? 'hidden md:inline-flex' : 'inline-flex'}" aria-label="Search" title="Search (/)">
 					<Icon.Search class="size-6" aria-hidden="true" />
 				</a>
 				{#if data.me}
@@ -193,7 +197,8 @@
 					<!-- Write a logbook entry from anywhere (or N). -->
 					<NewEntryDialog />
 					<!-- Account menu: who you are, settings, log out. Saves room on phones. -->
-					<form method="POST" action="/logout" bind:this={logoutForm}>
+					<!-- On phones the bottom bar's Profile leads to these (Settings on one's profile). -->
+					<form method="POST" action="/logout" bind:this={logoutForm} class="hidden md:block">
 						{#if mounted}
 							<DropdownMenu.Root>
 								<DropdownMenu.Trigger>
@@ -287,6 +292,7 @@
 		{@render children()}
 	</main>
 	<BackToTop />
+	{#if data.me}<BottomNav me={data.me} />{/if}
 
 	<footer class="text-muted-foreground mx-auto mt-12 w-full max-w-5xl border-t px-4 py-6 text-base print:hidden">
 		<div class="flex flex-wrap items-center justify-between gap-4">

@@ -169,7 +169,7 @@
 			method="POST"
 			action="?/reply"
 			use:enhance={sending.submit}
-			class="bg-background sticky bottom-0 space-y-3 border-t pt-4 pb-2"
+			class="bg-background sticky bottom-(--bottom-nav-h) space-y-3 border-t pt-4 pb-2"
 		>
 			{#if form?.error && 'body' in form}
 				<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>

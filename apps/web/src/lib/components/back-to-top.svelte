@@ -42,7 +42,7 @@
 	<button
 		type="button"
 		onclick={top}
-		class="bg-background/95 text-foreground hover:bg-muted fixed right-4 bottom-4 z-40 inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-medium shadow-lg backdrop-blur sm:right-6 sm:bottom-6 print:hidden"
+		class="bg-background/95 text-foreground hover:bg-muted fixed right-4 bottom-[calc(var(--bottom-nav-h)+1rem)] z-40 inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-medium shadow-lg backdrop-blur sm:right-6 sm:bottom-[calc(var(--bottom-nav-h)+1.5rem)] print:hidden"
 		aria-label="Back to top"
 	>
 		<Icon.MoveUp class="size-4" aria-hidden="true" />Top
