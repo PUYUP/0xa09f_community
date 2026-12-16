@@ -157,6 +157,24 @@
 				placeholder,
 				formats: ['bold', 'italic', 'underline', 'list', 'header', 'blockquote', 'code-block', 'code', 'link'],
 				modules: {
+					keyboard: {
+						bindings: {
+							// Backspace at the start of a code block makes it plain text
+							// first, as in most editors; Quill would merge the code into
+							// the line above, or do nothing in an empty first line.
+							'code block to text': {
+								key: 'Backspace',
+								collapsed: true,
+								format: ['code-block'],
+								offset: 0,
+								handler(range: { index: number }, context: { line: { prev: { formats(): Record<string, unknown> } | null } }) {
+									if (context.line.prev?.formats()['code-block']) return true; // inside the block: join lines as usual
+									q.formatLine(range.index, 1, 'code-block', false, 'user');
+									return false;
+								}
+							}
+						}
+					},
 					toolbar: [['bold', 'italic', 'underline'], [{ list: 'ordered' }, { list: 'bullet' }], ['code', 'code-block']]
 				}
 			});
