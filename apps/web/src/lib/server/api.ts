@@ -646,7 +646,7 @@ export type Post = PostCard & {
 	created_at: string;
 	edited_at?: string;
 	author: CommentAuthor;
-	workshop?: { slug: string; name: string };
+	workshop?: { slug: string; name: string; visibility?: Visibility };
 	tags?: TagRef[];
 	can_edit: boolean;
 	can_delete: boolean;

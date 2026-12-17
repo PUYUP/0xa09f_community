@@ -15,7 +15,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(__file__))
-from testkit import WEB, sitemap_locs, Browser, Member, check  # noqa: E402
+from testkit import WEB, sitemap_locs, Browser, Member, check, png, put  # noqa: E402
 
 tag = secrets.token_hex(3)
 owner, other = Member("seoowner"), Member("seoother")
@@ -152,6 +152,40 @@ check("sitemap: the site's own pages are in",  any(l.endswith("/workshops/discov
 check("sitemap: public workshops and profiles with a name are in", any(l.endswith(f"/w/{public}") for l in locs) and any(l.endswith(f"/u/seo_{tag}") for l in locs), len(locs))
 check("sitemap: private, members-only workshops and thin profiles are not",
       not any(l.endswith(f"/w/{private}") or l.endswith(f"/w/{members}") or l.endswith(f"/u/{other.handle}") for l in locs), len(locs))
+
+# --- a public workshop's lists and posts are indexed; filtered, empty or not public are not --
+st, dev = owner.api("POST", f"/v1/workshops/{public}/assets", {"kind": "device", "name": "Grundig 5040", "brand": "Grundig"})
+assert st in (200, 201), (st, dev)
+st, _, h = anon.get(f"/w/{public}/repairs")
+robots, canon, _ = seo(h, "public workshop repairs list")
+check("a public workshop's repairs list (not empty) is indexed", robots.startswith("index") and canon.endswith(f"/w/{public}/repairs"), (robots, canon))
+st, _, h = anon.get(f"/w/{public}/logbook")
+check("...and its logbook (the new device's first entry)", seo(h, "logbook")[0].startswith("index"), st)
+st, _, h = anon.get(f"/w/{evil}/logbook")
+check("...a logbook with no entries yet is not", seo(h, "empty logbook")[0].startswith("noindex"), st)
+st, _, h = anon.get(f"/w/{public}/projects")
+check("...an empty projects list is not", seo(h, "empty projects list")[0].startswith("noindex"), st)
+st, _, h = anon.get(f"/w/{public}/repairs?status=received")
+robots, canon, _ = seo(h, "filtered repairs list")
+check("...a filtered list is not, and points to the whole list", robots.startswith("noindex") and canon.endswith(f"/w/{public}/repairs"), (robots, canon))
+owner.api("POST", f"/v1/workshops/{members}/assets", {"kind": "device", "name": "Club radio"})
+st, _, h = xb.get(f"/w/{members}/repairs")
+check("...a members-only workshop's list is not", seo(h, "members repairs list")[0].startswith("noindex"), st)
+
+
+def post_in(slug):
+    img = png(80, 70)
+    st, up = owner.api("POST", "/v1/posts/photos/upload", {"content_type": "image/png", "size": len(img)})
+    put(up["url"], img, up["headers"])
+    st, p = owner.api("POST", "/v1/posts", {"caption": f"Bench photo {tag}", "workshop": slug, "photo_keys": [up["key"]]})
+    assert st == 201, (st, p)
+    return p["id"]
+
+
+st, _, h = anon.get(f"/p/{post_in(public)}")
+check("a post in a public workshop is indexed", seo(h, "post in public workshop")[0].startswith("index"), st)
+st, _, h = xb.get(f"/p/{post_in(members)}")
+check("...a post in a members-only workshop is not", seo(h, "post in members workshop")[0].startswith("noindex"), st)
 
 # --- data for the pages' scripts stays out of search results ----------------------------
 import urllib.request  # noqa: E402

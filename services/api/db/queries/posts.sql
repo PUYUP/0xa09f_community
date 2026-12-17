@@ -8,6 +8,7 @@ RETURNING *;
 -- A post with who made it, where, and how it is liked and talked about.
 SELECT p.*, coalesce(pr.handle, '')::text AS author_handle, coalesce(pr.display_name, '')::text AS author_name,
        coalesce(w.slug, '')::text AS workshop_slug, coalesce(w.name, '')::text AS workshop_name,
+       coalesce(w.visibility, '')::text AS workshop_visibility,
        (SELECT count(*) FROM likes l WHERE l.content_id = p.content_id)::int AS likes,
        EXISTS (SELECT 1 FROM likes l WHERE l.content_id = p.content_id AND l.user_id = @viewer) AS liked,
        (SELECT count(*) FROM comments c WHERE c.on_content_id = p.content_id AND c.hidden_at IS NULL AND c.deleted_at IS NULL)::int AS comments

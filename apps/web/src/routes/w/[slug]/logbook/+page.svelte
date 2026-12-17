@@ -2,6 +2,7 @@
 	import { smallUrl } from '#lib/photo-sizes.js';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import Seo from '#lib/components/seo.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -66,7 +67,7 @@
 	);
 </script>
 
-<Seo title={`Logbook · ${w.name}`} description={`The logbook of ${w.name}: what was done on its repairs, projects and tools.`} noindex />
+<Seo title={`Logbook · ${w.name}`} description={`The logbook of ${w.name}: what was done on its repairs, projects and tools.`} noindex={w.visibility !== 'public' || page.url.search !== '' || data.log.entries.length === 0} />
 
 <div class="space-y-6">
 	<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

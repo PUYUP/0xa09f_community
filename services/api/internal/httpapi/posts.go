@@ -148,7 +148,7 @@ func (s *Server) toPostResponse(c *gin.Context, ac assetCtx, row store.GetPostRo
 		out.EditedAt = &t
 	}
 	if row.WorkshopSlug != "" {
-		out.Workshop = &feedWorkshop{Slug: row.WorkshopSlug, Name: row.WorkshopName}
+		out.Workshop = &feedWorkshop{Slug: row.WorkshopSlug, Name: row.WorkshopName, Visibility: row.WorkshopVisibility}
 	}
 	photos, err := s.postPhotos(c, []int64{row.ContentID})
 	if err != nil {

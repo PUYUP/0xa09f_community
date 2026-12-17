@@ -28,6 +28,8 @@ type feedWorkshop struct {
 	Slug    string  `json:"slug"`
 	Name    string  `json:"name"`
 	LogoURL *string `json:"logo_url"`
+	// Only on a post's own page: whether search engines may list it.
+	Visibility string `json:"visibility,omitempty"`
 }
 
 type feedAsset struct {

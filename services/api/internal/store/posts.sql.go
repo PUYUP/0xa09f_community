@@ -234,6 +234,7 @@ func (q *Queries) DeleteStrayPhotos(ctx context.Context, before time.Time) ([]De
 const getPost = `-- name: GetPost :one
 SELECT p.id, p.content_id, p.author_id, p.workshop_id, p.caption, p.created_at, p.edited_at, coalesce(pr.handle, '')::text AS author_handle, coalesce(pr.display_name, '')::text AS author_name,
        coalesce(w.slug, '')::text AS workshop_slug, coalesce(w.name, '')::text AS workshop_name,
+       coalesce(w.visibility, '')::text AS workshop_visibility,
        (SELECT count(*) FROM likes l WHERE l.content_id = p.content_id)::int AS likes,
        EXISTS (SELECT 1 FROM likes l WHERE l.content_id = p.content_id AND l.user_id = $1) AS liked,
        (SELECT count(*) FROM comments c WHERE c.on_content_id = p.content_id AND c.hidden_at IS NULL AND c.deleted_at IS NULL)::int AS comments
@@ -249,20 +250,21 @@ type GetPostParams struct {
 }
 
 type GetPostRow struct {
-	ID           int64              `json:"id"`
-	ContentID    int64              `json:"content_id"`
-	AuthorID     int64              `json:"author_id"`
-	WorkshopID   pgtype.Int8        `json:"workshop_id"`
-	Caption      string             `json:"caption"`
-	CreatedAt    time.Time          `json:"created_at"`
-	EditedAt     pgtype.Timestamptz `json:"edited_at"`
-	AuthorHandle string             `json:"author_handle"`
-	AuthorName   string             `json:"author_name"`
-	WorkshopSlug string             `json:"workshop_slug"`
-	WorkshopName string             `json:"workshop_name"`
-	Likes        int32              `json:"likes"`
-	Liked        bool               `json:"liked"`
-	Comments     int32              `json:"comments"`
+	ID                 int64              `json:"id"`
+	ContentID          int64              `json:"content_id"`
+	AuthorID           int64              `json:"author_id"`
+	WorkshopID         pgtype.Int8        `json:"workshop_id"`
+	Caption            string             `json:"caption"`
+	CreatedAt          time.Time          `json:"created_at"`
+	EditedAt           pgtype.Timestamptz `json:"edited_at"`
+	AuthorHandle       string             `json:"author_handle"`
+	AuthorName         string             `json:"author_name"`
+	WorkshopSlug       string             `json:"workshop_slug"`
+	WorkshopName       string             `json:"workshop_name"`
+	WorkshopVisibility string             `json:"workshop_visibility"`
+	Likes              int32              `json:"likes"`
+	Liked              bool               `json:"liked"`
+	Comments           int32              `json:"comments"`
 }
 
 // A post with who made it, where, and how it is liked and talked about.
@@ -281,6 +283,7 @@ func (q *Queries) GetPost(ctx context.Context, arg GetPostParams) (GetPostRow, e
 		&i.AuthorName,
 		&i.WorkshopSlug,
 		&i.WorkshopName,
+		&i.WorkshopVisibility,
 		&i.Likes,
 		&i.Liked,
 		&i.Comments,

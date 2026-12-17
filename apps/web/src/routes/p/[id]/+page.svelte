@@ -57,7 +57,7 @@
 	{path}
 	image={p.photos[0]?.url}
 	imageAlt={p.photos[0]?.caption || undefined}
-	noindex={!!p.workshop}
+	noindex={!!p.workshop && p.workshop.visibility !== 'public'}
 	schema={[
 		{
 			'@type': 'SocialMediaPosting',
