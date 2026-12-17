@@ -12,12 +12,14 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"a09f/api/internal/imaging"
+	"a09f/api/internal/store"
 )
 
 const sceneUploadMark = "scene-"
@@ -165,6 +167,151 @@ func (s *Server) noteImage(c *gin.Context) {
 		return
 	}
 	raw, err := s.store.Get(c.Request.Context(), n.PhotoKey.String, imaging.MaxPhotoBytes)
+	if err != nil {
+		apiError(c, http.StatusNotFound, "not_found", "The photo could not be found.")
+		return
+	}
+	c.Header("Cache-Control", "private, no-store")
+	c.Data(http.StatusOK, "image/jpeg", raw)
+}
+
+// ---- drawings on a posted entry (its author or an admin, as editing it) ----------
+
+// POST /v1/assets/:id/log/:entry_id/drawings {photo_key, scene_key, replace_id}:
+// a drawing on the entry: a new one (a sketch, or a photo drawn on: the
+// photo stays), or, with replace_id, a drawing of the entry changed (it keeps
+// its place and caption; the old picture and scene go).
+func (s *Server) addEntryDrawing(c *gin.Context) {
+	ac, e, ok := s.loadLogEntry(c)
+	if !ok {
+		return
+	}
+	var in struct {
+		PhotoKey  string `json:"photo_key"`
+		SceneKey  string `json:"scene_key"`
+		ReplaceID int64  `json:"replace_id"`
+	}
+	if c.ShouldBindJSON(&in) != nil || in.PhotoKey == "" || in.SceneKey == "" {
+		apiError(c, http.StatusBadRequest, "invalid", "Send the drawing's picture and scene.")
+		return
+	}
+	ctx := c.Request.Context()
+	if in.ReplaceID != 0 {
+		old, err := s.q.GetLogEntryPhoto(ctx, store.GetLogEntryPhotoParams{ID: in.ReplaceID, EntryID: e.ID})
+		if isNotFound(err) || (err == nil && !old.Scene) {
+			apiError(c, http.StatusNotFound, "not_found", "That drawing is not in this entry.")
+			return
+		}
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+	} else {
+		n, err := s.q.CountLogEntryPhotos(ctx, e.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		if n >= maxPhotosPerEntry {
+			apiError(c, http.StatusBadRequest, "too_many_photos", fmt.Sprintf("An entry can have %d photos.", maxPhotosPerEntry))
+			return
+		}
+	}
+	stored, ok := s.storeLogPhotos(c, ac.a.ID, []string{in.PhotoKey})
+	if !ok {
+		return
+	}
+	photo := stored[0]
+	if !s.withScene(c, tmpLogPhotoPrefix(ac.a.ID), in.SceneKey, photo) {
+		return
+	}
+	undo := func() {
+		s.deleteQuietly(photo.key)
+		s.deleteQuietly(photo.thumb)
+	}
+	if in.ReplaceID != 0 {
+		old, err := s.q.ReplaceLogEntryPhoto(ctx, store.ReplaceLogEntryPhotoParams{
+			ID: in.ReplaceID, EntryID: e.ID, Key: photo.key, ThumbKey: photo.thumb, Width: photo.width, Height: photo.height,
+		})
+		if err != nil {
+			undo()
+			if isNotFound(err) {
+				apiError(c, http.StatusNotFound, "not_found", "That drawing is not in this entry.")
+				return
+			}
+			internalError(c, err)
+			return
+		}
+		s.deleteQuietly(old.OldKey) // its scene with it
+		s.deleteQuietly(old.OldThumbKey)
+		c.JSON(http.StatusOK, logPhoto{ID: in.ReplaceID, URL: s.store.URL(photo.key), ThumbURL: s.store.URL(photo.thumb), Width: photo.width, Height: photo.height, Scene: true})
+		return
+	}
+	me, _ := principal(c)
+	added, err := s.q.AddLogEntryPhoto(ctx, store.AddLogEntryPhotoParams{
+		EntryID: e.ID, AssetID: ac.a.ID, Key: photo.key, ThumbKey: photo.thumb, Width: photo.width, Height: photo.height,
+		CreatedBy: pgInt8(me),
+	})
+	if err == nil {
+		err = s.q.SetMediaScene(ctx, added.ID)
+	}
+	if err != nil {
+		undo()
+		internalError(c, err)
+		return
+	}
+	added.Scene = true
+	c.JSON(http.StatusCreated, s.toLogPhoto(logPhotoRow(added)))
+}
+
+// entryPhoto: :photo_id of the entry, for who may edit the entry.
+func (s *Server) entryPhoto(c *gin.Context) (store.GetLogEntryPhotoRow, bool) {
+	_, e, ok := s.loadLogEntry(c)
+	if !ok {
+		return store.GetLogEntryPhotoRow{}, false
+	}
+	pid, ok := photoIDParam(c)
+	if !ok {
+		return store.GetLogEntryPhotoRow{}, false
+	}
+	p, err := s.q.GetLogEntryPhoto(c.Request.Context(), store.GetLogEntryPhotoParams{ID: pid, EntryID: e.ID})
+	if isNotFound(err) {
+		apiError(c, http.StatusNotFound, "not_found", "Photo not found.")
+		return p, false
+	}
+	if err != nil {
+		internalError(c, err)
+		return p, false
+	}
+	return p, true
+}
+
+// GET /v1/assets/:id/log/:entry_id/photos/:photo_id/scene: a drawing's scene, to change it.
+func (s *Server) entryPhotoScene(c *gin.Context) {
+	p, ok := s.entryPhoto(c)
+	if !ok {
+		return
+	}
+	if !p.Scene {
+		apiError(c, http.StatusNotFound, "not_found", "This photo is not a drawing.")
+		return
+	}
+	raw, err := s.store.Get(c.Request.Context(), imaging.SceneKey(p.Key), imaging.MaxSceneBytes)
+	if err != nil {
+		apiError(c, http.StatusNotFound, "not_found", "The drawing could not be found.")
+		return
+	}
+	c.Header("Cache-Control", "private, no-store")
+	c.Data(http.StatusOK, "application/json", raw)
+}
+
+// GET /v1/assets/:id/log/:entry_id/photos/:photo_id/image: the photo itself, to draw on it.
+func (s *Server) entryPhotoImage(c *gin.Context) {
+	p, ok := s.entryPhoto(c)
+	if !ok {
+		return
+	}
+	raw, err := s.store.Get(c.Request.Context(), p.Key, imaging.MaxPhotoBytes)
 	if err != nil {
 		apiError(c, http.StatusNotFound, "not_found", "The photo could not be found.")
 		return

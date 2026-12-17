@@ -342,7 +342,8 @@ export type LogEntry = {
 	/** parts it found needed (members only); they went onto the item's parts needed */
 	needed?: { part_id: number; part_name: string; quantity: number; note?: string }[];
 	/** photos of what was found or done */
-	photos?: { id: number; url: string; thumb_url: string; width: number; height: number; caption: string }[];
+	/** scene: a drawing (Excalidraw), changed again from Edit entry */
+	photos?: { id: number; url: string; thumb_url: string; width: number; height: number; caption: string; scene?: boolean }[];
 	/** attached files (PDFs, logs, archives, etc.) */
 	attachments?: LogAttachment[];
 };

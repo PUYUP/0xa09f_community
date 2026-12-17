@@ -1191,7 +1191,7 @@ func (s *Server) storeOnePhoto(ctx context.Context, k, prefix string) storeResul
 }
 
 func (s *Server) toLogPhoto(p logPhotoRow) logPhoto {
-	return logPhoto{ID: p.ID, URL: s.store.URL(p.Key), ThumbURL: s.store.URL(p.ThumbKey), Width: p.Width, Height: p.Height, Caption: p.Caption}
+	return logPhoto{ID: p.ID, URL: s.store.URL(p.Key), ThumbURL: s.store.URL(p.ThumbKey), Width: p.Width, Height: p.Height, Caption: p.Caption, Scene: p.Scene}
 }
 
 // POST /v1/assets/:id/log/photos/upload {content_type, size} -> a presigned PUT

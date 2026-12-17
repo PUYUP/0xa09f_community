@@ -92,6 +92,47 @@ st, e = owner.api("POST", f"{A}/log", {"body": "Sketched the trigger path.", "dr
 check("posting the draft puts the drawing in the entry", st == 201 and len(e.get("photos", [])) == 2, (st, e.get("photos")))
 check("...its scene still beside it", fetch(scene_url)[0] == 200, scene_url)
 
+# --- on the posted entry (its author or an admin) -----------------------------------------
+E = f"{A}/log/{e['id']}"
+drawn = next(p for p in e["photos"] if p.get("scene"))
+plain_in_entry = next(p for p in e["photos"] if not p.get("scene"))
+check("the entry's photos say which one is a drawing", drawn and plain_in_entry, e["photos"])
+st, _, body = raw(owner, f"{E}/photos/{drawn['id']}/scene")
+check("its author reads the drawing's scene back from the entry", st == 200 and json.loads(body)["type"] == "excalidraw", st)
+st, _, body = raw(owner, f"{E}/photos/{plain_in_entry['id']}/image")
+check("...and a photo of it, to draw on", st == 200 and body[:2] == b"\xff\xd8", st)
+st, _, _ = raw(owner, f"{E}/photos/{plain_in_entry['id']}/scene")
+check("...a plain photo has no scene", st == 404, st)
+st, _, _ = raw(member, f"{E}/photos/{drawn['id']}/scene")
+check("another member (not an admin) cannot", st == 403, st)
+
+NEW = json.dumps({"type": "excalidraw", "version": 2, "elements": [{"type": "ellipse", "id": "e1"}], "appState": {}, "files": {}}).encode()
+pk = upload(owner, f"{A}/log/photos/upload", png(220, 160, (255, 255, 255)), "image/png")[1]
+sk = upload(owner, f"{A}/log/scenes/upload", NEW, "application/json")[1]
+st, changed = owner.api("POST", f"{E}/drawings", {"photo_key": pk, "scene_key": sk, "replace_id": drawn["id"]})
+check("changing the entry's drawing keeps it in its place (same photo)", st == 200 and changed["id"] == drawn["id"] and changed["url"] != drawn["url"] and changed["scene"], (st, changed))
+st, _, body = raw(owner, f"{E}/photos/{drawn['id']}/scene")
+check("...its new scene is read back", st == 200 and json.loads(body)["elements"][0]["type"] == "ellipse", st)
+for _ in range(20):
+    if gone(scene_url) and gone(drawn["url"]):
+        break
+    time.sleep(0.25)
+check("...the old picture and scene are removed", gone(scene_url) and gone(drawn["url"]), scene_url)
+st, log = owner.api("GET", f"{A}/log")
+entry = next(x for x in log["entries"] if x["id"] == e["id"])
+check("...the entry still has its photos, in order", [p["id"] for p in entry["photos"]] == [p["id"] for p in e["photos"]], entry["photos"])
+
+pk = upload(owner, f"{A}/log/photos/upload", png(220, 160, (255, 255, 255)), "image/png")[1]
+sk = upload(owner, f"{A}/log/scenes/upload", NEW, "application/json")[1]
+st, more = owner.api("POST", f"{E}/drawings", {"photo_key": pk, "scene_key": sk})
+check("a new drawing joins the posted entry", st == 201 and more["scene"], (st, more))
+st, r = owner.api("POST", f"{E}/drawings", {"photo_key": pk, "scene_key": sk, "replace_id": plain_in_entry["id"]})
+check("a plain photo is not replaced as a drawing", st == 404, (st, r))
+pk = upload(member, f"{A}/log/photos/upload", png(220, 160), "image/png")[1]
+sk = upload(member, f"{A}/log/scenes/upload", NEW, "application/json")[1]
+st, r = member.api("POST", f"{E}/drawings", {"photo_key": pk, "scene_key": sk})
+check("another member (not an admin) cannot draw on someone's entry", st == 403, (st, r))
+
 # --- on a quick log ----------------------------------------------------------------------
 st, q = owner.api("POST", f"/v1/workshops/{slug}/quick-logs", {"body": ""})
 Q = f"/v1/drafts/{q['id']}"

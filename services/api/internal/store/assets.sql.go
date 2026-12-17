@@ -276,7 +276,7 @@ FROM asset_log_entries e WHERE e.id = $7 AND e.asset_id = $8
 ON CONFLICT (key) DO UPDATE SET content_id = EXCLUDED.content_id, caption = EXCLUDED.caption, position = EXCLUDED.position, created_at = now()
 WHERE media.content_id IS NULL
 RETURNING id, $7::bigint AS entry_id, $8::bigint AS asset_id, key::text AS key, thumb_key::text AS thumb_key,
-          coalesce(width, 0)::int AS width, coalesce(height, 0)::int AS height, created_by, created_at, caption
+          coalesce(width, 0)::int AS width, coalesce(height, 0)::int AS height, created_by, created_at, caption, scene
 `
 
 type AddLogEntryPhotoParams struct {
@@ -301,6 +301,7 @@ type AddLogEntryPhotoRow struct {
 	CreatedBy pgtype.Int8 `json:"created_by"`
 	CreatedAt time.Time   `json:"created_at"`
 	Caption   string      `json:"caption"`
+	Scene     bool        `json:"scene"`
 }
 
 // A photo uploaded for the entry, or one of a working note's (already
@@ -329,6 +330,7 @@ func (q *Queries) AddLogEntryPhoto(ctx context.Context, arg AddLogEntryPhotoPara
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.Caption,
+		&i.Scene,
 	)
 	return i, err
 }
@@ -982,6 +984,37 @@ func (q *Queries) GetAssetLogEntry(ctx context.Context, arg GetAssetLogEntryPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ContentID,
+	)
+	return i, err
+}
+
+const getLogEntryPhoto = `-- name: GetLogEntryPhoto :one
+SELECT m.id, m.key::text AS key, m.thumb_key::text AS thumb_key, m.scene
+FROM media m JOIN asset_log_entries e ON e.content_id = m.content_id
+WHERE m.id = $1 AND e.id = $2 AND m.role = 'photo'
+`
+
+type GetLogEntryPhotoParams struct {
+	ID      int64 `json:"id"`
+	EntryID int64 `json:"entry_id"`
+}
+
+type GetLogEntryPhotoRow struct {
+	ID       int64  `json:"id"`
+	Key      string `json:"key"`
+	ThumbKey string `json:"thumb_key"`
+	Scene    bool   `json:"scene"`
+}
+
+// One photo of an entry (to draw on it, or change its drawing).
+func (q *Queries) GetLogEntryPhoto(ctx context.Context, arg GetLogEntryPhotoParams) (GetLogEntryPhotoRow, error) {
+	row := q.db.QueryRow(ctx, getLogEntryPhoto, arg.ID, arg.EntryID)
+	var i GetLogEntryPhotoRow
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.ThumbKey,
+		&i.Scene,
 	)
 	return i, err
 }
@@ -1760,7 +1793,7 @@ const listLogEntryPhotos = `-- name: ListLogEntryPhotos :many
 
 
 SELECT m.id, e.id AS entry_id, e.asset_id, m.key::text AS key, m.thumb_key::text AS thumb_key, coalesce(m.width, 0)::int AS width,
-       coalesce(m.height, 0)::int AS height, m.created_by, m.created_at, m.caption
+       coalesce(m.height, 0)::int AS height, m.created_by, m.created_at, m.caption, m.scene
 FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo'
 WHERE e.id = ANY($1::bigint[]) ORDER BY e.id, m.position, m.id
 `
@@ -1776,6 +1809,7 @@ type ListLogEntryPhotosRow struct {
 	CreatedBy pgtype.Int8 `json:"created_by"`
 	CreatedAt time.Time   `json:"created_at"`
 	Caption   string      `json:"caption"`
+	Scene     bool        `json:"scene"`
 }
 
 // ---- logbook photos -------------------------------------------------------------------
@@ -1800,6 +1834,7 @@ func (q *Queries) ListLogEntryPhotos(ctx context.Context, ids []int64) ([]ListLo
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.Caption,
+			&i.Scene,
 		); err != nil {
 			return nil, err
 		}
@@ -2460,6 +2495,47 @@ func (q *Queries) PartsUsedTotals(ctx context.Context, deviceID pgtype.Int8) (Pa
 	return i, err
 }
 
+const replaceLogEntryPhoto = `-- name: ReplaceLogEntryPhoto :one
+WITH old AS (
+    SELECT m.id, m.key, m.thumb_key FROM media m JOIN asset_log_entries e ON e.content_id = m.content_id
+    WHERE m.id = $5 AND e.id = $6 AND m.role = 'photo'
+    FOR UPDATE OF m
+)
+UPDATE media m SET key = $1::text, thumb_key = $2::text, width = $3::int, height = $4::int, scene = true
+FROM old WHERE m.id = old.id
+RETURNING old.key::text AS old_key, old.thumb_key::text AS old_thumb_key
+`
+
+type ReplaceLogEntryPhotoParams struct {
+	Key      string `json:"key"`
+	ThumbKey string `json:"thumb_key"`
+	Width    int32  `json:"width"`
+	Height   int32  `json:"height"`
+	ID       int64  `json:"id"`
+	EntryID  int64  `json:"entry_id"`
+}
+
+type ReplaceLogEntryPhotoRow struct {
+	OldKey      string `json:"old_key"`
+	OldThumbKey string `json:"old_thumb_key"`
+}
+
+// A drawing changed: the photo takes the new picture in its place (its
+// position and caption stay); the old files go (returned).
+func (q *Queries) ReplaceLogEntryPhoto(ctx context.Context, arg ReplaceLogEntryPhotoParams) (ReplaceLogEntryPhotoRow, error) {
+	row := q.db.QueryRow(ctx, replaceLogEntryPhoto,
+		arg.Key,
+		arg.ThumbKey,
+		arg.Width,
+		arg.Height,
+		arg.ID,
+		arg.EntryID,
+	)
+	var i ReplaceLogEntryPhotoRow
+	err := row.Scan(&i.OldKey, &i.OldThumbKey)
+	return i, err
+}
+
 const setAssetPhotoCaption = `-- name: SetAssetPhotoCaption :execrows
 UPDATE media m SET caption = $1 FROM assets a
 WHERE m.id = $2 AND a.id = $3 AND m.content_id = a.content_id AND m.role = 'photo'
@@ -2605,6 +2681,15 @@ func (q *Queries) SetLogPhotoCaption(ctx context.Context, arg SetLogPhotoCaption
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setMediaScene = `-- name: SetMediaScene :exec
+UPDATE media SET scene = true WHERE id = $1
+`
+
+func (q *Queries) SetMediaScene(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, setMediaScene, id)
+	return err
 }
 
 const setStockMovementDelta = `-- name: SetStockMovementDelta :exec

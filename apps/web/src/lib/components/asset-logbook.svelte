@@ -35,6 +35,11 @@
 	import WorkingNotes from '#lib/components/working-notes.svelte';
 	import { loadMore } from '#lib/load-more.js';
 	import { untrack } from 'svelte';
+	import { invalidateAll } from '$app/navigation';
+	import { toast } from 'svelte-sonner';
+	import DrawingEditor from '#lib/components/drawing-editor.svelte';
+	import { imageStart, sceneStart, uploadTo } from '#lib/drawing/upload.js';
+	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
 	import { itemHref, kindOf, statusLabel, statusesFor, statusTitle } from '#lib/assets.js';
 	import type { Asset, LogEntry } from '#lib/server/api.js';
 
@@ -85,6 +90,34 @@
 			})
 			.catch(() => {});
 	});
+	// Drawings on a posted entry, while editing it: a new one (a sketch, or a
+	// photo drawn on), or a drawing of it changed in its place.
+	let drawing = $state(false);
+	let drawingTitle = $state('Drawing');
+	let drawingStart = $state<DrawingStart | (() => Promise<DrawingStart>) | null>(null);
+	let drawFor: { entry: number; replace: number } = { entry: 0, replace: 0 };
+	function drawOn(e: LogEntry, p?: { id: number; scene?: boolean }) {
+		const base = `/w/${a.workshop?.slug}/inventory/${a.id}/entry-drawings?entry=${e.id}&photo=${p?.id}`;
+		drawFor = { entry: e.id, replace: p?.scene ? p.id : 0 };
+		drawingTitle = !p ? 'New drawing' : p.scene ? 'Edit drawing' : 'Draw on the photo';
+		drawingStart = !p ? null : p.scene ? () => sceneStart(`${base}&what=scene`) : () => imageStart(`${base}&what=image`);
+		drawing = true;
+	}
+	async function saveDrawing(r: DrawingResult) {
+		const item = `/w/${a.workshop?.slug}/inventory/${a.id}`;
+		const upload = { 'content-type': 'application/json', 'x-a09f-upload': '1' };
+		const [photoKey, sceneKey] = await Promise.all([uploadTo(`${item}/log-photos`, r.png, upload), uploadTo(`${item}/log-scenes`, r.scene, upload)]);
+		const res = await fetch(`${item}/entry-drawings`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
+			body: JSON.stringify({ entry_id: drawFor.entry, photo_key: photoKey, scene_key: sceneKey, replace_id: drawFor.replace })
+		});
+		const d = (await res.json().catch(() => ({}))) as { message?: string };
+		if (!res.ok) throw new Error(d.message ?? 'The drawing was not saved.');
+		await invalidateAll();
+		toast.success(drawFor.replace ? 'Drawing updated.' : 'Drawing added to the entry.');
+	}
+
 	// Photos and attachments being added to entries that are being edited, per entry.
 	let editBody = $state<Record<number, string>>({});
 	let editUploads = $state<Record<number, LogUpload[]>>({});
@@ -317,19 +350,29 @@
 									<ul class="divide-y rounded-lg border" aria-label="Photos of this entry">
 										{#each e.photos as p (p.id)}
 											<li class="flex gap-3 p-2.5">
-												<img src={smallUrl(p.thumb_url)} alt="" class="bg-muted size-20 shrink-0 rounded-md border object-cover" />
+												<img src={smallUrl(p.thumb_url)} alt="" class="size-20 shrink-0 rounded-md border {p.scene ? 'bg-white object-contain' : 'bg-muted object-cover'}" />
 												<div class="min-w-0 flex-1 space-y-1">
 													<label for={`caption-${p.id}`} class="sr-only">Caption</label>
 													<Textarea id={`caption-${p.id}`} name={`caption_${p.id}`} value={p.caption} defaultValue={p.caption} maxlength={500} placeholder="Caption (optional)" rows={1} class="min-h-10 resize-none py-2 text-base" />
-													<ConfirmSubmit form={`del-photo-${p.id}`} title="Remove this photo?" description="It is deleted from the entry for everyone. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive -ml-2 h-8 gap-1 px-2 text-sm">
-														<Icon.Delete class="size-4" aria-hidden="true" /> Remove
-													</ConfirmSubmit>
+													<div class="flex flex-wrap items-center gap-1">
+														<Button type="button" variant="ghost" class="-ml-2 h-8 gap-1 px-2 text-sm" onclick={() => drawOn(e, p)}>
+															{#if p.scene}<Icon.Draw class="size-4" aria-hidden="true" /> Edit drawing{:else}<Icon.Annotate class="size-4" aria-hidden="true" /> Draw on{/if}
+														</Button>
+														<ConfirmSubmit form={`del-photo-${p.id}`} title={p.scene ? 'Remove this drawing?' : 'Remove this photo?'} description="It is deleted from the entry for everyone. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-8 gap-1 px-2 text-sm">
+															<Icon.Delete class="size-4" aria-hidden="true" /> Remove
+														</ConfirmSubmit>
+													</div>
 												</div>
 											</li>
 										{/each}
 									</ul>
 								{/if}
 							</LogPhotoUploader>
+							{#if (e.photos?.length ?? 0) < MAX_ENTRY_PHOTOS}
+								<Button type="button" variant="outline" class="mt-2 h-10 px-3 text-base" onclick={() => drawOn(e)}>
+									<Icon.Draw data-icon="inline-start" class="size-4" aria-hidden="true" /> Add a drawing
+								</Button>
+							{/if}
 						</div>
 					{/if}
 					{#if editAttachmentUploads[e.id]}
@@ -414,3 +457,5 @@
 		<p class="text-muted-foreground text-base">No entries yet.{#if a.can_edit}{' '}Write down what you do and find, step by step: it helps the next time, and others.{/if}</p>
 	{/if}
 </section>
+
+<DrawingEditor bind:open={drawing} title={drawingTitle} start={drawingStart} onsave={saveDrawing} />

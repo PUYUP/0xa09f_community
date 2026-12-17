@@ -261,7 +261,7 @@ ORDER BY m.log_entry_id, min(m.id);
 
 -- name: ListLogEntryPhotos :many
 SELECT m.id, e.id AS entry_id, e.asset_id, m.key::text AS key, m.thumb_key::text AS thumb_key, coalesce(m.width, 0)::int AS width,
-       coalesce(m.height, 0)::int AS height, m.created_by, m.created_at, m.caption
+       coalesce(m.height, 0)::int AS height, m.created_by, m.created_at, m.caption, m.scene
 FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo'
 WHERE e.id = ANY(@ids::bigint[]) ORDER BY e.id, m.position, m.id;
 
@@ -279,7 +279,28 @@ FROM asset_log_entries e WHERE e.id = @entry_id AND e.asset_id = @asset_id
 ON CONFLICT (key) DO UPDATE SET content_id = EXCLUDED.content_id, caption = EXCLUDED.caption, position = EXCLUDED.position, created_at = now()
 WHERE media.content_id IS NULL
 RETURNING id, @entry_id::bigint AS entry_id, @asset_id::bigint AS asset_id, key::text AS key, thumb_key::text AS thumb_key,
-          coalesce(width, 0)::int AS width, coalesce(height, 0)::int AS height, created_by, created_at, caption;
+          coalesce(width, 0)::int AS width, coalesce(height, 0)::int AS height, created_by, created_at, caption, scene;
+
+-- name: GetLogEntryPhoto :one
+-- One photo of an entry (to draw on it, or change its drawing).
+SELECT m.id, m.key::text AS key, m.thumb_key::text AS thumb_key, m.scene
+FROM media m JOIN asset_log_entries e ON e.content_id = m.content_id
+WHERE m.id = @id AND e.id = @entry_id AND m.role = 'photo';
+
+-- name: SetMediaScene :exec
+UPDATE media SET scene = true WHERE id = $1;
+
+-- name: ReplaceLogEntryPhoto :one
+-- A drawing changed: the photo takes the new picture in its place (its
+-- position and caption stay); the old files go (returned).
+WITH old AS (
+    SELECT m.id, m.key, m.thumb_key FROM media m JOIN asset_log_entries e ON e.content_id = m.content_id
+    WHERE m.id = @id AND e.id = @entry_id AND m.role = 'photo'
+    FOR UPDATE OF m
+)
+UPDATE media m SET key = @key::text, thumb_key = @thumb_key::text, width = @width::int, height = @height::int, scene = true
+FROM old WHERE m.id = old.id
+RETURNING old.key::text AS old_key, old.thumb_key::text AS old_thumb_key;
 
 -- name: DeleteLogEntryPhoto :one
 DELETE FROM media m USING asset_log_entries e
