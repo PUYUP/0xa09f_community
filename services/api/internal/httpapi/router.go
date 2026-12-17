@@ -125,6 +125,11 @@ func (s *Server) Router() *gin.Engine {
 	authed.POST("/drafts/:did/photos/upload", s.presignQuickLogPhoto)
 	authed.POST("/drafts/:did/notes", s.addQuickLogNote)
 	authed.POST("/drafts/:did/assign", s.assignQuickLog)
+	// Drawings (Excalidraw): a scene uploaded beside its photo, read back to edit it.
+	authed.POST("/assets/:id/log/scenes/upload", s.presignAssetScene)
+	authed.POST("/drafts/:did/scenes/upload", s.presignQuickLogScene)
+	authed.GET("/notes/:nid/scene", s.noteScene)
+	authed.GET("/notes/:nid/image", s.noteImage)
 	authed.PATCH("/help/:rid", s.editHelp)
 	authed.DELETE("/help/:rid", s.closeHelp)
 	authed.DELETE("/assets/:id/mute", s.muteThread)

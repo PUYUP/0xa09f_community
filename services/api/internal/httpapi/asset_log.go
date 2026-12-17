@@ -1054,6 +1054,8 @@ type logPhoto struct {
 	Width    int32  `json:"width"`
 	Height   int32  `json:"height"`
 	Caption  string `json:"caption"` // optional; also the alt text
+	// A drawing (Excalidraw): its scene is kept to edit it again (draft photos say so).
+	Scene bool `json:"scene,omitempty"`
 }
 
 // photoCaptions tidies the captions sent with new photos (one per key, or

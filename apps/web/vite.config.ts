@@ -1,7 +1,9 @@
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // Content Security Policy. SvelteKit adds a nonce for the scripts it renders,
 // so nothing else may run: no injected <script>, no inline handlers.
@@ -34,8 +36,26 @@ function contentSecurityPolicy(dev: boolean) {
 	return { mode: 'auto' as const, directives };
 }
 
+/**
+ * The drawing editor's fonts (Excalidraw), served from this site: the CSP
+ * allows fonts from here only, and no third party learns who draws. Copied
+ * from the package to static/excalidraw/fonts (not in git) before dev and
+ * build; window.EXCALIDRAW_ASSET_PATH points there (lib/drawing).
+ */
+function excalidrawFonts(): Plugin {
+	return {
+		name: 'a09f-excalidraw-fonts',
+		buildStart() {
+			const from = path.resolve('node_modules/@excalidraw/excalidraw/dist/prod/fonts');
+			const to = path.resolve('static/excalidraw/fonts');
+			if (fs.existsSync(from) && !fs.existsSync(path.join(to, 'Excalifont'))) fs.cpSync(from, to, { recursive: true });
+		}
+	};
+}
+
 export default defineConfig(({ command }) => ({
 	plugins: [
+		excalidrawFonts(),
 		tailwindcss(),
 		sveltekit({
 			compilerOptions: {

@@ -160,6 +160,9 @@ func (s *Server) deleteQuietly(key string) {
 		if k := imaging.LogoSmallKey(key); k != "" {
 			keys = append(keys, k)
 		}
+		if k := imaging.SceneKey(key); k != "" { // a drawing's scene, if it is one
+			keys = append(keys, k)
+		}
 		for _, k := range keys {
 			if err := s.store.Delete(ctx, k); err != nil {
 				slog.Warn("delete object", "key", k, "err", err)

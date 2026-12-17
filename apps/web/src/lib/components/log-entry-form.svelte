@@ -37,6 +37,9 @@
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import LogAttachmentUploader, { type LogAttachmentUpload } from '#lib/components/log-attachment-uploader.svelte';
 	import QuillEditor from '#lib/components/quill-editor.svelte';
+	import DrawingEditor from '#lib/components/drawing-editor.svelte';
+	import { imageStart, sceneStart, uploadTo } from '#lib/drawing/upload.js';
+	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
 	import StatusPicker from '#lib/components/status-picker.svelte';
 	import { kindOf, statusesFor, statusLabel, statusTitle } from '#lib/assets.js';
 	import type { BomLine, LogDraft, LogPhoto } from '#lib/server/api.js';
@@ -251,6 +254,41 @@
 	let dragFrom = $state<number | null>(null);
 	let dragOver = $state<number | null>(null);
 
+	// Drawings (Excalidraw): a sketch, or a photo drawn on, kept with the draft like a photo.
+	let drawing = $state(false);
+	let drawingTitle = $state('Drawing');
+	let drawingStart = $state<DrawingStart | (() => Promise<DrawingStart>) | null>(null);
+	let replacing: DraftPhoto | null = null; // a drawing changed: the new one takes its place
+	function draw(from?: DraftPhoto) {
+		replacing = from?.photo.scene ? from : null;
+		drawingTitle = !from ? 'New drawing' : from.photo.scene ? 'Edit drawing' : 'Draw on the photo';
+		drawingStart = !from ? null : from.photo.scene ? () => sceneStart(`/notes/${from.id}/scene`) : () => imageStart(`/notes/${from.id}/image`);
+		drawing = true;
+	}
+	async function saveDrawing(r: DrawingResult) {
+		const item = `/w/${a.workshop?.slug}/inventory/${a.id}`;
+		const upload = { 'content-type': 'application/json', 'x-a09f-upload': '1' };
+		const [photoKey, sceneKey] = await Promise.all([uploadTo(`${item}/log-photos`, r.png, upload), uploadTo(`${item}/log-scenes`, r.scene, upload)]);
+		const res = await fetch(`${item}/draft-photo`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
+			body: JSON.stringify({ photo_key: photoKey, scene_key: sceneKey })
+		});
+		const n = (await res.json().catch(() => ({}))) as { id?: number; draft_id?: number; photo?: LogPhoto; message?: string };
+		if (!res.ok || !n.photo || !n.id) throw new Error(n.message ?? 'The drawing was not kept.');
+		if (n.draft_id) draftId = n.draft_id;
+		const added: DraftPhoto = { id: n.id, photo: n.photo, caption: replacing?.caption ?? '' };
+		const old = replacing;
+		const at = old ? photos.findIndex((x) => x.id === old.id) : -1;
+		if (old && at >= 0) {
+			photos = [...photos.slice(0, at), added, ...photos.slice(at + 1)];
+			await fetch(`${item}/draft-photo?id=${old.id}`, { method: 'DELETE', headers: { 'x-a09f-draft': '1' } });
+			await fetch(`${item}/draft-photo`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' }, body: JSON.stringify({ ids: photos.map((x) => x.id) }) });
+			if (added.caption) await saveCaption(added);
+		} else photos.push(added);
+		toast.success(old ? 'Drawing updated.' : 'Drawing added.');
+	}
+
 	let removing = $state<DraftPhoto | null>(null);
 	async function removePhoto() {
 		const p = removing;
@@ -380,7 +418,7 @@
 							ondragend={() => (dragFrom = dragOver = null)}
 						>
 							<span class="text-muted-foreground hidden cursor-grab self-center sm:block" aria-hidden="true"><Icon.DragHandle class="size-5" /></span>
-							<img src={smallUrl(p.photo.thumb_url)} alt="" class="bg-muted size-16 shrink-0 rounded-md border object-cover sm:size-20" />
+							<img src={smallUrl(p.photo.thumb_url)} alt="" class="size-16 shrink-0 rounded-md border sm:size-20 {p.photo.scene ? 'bg-white object-contain' : 'bg-muted object-cover'}" />
 							<div class="min-w-0 flex-1 space-y-1">
 								<label for={`draft-caption-${p.id}`} class="sr-only">Caption for photo {i + 1}</label>
 								<!-- Grows with its text; Enter starts a new line. Saved on leaving the box, or Ctrl/⌘+Enter. -->
@@ -396,6 +434,9 @@
 								<div class="flex flex-wrap items-center gap-1">
 									<Button type="button" variant="ghost" class="h-8 gap-1 px-2 text-sm" disabled={i === 0} onclick={() => movePhoto(i, i - 1)} aria-label={`Move photo ${i + 1} up`}><Icon.MoveUp class="size-4" aria-hidden="true" /> Up</Button>
 									<Button type="button" variant="ghost" class="h-8 gap-1 px-2 text-sm" disabled={i === photos.length - 1} onclick={() => movePhoto(i, i + 1)} aria-label={`Move photo ${i + 1} down`}><Icon.MoveDown class="size-4" aria-hidden="true" /> Down</Button>
+									<Button type="button" variant="ghost" class="h-8 gap-1 px-2 text-sm" onclick={() => draw(p)}>
+										{#if p.photo.scene}<Icon.Draw class="size-4" aria-hidden="true" /> Edit drawing{:else}<Icon.Annotate class="size-4" aria-hidden="true" /> Draw on{/if}
+									</Button>
 									<Button type="button" variant="ghost" class="text-destructive ml-auto h-8 gap-1 px-2 text-sm" onclick={() => (removing = p)}><Icon.Delete class="size-4" aria-hidden="true" /> Remove</Button>
 								</div>
 							</div>
@@ -480,6 +521,9 @@
 				<Button type="button" variant="outline" class="h-11 px-3 text-base" disabled={photos.length >= MAX_PHOTOS} onclick={() => fileInput?.click()}>
 					<Icon.AddPhotos data-icon="inline-start" class="size-4" aria-hidden="true" /> Photos
 				</Button>
+				<Button type="button" variant="outline" class="h-11 px-3 text-base" disabled={photos.length >= MAX_PHOTOS} onclick={() => draw()} title="A sketch: the circuit, a waveform, where to measure">
+					<Icon.Draw data-icon="inline-start" class="size-4" aria-hidden="true" /> Draw
+				</Button>
 			{/if}
 			<Button type="button" variant="outline" class="h-11 px-3 text-base" disabled={attachmentUploads.length >= MAX_ENTRY_ATTACHMENTS} onclick={() => attachmentUploader?.openPicker()} title="Attach PDF, log, or other files">
 				<Icon.Attachment data-icon="inline-start" class="size-4" aria-hidden="true" /> Attach
@@ -494,6 +538,8 @@
 		{#if draftId}<button type="button" class="text-destructive underline-offset-2 hover:underline" onclick={() => (discarding = true)}>Discard draft</button>{/if}
 	</p>
 </form>
+
+<DrawingEditor bind:open={drawing} title={drawingTitle} start={drawingStart} onsave={saveDrawing} />
 
 <AlertDialog.Root open={removing !== null} onOpenChange={(o) => !o && (removing = null)}>
 	<AlertDialog.Content>

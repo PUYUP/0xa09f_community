@@ -13,8 +13,8 @@ SELECT * FROM log_drafts WHERE id = $1;
 -- name: AddDraftNote :one
 -- A note, and its photo (stored, on no content until the entry is posted).
 WITH photo AS (
-    INSERT INTO media (role, key, thumb_key, width, height, created_by)
-    SELECT 'photo', sqlc.narg(photo_key)::text, sqlc.narg(photo_thumb)::text, sqlc.narg(photo_w)::int, sqlc.narg(photo_h)::int, d.author_id
+    INSERT INTO media (role, key, thumb_key, width, height, created_by, scene)
+    SELECT 'photo', sqlc.narg(photo_key)::text, sqlc.narg(photo_thumb)::text, sqlc.narg(photo_w)::int, sqlc.narg(photo_h)::int, d.author_id, @scene::boolean
     FROM log_drafts d WHERE d.id = @draft_id AND sqlc.narg(photo_key)::text IS NOT NULL
     RETURNING key
 )
@@ -25,7 +25,7 @@ RETURNING id, created_at;
 
 -- name: GetDraftNote :one
 SELECT n.id, n.draft_id, n.body, n.photo_key, n.created_at, m.thumb_key AS photo_thumb, m.width AS photo_w, m.height AS photo_h,
-       d.author_id, d.asset_id, d.workshop_id
+       coalesce(m.scene, false)::boolean AS photo_scene, d.author_id, d.asset_id, d.workshop_id
 FROM log_draft_notes n JOIN log_drafts d ON d.id = n.draft_id LEFT JOIN media m ON m.key = n.photo_key
 WHERE n.id = $1;
 
@@ -47,7 +47,8 @@ WHERE d.asset_id = $1
 ORDER BY d.started_at, d.id;
 
 -- name: ListDraftNotes :many
-SELECT n.id, n.draft_id, n.body, n.photo_key, n.created_at, m.thumb_key AS photo_thumb, m.width AS photo_w, m.height AS photo_h
+SELECT n.id, n.draft_id, n.body, n.photo_key, n.created_at, m.thumb_key AS photo_thumb, m.width AS photo_w, m.height AS photo_h,
+       coalesce(m.scene, false)::boolean AS photo_scene
 FROM log_draft_notes n LEFT JOIN media m ON m.key = n.photo_key
 WHERE n.draft_id = ANY(@draft_ids::bigint[]) ORDER BY n.draft_id, n.position, n.created_at, n.id;
 

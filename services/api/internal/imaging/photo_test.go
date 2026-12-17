@@ -131,3 +131,20 @@ func TestVariantKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestSceneKey(t *testing.T) {
+	for in, want := range map[string]string{
+		"logs/12/ab12cd34.jpg":       "logs/12/ab12cd34.excalidraw",
+		"logs/w3/ab12cd34.jpg":       "logs/w3/ab12cd34.excalidraw",
+		"logs/12/ab12cd34-thumb.jpg": "",
+		"logs/12/ab12cd34-md.jpg":    "",
+		"logs/12/ab12cd34-sm.jpg":    "",
+		"workshops/1/logo-ab.png":    "",
+		"tmp/log-photo/1/abc.jpg":    "",
+		".jpg":                       "",
+	} {
+		if got := SceneKey(in); got != want {
+			t.Errorf("SceneKey(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

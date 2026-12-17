@@ -1,6 +1,7 @@
 <!--
   A quick log: a logbook entry started before choosing what it is about.
-  Its author writes (saved as typed) and adds photos (camera or files) here,
+  Its author writes (saved as typed) and adds photos (camera or files) and
+  drawings (a sketch, or a photo drawn on: Excalidraw) here,
   straight away; "Assign to…" files it under a repair, project or tool when
   there is time: it becomes the author's draft there, to finish and post.
   The workshop's other people see it and may assign it too.
@@ -13,6 +14,9 @@
 	import RichText from '#lib/components/rich-text.svelte';
 	import PersonAvatar from '#lib/components/person-avatar.svelte';
 	import EntryTargetPicker from '#lib/components/entry-target-picker.svelte';
+	import DrawingEditor from '#lib/components/drawing-editor.svelte';
+	import { imageStart, sceneStart, uploadTo } from '#lib/drawing/upload.js';
+	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Icon from '#lib/icons.js';
@@ -140,6 +144,32 @@
 		}
 	}
 
+	// ---- drawings: a sketch, or a photo drawn on ----------------------------------------------
+	let drawing = $state(false);
+	let drawingTitle = $state('Drawing');
+	let drawingStart = $state<DrawingStart | (() => Promise<DrawingStart>) | null>(null);
+	let replacing: DraftNote | null = null; // a drawing changed: the old one goes
+	function draw(from?: DraftNote) {
+		replacing = from?.photo?.scene ? from : null;
+		drawingTitle = !from ? 'New drawing' : from.photo?.scene ? 'Edit drawing' : 'Draw on the photo';
+		drawingStart = !from ? null : from.photo?.scene ? () => sceneStart(`/notes/${from.id}/scene`) : () => imageStart(`/notes/${from.id}/image`);
+		drawing = true;
+	}
+	async function saveDrawing(r: DrawingResult) {
+		const [photoKey, sceneKey] = await Promise.all([uploadTo(`${base}/photos`, r.png), uploadTo(`${base}/scenes`, r.scene)]);
+		const res = await fetch(`${base}/notes`, { method: 'POST', headers, body: JSON.stringify({ photo_key: photoKey, scene_key: sceneKey }) });
+		const n = (await res.json().catch(() => ({}))) as DraftNote & { message?: string };
+		if (!res.ok || !n.photo) throw new Error(n.message ?? 'The drawing was not kept.');
+		const old = replacing;
+		notes.push(n);
+		counted();
+		if (old) {
+			await fetch(`${base}/notes?id=${old.id}`, { method: 'DELETE', headers });
+			notes = notes.filter((x) => x.id !== old.id);
+		}
+		toast.success(old ? 'Drawing updated.' : 'Drawing added.');
+	}
+
 	let removing = $state<DraftNote | null>(null);
 	async function removePhoto() {
 		const n = removing;
@@ -234,27 +264,34 @@
 
 	<section class="space-y-2" aria-labelledby="ql-photos">
 		<div class="flex flex-wrap items-center justify-between gap-2">
-			<h3 id="ql-photos" class="text-base font-medium">Photos{#if photos.length}&nbsp;<span class="text-muted-foreground font-normal">{photos.length}</span>{/if}</h3>
+			<h3 id="ql-photos" class="text-base font-medium">Photos and drawings{#if photos.length}&nbsp;<span class="text-muted-foreground font-normal">{photos.length}</span>{/if}</h3>
 			{#if q.can_edit}
 				<div class="flex flex-wrap gap-2">
 					<input bind:this={cameraInput} type="file" accept="image/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true" onchange={() => addFiles(cameraInput)} />
 					<input bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple class="sr-only" tabindex="-1" aria-hidden="true" onchange={() => addFiles(fileInput)} />
 					<Button type="button" variant="outline" class="h-11 text-base md:hidden" onclick={() => cameraInput?.click()}><Icon.Camera data-icon="inline-start" class="size-5" aria-hidden="true" /> Take photo</Button>
 					<Button type="button" variant="outline" class="h-11 text-base" onclick={() => fileInput?.click()}><Icon.AddPhotos data-icon="inline-start" class="size-5" aria-hidden="true" /> Add photos</Button>
+					<Button type="button" variant="outline" class="h-11 text-base" onclick={() => draw()}><Icon.Draw data-icon="inline-start" class="size-5" aria-hidden="true" /> Draw</Button>
 				</div>
 			{/if}
 		</div>
 		{#if photos.length || uploading.length}
-			<ul class="grid grid-cols-3 gap-2 sm:grid-cols-4">
+			<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
 				{#each photos as n (n.id)}
-					<li class="group relative">
-						<a href={n.photo!.url} target="_blank" rel="noopener" class="bg-muted block aspect-square overflow-hidden rounded-md border">
-							<img src={smallUrl(n.photo!.thumb_url || n.photo!.url)} alt={n.body || 'Photo'} class="size-full object-cover" loading="lazy" />
+					<li class="space-y-1.5">
+						<a href={n.photo!.url} target="_blank" rel="noopener" class="bg-muted relative block aspect-square overflow-hidden rounded-md border">
+							<img src={smallUrl(n.photo!.thumb_url || n.photo!.url)} alt={n.body || (n.photo!.scene ? 'Drawing' : 'Photo')} class="size-full {n.photo!.scene ? 'bg-white object-contain' : 'object-cover'}" loading="lazy" />
+							{#if n.photo!.scene}<span class="bg-background/90 absolute top-1 left-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium"><Icon.Draw class="size-3" aria-hidden="true" />Drawing</span>{/if}
 						</a>
 						{#if q.can_edit}
-							<Button type="button" variant="secondary" size="sm" class="absolute right-1 bottom-1 h-8 gap-1 px-2 text-xs shadow" onclick={() => (removing = n)}>
-								<Icon.Delete class="size-3.5" aria-hidden="true" /> Remove
-							</Button>
+							<div class="flex gap-1">
+								<Button type="button" variant="outline" size="sm" class="h-9 flex-1 gap-1 px-2 text-sm" onclick={() => draw(n)}>
+									{#if n.photo!.scene}<Icon.Draw class="size-4" aria-hidden="true" /> Edit{:else}<Icon.Annotate class="size-4" aria-hidden="true" /> Draw on{/if}
+								</Button>
+								<Button type="button" variant="outline" size="sm" class="text-destructive h-9 gap-1 px-2 text-sm" onclick={() => (removing = n)} aria-label={n.photo!.scene ? 'Remove drawing' : 'Remove photo'}>
+									<Icon.Delete class="size-4" aria-hidden="true" /> Remove
+								</Button>
+							</div>
 						{/if}
 					</li>
 				{/each}
@@ -269,7 +306,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="text-muted-foreground rounded-lg border border-dashed p-4 text-base">{q.can_edit ? 'No photos yet. Take one of the board, the fault or the reading.' : 'No photos.'}</p>
+			<p class="text-muted-foreground rounded-lg border border-dashed p-4 text-base">{q.can_edit ? 'No photos yet. Take one of the board, the fault or the reading, or draw it.' : 'No photos.'}</p>
 		{/if}
 	</section>
 
@@ -280,6 +317,8 @@
 		</div>
 	{/if}
 </div>
+
+<DrawingEditor bind:open={drawing} title={drawingTitle} start={drawingStart} onsave={saveDrawing} />
 
 <AlertDialog.Root open={removing !== null} onOpenChange={(o) => !o && (removing = null)}>
 	<AlertDialog.Content>

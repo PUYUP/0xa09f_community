@@ -44,6 +44,20 @@ func VariantKeys(thumbKey string) []string {
 	return []string{base + "-md.jpg", base + "-sm.jpg"}
 }
 
+// SceneKey is where a drawing's scene (Excalidraw JSON, to edit it again) is
+// kept beside its photo: "logs/1/ab12.jpg" -> "logs/1/ab12.excalidraw". Empty
+// for a key that is not a stored photo's (a thumbnail, a variant, a logo).
+func SceneKey(photoKey string) string {
+	base, ok := strings.CutSuffix(photoKey, ".jpg")
+	if !ok || base == "" || strings.HasSuffix(base, "-thumb") || strings.HasSuffix(base, "-md") || strings.HasSuffix(base, "-sm") || strings.HasPrefix(photoKey, "tmp/") {
+		return ""
+	}
+	return base + ".excalidraw"
+}
+
+// MaxSceneBytes: a drawing's scene, photos drawn on included.
+const MaxSceneBytes = 25 << 20
+
 // Variants makes the medium and small images from the large one (an
 // existing photo's, for the backfill).
 func Variants(large image.Image) (medium, small []byte, err error) {

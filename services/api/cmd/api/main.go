@@ -146,6 +146,9 @@ func cleanAbandonedUploads(ctx context.Context, media *storage.Store, q *store.Q
 		} else if len(stray) > 0 {
 			for _, p := range stray {
 				_ = media.Delete(ctx, p.Key)
+				if k := imaging.SceneKey(p.Key); k != "" {
+					_ = media.Delete(ctx, k)
+				}
 				if p.ThumbKey != "" {
 					_ = media.Delete(ctx, p.ThumbKey)
 					for _, k := range imaging.VariantKeys(p.ThumbKey) {

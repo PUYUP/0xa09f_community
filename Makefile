@@ -66,6 +66,7 @@ smoke: ## End-to-end checks (needs auth, api, web and infra running)
 	$(PY) scripts/smoke_avatar.py
 	$(PY) scripts/smoke_site_search.py
 	$(PY) scripts/smoke_quick_logs.py
+	$(PY) scripts/smoke_drawings.py
 	$(PY) scripts/smoke_assets.py
 	$(PY) scripts/smoke_comments.py
 	$(PY) scripts/smoke_digest.py

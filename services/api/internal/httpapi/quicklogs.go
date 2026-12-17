@@ -45,7 +45,9 @@ type itemDraft struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-func tmpDraftPhotoPrefix(draftID int64) string { return "tmp/draft-photo/" + strconv.FormatInt(draftID, 10) + "/" }
+func tmpDraftPhotoPrefix(draftID int64) string {
+	return "tmp/draft-photo/" + strconv.FormatInt(draftID, 10) + "/"
+}
 
 // loadWorkshopID: a workshop by id, for its people only (quick logs are theirs).
 func (s *Server) loadWorkshopID(c *gin.Context, id int64) (workshopCtx, bool) {
@@ -312,6 +314,7 @@ func (s *Server) addQuickLogNote(c *gin.Context) {
 	var in struct {
 		Body     string `json:"body"`
 		PhotoKey string `json:"photo_key"`
+		SceneKey string `json:"scene_key"` // a drawing: its scene, uploaded beside the photo
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -347,11 +350,15 @@ func (s *Server) addQuickLogNote(c *gin.Context) {
 		}
 		photo = stored[0]
 	}
+	if !s.withScene(c, tmpDraftPhotoPrefix(d.ID), in.SceneKey, photo) {
+		return
+	}
 	txt := func(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
 	has := photo.key != ""
 	n, err := s.q.AddDraftNote(ctx, store.AddDraftNoteParams{
 		DraftID: d.ID, Body: body, PhotoKey: txt(photo.key), PhotoThumb: txt(photo.thumb),
 		PhotoW: pgtype.Int4{Int32: photo.width, Valid: has}, PhotoH: pgtype.Int4{Int32: photo.height, Valid: has},
+		Scene: in.SceneKey != "",
 	})
 	if err != nil {
 		if has {
@@ -365,6 +372,7 @@ func (s *Server) addQuickLogNote(c *gin.Context) {
 	s.peopleJSON(c, http.StatusCreated, s.toDraftNote(draftNoteRow{
 		ID: n.ID, DraftID: d.ID, Body: body, PhotoKey: txt(photo.key), CreatedAt: n.CreatedAt,
 		PhotoThumb: txt(photo.thumb), PhotoW: pgtype.Int4{Int32: photo.width, Valid: has}, PhotoH: pgtype.Int4{Int32: photo.height, Valid: has},
+		PhotoScene: in.SceneKey != "",
 	}))
 }
 

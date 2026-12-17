@@ -206,6 +206,7 @@ type Medium struct {
 	Position  int32       `json:"position"`
 	CreatedBy pgtype.Int8 `json:"created_by"`
 	CreatedAt time.Time   `json:"created_at"`
+	Scene     bool        `json:"scene"`
 }
 
 type Message struct {

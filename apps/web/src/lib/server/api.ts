@@ -315,6 +315,8 @@ export type LogPhoto = {
 	caption: string;
 	entry_id: number;
 	entry_created_at: string;
+	/** a drawing (Excalidraw) whose scene is kept to change it (a draft's photos say so) */
+	scene?: boolean;
 };
 
 export type LogEntry = {

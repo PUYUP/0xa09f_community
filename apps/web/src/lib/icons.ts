@@ -119,3 +119,6 @@ export { default as QuickLog } from '@lucide/svelte/icons/zap';
 export { default as UnfinishedLogs } from '@lucide/svelte/icons/notebook-pen';
 export { default as Assign } from '@lucide/svelte/icons/folder-input';
 export { default as Camera } from '@lucide/svelte/icons/camera';
+// Drawings (Excalidraw): a sketch, or drawing on a photo.
+export { default as Draw } from '@lucide/svelte/icons/pen-line';
+export { default as Annotate } from '@lucide/svelte/icons/highlighter';

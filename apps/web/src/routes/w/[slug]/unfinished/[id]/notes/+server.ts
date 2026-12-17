@@ -1,5 +1,6 @@
 /**
- * A quick log's photos (and lines):  POST {photo_key, body} -> the note;
+ * A quick log's photos (and lines):  POST {photo_key, body, scene_key?} -> the note
+ * (scene_key: a drawing's scene);
  * DELETE ?id=<n>;  PATCH ?id=<n> {caption}.
  */
 import { error, json } from '@sveltejs/kit';
@@ -17,7 +18,7 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 	guard(request, locals, params.id);
 	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
 	const r = await tryApi(() =>
-		api(locals, `/v1/drafts/${params.id}/notes`, { method: 'POST', body: { body: String(body.body ?? ''), photo_key: String(body.photo_key ?? '') } })
+		api(locals, `/v1/drafts/${params.id}/notes`, { method: 'POST', body: { body: String(body.body ?? ''), photo_key: String(body.photo_key ?? ''), scene_key: String(body.scene_key ?? '') } })
 	);
 	return r.ok ? json(r.value, { status: 201 }) : json({ message: r.message }, { status: r.status });
 };
