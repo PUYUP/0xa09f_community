@@ -7,6 +7,40 @@ import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Excalidraw, convertToExcalidrawElements, exportToBlob, serializeAsJSON } from '@excalidraw/excalidraw';
 import '@excalidraw/excalidraw/index.css';
+import { ELECTRONICS, SYMBOL_STYLE } from './electronics.js';
+
+/** The electronics symbols, as Excalidraw library items (in the Library panel); each one a group, so it moves as one. */
+function electronicsLibrary() {
+	return ELECTRONICS.map((s) => ({
+		id: `a09f-${s.id}`,
+		status: 'published' as const,
+		created: 0,
+		name: s.name,
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		elements: convertToExcalidrawElements(s.elements.map((e) => ({ ...SYMBOL_STYLE, ...e, groupIds: [`a09f-${s.id}`] })) as any)
+	}));
+}
+
+// One's own library items (Personal Library: anything selected and added to
+// it) stay in this browser between drawings.
+const MINE = 'a09f:drawing-library';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function myLibrary(): any[] {
+	try {
+		const items = JSON.parse(localStorage.getItem(MINE) ?? '[]');
+		return Array.isArray(items) ? items : [];
+	} catch {
+		return [];
+	}
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function keepMyLibrary(items: readonly any[]) {
+	try {
+		localStorage.setItem(MINE, JSON.stringify(items.filter((it) => !String(it.id).startsWith('a09f-'))));
+	} catch {
+		// full or refused: they stay for this drawing only
+	}
+}
 
 /** What a drawing starts from: its saved scene (editing it again), a picture to draw on, or nothing. */
 export type DrawingStart = { scene?: string; image?: { dataURL: string; mimeType: string; width: number; height: number } };
@@ -61,6 +95,11 @@ export function mountDrawing(el: HTMLElement, start: DrawingStart, opts: { theme
 			appState: { ...initialData.appState, activeTool: { type: 'freedraw', customType: null, locked: false, lastActiveTool: null } }
 		};
 	}
+	initialData.libraryItems = [...myLibrary(), ...electronicsLibrary()];
+	// A new drawing on a wide screen opens with the symbols at hand (docked).
+	if (!start.scene && !start.image && window.innerWidth >= 1024) {
+		initialData.appState = { ...initialData.appState, openSidebar: { name: 'default', tab: 'library' } };
+	}
 	const root = createRoot(el);
 	root.render(
 		createElement(Excalidraw, {
@@ -74,6 +113,8 @@ export function mountDrawing(el: HTMLElement, start: DrawingStart, opts: { theme
 			onChange: () => {
 				edits += 1;
 			},
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			onLibraryChange: (items: readonly any[]) => keepMyLibrary(items),
 			UIOptions: { canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false, toggleTheme: false } }
 		})
 	);
