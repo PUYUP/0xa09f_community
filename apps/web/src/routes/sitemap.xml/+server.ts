@@ -3,7 +3,8 @@ import { siteOrigin } from '#lib/seo.js';
 import type { RequestHandler } from './$types';
 
 // The sitemap index: one file for the site's own pages, then the public
-// workshops, profiles and inventory items in files of up to 40,000 addresses
+// workshops (and their lists), profiles, items, device models and posts in
+// files of up to 40,000 addresses
 // (a sitemap file may hold 50,000), from the Go API, which applies the same
 // rules as the pages' robots tags.
 type Section = { name: string; files: number };

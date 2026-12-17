@@ -742,9 +742,15 @@ func (q *Queries) ListSitemapProfiles(ctx context.Context, arg ListSitemapProfil
 
 const listSitemapWorkshops = `-- name: ListSitemapWorkshops :many
 
-SELECT slug, updated_at FROM workshops
-WHERE visibility = 'public'
-ORDER BY id
+SELECT w.slug, w.updated_at,
+       coalesce((SELECT max(a.updated_at) FROM assets a WHERE a.workshop_id = w.id AND a.kind = 'device'), '0001-01-01 00:00:00+00')::timestamptz AS repairs_at,
+       coalesce((SELECT max(a.updated_at) FROM assets a WHERE a.workshop_id = w.id AND a.kind = 'project'), '0001-01-01 00:00:00+00')::timestamptz AS projects_at,
+       coalesce((SELECT max(a.updated_at) FROM assets a WHERE a.workshop_id = w.id AND a.kind = 'tool'), '0001-01-01 00:00:00+00')::timestamptz AS inventory_at,
+       coalesce((SELECT max(e.created_at) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
+                 WHERE a.workshop_id = w.id AND a.kind <> 'part'), '0001-01-01 00:00:00+00')::timestamptz AS logbook_at
+FROM workshops w
+WHERE w.visibility = 'public'
+ORDER BY w.id
 LIMIT $2 OFFSET $1
 `
 
@@ -754,12 +760,20 @@ type ListSitemapWorkshopsParams struct {
 }
 
 type ListSitemapWorkshopsRow struct {
-	Slug      string    `json:"slug"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Slug        string    `json:"slug"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	RepairsAt   time.Time `json:"repairs_at"`
+	ProjectsAt  time.Time `json:"projects_at"`
+	InventoryAt time.Time `json:"inventory_at"`
+	LogbookAt   time.Time `json:"logbook_at"`
 }
 
 // ---- sitemap -------------------------------------------------------------------
-// Public workshops only: the pages search engines may index.
+// Public workshops only: the pages search engines may index. With when each
+// of its lists last changed, the zero time (year 1) when the list is empty
+// (and so noindex):
+// repairs (devices), projects, the inventory (tools; parts are members
+// only) and the logbook.
 func (q *Queries) ListSitemapWorkshops(ctx context.Context, arg ListSitemapWorkshopsParams) ([]ListSitemapWorkshopsRow, error) {
 	rows, err := q.db.Query(ctx, listSitemapWorkshops, arg.SkipRows, arg.MaxRows)
 	if err != nil {
@@ -769,7 +783,14 @@ func (q *Queries) ListSitemapWorkshops(ctx context.Context, arg ListSitemapWorks
 	items := []ListSitemapWorkshopsRow{}
 	for rows.Next() {
 		var i ListSitemapWorkshopsRow
-		if err := rows.Scan(&i.Slug, &i.UpdatedAt); err != nil {
+		if err := rows.Scan(
+			&i.Slug,
+			&i.UpdatedAt,
+			&i.RepairsAt,
+			&i.ProjectsAt,
+			&i.InventoryAt,
+			&i.LogbookAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

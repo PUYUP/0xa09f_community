@@ -131,3 +131,19 @@ DELETE FROM media m
 WHERE m.content_id IS NULL AND m.role = 'photo' AND m.created_at < @before::timestamptz
   AND NOT EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.photo_key = m.key)
 RETURNING m.key::text AS key, coalesce(m.thumb_key, '')::text AS thumb_key;
+
+-- name: ListSitemapPosts :many
+-- Posts anyone may open and search engines may list: on a profile, or in a
+-- public workshop (not in a members-only one).
+SELECT p.id, coalesce(p.edited_at, p.created_at)::timestamptz AS updated_at
+FROM posts p LEFT JOIN workshops w ON w.id = p.workshop_id
+WHERE p.content_id IN (SELECT id FROM visible_contents(0))
+  AND (p.workshop_id IS NULL OR w.visibility = 'public')
+ORDER BY p.id
+LIMIT @max_rows OFFSET @skip_rows;
+
+-- name: CountSitemapPosts :one
+SELECT count(*)::int
+FROM posts p LEFT JOIN workshops w ON w.id = p.workshop_id
+WHERE p.content_id IN (SELECT id FROM visible_contents(0))
+  AND (p.workshop_id IS NULL OR w.visibility = 'public');

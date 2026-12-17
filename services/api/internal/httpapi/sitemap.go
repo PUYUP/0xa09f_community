@@ -17,18 +17,23 @@ type sitemapEntry struct {
 }
 
 // The public pages search engines may index, for the web app's sitemaps:
-// public workshops, profiles with something on them, the devices and
-// tools of public workshops, and their device models. A sitemap file holds at most 50,000 addresses,
+// public workshops with their lists that are not empty, profiles with
+// something on them, the devices and tools of public workshops, their
+// device models, and posts on profiles or in public workshops. A sitemap file holds at most 50,000 addresses,
 // so each kind comes in files of sitemapChunk, listed by a sitemap index.
 const sitemapChunk = 40000
+
+// A workshop gives up to five addresses (its page and four lists), so a
+// workshops file holds a fifth as many workshops.
+const sitemapWorkshopChunk = sitemapChunk / 5
 
 type sitemapSection struct {
 	Name  string `json:"name"`
 	Files int    `json:"files"`
 }
 
-func chunks(n int32) int {
-	return int((n + sitemapChunk - 1) / sitemapChunk)
+func chunks(n, per int32) int {
+	return int((n + per - 1) / per)
 }
 
 // GET /v1/sitemap: the index, how many files each kind takes.
@@ -54,10 +59,16 @@ func (s *Server) sitemap(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	posts, err := s.q.CountSitemapPosts(ctx)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	c.Header("Cache-Control", "public, max-age=3600")
 	c.JSON(http.StatusOK, gin.H{"sections": []sitemapSection{
-		{Name: "workshops", Files: chunks(workshops)}, {Name: "profiles", Files: chunks(profiles)}, {Name: "items", Files: chunks(items)},
-		{Name: "models", Files: chunks(models)},
+		{Name: "workshops", Files: chunks(workshops, sitemapWorkshopChunk)}, {Name: "profiles", Files: chunks(profiles, sitemapChunk)},
+		{Name: "items", Files: chunks(items, sitemapChunk)}, {Name: "models", Files: chunks(models, sitemapChunk)},
+		{Name: "posts", Files: chunks(posts, sitemapChunk)},
 	}})
 }
 
@@ -73,13 +84,23 @@ func (s *Server) sitemapFile(c *gin.Context) {
 	var out []sitemapEntry
 	switch c.Param("section") {
 	case "workshops":
-		rows, err := s.q.ListSitemapWorkshops(ctx, store.ListSitemapWorkshopsParams{MaxRows: limit, SkipRows: offset})
+		per := int32(sitemapWorkshopChunk)
+		rows, err := s.q.ListSitemapWorkshops(ctx, store.ListSitemapWorkshopsParams{MaxRows: per, SkipRows: int32(file-1) * per})
 		if err != nil {
 			internalError(c, err)
 			return
 		}
 		for _, w := range rows {
 			out = append(out, sitemapEntry{Path: "/w/" + w.Slug, UpdatedAt: w.UpdatedAt})
+			// Its lists, when they have something in them (an empty one is noindex).
+			for _, l := range []struct {
+				name string
+				at   time.Time
+			}{{"repairs", w.RepairsAt}, {"projects", w.ProjectsAt}, {"inventory", w.InventoryAt}, {"logbook", w.LogbookAt}} {
+				if !l.at.IsZero() {
+					out = append(out, sitemapEntry{Path: "/w/" + w.Slug + "/" + l.name, UpdatedAt: l.at})
+				}
+			}
 		}
 	case "profiles":
 		rows, err := s.q.ListSitemapProfiles(ctx, store.ListSitemapProfilesParams{MaxRows: limit, SkipRows: offset})
@@ -107,6 +128,15 @@ func (s *Server) sitemapFile(c *gin.Context) {
 		}
 		for _, m := range rows {
 			out = append(out, sitemapEntry{Path: "/models/" + m.BrandKey + "/" + m.ModelKey, UpdatedAt: m.UpdatedAt})
+		}
+	case "posts":
+		rows, err := s.q.ListSitemapPosts(ctx, store.ListSitemapPostsParams{MaxRows: limit, SkipRows: offset})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		for _, p := range rows {
+			out = append(out, sitemapEntry{Path: fmt.Sprintf("/p/%d", p.ID), UpdatedAt: p.UpdatedAt})
 		}
 	default:
 		apiError(c, http.StatusNotFound, "not_found", "Not found.")

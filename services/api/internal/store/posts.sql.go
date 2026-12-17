@@ -146,6 +146,20 @@ func (q *Queries) CountRecentPosts(ctx context.Context, authorID int64) (int32, 
 	return column_1, err
 }
 
+const countSitemapPosts = `-- name: CountSitemapPosts :one
+SELECT count(*)::int
+FROM posts p LEFT JOIN workshops w ON w.id = p.workshop_id
+WHERE p.content_id IN (SELECT id FROM visible_contents(0))
+  AND (p.workshop_id IS NULL OR w.visibility = 'public')
+`
+
+func (q *Queries) CountSitemapPosts(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, countSitemapPosts)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createPost = `-- name: CreatePost :one
 
 INSERT INTO posts (author_id, workshop_id, caption) VALUES ($1, $2, $3)
@@ -605,6 +619,47 @@ func (q *Queries) ListProfilePosts(ctx context.Context, arg ListProfilePostsPara
 			&i.Likes,
 			&i.Comments,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSitemapPosts = `-- name: ListSitemapPosts :many
+SELECT p.id, coalesce(p.edited_at, p.created_at)::timestamptz AS updated_at
+FROM posts p LEFT JOIN workshops w ON w.id = p.workshop_id
+WHERE p.content_id IN (SELECT id FROM visible_contents(0))
+  AND (p.workshop_id IS NULL OR w.visibility = 'public')
+ORDER BY p.id
+LIMIT $2 OFFSET $1
+`
+
+type ListSitemapPostsParams struct {
+	SkipRows int32 `json:"skip_rows"`
+	MaxRows  int32 `json:"max_rows"`
+}
+
+type ListSitemapPostsRow struct {
+	ID        int64     `json:"id"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// Posts anyone may open and search engines may list: on a profile, or in a
+// public workshop (not in a members-only one).
+func (q *Queries) ListSitemapPosts(ctx context.Context, arg ListSitemapPostsParams) ([]ListSitemapPostsRow, error) {
+	rows, err := q.db.Query(ctx, listSitemapPosts, arg.SkipRows, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSitemapPostsRow{}
+	for rows.Next() {
+		var i ListSitemapPostsRow
+		if err := rows.Scan(&i.ID, &i.UpdatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

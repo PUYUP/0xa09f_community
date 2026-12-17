@@ -182,10 +182,21 @@ def post_in(slug):
     return p["id"]
 
 
-st, _, h = anon.get(f"/p/{post_in(public)}")
+pub_post, mem_post = post_in(public), post_in(members)
+st, _, h = anon.get(f"/p/{pub_post}")
 check("a post in a public workshop is indexed", seo(h, "post in public workshop")[0].startswith("index"), st)
-st, _, h = xb.get(f"/p/{post_in(members)}")
+st, _, h = xb.get(f"/p/{mem_post}")
 check("...a post in a members-only workshop is not", seo(h, "post in members workshop")[0].startswith("noindex"), st)
+
+# --- ...and the sitemap lists exactly the indexed ones ---------------------------------
+st, is_index, file_statuses, locs = sitemap_locs(anon)
+check("sitemap: every file served (posts included)", st == 200 and all(s == 200 for s in file_statuses), file_statuses)
+check("sitemap: a public workshop's lists with something in them are in",
+      any(l.endswith(f"/w/{public}/repairs") for l in locs) and any(l.endswith(f"/w/{public}/logbook") for l in locs), len(locs))
+check("sitemap: its empty lists are not", not any(l.endswith(f"/w/{public}/projects") or l.endswith(f"/w/{public}/inventory") for l in locs), len(locs))
+check("sitemap: a members-only workshop's lists are not", not any(f"/w/{members}/" in l for l in locs), len(locs))
+check("sitemap: a post in a public workshop is in, one in a members-only workshop is not",
+      any(l.endswith(f"/p/{pub_post}") for l in locs) and not any(l.endswith(f"/p/{mem_post}") for l in locs), (pub_post, mem_post))
 
 # --- data for the pages' scripts stays out of search results ----------------------------
 import urllib.request  # noqa: E402
