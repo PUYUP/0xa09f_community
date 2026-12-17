@@ -27,7 +27,9 @@ type workshopResponse struct {
 	Permissions []workshop.Action `json:"permissions"` // what the caller may do here
 	MemberCount *int32            `json:"member_count,omitempty"`
 	ToBuyCount  *int32            `json:"to_buy_count,omitempty"` // parts on the shopping list (members)
-	LogoURL     *string           `json:"logo_url"`               // null: show the initials badge
+	// Quick logs not assigned yet (anyone's) and one's own drafts on its items (members).
+	UnfinishedCount *int32  `json:"unfinished_count,omitempty"`
+	LogoURL         *string `json:"logo_url"` // null: show the initials badge
 	// Only for people who manage members (admins and the owner).
 	PendingInvitations *int32 `json:"pending_invitations,omitempty"`
 	// Who owns it, shown as "by ..." so workshops with the same name can be
@@ -303,6 +305,12 @@ func (s *Server) getWorkshop(c *gin.Context) {
 		}
 		toBuy := int32(len(items))
 		resp.ToBuyCount = &toBuy
+		unfinished, err := s.q.CountUnfinished(c.Request.Context(), store.CountUnfinishedParams{WorkshopID: pgInt8(wc.w.ID), AuthorID: wc.user.UserID})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.UnfinishedCount = &unfinished
 	}
 	if wc.role.Can(workshop.ManageMembers) {
 		n, err := s.q.CountPendingInvitations(c.Request.Context(), wc.w.ID)

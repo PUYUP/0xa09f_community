@@ -63,7 +63,7 @@ func (s *Server) toDraftNote(n draftNoteRow) draftNote {
 
 // withDrafts adds an item's open working notes (whoever may see the item).
 func (s *Server) withDrafts(ctx context.Context, r *assetResponse, ac assetCtx) error {
-	ds, err := s.q.ListAssetDrafts(ctx, ac.a.ID)
+	ds, err := s.q.ListAssetDrafts(ctx, pgInt8(ac.a.ID))
 	if err != nil || len(ds) == 0 {
 		return err
 	}
@@ -121,7 +121,7 @@ func (s *Server) addDraftNote(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	d, err := s.q.OpenLogDraft(ctx, store.OpenLogDraftParams{AssetID: ac.a.ID, AuthorID: ac.user.UserID})
+	d, err := s.q.OpenLogDraft(ctx, store.OpenLogDraftParams{AssetID: pgInt8(ac.a.ID), AuthorID: ac.user.UserID})
 	if err != nil {
 		internalError(c, err)
 		return
@@ -179,7 +179,7 @@ func (s *Server) deleteDraftNote(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	if _, ok := s.loadAssetID(c, n.AssetID); !ok {
+	if !s.mayReachDraft(c, n.AssetID, n.WorkshopID) {
 		return
 	}
 	if p, _ := principal(c); p != n.AuthorID {
@@ -227,7 +227,7 @@ func (s *Server) saveDraftEntry(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	d, err := s.q.SetDraftEntry(ctx, store.SetDraftEntryParams{AssetID: ac.a.ID, AuthorID: ac.user.UserID, Body: body, Status: in.Status})
+	d, err := s.q.SetDraftEntry(ctx, store.SetDraftEntryParams{AssetID: pgInt8(ac.a.ID), AuthorID: ac.user.UserID, Body: body, Status: in.Status})
 	if err != nil {
 		internalError(c, err)
 		return
@@ -271,7 +271,7 @@ func (s *Server) appendDraftLine(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
-	d, err := s.q.AppendDraftLine(c.Request.Context(), store.AppendDraftLineParams{AssetID: ac.a.ID, AuthorID: ac.user.UserID, Line: line})
+	d, err := s.q.AppendDraftLine(c.Request.Context(), store.AppendDraftLineParams{AssetID: pgInt8(ac.a.ID), AuthorID: ac.user.UserID, Line: line})
 	if err != nil {
 		internalError(c, err)
 		return
@@ -365,7 +365,7 @@ func (s *Server) loadOwnNote(c *gin.Context) (store.GetDraftNoteRow, bool) {
 		internalError(c, err)
 		return n, false
 	}
-	if _, ok := s.loadAssetID(c, n.AssetID); !ok {
+	if !s.mayReachDraft(c, n.AssetID, n.WorkshopID) {
 		return n, false
 	}
 	if p, _ := principal(c); p != n.AuthorID {
@@ -419,7 +419,7 @@ func (s *Server) orderDraftNotes(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	d, err := s.q.GetMyDraft(ctx, store.GetMyDraftParams{AssetID: ac.a.ID, AuthorID: ac.user.UserID})
+	d, err := s.q.GetMyDraft(ctx, store.GetMyDraftParams{AssetID: pgInt8(ac.a.ID), AuthorID: ac.user.UserID})
 	if isNotFound(err) {
 		apiError(c, http.StatusNotFound, "not_found", "There is no draft to order.")
 		return

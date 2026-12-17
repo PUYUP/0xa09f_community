@@ -485,7 +485,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 	var draftID int64
 	if in.DraftID != 0 {
 		d, err := s.q.GetLogDraft(c.Request.Context(), in.DraftID)
-		if isNotFound(err) || (err == nil && (d.AssetID != ac.a.ID || d.AuthorID != ac.user.UserID)) {
+		if isNotFound(err) || (err == nil && (d.AssetID.Int64 != ac.a.ID || !d.AssetID.Valid || d.AuthorID != ac.user.UserID)) {
 			apiError(c, http.StatusNotFound, "not_found", "These notes are no longer open.")
 			return
 		}

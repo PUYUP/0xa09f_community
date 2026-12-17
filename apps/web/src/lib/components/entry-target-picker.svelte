@@ -3,7 +3,8 @@
   about. Chips narrow it to Repairs, Projects or Tools (it opens on the kind
   the Logbook shows). The repairs and projects on the bench come first, one
   tap each; Tools lists the most recently changed tools; a search finds any
-  of the kind chosen. Choosing goes to ?for=<id>, where the entry form opens.
+  of the kind chosen. Choosing goes to ?for=<id>, where the entry form opens,
+  or (onchoose) is handed to the page: a quick log's "Assign to…".
 -->
 <script lang="ts">
 	import { smallUrl } from '#lib/photo-sizes.js';
@@ -21,8 +22,23 @@
 		repairs,
 		projects,
 		start = '',
-		label = 'New entry'
-	}: { slug: string; repairs: Item[]; projects: Item[]; start?: Kind; label?: string } = $props();
+		label = 'New entry',
+		title = 'What is the entry about?',
+		variant = 'default',
+		busy = false,
+		onchoose
+	}: {
+		slug: string;
+		repairs: Item[];
+		projects: Item[];
+		start?: Kind;
+		label?: string;
+		title?: string;
+		variant?: 'default' | 'outline';
+		busy?: boolean;
+		/** instead of going to the Logbook's form */
+		onchoose?: (it: Item) => void;
+	} = $props();
 
 	let open = $state(false);
 	let kind = $state<Kind>('');
@@ -100,16 +116,17 @@
 		clearTimeout(timer);
 		timer = setTimeout(search, 250);
 	}
-	function choose(id: number) {
+	function choose(it: Item) {
 		open = false;
-		goto(`/w/${slug}/logbook?for=${id}`); // the form opens at the top
+		if (onchoose) onchoose(it);
+		else goto(`/w/${slug}/logbook?for=${it.id}`); // the form opens at the top
 	}
 </script>
 
 {#snippet row(it: Item)}
 	{@const k = kindOf(it.kind)}
 	<li>
-		<button type="button" class="hover:bg-muted flex w-full items-center gap-3 p-3 text-left" onclick={() => choose(it.id)}>
+		<button type="button" class="hover:bg-muted flex w-full items-center gap-3 p-3 text-left" onclick={() => choose(it)}>
 			<span class="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border">
 				{#if it.cover_thumb_url}<img src={smallUrl(it.cover_thumb_url)} alt="" class="size-full object-cover" />{:else}<k.icon class="size-5" aria-hidden="true" />{/if}
 			</span>
@@ -122,14 +139,15 @@
 	</li>
 {/snippet}
 
-<Button type="button" class="h-11 w-full text-base sm:w-auto" onclick={show}>
-	<Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> {label}
+<Button type="button" {variant} class="h-11 w-full text-base sm:w-auto" onclick={show} disabled={busy}>
+	{#if onchoose}<Icon.Assign data-icon="inline-start" class="size-5" aria-hidden="true" />{:else}<Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" />{/if}
+	{label}
 </Button>
 
 <Dialog.Root bind:open>
 	<Dialog.Content showCloseButton={false} class="flex max-h-[85svh] flex-col gap-3 p-4 sm:max-w-lg">
 		<Dialog.Header>
-			<Dialog.Title class="text-xl">What is the entry about?</Dialog.Title>
+			<Dialog.Title class="text-xl">{title}</Dialog.Title>
 			<Dialog.Description class="text-base">Choose something on the bench, or search for any repair, project or tool.</Dialog.Description>
 		</Dialog.Header>
 		<div class="relative">

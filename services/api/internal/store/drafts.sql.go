@@ -55,17 +55,18 @@ func (q *Queries) AddDraftNote(ctx context.Context, arg AddDraftNoteParams) (Add
 }
 
 const appendDraftLine = `-- name: AppendDraftLine :one
-INSERT INTO log_drafts (asset_id, author_id, body) VALUES ($1, $2, $3)
+INSERT INTO log_drafts (asset_id, author_id, workshop_id, body)
+VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1), $3)
 ON CONFLICT (asset_id, author_id) DO UPDATE
 SET body = left(CASE WHEN log_drafts.body = '' THEN EXCLUDED.body ELSE log_drafts.body || E'\n' || EXCLUDED.body END, 5000),
     updated_at = now()
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id
 `
 
 type AppendDraftLineParams struct {
-	AssetID  int64  `json:"asset_id"`
-	AuthorID int64  `json:"author_id"`
-	Line     string `json:"line"`
+	AssetID  pgtype.Int8 `json:"asset_id"`
+	AuthorID int64       `json:"author_id"`
+	Line     string      `json:"line"`
 }
 
 // One more line at the end of one's draft on an item (started if none).
@@ -80,8 +81,24 @@ func (q *Queries) AppendDraftLine(ctx context.Context, arg AppendDraftLineParams
 		&i.UpdatedAt,
 		&i.Body,
 		&i.Status,
+		&i.WorkshopID,
 	)
 	return i, err
+}
+
+const assignDraft = `-- name: AssignDraft :exec
+UPDATE log_drafts SET asset_id = $1, updated_at = now() WHERE id = $2 AND asset_id IS NULL
+`
+
+type AssignDraftParams struct {
+	AssetID pgtype.Int8 `json:"asset_id"`
+	ID      int64       `json:"id"`
+}
+
+// A quick log filed under an item (the author has no draft on it yet).
+func (q *Queries) AssignDraft(ctx context.Context, arg AssignDraftParams) error {
+	_, err := q.db.Exec(ctx, assignDraft, arg.AssetID, arg.ID)
+	return err
 }
 
 const countDraftNotes = `-- name: CountDraftNotes :one
@@ -100,6 +117,54 @@ func (q *Queries) CountDraftNotes(ctx context.Context, draftID int64) (CountDraf
 	return i, err
 }
 
+const countUnfinished = `-- name: CountUnfinished :one
+SELECT count(*)::int FROM log_drafts d
+WHERE d.workshop_id = $1
+  AND ((d.asset_id IS NULL AND (d.body <> '' OR EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.draft_id = d.id))) OR (d.asset_id IS NOT NULL AND d.author_id = $2))
+`
+
+type CountUnfinishedParams struct {
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	AuthorID   int64       `json:"author_id"`
+}
+
+// For the workshop's menu: its quick logs (anyone's) and one's own drafts on its items.
+func (q *Queries) CountUnfinished(ctx context.Context, arg CountUnfinishedParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countUnfinished, arg.WorkshopID, arg.AuthorID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const createQuickLog = `-- name: CreateQuickLog :one
+
+INSERT INTO log_drafts (workshop_id, author_id, body) VALUES ($1, $2, $3)
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id
+`
+
+type CreateQuickLogParams struct {
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	AuthorID   int64       `json:"author_id"`
+	Body       string      `json:"body"`
+}
+
+// ---- quick logs: drafts not assigned to an item yet --------------------------------
+func (q *Queries) CreateQuickLog(ctx context.Context, arg CreateQuickLogParams) (LogDraft, error) {
+	row := q.db.QueryRow(ctx, createQuickLog, arg.WorkshopID, arg.AuthorID, arg.Body)
+	var i LogDraft
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.AuthorID,
+		&i.StartedAt,
+		&i.UpdatedAt,
+		&i.Body,
+		&i.Status,
+		&i.WorkshopID,
+	)
+	return i, err
+}
+
 const deleteDraftNote = `-- name: DeleteDraftNote :exec
 DELETE FROM log_draft_notes WHERE id = $1
 `
@@ -110,11 +175,12 @@ func (q *Queries) DeleteDraftNote(ctx context.Context, id int64) error {
 }
 
 const deleteEmptyDraft = `-- name: DeleteEmptyDraft :exec
-DELETE FROM log_drafts d WHERE d.id = $1 AND d.body = '' AND d.status = ''
+DELETE FROM log_drafts d WHERE d.id = $1 AND d.asset_id IS NOT NULL AND d.body = '' AND d.status = ''
   AND NOT EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.draft_id = d.id)
 `
 
-// A draft with no text, no status and no notes left is no draft.
+// A draft with no text, no status and no notes left is no draft. Not a
+// quick log, which may be open on its page (an empty one is not listed).
 func (q *Queries) DeleteEmptyDraft(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, deleteEmptyDraft, id)
 	return err
@@ -131,7 +197,7 @@ func (q *Queries) DeleteLogDraft(ctx context.Context, id int64) error {
 
 const getDraftNote = `-- name: GetDraftNote :one
 SELECT n.id, n.draft_id, n.body, n.photo_key, n.created_at, m.thumb_key AS photo_thumb, m.width AS photo_w, m.height AS photo_h,
-       d.author_id, d.asset_id
+       d.author_id, d.asset_id, d.workshop_id
 FROM log_draft_notes n JOIN log_drafts d ON d.id = n.draft_id LEFT JOIN media m ON m.key = n.photo_key
 WHERE n.id = $1
 `
@@ -146,7 +212,8 @@ type GetDraftNoteRow struct {
 	PhotoW     pgtype.Int4 `json:"photo_w"`
 	PhotoH     pgtype.Int4 `json:"photo_h"`
 	AuthorID   int64       `json:"author_id"`
-	AssetID    int64       `json:"asset_id"`
+	AssetID    pgtype.Int8 `json:"asset_id"`
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
 }
 
 func (q *Queries) GetDraftNote(ctx context.Context, id int64) (GetDraftNoteRow, error) {
@@ -163,12 +230,13 @@ func (q *Queries) GetDraftNote(ctx context.Context, id int64) (GetDraftNoteRow, 
 		&i.PhotoH,
 		&i.AuthorID,
 		&i.AssetID,
+		&i.WorkshopID,
 	)
 	return i, err
 }
 
 const getLogDraft = `-- name: GetLogDraft :one
-SELECT id, asset_id, author_id, started_at, updated_at, body, status FROM log_drafts WHERE id = $1
+SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id FROM log_drafts WHERE id = $1
 `
 
 func (q *Queries) GetLogDraft(ctx context.Context, id int64) (LogDraft, error) {
@@ -182,17 +250,18 @@ func (q *Queries) GetLogDraft(ctx context.Context, id int64) (LogDraft, error) {
 		&i.UpdatedAt,
 		&i.Body,
 		&i.Status,
+		&i.WorkshopID,
 	)
 	return i, err
 }
 
 const getMyDraft = `-- name: GetMyDraft :one
-SELECT id, asset_id, author_id, started_at, updated_at, body, status FROM log_drafts WHERE asset_id = $1 AND author_id = $2
+SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id FROM log_drafts WHERE asset_id = $1 AND author_id = $2
 `
 
 type GetMyDraftParams struct {
-	AssetID  int64 `json:"asset_id"`
-	AuthorID int64 `json:"author_id"`
+	AssetID  pgtype.Int8 `json:"asset_id"`
+	AuthorID int64       `json:"author_id"`
 }
 
 // One's open draft on an item.
@@ -207,6 +276,7 @@ func (q *Queries) GetMyDraft(ctx context.Context, arg GetMyDraftParams) (LogDraf
 		&i.UpdatedAt,
 		&i.Body,
 		&i.Status,
+		&i.WorkshopID,
 	)
 	return i, err
 }
@@ -231,7 +301,7 @@ type ListAssetDraftsRow struct {
 }
 
 // An item's open notes, by who wrote them (the oldest started first).
-func (q *Queries) ListAssetDrafts(ctx context.Context, assetID int64) ([]ListAssetDraftsRow, error) {
+func (q *Queries) ListAssetDrafts(ctx context.Context, assetID pgtype.Int8) ([]ListAssetDraftsRow, error) {
 	rows, err := q.db.Query(ctx, listAssetDrafts, assetID)
 	if err != nil {
 		return nil, err
@@ -307,13 +377,14 @@ func (q *Queries) ListDraftNotes(ctx context.Context, draftIds []int64) ([]ListD
 }
 
 const listMyDrafts = `-- name: ListMyDrafts :many
-SELECT d.id, d.asset_id, d.body, d.status AS draft_status, d.started_at, d.updated_at,
-       a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name,
+SELECT d.id, coalesce(d.asset_id, 0)::bigint AS asset_id, d.body, d.status AS draft_status, d.started_at, d.updated_at,
+       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.name, '')::text AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name,
        (SELECT count(*) FROM log_draft_notes n WHERE n.draft_id = d.id)::int AS notes,
        coalesce((SELECT n.body FROM log_draft_notes n WHERE n.draft_id = d.id ORDER BY n.created_at DESC, n.id DESC LIMIT 1), '')::text AS last_note
 FROM log_drafts d
-JOIN assets a ON a.id = d.asset_id
-JOIN workshops w ON w.id = a.workshop_id
+LEFT JOIN assets a ON a.id = d.asset_id
+JOIN workshops w ON w.id = d.workshop_id
+  AND (d.asset_id IS NOT NULL OR (d.body <> '' OR EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.draft_id = d.id)))
 JOIN workshop_members m ON m.workshop_id = w.id AND m.user_id = d.author_id AND m.role IN ('owner', 'admin', 'member')
 WHERE d.author_id = $1
 ORDER BY d.updated_at DESC
@@ -335,7 +406,8 @@ type ListMyDraftsRow struct {
 	LastNote     string    `json:"last_note"`
 }
 
-// One's drafts across workshops (where one may still write), newest first.
+// One's drafts across workshops (where one may still write), newest first;
+// quick logs not assigned yet have no item (asset_id 0).
 func (q *Queries) ListMyDrafts(ctx context.Context, authorID int64) ([]ListMyDraftsRow, error) {
 	rows, err := q.db.Query(ctx, listMyDrafts, authorID)
 	if err != nil {
@@ -369,16 +441,150 @@ func (q *Queries) ListMyDrafts(ctx context.Context, authorID int64) ([]ListMyDra
 	return items, nil
 }
 
+const listMyItemDraftsIn = `-- name: ListMyItemDraftsIn :many
+SELECT d.id, d.asset_id::bigint AS asset_id, d.body, d.started_at, d.updated_at, a.kind AS asset_kind, a.name AS asset_name,
+       (SELECT count(*) FROM log_draft_notes n WHERE n.draft_id = d.id)::int AS notes,
+       coalesce((SELECT n.body FROM log_draft_notes n WHERE n.draft_id = d.id ORDER BY n.created_at DESC, n.id DESC LIMIT 1), '')::text AS last_note
+FROM log_drafts d JOIN assets a ON a.id = d.asset_id
+WHERE d.workshop_id = $1 AND d.author_id = $2
+ORDER BY d.updated_at DESC, d.id DESC
+LIMIT 200
+`
+
+type ListMyItemDraftsInParams struct {
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	AuthorID   int64       `json:"author_id"`
+}
+
+type ListMyItemDraftsInRow struct {
+	ID        int64     `json:"id"`
+	AssetID   int64     `json:"asset_id"`
+	Body      string    `json:"body"`
+	StartedAt time.Time `json:"started_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	AssetKind string    `json:"asset_kind"`
+	AssetName string    `json:"asset_name"`
+	Notes     int32     `json:"notes"`
+	LastNote  string    `json:"last_note"`
+}
+
+// One's drafts on a workshop's items, newest first.
+func (q *Queries) ListMyItemDraftsIn(ctx context.Context, arg ListMyItemDraftsInParams) ([]ListMyItemDraftsInRow, error) {
+	rows, err := q.db.Query(ctx, listMyItemDraftsIn, arg.WorkshopID, arg.AuthorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMyItemDraftsInRow{}
+	for rows.Next() {
+		var i ListMyItemDraftsInRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AssetID,
+			&i.Body,
+			&i.StartedAt,
+			&i.UpdatedAt,
+			&i.AssetKind,
+			&i.AssetName,
+			&i.Notes,
+			&i.LastNote,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listQuickLogs = `-- name: ListQuickLogs :many
+SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body,
+       coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
+FROM log_drafts d JOIN profiles p ON p.user_id = d.author_id
+WHERE d.workshop_id = $1 AND d.asset_id IS NULL
+  AND (d.body <> '' OR EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.draft_id = d.id))
+ORDER BY d.updated_at DESC, d.id DESC
+LIMIT 200
+`
+
+type ListQuickLogsRow struct {
+	ID           int64     `json:"id"`
+	AuthorID     int64     `json:"author_id"`
+	StartedAt    time.Time `json:"started_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	Body         string    `json:"body"`
+	AuthorHandle string    `json:"author_handle"`
+	AuthorName   string    `json:"author_name"`
+}
+
+// A workshop's quick logs not assigned yet, by anyone in it, newest first.
+func (q *Queries) ListQuickLogs(ctx context.Context, workshopID pgtype.Int8) ([]ListQuickLogsRow, error) {
+	rows, err := q.db.Query(ctx, listQuickLogs, workshopID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListQuickLogsRow{}
+	for rows.Next() {
+		var i ListQuickLogsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AuthorID,
+			&i.StartedAt,
+			&i.UpdatedAt,
+			&i.Body,
+			&i.AuthorHandle,
+			&i.AuthorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mergeDraftInto = `-- name: MergeDraftInto :exec
+WITH moved AS (
+    UPDATE log_draft_notes n
+    SET draft_id = $1, position = n.position + (SELECT coalesce(max(o.position), -1) + 1 FROM log_draft_notes o WHERE o.draft_id = $1)
+    WHERE n.draft_id = $2
+    RETURNING n.id
+)
+UPDATE log_drafts t SET
+    body = left(CASE WHEN f.body = '' THEN t.body WHEN t.body = '' THEN f.body ELSE t.body || f.body END, 5000),
+    updated_at = now()
+FROM log_drafts f
+WHERE t.id = $1 AND f.id = $2 AND (SELECT count(*) FROM moved) >= 0
+`
+
+type MergeDraftIntoParams struct {
+	IntoID int64 `json:"into_id"`
+	FromID int64 `json:"from_id"`
+}
+
+// A quick log joins the author's draft on the item: its notes after theirs,
+// its text below; the quick log is gone (DeleteLogDraft after).
+func (q *Queries) MergeDraftInto(ctx context.Context, arg MergeDraftIntoParams) error {
+	_, err := q.db.Exec(ctx, mergeDraftInto, arg.IntoID, arg.FromID)
+	return err
+}
+
 const openLogDraft = `-- name: OpenLogDraft :one
 
-INSERT INTO log_drafts (asset_id, author_id) VALUES ($1, $2)
+INSERT INTO log_drafts (asset_id, author_id, workshop_id)
+VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1))
 ON CONFLICT (asset_id, author_id) DO UPDATE SET updated_at = now()
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id
 `
 
 type OpenLogDraftParams struct {
-	AssetID  int64 `json:"asset_id"`
-	AuthorID int64 `json:"author_id"`
+	AssetID  pgtype.Int8 `json:"asset_id"`
+	AuthorID int64       `json:"author_id"`
 }
 
 // ---- working notes (open drafts of logbook entries) ----------------------------------
@@ -394,21 +600,23 @@ func (q *Queries) OpenLogDraft(ctx context.Context, arg OpenLogDraftParams) (Log
 		&i.UpdatedAt,
 		&i.Body,
 		&i.Status,
+		&i.WorkshopID,
 	)
 	return i, err
 }
 
 const setDraftEntry = `-- name: SetDraftEntry :one
-INSERT INTO log_drafts (asset_id, author_id, body, status) VALUES ($1, $2, $3, $4)
+INSERT INTO log_drafts (asset_id, author_id, workshop_id, body, status)
+VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1), $3, $4)
 ON CONFLICT (asset_id, author_id) DO UPDATE SET body = EXCLUDED.body, status = EXCLUDED.status, updated_at = now()
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id
 `
 
 type SetDraftEntryParams struct {
-	AssetID  int64  `json:"asset_id"`
-	AuthorID int64  `json:"author_id"`
-	Body     string `json:"body"`
-	Status   string `json:"status"`
+	AssetID  pgtype.Int8 `json:"asset_id"`
+	AuthorID int64       `json:"author_id"`
+	Body     string      `json:"body"`
+	Status   string      `json:"status"`
 }
 
 // One's draft on an item: the entry being written (started if none).
@@ -428,6 +636,7 @@ func (q *Queries) SetDraftEntry(ctx context.Context, arg SetDraftEntryParams) (L
 		&i.UpdatedAt,
 		&i.Body,
 		&i.Status,
+		&i.WorkshopID,
 	)
 	return i, err
 }
@@ -461,5 +670,40 @@ type SetDraftNoteOrderParams struct {
 // One's notes in the given order (their photos go into the entry so).
 func (q *Queries) SetDraftNoteOrder(ctx context.Context, arg SetDraftNoteOrderParams) error {
 	_, err := q.db.Exec(ctx, setDraftNoteOrder, arg.DraftID, arg.Ids)
+	return err
+}
+
+const setQuickLogBody = `-- name: SetQuickLogBody :one
+UPDATE log_drafts SET body = $1, updated_at = now() WHERE id = $2 AND asset_id IS NULL
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id
+`
+
+type SetQuickLogBodyParams struct {
+	Body string `json:"body"`
+	ID   int64  `json:"id"`
+}
+
+func (q *Queries) SetQuickLogBody(ctx context.Context, arg SetQuickLogBodyParams) (LogDraft, error) {
+	row := q.db.QueryRow(ctx, setQuickLogBody, arg.Body, arg.ID)
+	var i LogDraft
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.AuthorID,
+		&i.StartedAt,
+		&i.UpdatedAt,
+		&i.Body,
+		&i.Status,
+		&i.WorkshopID,
+	)
+	return i, err
+}
+
+const touchDraft = `-- name: TouchDraft :exec
+UPDATE log_drafts SET updated_at = now() WHERE id = $1
+`
+
+func (q *Queries) TouchDraft(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, touchDraft, id)
 	return err
 }

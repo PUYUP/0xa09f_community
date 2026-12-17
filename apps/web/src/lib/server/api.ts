@@ -116,6 +116,8 @@ export type Workshop = {
 	member_count?: number;
 	/** parts on the shopping list (members) */
 	to_buy_count?: number;
+	/** members: quick logs not assigned yet (anyone's) and one's own drafts on its items */
+	unfinished_count?: number;
 	/** null: show the initials badge */
 	logo_url: string | null;
 	/** only for people who manage members */
@@ -594,8 +596,10 @@ export type LogDraft = {
 	status?: string;
 	started_at: string;
 	updated_at: string;
-	notes: { id: number; body: string; photo?: LogPhoto; created_at: string }[];
+	notes: DraftNote[];
 };
+/** A line or a photo (with its caption) in a draft. */
+export type DraftNote = { id: number; body: string; photo?: LogPhoto; created_at: string };
 
 /** The header's New entry dialog: where one may write, what, and one's drafts. */
 export type WriteItem = { id: number; kind: string; name: string; status?: string; cover_thumb_url: string | null };
@@ -604,7 +608,29 @@ export type MyWrite = {
 	workshop: string;
 	bench: WriteItem[];
 	recent: WriteItem[];
-	drafts: { id: number; item: WriteItem; workshop: { slug: string; name: string }; body?: string; notes: number; last_note?: string; updated_at: string }[];
+	/** item missing: a quick log, not assigned yet */
+	drafts: { id: number; item?: WriteItem; workshop: { slug: string; name: string }; body?: string; notes: number; last_note?: string; updated_at: string }[];
+};
+
+/** A logbook entry started before choosing its item (New entry > Quick log). */
+export type QuickLog = {
+	id: number;
+	author: CommentAuthor;
+	mine?: boolean;
+	body: string;
+	started_at: string;
+	updated_at: string;
+	notes: DraftNote[];
+	/** anyone in the workshop who may write */
+	can_assign: boolean;
+	/** its author */
+	can_edit: boolean;
+};
+/** The workshop's Unfinished logs: its quick logs, and one's own drafts on its items. */
+export type Unfinished = {
+	quick_logs: QuickLog[];
+	drafts: { id: number; item: WriteItem; body?: string; notes: number; last_note?: string; updated_at: string }[];
+	can_write: boolean;
 };
 
 /** A hashtag: its key (lower case) and how it was written. */

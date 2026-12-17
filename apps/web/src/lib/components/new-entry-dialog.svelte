@@ -1,7 +1,9 @@
 <!--
   "New entry" from anywhere: the header's button, the bottom bar's on phones
   (openNewEntry), or N. One dialog:
-  - one's drafts first (working notes, an entry half written), to continue;
+  - Quick log: write and take photos at once, choose the item later (it
+    waits on the workshop's Unfinished logs);
+  - one's drafts first (working notes, an entry half written, quick logs), to continue;
   - the workshop (remembered; no choice when there is one);
   - its repairs and projects still going, what one wrote about lately, and
     a search for any repair, project or tool.
@@ -116,6 +118,31 @@
 		goto(`${itemHref(slug, it.kind, it.id)}?write=1#log-entry-form`);
 	};
 
+	// A quick log in the workshop chosen: started, then its page.
+	let starting = $state(false);
+	async function quickLog() {
+		if (!data?.workshop) return;
+		starting = true;
+		try {
+			const res = await fetch(`/w/${data.workshop}/unfinished`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' }, body: '{}' });
+			const d = (await res.json().catch(() => ({}))) as { id?: number; message?: string };
+			if (!res.ok || !d.id) throw new Error(d.message ?? 'It did not start. Please try again.');
+			leaving = true;
+			open = false;
+			goto(`/w/${data.workshop}/unfinished/${d.id}`);
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : String(e));
+		} finally {
+			starting = false;
+		}
+	}
+	const continueDraft = (d: MyWrite['drafts'][number]) => {
+		if (d.item) return write(d.workshop.slug, d.item);
+		leaving = true;
+		open = false;
+		goto(`/w/${d.workshop.slug}/unfinished/${d.id}`);
+	};
+
 	// A quick working note on one item, here.
 	let noteFor = $state<number | null>(null);
 	let noteText = $state('');
@@ -204,7 +231,7 @@
 	>
 		<Dialog.Header>
 			<Dialog.Title class="text-xl">New entry</Dialog.Title>
-			<Dialog.Description class="text-base">Share photos, continue a draft, or choose what to write about.</Dialog.Description>
+			<Dialog.Description class="text-base">Share photos, start a quick log, continue a draft, or choose what to write about.</Dialog.Description>
 		</Dialog.Header>
 
 		<div class="min-h-40 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto" aria-busy={loading}>
@@ -227,16 +254,34 @@
 					<Button href="/workshops/new" class="h-11 text-base" onclick={() => (open = false)}><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Create a workshop</Button>
 				</div>
 			{:else}
+				<!-- The workshop first (a quick log and the items below are its). -->
+				{#if data.workshops.length > 1}
+					<div class="space-y-1.5">
+						<label for="new-entry-workshop" class="text-muted-foreground block text-sm font-medium">Workshop</label>
+						<select id="new-entry-workshop" class="border-input bg-background h-10 w-full min-w-0 rounded-md border px-2 text-base" value={data.workshop} onchange={(e) => { q = ''; found = []; load(e.currentTarget.value); }}>
+							{#each data.workshops as w (w.slug)}<option value={w.slug}>{w.name}</option>{/each}
+						</select>
+					</div>
+				{/if}
+				<!-- Write first, choose the repair or project later. -->
+				<button type="button" onclick={quickLog} disabled={starting} class="hover:bg-muted flex w-full items-center gap-3 rounded-lg border p-3 text-left">
+					<span class="bg-primary/10 text-primary grid size-10 shrink-0 place-items-center rounded-full"><Icon.QuickLog class="size-5" aria-hidden="true" /></span>
+					<span class="min-w-0 flex-1">
+						<span class="text-foreground block text-base font-medium">{starting ? 'Starting…' : 'Quick log'}</span>
+						<span class="text-muted-foreground block text-sm">Write and take photos now, choose the repair or project later.</span>
+					</span>
+					<Icon.Continue class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
+				</button>
 				{#if data.drafts.length}
 					<section class="space-y-1.5" aria-labelledby="drafts-title">
 						<h3 id="drafts-title" class="text-muted-foreground text-sm font-medium">Continue a draft</h3>
 						<ul class="divide-y overflow-hidden rounded-lg border border-green-600/40">
 							{#each data.drafts as d (d.id)}
 								<li class="min-w-0">
-									<button type="button" class="hover:bg-muted flex w-full min-w-0 items-start gap-3 p-3 text-left" onclick={() => write(d.workshop.slug, d.item)}>
+									<button type="button" class="hover:bg-muted flex w-full min-w-0 items-start gap-3 p-3 text-left" onclick={() => continueDraft(d)}>
 										<span class="mt-1.5 size-2.5 shrink-0 rounded-full bg-green-600" aria-hidden="true"></span>
 										<span class="min-w-0 flex-1">
-											<span class="block truncate text-base font-medium">{d.item.name}</span>
+											<span class="block truncate text-base font-medium">{d.item?.name ?? 'Quick log, not assigned yet'}</span>
 											<span class="text-muted-foreground block truncate text-sm">{d.workshop.name} · {d.notes ? `${d.notes} ${d.notes === 1 ? 'photo' : 'photos'} · ` : ''}<time datetime={d.updated_at}>{timeAgo(d.updated_at)}</time></span>
 											{#if d.body || d.last_note}<span class="text-muted-foreground line-clamp-1 block break-all text-sm">“{plainText(d.body || d.last_note || '')}”</span>{/if}
 										</span>
@@ -249,14 +294,7 @@
 				{/if}
 
 				<section class="space-y-2" aria-labelledby="new-title">
-					{#if data.workshops.length > 1}
-						<label id="new-title" for="new-entry-workshop" class="text-muted-foreground block text-sm font-medium">Select workshop</label>
-						<select id="new-entry-workshop" class="border-input bg-background h-10 w-full min-w-0 rounded-md border px-2 text-base" value={data.workshop} onchange={(e) => { q = ''; found = []; load(e.currentTarget.value); }}>
-							{#each data.workshops as w (w.slug)}<option value={w.slug}>{w.name}</option>{/each}
-						</select>
-					{:else}
-						<h3 id="new-title" class="text-muted-foreground text-sm font-medium">{data.drafts.length ? 'Or a new entry' : 'What is it about?'}</h3>
-					{/if}
+					<h3 id="new-title" class="text-muted-foreground text-sm font-medium">Or choose what it is about</h3>
 					<div class="relative">
 						<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
 						<label for="new-entry-search" class="sr-only">Search repairs, projects and tools</label>

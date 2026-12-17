@@ -5,7 +5,9 @@ import type { LayoutServerLoad } from './$types';
 
 // Public and "a09f members" workshops are readable without being a member,
 // so this does not require a login; the API decides what the caller sees.
-export const load: LayoutServerLoad = async ({ locals, params, cookies, url }) => {
+export const load: LayoutServerLoad = async ({ locals, params, cookies, url, depends }) => {
+	// Counts in its menu change from its pages (a quick log written): invalidate('app:workshop').
+	depends('app:workshop');
 	let workshop: Workshop;
 	try {
 		workshop = await api<Workshop>(locals, workshopApi(params.slug));

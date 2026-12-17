@@ -114,3 +114,8 @@ export { default as Service } from '@lucide/svelte/icons/hand-helping';
 export { default as Block } from '@lucide/svelte/icons/ban';
 export { default as Unblock } from '@lucide/svelte/icons/circle-check';
 export { default as NewEntry } from '@lucide/svelte/icons/circle-plus';
+// Quick logs: a logbook entry started before choosing its item.
+export { default as QuickLog } from '@lucide/svelte/icons/zap';
+export { default as UnfinishedLogs } from '@lucide/svelte/icons/notebook-pen';
+export { default as Assign } from '@lucide/svelte/icons/folder-input';
+export { default as Camera } from '@lucide/svelte/icons/camera';

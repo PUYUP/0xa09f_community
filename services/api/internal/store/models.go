@@ -173,13 +173,14 @@ type Like struct {
 }
 
 type LogDraft struct {
-	ID        int64     `json:"id"`
-	AssetID   int64     `json:"asset_id"`
-	AuthorID  int64     `json:"author_id"`
-	StartedAt time.Time `json:"started_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Body      string    `json:"body"`
-	Status    string    `json:"status"`
+	ID         int64       `json:"id"`
+	AssetID    pgtype.Int8 `json:"asset_id"`
+	AuthorID   int64       `json:"author_id"`
+	StartedAt  time.Time   `json:"started_at"`
+	UpdatedAt  time.Time   `json:"updated_at"`
+	Body       string      `json:"body"`
+	Status     string      `json:"status"`
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
 }
 
 type LogDraftNote struct {

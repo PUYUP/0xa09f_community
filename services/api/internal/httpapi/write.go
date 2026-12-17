@@ -26,7 +26,7 @@ type writeItem struct {
 
 type myDraft struct {
 	ID        int64        `json:"id"`
-	Item      writeItem    `json:"item"`
+	Item      *writeItem   `json:"item,omitempty"` // nil: a quick log, not assigned yet
 	Workshop  feedWorkshop `json:"workshop"`
 	Body      string       `json:"body,omitempty"`
 	Notes     int32        `json:"notes"`
@@ -90,8 +90,12 @@ func (s *Server) myWrite(c *gin.Context) {
 	}
 	d := make([]myDraft, 0, len(drafts))
 	for _, r := range drafts {
+		var item *writeItem
+		if r.AssetID != 0 {
+			item = &writeItem{ID: r.AssetID, Kind: r.AssetKind, Name: r.AssetName}
+		}
 		d = append(d, myDraft{
-			ID: r.ID, Item: writeItem{ID: r.AssetID, Kind: r.AssetKind, Name: r.AssetName},
+			ID: r.ID, Item: item,
 			Workshop: feedWorkshop{Slug: r.WorkshopSlug, Name: r.WorkshopName},
 			Body:     excerpt(r.Body, 160), Notes: r.Notes, LastNote: excerpt(r.LastNote, 120), UpdatedAt: r.UpdatedAt,
 		})

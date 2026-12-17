@@ -27,6 +27,8 @@
 				show: !!w.service_categories?.length || w.permissions.includes('edit_settings')
 			},
 			{ href: `${base}/logbook`, label: 'Logbook', icon: Icon.Logbook, show: true },
+			// Written but not in the logbook yet: quick logs to assign, one's own drafts (its people).
+			{ href: `${base}/unfinished`, label: 'Unfinished', icon: Icon.UnfinishedLogs, count: w.unfinished_count, show: !!w.my_role },
 			// The work: devices being repaired and things being built (updated often)...
 			{ href: `${base}/repairs`, label: 'Repairs', icon: Icon.Device, show: true },
 			{ href: `${base}/projects`, label: 'Projects', icon: Icon.Project, show: true },
@@ -124,9 +126,17 @@
 								>
 							{/if}
 						</span>
+						<!-- A count: plain text on phones, a pill on tablets (after the name) and
+						     desktops (at the end of the row). -->
 						<span class="lg:flex-1">
-							{tab.label}{#if 'count' in tab && tab.count}&nbsp;<span class="text-muted-foreground font-normal">{compactCount(tab.count)}</span>{/if}{#if 'badge' in tab && tab.badge}<span class="sr-only">&nbsp;({tab.badge} pending)</span>{/if}
+							{#if 'short' in tab && tab.short}<span class="lg:hidden">{tab.short}</span><span class="hidden lg:inline">{tab.label}</span>{:else}{tab.label}{/if}{#if 'count' in tab && tab.count}<span class="sr-only">&nbsp;{compactCount(tab.count)}</span><span class="text-muted-foreground font-normal md:hidden" aria-hidden="true">&nbsp;{compactCount(tab.count)}</span><span
+									class="bg-muted text-foreground ml-1 hidden min-w-5 rounded-full border px-1.5 text-center text-[11px] leading-4.5 font-semibold tabular-nums md:inline-block lg:hidden"
+									aria-hidden="true">{compactCount(tab.count)}</span
+								>{/if}{#if 'badge' in tab && tab.badge}<span class="sr-only">&nbsp;({tab.badge} pending)</span>{/if}
 						</span>
+						{#if 'count' in tab && tab.count}
+							<span class="bg-muted text-foreground hidden min-w-6 rounded-full border px-1.5 text-center text-xs leading-5.5 font-semibold tabular-nums lg:inline" aria-hidden="true">{compactCount(tab.count)}</span>
+						{/if}
 						{#if 'badge' in tab && tab.badge}
 							<span class="bg-badge hidden min-w-6 rounded-full px-1.5 text-center text-xs leading-6 font-bold text-white lg:inline" aria-hidden="true">{tab.badge > 99 ? '99+' : tab.badge}</span>
 						{/if}
