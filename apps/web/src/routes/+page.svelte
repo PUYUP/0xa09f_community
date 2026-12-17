@@ -9,10 +9,14 @@
 	import { enhance } from '$app/forms';
 	import FeedTimeline from '#lib/components/feed-timeline.svelte';
 	import HelpCard from '#lib/components/help-card.svelte';
+	import HomeLanding, { FAQ } from '#lib/components/home-landing.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const origin = $derived(siteOrigin(page.url.origin));
+	// Visitors get a taste of the feed (the newest few), then the rest of the page; all of it is on /feed.
+	const VISITOR_FEED = 6;
+	const visitorFeed = $derived({ ...data.feed, items: data.feed.items.slice(0, VISITOR_FEED), has_more: false });
 </script>
 
 <Seo
@@ -32,7 +36,11 @@
 				target: { '@type': 'EntryPoint', urlTemplate: `${origin}/workshops/discover?q={search_term_string}` },
 				'query-input': 'required name=search_term_string'
 			}
-		}
+		},
+		// Visitors see the questions too: the FAQ, for search results.
+		...(data.me
+			? []
+			: [{ '@type': 'FAQPage', mainEntity: FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) }])
 	]}
 />
 
@@ -85,29 +93,19 @@
 		<FeedTimeline feed={data.feed} more="/feed" showWorkshop empty={nothing} />
 	</section>
 {:else}
-	<section class="space-y-5 py-10">
-		<h1 class="text-3xl font-bold sm:text-4xl leading-tight">
-			Log every repair.<br />Share every teardown.
-		</h1>
-		<p class="text-muted-foreground max-w-2xl text-lg">
-			a09f is where electronics hobbyists document repairs and restorations, share photos
-			of what is inside, and help each other.
-		</p>
-		<div class="flex flex-wrap gap-3">
-			<Button href="/signup" size="lg"><Icon.SignUp data-icon="inline-start" class="size-5" aria-hidden="true" /> Join for free</Button>
-			<Button href="/login" size="lg" variant="outline"><Icon.LogIn data-icon="inline-start" class="size-5" aria-hidden="true" /> I already have an account</Button>
-		</div>
-	</section>
-
-	{@render needsHelp()}
-
-	<!-- Visitors see the community at work: what happens in the open workshops. -->
-	<section class="border-t py-10" aria-labelledby="feed-title">
-		<h2 id="feed-title" class="mb-1 text-xl font-semibold sm:text-2xl">See what others are working on</h2>
-		<p class="text-muted-foreground mb-3 max-w-2xl text-lg">
-			The latest from workshops opened to everyone: their repairs, their projects, their discussions.
-			<a href="/workshops/discover" class="whitespace-nowrap underline">Discover workshops</a>
-		</p>
-		<FeedTimeline feed={data.feed} more="/feed" showWorkshop empty={nothing} />
-	</section>
+	<!-- Visitors: what a09f is and does, then the community at work (who needs help, what the open workshops do). -->
+	<HomeLanding>
+		{@render needsHelp()}
+		<section class="border-t py-10" aria-labelledby="feed-title">
+			<h2 id="feed-title" class="mb-1 text-2xl font-bold sm:text-3xl">See what others are working on</h2>
+			<p class="text-muted-foreground mb-3 max-w-2xl text-lg">
+				The latest from workshops opened to everyone: their repairs, their projects, their discussions.
+				<a href="/workshops/discover" class="whitespace-nowrap underline">Discover workshops</a>
+			</p>
+			<FeedTimeline feed={visitorFeed} more="/feed" showWorkshop empty={nothing} />
+			{#if data.feed.items.length > VISITOR_FEED || data.feed.has_more}
+				<Button href="/feed" variant="outline" class="mt-4 h-11 text-base"><Icon.Feed data-icon="inline-start" class="size-5" aria-hidden="true" /> See all activity</Button>
+			{/if}
+		</section>
+	</HomeLanding>
 {/if}
