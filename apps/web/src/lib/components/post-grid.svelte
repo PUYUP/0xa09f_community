@@ -9,7 +9,17 @@
 	import ShowOlder from '#lib/components/show-older.svelte';
 	import type { PostTile, PostTiles } from '#lib/server/api.js';
 
-	let { first, more }: { first: PostTiles; /** where the next page comes from as JSON (gets ?before=) */ more: string } = $props();
+	let {
+		first,
+		more,
+		page
+	}: {
+		first: PostTiles;
+		/** where the next page comes from as JSON (gets ?before=) */
+		more: string;
+		/** the page itself, for the link without JavaScript (gets ?before=): a page, not JSON, for anyone following the link, search engines too */
+		page: string;
+	} = $props();
 
 	let older = $state<PostTile[]>([]);
 	let next = $state<{ hasMore: boolean; before?: number } | null>(null);
@@ -61,5 +71,5 @@
 	{/each}
 </ul>
 {#if hasMore && before}
-	<div class="mt-3"><ShowOlder href={`${more}?before=${before}`} label="Show more posts" {loading} {error} onclick={loadMore} /></div>
+	<div class="mt-3"><ShowOlder href={`${page}?before=${before}`} label="Show more posts" {loading} {error} onclick={loadMore} /></div>
 {/if}

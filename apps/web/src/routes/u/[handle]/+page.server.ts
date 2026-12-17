@@ -3,12 +3,15 @@ import { api, movedTo, rethrowAsPageError, type PostTiles, type PublicProfile } 
 import type { PageServerLoad } from './$types';
 
 // Public: readable without signing in, like a public workshop.
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const load: PageServerLoad = async ({ locals, params, url }) => {
 	try {
 		const handle = encodeURIComponent(params.handle);
+		// ?before=<post id>: older posts, for "Show more posts" without JavaScript.
+		const before = url.searchParams.get('before') ?? '';
+		const qs = /^\d{1,18}$/.test(before) ? `?before=${before}` : '';
 		const [profile, posts] = await Promise.all([
 			api<PublicProfile>(locals, `/v1/profiles/${handle}`),
-			api<PostTiles>(locals, `/v1/profiles/${handle}/posts`).catch(() => ({ posts: [], has_more: false }) as PostTiles)
+			api<PostTiles>(locals, `/v1/profiles/${handle}/posts${qs}`).catch(() => ({ posts: [], has_more: false }) as PostTiles)
 		]);
 		return { profile, posts };
 	} catch (err) {

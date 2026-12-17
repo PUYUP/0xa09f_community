@@ -10,6 +10,8 @@ if (!import.meta.env.DEV && (INTERNAL_SECRET === 'dev-internal-secret' || INTERN
 	throw new Error('INTERNAL_SECRET is the development value or too short; set a strong secret (32+ characters).');
 }
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
 /** Refresh a little early so the token does not expire mid-request. */
 const REFRESH_MARGIN_SECONDS = 30;
 
@@ -24,6 +26,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 			}),
 			event.url
 		);
+	}
+	// One address per page for search engines: plain HTTP moves to HTTPS (not
+	// on local development, which has no certificate).
+	if (event.url.protocol === 'http:' && !LOCAL_HOSTS.has(event.url.hostname)) {
+		const to = new URL(event.url);
+		to.protocol = 'https:';
+		return new Response(null, { status: 301, headers: { Location: to.href } });
 	}
 	event.locals.theme = readTheme(event.cookies);
 	const { access, refresh } = readTokens(event.cookies);
@@ -53,6 +62,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 			response.headers.set('cache-control', 'private, no-store');
 		} catch {
 			// immutable headers (a fetched response passed through): leave them
+		}
+	}
+	// Data for the pages' scripts (JSON) is never a search result: a crawler
+	// that follows a link to it should not list it.
+	if (!response.headers.get('content-type')?.startsWith('text/html') && response.headers.get('content-type')?.includes('json')) {
+		try {
+			response.headers.set('X-Robots-Tag', 'noindex');
+		} catch {
+			// immutable headers: leave them
 		}
 	}
 	return withSecurityHeaders(response, event.url);

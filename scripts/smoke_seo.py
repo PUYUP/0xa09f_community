@@ -15,7 +15,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(__file__))
-from testkit import sitemap_locs, Browser, Member, check  # noqa: E402
+from testkit import WEB, sitemap_locs, Browser, Member, check  # noqa: E402
 
 tag = secrets.token_hex(3)
 owner, other = Member("seoowner"), Member("seoother")
@@ -152,5 +152,12 @@ check("sitemap: the site's own pages are in",  any(l.endswith("/workshops/discov
 check("sitemap: public workshops and profiles with a name are in", any(l.endswith(f"/w/{public}") for l in locs) and any(l.endswith(f"/u/seo_{tag}") for l in locs), len(locs))
 check("sitemap: private, members-only workshops and thin profiles are not",
       not any(l.endswith(f"/w/{private}") or l.endswith(f"/w/{members}") or l.endswith(f"/u/{other.handle}") for l in locs), len(locs))
+
+# --- data for the pages' scripts stays out of search results ----------------------------
+import urllib.request  # noqa: E402
+with urllib.request.urlopen(WEB + f"/u/seo_{tag}/posts") as r:
+    check("JSON for the pages' scripts says X-Robots-Tag: noindex", r.headers.get("X-Robots-Tag") == "noindex" and "json" in r.headers.get("Content-Type", ""), dict(r.headers))
+st, _, h = anon.get(f"/u/seo_{tag}")
+check("...and a profile never links to that JSON (Show more posts goes to the page)", "/posts?before=" not in h, st)
 
 print("all seo checks passed")

@@ -128,7 +128,7 @@
 				{#if p.is_me && data.posts.posts.length}<Button href="/p/new" variant="outline" class="h-10 text-base"><Icon.AddPhotos data-icon="inline-start" class="size-4" aria-hidden="true" /> Share photos</Button>{/if}
 			</div>
 			{#if data.posts.posts.length}
-				<PostGrid first={data.posts} more={`/u/${p.handle}/posts`} />
+				<PostGrid first={data.posts} more={`/u/${p.handle}/posts`} page={`/u/${p.handle}`} />
 			{:else}
 				<EmptyState compact icon={Icon.AddPhotos} title="Show what is on your bench" text="Share photos of a build, a find or a repair: no item needed.">
 					<Button href="/p/new" class="h-11 text-base"><Icon.AddPhotos data-icon="inline-start" class="size-5" aria-hidden="true" /> Share photos</Button>
