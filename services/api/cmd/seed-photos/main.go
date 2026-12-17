@@ -6,6 +6,7 @@
 //	API_DEBUG=true go run ./cmd/seed-photos -log-manifest logphotos/manifest.json -workshop 0xa09f-lab-hsyx
 //	API_DEBUG=true go run ./cmd/seed-photos -remove-log -workshop 0xa09f-lab-hsyx
 //	API_DEBUG=true go run ./cmd/seed-photos -before-after -workshop 0xa09f-lab-hsyx
+//	API_DEBUG=true go run ./cmd/seed-photos -drawings drawings/manifest.json -workshop 0xa09f-lab-hsyx
 //	API_DEBUG=true go run ./cmd/seed-photos -avatars ../../scripts/demo_avatars
 //	API_DEBUG=true go run ./cmd/seed-photos -remove-avatars
 //
@@ -17,6 +18,12 @@
 // of the item and an earlier logbook photo an "after" photo on the entry
 // that finished them: a copy of the item's cover (its own files, so removing
 // the entry never removes the item's photo). -remove-log removes them too.
+//
+// The drawings manifest lists {item, match, image, scene, caption}:
+// drawings made in the drawing editor (its exported picture and its
+// Excalidraw scene), each added to the first demo logbook entry of that
+// demo item (its name, or brand and model) whose text contains `match`, so they open again in the editor
+// (Edit drawing). -remove-log removes them too.
 //
 // The logbook manifest lists {match, file, caption}: the photo goes to demo
 // logbook entries whose text contains `match` (a few per photo, each entry at
@@ -59,6 +66,14 @@ type logPhotoEntry struct {
 	Caption string `json:"caption"`
 }
 
+type drawingEntry struct {
+	Item    string `json:"item"` // its name, or brand and model
+	Match   string `json:"match"`
+	Image   string `json:"image"`
+	Scene   string `json:"scene"`
+	Caption string `json:"caption"`
+}
+
 // entriesPerPhoto: how many matching logbook entries one photo goes to.
 const entriesPerPhoto = 2
 
@@ -69,6 +84,7 @@ func main() {
 	logManifest := flag.String("log-manifest", "", "manifest.json of logbook photos to add")
 	removeLog := flag.Bool("remove-log", false, "remove the photos of the demo logbook entries instead")
 	beforeAfter := flag.Bool("before-after", false, "give finished demo repairs an after photo (a copy of their cover)")
+	drawings := flag.String("drawings", "", "manifest.json of drawings to add to demo logbook entries (with -workshop)")
 	avatars := flag.String("avatars", "", "folder of <handle>.png profile photos for the demo people")
 	removeAvatarsFlag := flag.Bool("remove-avatars", false, "remove the demo people's profile photos instead")
 	flag.Parse()
@@ -179,6 +195,11 @@ func main() {
 			added++
 		}
 		fmt.Printf("Gave %d finished demo repairs in %s an after photo.\n", added, *workshop)
+		return
+	}
+
+	if *drawings != "" {
+		seedDrawings(ctx, pool, media, *drawings, *workshop)
 		return
 	}
 
@@ -332,9 +353,12 @@ func putPhoto(ctx context.Context, media *storage.Store, key, thumb string, phot
 	}
 }
 
-// deletePhoto removes every size of a stored photo.
+// deletePhoto removes every size of a stored photo, and its drawing's scene if it has one.
 func deletePhoto(ctx context.Context, media *storage.Store, key, thumb string) {
-	for _, k := range append([]string{key, thumb}, imaging.VariantKeys(thumb)...) {
+	for _, k := range append([]string{key, thumb, imaging.SceneKey(key)}, imaging.VariantKeys(thumb)...) {
+		if k == "" {
+			continue
+		}
 		_ = media.Delete(ctx, k)
 	}
 }
