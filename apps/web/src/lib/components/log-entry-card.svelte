@@ -38,7 +38,7 @@
 		</a>
 	</header>
 	{#if e.status}<Badge variant="secondary">{statusTitle(e.asset_kind)}: {statusLabel(e.status)}</Badge>{/if}
-	{#if e.body}<div class="text-base break-words"><RichText text={e.body} /></div>{/if}
+	{#if e.body}<div class="text-base break-words"><RichText text={e.body} embeds /></div>{/if}
 	{#if e.parts?.length || e.tools?.length || e.needed?.length}
 		<div class="grid gap-2 sm:grid-cols-2">
 			{#if e.parts?.length}

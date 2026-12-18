@@ -3,10 +3,15 @@
   (sanitized) as well as plain text / Markdown (headings, lists, quotes,
   ```code blocks```, `inline code`, **bold**, *italic*, links, #hashtags).
   Every code block gets a Copy button once the page runs in the browser.
+  With `embeds`, the YouTube videos it links to play under it (keep it off
+  where the text is cut to a few lines).
 -->
 <script lang="ts">
 	import { isRichHtml, richText, sanitizeRichHtml, type Inline } from '#lib/richtext.js';
-	let { text }: { text: string } = $props();
+	import { youtubeVideos } from '#lib/youtube.js';
+	import YouTubeEmbed from '#lib/components/youtube-embed.svelte';
+	let { text, embeds = false }: { text: string; embeds?: boolean } = $props();
+	const videos = $derived(embeds ? youtubeVideos(text) : []);
 	const html = $derived(isRichHtml(text) ? sanitizeRichHtml(text) : '');
 	const blocks = $derived(html ? [] : richText(text));
 
@@ -89,3 +94,5 @@
 		{/each}
 	</div>
 {/if}
+
+{#each videos as v (v.id)}<YouTubeEmbed video={v} />{/each}

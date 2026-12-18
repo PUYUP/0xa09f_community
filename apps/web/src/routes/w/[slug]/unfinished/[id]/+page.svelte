@@ -253,7 +253,7 @@
 			{#if saveError}<p class="text-destructive text-sm" role="alert">{saveError}</p>{/if}
 		</section>
 	{:else if q.body}
-		<section class="rounded-lg border p-3"><RichText text={q.body} /></section>
+		<section class="rounded-lg border p-3"><RichText text={q.body} embeds /></section>
 	{/if}
 
 	{#if lines.length}

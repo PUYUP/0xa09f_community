@@ -41,7 +41,7 @@
 			</div>
 		</header>
 		{#if e.status}<Badge variant="secondary">{statusTitle(a.kind)}: {statusLabel(e.status)}</Badge>{/if}
-		{#if e.body}<div class="text-base break-words"><RichText text={e.body} /></div>{/if}
+		{#if e.body}<div class="text-base break-words"><RichText text={e.body} embeds /></div>{/if}
 		{#if e.parts?.length || e.tools?.length || e.needed?.length}
 			<ul class="text-muted-foreground space-y-1 text-sm">
 				{#each e.parts ?? [] as p (p.part_id)}<li><Icon.Part class="mr-1 inline size-3.5" aria-hidden="true" />Used {p.quantity}× {p.part_name}</li>{/each}

@@ -25,7 +25,7 @@ function contentSecurityPolicy(dev: boolean) {
 		'style-src': ['self', 'unsafe-inline', `${GSI}style`],
 		'img-src': ['self', 'data:', 'blob:', 'https:', ...devStorage],
 		'connect-src': ['self', GSI, 'https://*.r2.cloudflarestorage.com', ...devStorage],
-		'frame-src': [GSI],
+		'frame-src': [GSI, 'https://www.youtube-nocookie.com'],
 		'font-src': ['self', 'data:'],
 		'object-src': ['none'],
 		'base-uri': ['self'],

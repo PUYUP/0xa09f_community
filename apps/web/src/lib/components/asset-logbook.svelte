@@ -202,7 +202,7 @@
 		{#if e.status}
 			<Badge variant="secondary" class="mt-1 group-has-[details[open]]/entry:hidden">Status: {statusLabel(e.status)}</Badge>
 		{/if}
-		{#if e.body}<div class="mt-1 text-base break-words group-has-[details[open]]/entry:hidden"><RichText text={e.body} /></div>{/if}
+		{#if e.body}<div class="mt-1 text-base break-words group-has-[details[open]]/entry:hidden"><RichText text={e.body} embeds /></div>{/if}
 		{#if e.parts?.length}
 			<!-- Parts used: one per line, how many in a column of its own. -->
 			<div class="bg-muted/40 mt-2 max-w-md rounded-md border px-3 py-2 group-has-[details[open]]/entry:hidden">

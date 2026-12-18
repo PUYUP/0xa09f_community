@@ -229,7 +229,7 @@
 					</div>
 				</form>
 			{:else if !c.removed && c.body}
-				<div class="mt-0.5 text-base leading-snug break-words"><RichText text={c.body} /></div>
+				<div class="mt-0.5 text-base leading-snug break-words"><RichText text={c.body} embeds /></div>
 			{/if}
 			{#if !c.removed && c.photos?.length}
 				<EntryPhotos photos={c.photos} label={`comment by ${c.author?.name || c.author?.handle || 'someone'}`} />

@@ -129,7 +129,7 @@
 	{#if postError && !reporting}<Alert variant="destructive"><AlertDescription>{postError}</AlertDescription></Alert>{/if}
 
 	{#if p.caption}
-		<div class="text-base leading-relaxed break-words"><RichText text={p.caption} /></div>
+		<div class="text-base leading-relaxed break-words"><RichText text={p.caption} embeds /></div>
 	{/if}
 
 	<div id="comments" class="scroll-mt-24 border-t pt-4">
