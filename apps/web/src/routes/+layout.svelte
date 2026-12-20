@@ -2,7 +2,7 @@
 	import { personName } from '#lib/people.js';
 	import * as Icon from '#lib/icons.js';
 	import './layout.css';
-	import './instrument.css'; // TRIAL look
+	import './instrument.css';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';

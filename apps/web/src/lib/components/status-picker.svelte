@@ -66,7 +66,7 @@
 	<input type="hidden" name="status" value={chosen} />
 	{#if chosen}
 		<p class="flex flex-wrap items-center gap-2 text-sm">
-			<span class="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold"><Icon.Selected class="size-3.5" aria-hidden="true" />{labelOf(chosen)}</span>
+			<span class="look-tag bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold"><Icon.Selected class="size-3.5" aria-hidden="true" />{labelOf(chosen)}</span>
 			{#if chosen === current}<span class="text-muted-foreground">(as it is now)</span>{/if}
 		</p>
 	{:else}

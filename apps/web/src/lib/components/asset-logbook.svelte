@@ -189,13 +189,17 @@
 			editNeeded[id] = neededOf(entry);
 		}
 	}
+	// The entry's lamp, in the status chip's colours: green when finished, amber
+	// while waiting for parts, teal for the other steps, grey without a status.
+	const lamp = (status?: string) =>
+		!status ? 'bg-neutral-400 dark:bg-neutral-500' : status === 'done' || status === 'working' ? 'bg-green-600' : status === 'waiting_parts' ? 'bg-amber-500' : 'bg-primary';
 	const rowButton = 'h-9 w-24 shrink-0 justify-center px-2 text-sm'; // the button at the end of each row: Change, Add, Select (one width)
 </script>
 
 {#snippet entry(e: LogEntry)}
 	<!-- While the entry is being edited, its text shows only in the editor. -->
 	<li id={`log-entry-${e.id}`} class="group/entry relative scroll-mt-24">
-		<span class="look-lamp absolute top-1.5 -left-[1.6rem] size-3 rounded-full ring-4 ring-background {e.status ? 'bg-primary' : 'bg-muted-foreground/60'}" aria-hidden="true"></span>
+		<span class="look-lamp absolute top-1.5 -left-[1.6rem] size-3 rounded-full ring-4 ring-background {lamp(e.status)}" aria-hidden="true"></span>
 		<div class="look-when">
 		<p class="text-muted-foreground text-sm">
 			<time datetime={e.created_at}>{when(e.created_at)}</time>{#if e.by}{' '}<span class="look-dot">·</span> {e.by}{/if}{#if edited(e)}{' '}· edited{/if}
