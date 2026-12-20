@@ -62,6 +62,7 @@
 <!-- 1. What it is, and a logbook entry to show it. -->
 <section class="grid items-center gap-8 py-6 sm:py-10 lg:grid-cols-[1fr_1.1fr] lg:gap-12">
 	<div class="space-y-5">
+		<p class="text-primary text-lg font-semibold sm:text-xl">Collect the devices you love.</p>
 		<h1 class="text-4xl leading-tight font-bold tracking-tight sm:text-5xl">
 			Log every repair.<br />Share every teardown.
 		</h1>
