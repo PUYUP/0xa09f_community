@@ -1,0 +1,164 @@
+/* TRIAL: the "instrument" look. Square, flat and ruled like a bench
+   instrument's front panel; one accent (teal), red only for danger, figures in
+   monospace. Everything is in this file plus a few hook classes (look-*), so
+   dropping its import in +layout.svelte brings the current look back.
+   Outside the cascade layers on purpose, so it wins over the utilities. */
+:root {
+	--radius: 0.125rem;
+	--font-figures: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+}
+/* Slightly cool greys and a firmer line (light mode; dark keeps its own). */
+html:not(.dark) {
+	--foreground: oklch(0.2 0.012 230);
+	--card-foreground: oklch(0.2 0.012 230);
+	--muted: oklch(0.962 0.004 220);
+	--secondary: oklch(0.945 0.005 220);
+	--accent: oklch(0.962 0.004 220);
+	--muted-foreground: oklch(0.47 0.015 230);
+	--border: oklch(0.83 0.01 225);
+	--input: oklch(0.72 0.012 225);
+}
+@media (prefers-color-scheme: dark) {
+	html.system {
+		--foreground: oklch(0.985 0 0);
+		--card-foreground: oklch(0.985 0 0);
+		--muted: oklch(0.269 0 0);
+		--secondary: oklch(0.269 0 0);
+		--accent: oklch(0.269 0 0);
+		--muted-foreground: oklch(0.708 0 0);
+		--border: oklch(1 0 0 / 18%);
+		--input: oklch(1 0 0 / 22%);
+	}
+}
+
+/* Flat: no card shadows. Menus and dialogs keep theirs, they float. */
+main figure,
+main img {
+	box-shadow: none;
+}
+body > div > header,
+header.sticky {
+	background: var(--background);
+	backdrop-filter: none;
+}
+h1,
+h2 {
+	letter-spacing: -0.025em;
+}
+
+/* Labels are squared; only indicator lamps and people stay round. */
+[data-slot='badge'] {
+	border-radius: 2px;
+	border-color: var(--border);
+}
+
+/* Figures: dates, serials, code, counts. */
+time,
+code,
+pre,
+.look-mono {
+	font-family: var(--font-figures);
+	font-size: 0.9em;
+	letter-spacing: -0.01em;
+}
+
+/* Item sections: a selector strip instead of pills. */
+@media (min-width: 640px) {
+	#item-tabs {
+		gap: 0;
+		border-bottom: 1px solid var(--border);
+	}
+	#item-tabs > a {
+		border-radius: 0;
+		border-color: transparent;
+		height: 2.75rem;
+		padding-inline: 1.125rem;
+		margin-bottom: -1px;
+	}
+	#item-tabs > a[aria-current] {
+		background: var(--background);
+		color: var(--foreground);
+		border-color: var(--border);
+		border-bottom-color: var(--background);
+		box-shadow: inset 0 3px 0 var(--primary);
+	}
+}
+
+/* Workshop sections: the active one has a marker on its edge. */
+@media (min-width: 1024px) {
+	nav > a.look-section {
+		border-radius: 0;
+	}
+	nav > a.look-section[aria-current] {
+		box-shadow: inset 3px 0 0 var(--primary);
+	}
+}
+
+/* Brand, model…: the type plate. */
+.look-plate {
+	width: fit-content;
+	max-width: 100%;
+	gap: 0;
+	border: 1px solid var(--border);
+}
+.look-plate > div {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0;
+	padding: 0.375rem 1.25rem 0.5rem 0.75rem;
+}
+.look-plate > div + div {
+	border-left: 1px solid var(--border);
+}
+.look-plate dt {
+	font-size: 0.75rem;
+}
+.look-plate dd {
+	font-family: var(--font-figures);
+	font-size: 1rem;
+}
+
+/* The logbook: ruled rows, when and status on the left, what on the right. */
+.look-log {
+	margin-left: 0;
+	padding-left: 0;
+	border-left: 0;
+	border-top: 1px solid var(--border);
+}
+.look-log > li {
+	margin-block: 0;
+	padding-block: 1rem;
+	border-bottom: 1px solid var(--border);
+}
+.look-log > li > .look-lamp {
+	display: none;
+}
+@media (min-width: 768px) {
+	.look-log > li {
+		display: grid;
+		grid-template-columns: 12.5rem minmax(0, 1fr);
+		column-gap: 1.5rem;
+	}
+	.look-log > li > * {
+		grid-column: 2;
+		min-width: 0;
+	}
+	.look-log > li > .look-when {
+		grid-column: 1;
+		grid-row: 1 / span 20;
+	}
+	.look-log .look-when .look-dot {
+		display: none;
+	}
+	.look-log .look-when time {
+		display: block;
+	}
+	.look-log > li > .look-when + * {
+		margin-top: 0;
+	}
+}
+
+/* Workshop logos are often saved with round corners: keep them round. */
+.look-logo {
+	border-radius: 22%;
+}

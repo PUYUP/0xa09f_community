@@ -112,7 +112,7 @@
 					<a
 						href={tab.href}
 						aria-current={active ? 'page' : undefined}
-						class="flex min-w-0 flex-col items-center gap-1 rounded-lg px-0.5 py-2 text-center text-xs font-medium lg:flex-row lg:gap-3 lg:px-3 lg:py-2.5 lg:text-left lg:text-base {active
+						class="look-section flex min-w-0 flex-col items-center gap-1 rounded-lg px-0.5 py-2 text-center text-xs font-medium lg:flex-row lg:gap-3 lg:px-3 lg:py-2.5 lg:text-left lg:text-base {active
 							? 'bg-primary/10 text-foreground'
 							: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
 					>

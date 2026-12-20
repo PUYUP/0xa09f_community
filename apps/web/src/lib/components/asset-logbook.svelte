@@ -195,13 +195,15 @@
 {#snippet entry(e: LogEntry)}
 	<!-- While the entry is being edited, its text shows only in the editor. -->
 	<li id={`log-entry-${e.id}`} class="group/entry relative scroll-mt-24">
-		<span class="absolute top-1.5 -left-[1.6rem] size-3 rounded-full ring-4 ring-background {e.status ? 'bg-primary' : 'bg-muted-foreground/60'}" aria-hidden="true"></span>
+		<span class="look-lamp absolute top-1.5 -left-[1.6rem] size-3 rounded-full ring-4 ring-background {e.status ? 'bg-primary' : 'bg-muted-foreground/60'}" aria-hidden="true"></span>
+		<div class="look-when">
 		<p class="text-muted-foreground text-sm">
-			<time datetime={e.created_at}>{when(e.created_at)}</time>{#if e.by}{' '}· {e.by}{/if}{#if edited(e)}{' '}· edited{/if}
+			<time datetime={e.created_at}>{when(e.created_at)}</time>{#if e.by}{' '}<span class="look-dot">·</span> {e.by}{/if}{#if edited(e)}{' '}· edited{/if}
 		</p>
 		{#if e.status}
 			<Badge variant="secondary" class="mt-1 group-has-[details[open]]/entry:hidden">Status: {statusLabel(e.status)}</Badge>
 		{/if}
+		</div>
 		{#if e.body}<div class="mt-1 text-base break-words group-has-[details[open]]/entry:hidden"><RichText text={e.body} embeds /></div>{/if}
 		{#if e.parts?.length}
 			<!-- Parts used: one per line, how many in a column of its own. -->
@@ -439,7 +441,7 @@
 		</p>
 	{/if}
 	{#if entries.length}
-		<ol class="border-muted ml-1.5 space-y-5 border-l-2 pl-5">
+		<ol class="look-log border-muted ml-1.5 space-y-5 border-l-2 pl-5">
 			{#each entries as e (e.id)}{@render entry(e)}{/each}
 		</ol>
 		{#if loadError}<Alert variant="destructive"><AlertDescription>{loadError}</AlertDescription></Alert>{/if}

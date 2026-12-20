@@ -295,7 +295,7 @@
 		{/if}
 		<h2 class="row-start-1 min-w-0 self-center text-2xl font-bold break-words sm:text-3xl {photos[0] ? 'col-start-2 lg:col-start-1' : 'col-start-1'}">{a.name}</h2>
 		{#if make.length}
-			<dl class="row-start-2 flex flex-wrap gap-x-4 gap-y-1 text-base sm:text-lg {textSpan}">
+			<dl class="look-plate row-start-2 flex flex-wrap gap-x-4 gap-y-1 text-base sm:text-lg {textSpan}">
 				{#each make as [label, value] (label)}
 					<div class="flex items-baseline gap-1.5"><dt class="text-muted-foreground text-sm sm:text-base">{label}</dt>{#if label === 'Model' && a.model_page}<dd class="font-medium break-words"><a href={modelHref} class="font-medium">{value}</a></dd>{:else}<dd class="font-medium break-words">{value}</dd>{/if}</div>
 				{/each}

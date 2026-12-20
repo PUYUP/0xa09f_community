@@ -134,7 +134,7 @@
 					{#if i < timeline.length - 1}<span class="bg-border absolute top-4 bottom-0 left-[5px] w-0.5" aria-hidden="true"></span>{/if}
 					<span class="relative mt-1.5 size-3 shrink-0 rounded-full {e.status === 'Done' ? 'bg-green-600' : 'bg-primary'}" aria-hidden="true"></span>
 					<div class="min-w-0 space-y-1">
-						<p class="text-muted-foreground text-sm">{e.date} · <span class="text-foreground font-medium">{e.status}</span></p>
+						<p class="text-muted-foreground text-sm"><span class="look-mono">{e.date}</span> · <span class="text-foreground font-medium">{e.status}</span></p>
 						<p class="text-base">{e.text}</p>
 						{#if e.sketch}
 							<img src="/landing/circuit-sketch.webp" width="1000" height="633" loading="lazy" alt="" class="mt-2 w-40 rounded-md border bg-white sm:w-48" />

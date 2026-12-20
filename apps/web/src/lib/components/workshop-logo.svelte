@@ -54,7 +54,7 @@
 		{srcset}
 		sizes={srcset ? WIDTHS[size] : undefined}
 		alt=""
-		class="{SIZES[size]} shrink-0 object-cover"
+		class="look-logo {SIZES[size]} shrink-0 object-cover"
 		loading="lazy"
 		decoding="async"
 	/>
