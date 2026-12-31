@@ -1,0 +1,62 @@
+/**
+ * Invoices: loading one, and its form (<InvoiceForm>) from form strings into
+ * the API's JSON. `values` is what was typed, to show again after a refusal.
+ */
+import { error } from '@sveltejs/kit';
+import { api, tryApi, workshopApi, type Invoice } from '#lib/server/api.js';
+import { parseAmount } from '#lib/money.js';
+
+/** An invoice, for the workshop's people; anyone else: not found. */
+export async function loadInvoice(locals: App.Locals, slug: string, iid: string): Promise<Invoice> {
+	if (!/^\d{1,18}$/.test(iid)) error(404, 'Not found');
+	const r = await tryApi(() => api<Invoice>(locals, `${workshopApi(slug)}/invoices/${iid}`));
+	if (!r.ok) error(r.status === 401 || r.status === 403 ? 404 : r.status, 'Not found');
+	return r.value;
+}
+
+export type TypedLine = { kind: 'work' | 'part'; text: string; qty: string; price: string; /** what each cost the workshop, hundredths */ cost: string };
+
+export function invoiceOf(data: FormData) {
+	const text = (name: string) => String(data.get(name) ?? '').trim();
+	const all = (name: string) => data.getAll(name).map((v) => String(v).trim());
+	const [texts, qtys, prices, costs] = ['line_text', 'line_qty', 'line_price', 'line_cost'].map(all);
+	const lines: TypedLine[] = all('line_kind')
+		.map((kind, i) => ({ kind: kind === 'part' ? ('part' as const) : ('work' as const), text: texts[i] ?? '', qty: qtys[i] ?? '', price: prices[i] ?? '', cost: costs[i] ?? '' }))
+		.filter((l) => l.text || l.price); // a row left empty is no line
+	const values = {
+		name: text('customer_name'),
+		contact: text('customer_contact'),
+		address: text('customer_address'),
+		item: text('item'),
+		issued_on: text('issued_on'),
+		currency: text('currency'),
+		discount: text('discount'),
+		note: text('note'),
+		lines
+	};
+	let bad = '';
+	const parsed = lines.map((l) => {
+		const quantity = Number(l.qty);
+		const price = parseAmount(l.price);
+		if (!bad) {
+			if (!l.text) bad = 'Describe each line.';
+			else if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000) bad = `${l.text}: enter how many, a whole number from 1 to 10000.`;
+			else if (price === null) bad = `${l.text}: enter the price, 0 when it is free.`;
+			else if (Number.isNaN(price)) bad = `${l.text}: enter the price as an amount, like 20000 or 2.50.`;
+		}
+		return { kind: l.kind, description: l.text, quantity, unit_price: price ?? 0 };
+	});
+	const discount = parseAmount(values.discount);
+	if (!bad && Number.isNaN(discount)) bad = 'Enter the discount as an amount, like 20000 or 2.50.';
+	const body = {
+		customer: { name: values.name, contact: values.contact, address: values.address },
+		item: values.item,
+		issued_on: values.issued_on,
+		currency: values.currency,
+		discount: discount ?? 0,
+		note: values.note,
+		lines: parsed
+	};
+	return { error: bad, values, body };
+}
+export type InvoiceValues = ReturnType<typeof invoiceOf>['values'];

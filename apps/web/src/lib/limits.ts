@@ -6,6 +6,9 @@ export const MAX_RECEIPT_LINES = 50;
 export const MAX_RECEIPT_FILES = 10;
 export const MAX_RECEIPT_FILE_BYTES = 15 * 1024 * 1024;
 
+/** An invoice: how many lines (the API checks it too: maxInvoiceLines). */
+export const MAX_INVOICE_LINES = 50;
+
 /** How many attachments a logbook entry can have (the API checks it too: maxAttachmentsPerEntry). */
 export const MAX_ENTRY_ATTACHMENTS = 20;
 

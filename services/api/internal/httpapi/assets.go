@@ -365,9 +365,11 @@ type assetResponse struct {
 	// The workshop's people only: manuals, schematics, datasheets.
 	Documents *[]documentResponse `json:"documents,omitempty"` // present (maybe empty) for them
 	// Devices, and only for the workshop's own people: whose it is.
-	Owner     *deviceOwner `json:"owner,omitempty"`
-	CanEdit   bool         `json:"can_edit"`
-	CanDelete bool         `json:"can_delete"`
+	Owner *deviceOwner `json:"owner,omitempty"`
+	// Repairs, the workshop's people only: what was billed for it.
+	Invoices  *[]invoiceSummary `json:"invoices,omitempty"`
+	CanEdit   bool              `json:"can_edit"`
+	CanDelete bool              `json:"can_delete"`
 	// Repairs and projects: comments in its discussion (visible ones).
 	Discussion *int32 `json:"discussion,omitempty"`
 	// Repairs and projects asking for help: how many problems (lists), and
@@ -871,6 +873,14 @@ func (s *Server) getAsset(c *gin.Context) {
 			internalError(c, err)
 			return
 		}
+	}
+	if ac.a.Kind == "device" && ac.w != nil && ac.role.Valid() {
+		invoices, err := s.repairInvoices(ctx, ac.w.ID, ac.a.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.Invoices = &invoices
 	}
 	if ac.canSeeDocuments() {
 		docs, err := s.assetDocuments(c, ac)

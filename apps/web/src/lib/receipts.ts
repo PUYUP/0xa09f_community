@@ -10,3 +10,8 @@ export function partNames(names: string[], parts: number): string {
 
 /** "1.4 MB", "320 KB" */
 export const fileSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+/** Today where the reader is, as a date field takes it: "2026-12-31". */
+export function localDay(d = new Date()): string {
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}

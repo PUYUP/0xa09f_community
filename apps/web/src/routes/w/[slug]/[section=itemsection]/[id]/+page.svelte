@@ -31,6 +31,7 @@
 	import { inventoryListAddress } from '#lib/inventory-back.js';
 	import { compactCount } from '#lib/format.js';
 	import { each, money, sum, unpriced } from '#lib/money.js';
+	import InvoiceStatus from '#lib/components/invoice-status.svelte';
 	import PriceFields from '#lib/components/price-fields.svelte';
 	import type { PageProps } from './$types';
 	import type { LogPhoto, PartUsed, StockMovement, ToolUse } from '#lib/server/api.js';
@@ -310,6 +311,7 @@
 {/snippet}
 
 {#snippet itemActions()}
+	{#if a.invoices && !a.invoices.length}<Button href={`/w/${w.slug}/invoices/new?repair=${a.id}`} variant="outline" class="col-span-2 h-10 justify-center px-3 text-sm sm:h-11 sm:px-4 sm:text-base"><Icon.Invoice data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Create invoice</Button>{/if}
 	<Button href={`${self}/edit`} variant="outline" class="h-10 justify-center px-3 text-sm sm:order-last sm:justify-start sm:h-11 sm:px-4 sm:text-base"><Icon.Edit data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Edit</Button>
 	<Button href={`${self}/label`} variant="outline" class="h-10 justify-center px-3 text-sm sm:justify-start sm:h-11 sm:px-4 sm:text-base"><Icon.Label data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Print label</Button>
 {/snippet}
@@ -428,6 +430,23 @@
 	<!-- Repairs and projects: stuck? ask everyone (the Needs help list, the Feed). -->
 	{#if a.kind === 'device' || a.kind === 'project'}
 		<HelpWantedBox open={a.help_open} canEdit={a.can_edit} kind={a.kind} discussionHref={`${self}?tab=discussion`} {form} />
+	{/if}
+
+	<!-- What its owner was billed (the workshop's people). -->
+	{#if a.invoices?.length}
+		<section class="rounded-lg border" aria-label="Invoices">
+			<ul class="divide-y">
+				{#each a.invoices as v (v.id)}
+					<li><a href={`/w/${w.slug}/invoices/${v.id}`} class="hover:bg-muted flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-base no-underline">
+						<Icon.Invoice class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
+						<span class="font-medium">Invoice {v.number}</span>
+						<InvoiceStatus paidOn={v.paid_on} />
+						<span class="ml-auto font-semibold tabular-nums">{money(v.total)}</span>
+					</a></li>
+				{/each}
+			</ul>
+			{#if a.can_edit}<a href={`/w/${w.slug}/invoices/new?repair=${a.id}`} class="text-muted-foreground hover:text-foreground flex h-10 items-center gap-1.5 border-t px-3 text-sm underline"><Icon.Create class="size-4" aria-hidden="true" />Another invoice</a>{/if}
+		</section>
 	{/if}
 
 	{#if form?.error}<Alert variant="destructive"><AlertDescription>{form.error}</AlertDescription></Alert>{/if}

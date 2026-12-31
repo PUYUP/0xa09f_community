@@ -241,7 +241,7 @@ LIMIT @max_rows;
 
 
 -- name: GetWorkshopDevice :one
-SELECT id, name FROM assets WHERE id = @id AND workshop_id = @workshop_id AND kind IN ('device', 'project', 'tool');
+SELECT id, name, kind FROM assets WHERE id = @id AND workshop_id = @workshop_id AND kind IN ('device', 'project', 'tool');
 
 -- ---- documents ----------------------------------------------------------------------
 

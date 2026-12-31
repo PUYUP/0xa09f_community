@@ -118,6 +118,9 @@ export type Workshop = {
 	member_count?: number;
 	/** parts on the shopping list (members) */
 	to_buy_count?: number;
+	/** members: its invoices, and those not paid yet */
+	invoice_count?: number;
+	unpaid_count?: number;
 	/** members: quick logs not assigned yet (anyone's) and one's own drafts on its items */
 	unfinished_count?: number;
 	/** null: show the initials badge */
@@ -442,6 +445,38 @@ export type ReceiptList = { receipts: ReceiptSummary[]; has_more: boolean; count
 
 export type DeviceOwner = { name: string; address: string; contact: string };
 
+/** What a customer pays for a repair (members only). Amounts: hundredths of its currency. */
+export type InvoiceLine = { kind: 'work' | 'part'; description: string; quantity: number; unit_price: number };
+export type Invoice = {
+	id: number;
+	number: string; // INV-0001
+	issued_on: string; // 2026-12-31
+	paid_on: string; // '': not paid yet
+	customer: DeviceOwner;
+	item: string;
+	/** while the repair is still there */
+	repair?: { id: number; name: string };
+	currency: string;
+	lines: InvoiceLine[];
+	subtotal: number;
+	discount: number;
+	total: number;
+	note: string;
+	created_at: string;
+	can_edit: boolean;
+};
+export type InvoiceSummary = { id: number; number: string; issued_on: string; paid_on: string; customer: string; item: string; total: Money };
+export type InvoiceList = { invoices: InvoiceSummary[]; has_more: boolean; count: number; unpaid: number; to_pay: Money[]; can_edit: boolean };
+/** A new invoice as it could start: the repair's owner, device, service and parts. */
+export type InvoiceDraft = {
+	repair: { id: number; name: string };
+	item: string;
+	customer: DeviceOwner;
+	/** cost_each: what each cost the workshop (null: not known) */
+	lines: { kind: 'work' | 'part'; description: string; quantity: number; cost_each: number | null }[];
+	invoices: InvoiceSummary[];
+};
+
 /** A workshop's item: a device, a project, a tool or a part. */
 export type Asset = {
 	/** repairs: the workshop's service it is done under */
@@ -468,6 +503,8 @@ export type Asset = {
 	units?: AssetUnit[];
 	/** devices, and only for the workshop's own people: whose it is */
 	owner?: DeviceOwner;
+	/** repairs, the workshop's people only: what was billed for it */
+	invoices?: InvoiceSummary[];
 	/** devices and tools: the logbook, newest first */
 	log?: LogEntry[];
 	/** devices, members only: the parts used on it */

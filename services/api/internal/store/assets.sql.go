@@ -1033,7 +1033,7 @@ const getWorkshopDevice = `-- name: GetWorkshopDevice :one
 
 
 
-SELECT id, name FROM assets WHERE id = $1 AND workshop_id = $2 AND kind IN ('device', 'project', 'tool')
+SELECT id, name, kind FROM assets WHERE id = $1 AND workshop_id = $2 AND kind IN ('device', 'project', 'tool')
 `
 
 type GetWorkshopDeviceParams struct {
@@ -1044,13 +1044,14 @@ type GetWorkshopDeviceParams struct {
 type GetWorkshopDeviceRow struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
+	Kind string `json:"kind"`
 }
 
 // ---- parts used on devices ------------------------------------------------------------
 func (q *Queries) GetWorkshopDevice(ctx context.Context, arg GetWorkshopDeviceParams) (GetWorkshopDeviceRow, error) {
 	row := q.db.QueryRow(ctx, getWorkshopDevice, arg.ID, arg.WorkshopID)
 	var i GetWorkshopDeviceRow
-	err := row.Scan(&i.ID, &i.Name)
+	err := row.Scan(&i.ID, &i.Name, &i.Kind)
 	return i, err
 }
 

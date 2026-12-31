@@ -18,7 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"a09f/api/internal/imaging"
-	"a09f/api/internal/receiptpdf"
+	"a09f/api/internal/paper"
 	"a09f/api/internal/store"
 	"a09f/api/internal/workshop"
 )
@@ -263,7 +263,7 @@ func (s *Server) receiptPDF(c *gin.Context) {
 		}
 		return &m.Amount
 	}
-	p := receiptpdf.Receipt{Workshop: wc.w.Name, Shop: r.Shop, BoughtOn: bought, By: r.By, Note: r.Note, Currency: r.Currency,
+	p := paper.Receipt{Workshop: wc.w.Name, Shop: r.Shop, BoughtOn: bought, By: r.By, Note: r.Note, Currency: r.Currency,
 		GoneParts: r.GoneParts, Shipping: amount(r.Shipping), Unpriced: r.Total.Unpriced, ExportedAt: time.Now()}
 	if r.GoneCost != nil {
 		p.GoneCost = r.GoneCost.Amount
@@ -272,7 +272,7 @@ func (s *Server) receiptPDF(c *gin.Context) {
 		p.Total = &r.Total.Totals[0].Amount
 	}
 	for _, l := range r.Lines {
-		p.Lines = append(p.Lines, receiptpdf.Line{Name: l.PartName, Quantity: l.Quantity, Cost: amount(l.Cost)})
+		p.Lines = append(p.Lines, paper.Line{Name: l.PartName, Quantity: l.Quantity, Cost: amount(l.Cost)})
 	}
 	for _, f := range files {
 		if !f.ThumbKey.Valid {
@@ -285,9 +285,9 @@ func (s *Server) receiptPDF(c *gin.Context) {
 			p.NotIncluded = append(p.NotIncluded, f.Name)
 			continue
 		}
-		p.Photos = append(p.Photos, receiptpdf.Photo{Name: f.Name, JPEG: data})
+		p.Photos = append(p.Photos, paper.Photo{Name: f.Name, JPEG: data})
 	}
-	out, err := receiptpdf.Write(p)
+	out, err := paper.WriteReceipt(p)
 	if err != nil {
 		internalError(c, err)
 		return
@@ -296,9 +296,7 @@ func (s *Server) receiptPDF(c *gin.Context) {
 	if shop := strings.TrimSuffix(safeFileName(strings.ReplaceAll(r.Shop, "/", " ")+".pdf"), ".pdf"); shop != "document" {
 		name += "-" + strings.ToLower(shop)
 	}
-	c.Header("Content-Disposition", `attachment; filename="`+name+`.pdf"`)
-	c.Header("Cache-Control", "private, no-store")
-	c.Data(http.StatusOK, "application/pdf", out)
+	pdfFile(c, name, out)
 }
 
 // ---- writing ------------------------------------------------------------------------------

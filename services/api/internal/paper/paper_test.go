@@ -1,9 +1,10 @@
-package receiptpdf
+package paper
 
 import (
 	"bytes"
 	"image"
 	"image/jpeg"
+	"image/png"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +35,7 @@ func TestPrintable(t *testing.T) {
 	}
 }
 
-func TestWrite(t *testing.T) {
+func TestWriteReceipt(t *testing.T) {
 	var jpg bytes.Buffer
 	if err := jpeg.Encode(&jpg, image.NewRGBA(image.Rect(0, 0, 60, 200)), nil); err != nil {
 		t.Fatal(err)
@@ -45,14 +46,37 @@ func TestWrite(t *testing.T) {
 	for range 50 { // the most a receipt can list, over several pages
 		r.Lines = append(r.Lines, Line{strings.Repeat("Resistor 10k ", 12), 10000, &cost}, Line{"Unbroken" + strings.Repeat("X", 190), 1, nil})
 	}
-	out, err := Write(r)
+	out, err := WriteReceipt(r)
 	if err != nil || !bytes.HasPrefix(out, []byte("%PDF-")) {
 		t.Fatalf("%v, %d bytes", err, len(out))
 	}
-	if _, err := Write(Receipt{BoughtOn: time.Now(), ExportedAt: time.Now()}); err != nil { // nothing but the day
+	if _, err := WriteReceipt(Receipt{BoughtOn: time.Now(), ExportedAt: time.Now()}); err != nil { // nothing but the day
 		t.Error(err)
 	}
-	if _, err := Write(Receipt{Photos: []Photo{{"x", []byte("not a jpeg")}}}); err == nil {
+	if _, err := WriteReceipt(Receipt{Photos: []Photo{{"x", []byte("not a jpeg")}}}); err == nil {
 		t.Error("a broken photo is not reported")
+	}
+}
+
+func TestWriteInvoice(t *testing.T) {
+	var logo bytes.Buffer
+	if err := png.Encode(&logo, image.NewNRGBA(image.Rect(0, 0, 64, 64))); err != nil {
+		t.Fatal(err)
+	}
+	if printable("−") != "−" {
+		t.Error("the font has no minus sign")
+	}
+	paid := time.Now()
+	v := Invoice{Number: "INV-0001", Workshop: strings.Repeat("Vintage bench ", 8), LogoPNG: logo.Bytes(), IssuedOn: paid, PaidOn: &paid, Customer: "Budi",
+		Address: strings.Repeat("Jalan Panjang 1\n", 10), Item: strings.Repeat("Philips ", 30), Currency: "IDR", Discount: 5, Note: "Thank you", ExportedAt: paid}
+	for range 40 {
+		v.Work = append(v.Work, InvoiceLine{strings.Repeat("Recapping ", 18), 1, 100})
+		v.Parts = append(v.Parts, InvoiceLine{"EL84", 10000, 10_000_000_000})
+	}
+	for _, l := range [][]byte{logo.Bytes(), nil, []byte("not a picture")} { // a broken logo is left out
+		v.LogoPNG = l
+		if out, err := WriteInvoice(v); err != nil || !bytes.HasPrefix(out, []byte("%PDF-")) {
+			t.Errorf("%v, %d bytes", err, len(out))
+		}
 	}
 }

@@ -183,11 +183,29 @@ receipt only:
   later does not become the last price;
 - shipping counts in the receipt's total, not in what each part cost;
 - a part deleted since still counts in the total (`gone_parts`, `gone_cost`);
-- a receipt exports to PDF (`internal/receiptpdf`, set in Geist like the site):
+- a receipt exports to PDF (`internal/paper`, set in Geist like the site):
   its lines and total, then its photos, one to a page. Attached PDFs are named
   in it, not merged;
 - receipts are the workshop's bookkeeping: they are deleted with it, files too.
   The parts stay and keep what they cost.
+
+An **invoice** (`/w/<slug>/invoices`, `invoices.go`, migration 00056) is what a
+customer pays for a repair. It is created on the repair's page, filled in from
+it (`/v1/assets/:id/invoice-draft`): the owner, the device, its service as the
+first line of work, and the parts used. From then on it is a copy: changing or
+deleting the repair does not change it.
+
+- a part's price starts at what it cost, shown beside the field in the form
+  only. The cost is not stored on the invoice, nor printed;
+- numbers count up per workshop (`workshops.last_invoice`), and the number of a
+  deleted invoice is not used again;
+- it is paid or not paid (`paid_on`). There is no tax, part payment or online
+  payment;
+- the workshop's people see invoices, those who can edit write them. Visitors
+  get nothing, not even on a public repair;
+- it exports to PDF with the workshop's logo and name. How to pay, an address or
+  a warranty goes in its note;
+- like receipts, invoices are deleted with the workshop.
 
 ## Notifications
 

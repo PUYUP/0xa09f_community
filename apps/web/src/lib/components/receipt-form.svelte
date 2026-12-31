@@ -20,6 +20,7 @@
 	import ReceiptFiles, { type ReceiptUpload } from '#lib/components/receipt-files.svelte';
 	import RequiredNote from '#lib/components/required-note.svelte';
 	import { MAX_RECEIPT_LINES } from '#lib/limits.js';
+	import { localDay } from '#lib/receipts.js';
 	import { currencies, each, money, parseAmount } from '#lib/money.js';
 	import type { Receipt, ShoppingItem } from '#lib/server/api.js';
 	import type { ReceiptValues } from '#lib/server/receipt-form.js';
@@ -63,8 +64,7 @@
 	// The day where the reader is (the server only knows its own).
 	onMount(() => {
 		if (receipt || values) return;
-		const d = new Date();
-		boughtOn = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+		boughtOn = localDay();
 	});
 
 	const own = $derived<string>(receipt?.currency || page.data.workshop?.currency || '');

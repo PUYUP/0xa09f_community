@@ -28,8 +28,11 @@ type workshopResponse struct {
 	MemberCount *int32            `json:"member_count,omitempty"`
 	ToBuyCount  *int32            `json:"to_buy_count,omitempty"` // parts on the shopping list (members)
 	// Quick logs not assigned yet (anyone's) and one's own drafts on its items (members).
-	UnfinishedCount *int32  `json:"unfinished_count,omitempty"`
-	LogoURL         *string `json:"logo_url"` // null: show the initials badge
+	UnfinishedCount *int32 `json:"unfinished_count,omitempty"`
+	// Invoices, and those not paid yet (members): for its menu.
+	InvoiceCount *int32  `json:"invoice_count,omitempty"`
+	UnpaidCount  *int32  `json:"unpaid_count,omitempty"`
+	LogoURL      *string `json:"logo_url"` // null: show the initials badge
 	// Only for people who manage members (admins and the owner).
 	PendingInvitations *int32 `json:"pending_invitations,omitempty"`
 	// Who owns it, shown as "by ..." so workshops with the same name can be
@@ -324,6 +327,12 @@ func (s *Server) getWorkshop(c *gin.Context) {
 			return
 		}
 		resp.UnfinishedCount = &unfinished
+		invoices, err := s.q.CountInvoices(c.Request.Context(), wc.w.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.InvoiceCount, resp.UnpaidCount = &invoices.Invoices, &invoices.Unpaid
 	}
 	if wc.role.Can(workshop.ManageMembers) {
 		n, err := s.q.CountPendingInvitations(c.Request.Context(), wc.w.ID)

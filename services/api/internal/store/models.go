@@ -166,6 +166,34 @@ type HelpRequest struct {
 	CommentID       pgtype.Int8        `json:"comment_id"`
 }
 
+type Invoice struct {
+	ID              int64       `json:"id"`
+	WorkshopID      int64       `json:"workshop_id"`
+	AssetID         pgtype.Int8 `json:"asset_id"`
+	Number          int32       `json:"number"`
+	IssuedOn        pgtype.Date `json:"issued_on"`
+	PaidOn          pgtype.Date `json:"paid_on"`
+	CustomerName    string      `json:"customer_name"`
+	CustomerAddress string      `json:"customer_address"`
+	CustomerContact string      `json:"customer_contact"`
+	Item            string      `json:"item"`
+	Currency        string      `json:"currency"`
+	Discount        int64       `json:"discount"`
+	Note            string      `json:"note"`
+	CreatedBy       pgtype.Int8 `json:"created_by"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+}
+
+type InvoiceLine struct {
+	ID          int64  `json:"id"`
+	InvoiceID   int64  `json:"invoice_id"`
+	Kind        string `json:"kind"`
+	Description string `json:"description"`
+	Quantity    int32  `json:"quantity"`
+	UnitPrice   int64  `json:"unit_price"`
+}
+
 type Like struct {
 	ContentID int64     `json:"content_id"`
 	UserID    int64     `json:"user_id"`
@@ -356,6 +384,7 @@ type Workshop struct {
 	LogoKey       pgtype.Text        `json:"logo_key"`
 	SlugChangedAt pgtype.Timestamptz `json:"slug_changed_at"`
 	Currency      pgtype.Text        `json:"currency"`
+	LastInvoice   int32              `json:"last_invoice"`
 }
 
 type WorkshopInvitation struct {

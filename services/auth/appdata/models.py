@@ -60,6 +60,7 @@ class Workshop(models.Model):
     logo_key = models.TextField(null=True, blank=True)
     slug_changed_at = models.DateTimeField(null=True, blank=True)  # its handle: once in 30 days
     currency = models.TextField(null=True, blank=True)  # of its parts' prices (IDR); null until chosen
+    last_invoice = models.IntegerField(default=0)  # the last invoice number given out
 
     class Meta:
         managed = False
