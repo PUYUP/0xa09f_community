@@ -25,7 +25,7 @@ RETURNING *;
 DELETE FROM assets WHERE id = $1;
 
 -- name: ListWorkshopAssets :many
--- One page of a workshop's inventory. kind '' means every kind the viewer
+-- One page of a workshop's items. kind '' means every kind the viewer
 -- may see; parts are left out unless include_parts (members only).
 -- words: search words (LIKE-escaped), each must appear in the name, brand,
 -- model or serial, or in a tool unit's name or serial. status filters
@@ -43,7 +43,6 @@ SELECT a.*,
 FROM assets a
 WHERE a.workshop_id = @workshop_id
   AND (@kind::text = '' OR a.kind = @kind::text)
-  AND (NOT @inventory_only::boolean OR a.kind IN ('tool', 'part'))
   AND (a.kind <> 'part' OR @include_parts::boolean)
   AND NOT EXISTS (
       SELECT 1 FROM unnest(@words::text[]) w
@@ -123,9 +122,42 @@ UPDATE assets SET updated_at = now() WHERE id = $1;
 -- ---- stock ---------------------------------------------------------------------
 
 -- name: AddStockMovement :one
-INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, created_by)
-VALUES (@asset_id, @delta, @reason, sqlc.narg(device_id), sqlc.narg(log_entry_id), @created_by)
+INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, created_by, cost, currency, shop)
+VALUES (@asset_id, @delta, @reason, sqlc.narg(device_id), sqlc.narg(log_entry_id), @created_by, sqlc.narg(cost), sqlc.narg(currency), @shop)
 RETURNING *;
+
+-- name: SetStockPrice :execrows
+-- What parts added to the stock cost, recorded or corrected later (cost
+-- NULL: not known).
+UPDATE stock_movements SET cost = sqlc.narg(cost), currency = sqlc.narg(currency), shop = @shop
+WHERE id = @id AND asset_id = @asset_id AND delta > 0;
+
+-- name: PartPrice :one
+-- A part's prices: the last purchase, and the average over all purchases in
+-- its currency. No row: no price recorded.
+SELECT l.cost::bigint AS last_cost, l.delta AS last_quantity, l.shop AS last_shop, l.created_at AS last_at, l.currency::text AS currency,
+       (SELECT sum(b.cost) FROM stock_movements b WHERE b.asset_id = l.asset_id AND b.currency = l.currency)::bigint AS total_cost,
+       (SELECT sum(b.delta) FROM stock_movements b WHERE b.asset_id = l.asset_id AND b.currency = l.currency)::bigint AS total_quantity
+FROM stock_movements l
+WHERE l.asset_id = $1 AND l.cost IS NOT NULL
+ORDER BY l.created_at DESC, l.id DESC LIMIT 1;
+
+-- name: LastPrices :many
+-- What each of these parts cost when last bought (parts without a price are
+-- left out).
+SELECT DISTINCT ON (m.asset_id) m.asset_id, m.cost::bigint AS cost, m.delta AS quantity, m.currency::text AS currency
+FROM stock_movements m
+WHERE m.asset_id = ANY(@ids::bigint[]) AND m.cost IS NOT NULL
+ORDER BY m.asset_id, m.created_at DESC, m.id DESC;
+
+-- name: PartsUsedCosts :many
+-- What the parts that went into a job cost, per currency; '' the parts used
+-- without a price (parts: how many different ones).
+SELECT coalesce(u.currency, '')::text AS currency, coalesce(sum(u.cost), 0)::bigint AS cost, count(DISTINCT m.asset_id)::int AS parts
+FROM stock_movements m
+LEFT JOIN LATERAL stock_use_cost(m.asset_id, m.created_at, m.id, -m.delta) u ON true
+WHERE m.device_id = $1
+GROUP BY 1 ORDER BY 1;
 
 -- name: ApplyStockDelta :one
 -- Fails (CHECK quantity >= 0) rather than going below zero.
@@ -405,7 +437,7 @@ LIMIT @max_rows;
 SELECT count(*)::int FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo' WHERE e.asset_id = $1;
 
 -- name: ListStockMovementsPage :many
-SELECT m.id, m.delta, m.reason, m.created_at, m.device_id,
+SELECT m.id, m.delta, m.reason, m.created_at, m.device_id, m.cost, m.currency, m.shop,
        coalesce(d.name, '')::text AS device_name, coalesce(d.kind, '')::text AS device_kind,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM stock_movements m
@@ -422,10 +454,12 @@ SELECT count(*)::int FROM stock_movements WHERE asset_id = $1;
 -- name: ListPartsUsedPage :many
 -- Parts that went into a device or tool, newest first.
 SELECT m.id, -m.delta AS quantity, m.reason, m.created_at, m.asset_id AS part_id, a.name AS part_name,
+       coalesce(u.cost, 0)::bigint AS cost, coalesce(u.currency, '')::text AS currency,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM stock_movements m
 JOIN assets a ON a.id = m.asset_id
 LEFT JOIN profiles p ON p.user_id = m.created_by
+LEFT JOIN LATERAL stock_use_cost(m.asset_id, m.created_at, m.id, -m.delta) u ON true
 WHERE m.device_id = @device_id
   AND (@before::bigint = 0 OR (m.created_at, m.id) < (SELECT b.created_at, b.id FROM stock_movements b WHERE b.id = @before AND b.device_id = @device_id))
 ORDER BY m.created_at DESC, m.id DESC

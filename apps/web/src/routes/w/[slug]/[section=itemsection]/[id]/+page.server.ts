@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { api, tryApi, type Asset, type Thread, type LogEntry, type LogPhoto, type PartUsed, type StockMovement, type ToolUse } from '#lib/server/api.js';
 import { loadAsset } from '#lib/server/asset-load.js';
 import { flash } from '#lib/server/flash.js';
+import { dialogStock, moveStock, priceOf } from '#lib/server/stock-form.js';
 import { logEntryBody, neededOf } from '#lib/server/log-form.js';
 import { inSection } from '#lib/server/item-section.js';
 import { commentActions } from '#lib/server/comment-actions.js';
@@ -93,18 +94,30 @@ export const actions: Actions = {
 	// Parts: "Add" or "Use" a number of them, with an optional reason.
 	stock: async ({ request, locals, params }) => {
 		const data = await request.formData();
-		const amount = Number(data.get('amount'));
-		const sign = data.get('direction') === 'out' ? -1 : 1;
-		const reason = String(data.get('reason') ?? '').trim();
 		// Using parts: for which device (optional; ignored when adding).
 		const device = Number(data.get('device_id') ?? 0);
-		const device_id = sign < 0 && Number.isInteger(device) && device > 0 ? device : undefined;
-		if (!Number.isInteger(amount) || amount <= 0) return fail(400, { stockError: 'Enter how many, a whole number above 0.' });
-		const r = await tryApi(() =>
-			api<{ quantity: number }>(locals, `/v1/assets/${params.id}/stock`, { method: 'POST', body: { delta: sign * amount, reason, device_id } })
-		);
+		const r = await moveStock(locals, Number(params.id), data, Number.isInteger(device) && device > 0 ? device : undefined);
 		if (!r.ok) return fail(r.status, { stockError: r.message });
 		return { stockSaved: true };
+	},
+
+	// What parts added earlier cost: recorded, corrected, or taken off again.
+	setPrice: async ({ request, locals, params, cookies }) => {
+		const data = await request.formData();
+		const id = Number(data.get('movement_id'));
+		const price = priceOf(data);
+		const no = (status: number, priceError: string) => fail(status, { priceError, priceFor: id });
+		if (price.error) return no(400, price.error);
+		if (price.body.cost === null) return no(400, 'Enter what you paid for them, all together.');
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/stock/${id}`, { method: 'PATCH', body: price.body }));
+		if (!r.ok) return no(r.status, r.message);
+		flash(cookies, 'Price saved.');
+	},
+	removePrice: async ({ request, locals, params, cookies }) => {
+		const id = Number((await request.formData()).get('movement_id'));
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/stock/${id}`, { method: 'PATCH', body: { cost: null, shop: '' } }));
+		if (!r.ok) return fail(r.status, { priceError: r.message, priceFor: id });
+		flash(cookies, 'Price removed.');
 	},
 
 	// Tools: their physical units.
@@ -168,18 +181,10 @@ export const actions: Actions = {
 		flash(cookies, `Used ${amount}. ${r.value.quantity} left in stock.`);
 	},
 
-	// From the BOM: a part's stock, in a dialog (Add or Take out).
+	// From the BOM: a part's stock, in a dialog (Add, with its price, or Take out).
 	partStock: async ({ request, locals, cookies }) => {
-		const data = await request.formData();
-		const part = Number(data.get('part_id'));
-		const amount = Number(data.get('amount'));
-		const sign = data.get('direction') === 'out' ? -1 : 1;
-		const reason = String(data.get('reason') ?? '').trim().slice(0, 200);
-		if (!Number.isInteger(part) || part <= 0) return fail(400, { stockError: 'Choose a part.' });
-		if (!Number.isInteger(amount) || amount <= 0) return fail(400, { stockError: 'Enter how many, a whole number above 0.' });
-		const r = await tryApi(() => api<{ quantity: number }>(locals, `/v1/assets/${part}/stock`, { method: 'POST', body: { delta: sign * amount, reason } }));
+		const r = await dialogStock(locals, cookies, await request.formData());
 		if (!r.ok) return fail(r.status, { stockError: r.message });
-		flash(cookies, `${sign > 0 ? 'Added' : 'Took out'} ${amount}. ${r.value.quantity} in stock now.`);
 	},
 
 	deleteBom: async ({ request, locals, params, cookies }) => {
@@ -303,7 +308,7 @@ export const actions: Actions = {
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}`, { method: 'DELETE' }));
 		if (!r.ok) return fail(r.status, { error: r.message });
 		// Back to the list it was in (the section of the address).
-		flash(cookies, params.section === 'inventory' ? 'Removed from the inventory.' : 'Removed.');
+		flash(cookies, 'Removed.');
 		redirect(303, `/w/${params.slug}/${params.section}`);
 	}
 };

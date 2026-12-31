@@ -90,7 +90,8 @@ func (s *Server) stockPage(c *gin.Context, ac assetCtx, before int64, size int32
 	}
 	out := make([]stockMovementResponse, 0, len(rows))
 	for _, m := range rows {
-		sm := stockMovementResponse{ID: m.ID, Delta: m.Delta, Reason: m.Reason, CreatedAt: m.CreatedAt, By: byLabel(m.ByName, m.ByHandle)}
+		sm := stockMovementResponse{ID: m.ID, Delta: m.Delta, Reason: m.Reason, CreatedAt: m.CreatedAt, By: byLabel(m.ByName, m.ByHandle),
+			Cost: toMoney(m.Cost, m.Currency), Shop: m.Shop}
 		if m.DeviceID.Valid {
 			id := m.DeviceID.Int64
 			sm.DeviceID, sm.DeviceName, sm.DeviceKind = &id, m.DeviceName, m.DeviceKind
@@ -113,8 +114,12 @@ func (s *Server) partsUsedPage(c *gin.Context, ac assetCtx, before int64, size i
 	}
 	out := make([]partUsedResponse, 0, len(rows))
 	for _, u := range rows {
-		out = append(out, partUsedResponse{ID: u.ID, PartID: u.PartID, PartName: u.PartName, Quantity: u.Quantity,
-			Reason: u.Reason, CreatedAt: u.CreatedAt, By: byLabel(u.ByName, u.ByHandle)})
+		p := partUsedResponse{ID: u.ID, PartID: u.PartID, PartName: u.PartName, Quantity: u.Quantity,
+			Reason: u.Reason, CreatedAt: u.CreatedAt, By: byLabel(u.ByName, u.ByHandle)}
+		if u.Currency != "" {
+			p.Cost = &money{Amount: u.Cost, Currency: u.Currency}
+		}
+		out = append(out, p)
 	}
 	return out, more, nil
 }

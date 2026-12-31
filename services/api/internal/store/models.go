@@ -299,6 +299,9 @@ type StockMovement struct {
 	CreatedAt  time.Time   `json:"created_at"`
 	DeviceID   pgtype.Int8 `json:"device_id"`
 	LogEntryID pgtype.Int8 `json:"log_entry_id"`
+	Cost       pgtype.Int8 `json:"cost"`
+	Currency   pgtype.Text `json:"currency"`
+	Shop       string      `json:"shop"`
 }
 
 type Tag struct {
@@ -335,6 +338,7 @@ type Workshop struct {
 	UpdatedAt     time.Time          `json:"updated_at"`
 	LogoKey       pgtype.Text        `json:"logo_key"`
 	SlugChangedAt pgtype.Timestamptz `json:"slug_changed_at"`
+	Currency      pgtype.Text        `json:"currency"`
 }
 
 type WorkshopInvitation struct {

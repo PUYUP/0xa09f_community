@@ -31,6 +31,7 @@ type bomLine struct {
 	Used     int32  `json:"used"`  // already went into the project
 	Stock    int32  `json:"stock"` // the part's stock now
 	Missing  int32  `json:"missing"`
+	Estimate *money `json:"estimate,omitempty"` // what the missing ones cost at the part's last price
 }
 
 func (s *Server) bom(c *gin.Context, projectID int64) ([]bomLine, error) {
@@ -44,7 +45,33 @@ func (s *Server) bom(c *gin.Context, projectID int64) ([]bomLine, error) {
 		out = append(out, bomLine{ID: r.ID, PartID: r.PartID, PartName: r.PartName, Note: r.Note, Needed: r.Needed, Used: r.Used, Stock: r.Stock,
 			Missing: max(still-max(r.Stock, 0), 0)})
 	}
+	toBuy := map[int64]int32{}
+	for _, l := range out {
+		if l.Missing > 0 {
+			toBuy[l.PartID] = l.Missing
+		}
+	}
+	prices, err := s.estimates(c.Request.Context(), toBuy)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].Missing > 0 {
+			out[i].Estimate = prices[out[i].PartID]
+		}
+	}
 	return out, nil
+}
+
+// bomEstimate is what buying all that is missing should come to.
+func bomEstimate(lines []bomLine) *costSum {
+	sum := costSum{Totals: []money{}}
+	for _, l := range lines {
+		if l.Missing > 0 {
+			sum.add(l.Estimate)
+		}
+	}
+	return &sum
 }
 
 // hasBOM: the kinds that list the parts they need (repairs and projects).
@@ -219,7 +246,8 @@ type shoppingItem struct {
 	Stock    int32         `json:"stock"`
 	Needed   int32         `json:"needed"` // what the open jobs still need
 	ToBuy    int32         `json:"to_buy"`
-	For      []shoppingFor `json:"for"` // the jobs that still need it
+	For      []shoppingFor `json:"for"`                // the jobs that still need it
+	Estimate *money        `json:"estimate,omitempty"` // what those to buy cost at the part's last price
 }
 
 type shoppingFor struct {
@@ -254,5 +282,19 @@ func (s *Server) shoppingList(c *gin.Context) {
 		}
 		out = append(out, it)
 	}
-	c.JSON(http.StatusOK, gin.H{"items": out})
+	toBuy := map[int64]int32{}
+	for _, it := range out {
+		toBuy[it.PartID] = it.ToBuy
+	}
+	prices, err := s.estimates(c.Request.Context(), toBuy)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	total := costSum{Totals: []money{}}
+	for i := range out {
+		out[i].Estimate = prices[out[i].PartID]
+		total.add(out[i].Estimate)
+	}
+	c.JSON(http.StatusOK, gin.H{"items": out, "estimate": total})
 }

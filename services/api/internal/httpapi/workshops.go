@@ -42,6 +42,8 @@ type workshopResponse struct {
 	ServiceCategories []string `json:"service_categories,omitempty"`
 	// When its handle may change again (absent: now); for its settings.
 	HandleChangeAvailableAt *time.Time `json:"handle_change_available_at,omitempty"`
+	// Members: the currency of its parts' prices ("" absent: none chosen yet).
+	Currency string `json:"currency,omitempty"`
 }
 
 func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) workshopResponse {
@@ -56,6 +58,7 @@ func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) worksh
 	if role.Valid() {
 		name := string(role)
 		r.MyRole = &name
+		r.Currency = w.Currency.String
 	}
 	if w.LogoKey.Valid {
 		url := s.store.URL(w.LogoKey.String)
@@ -143,6 +146,9 @@ type workshopInput struct {
 	// Its handle (a09f.com/w/<slug>): optional when creating (one is made
 	// from the name), changed in its settings at most once in 30 days.
 	Slug string `json:"slug"`
+	// The currency new prices of its parts are in (prices already recorded
+	// keep theirs); in its settings.
+	Currency string `json:"currency"`
 }
 
 func (in *workshopInput) clean() (msg string) {
@@ -162,6 +168,13 @@ func (in *workshopInput) clean() (msg string) {
 		return "The description can be at most 2000 characters."
 	case !workshop.Visibility(in.Visibility).Valid():
 		return "Visibility must be private, members or public."
+	}
+	if in.Currency != "" {
+		cur, ok := cleanCurrency(in.Currency)
+		if !ok {
+			return "Choose a currency."
+		}
+		in.Currency = cur
 	}
 	return ""
 }
@@ -345,7 +358,7 @@ func (s *Server) updateWorkshop(c *gin.Context) {
 	if !ok || !require(c, wc, workshop.EditSettings) {
 		return
 	}
-	in := workshopInput{Name: wc.w.Name, Description: wc.w.Description, Visibility: wc.w.Visibility}
+	in := workshopInput{Name: wc.w.Name, Description: wc.w.Description, Visibility: wc.w.Visibility, Currency: wc.w.Currency.String}
 	if err := c.ShouldBindJSON(&in); err != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
 		return
@@ -382,6 +395,7 @@ func (s *Server) updateWorkshop(c *gin.Context) {
 		var err error
 		if w, err = q.UpdateWorkshop(ctx, store.UpdateWorkshopParams{
 			ID: wc.w.ID, Name: in.Name, Description: in.Description, Visibility: in.Visibility,
+			Currency: pgtype.Text{String: in.Currency, Valid: in.Currency != ""},
 		}); err != nil {
 			return err
 		}

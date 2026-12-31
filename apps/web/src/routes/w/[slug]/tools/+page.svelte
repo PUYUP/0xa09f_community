@@ -11,6 +11,6 @@
 	const noindex = $derived(w.visibility !== 'public' || page.url.search !== '' || data.list.total === 0);
 </script>
 
-<Seo title={`Inventory · ${w.name}`} description={`The tools and parts of ${w.name} on a09f.`} {noindex} />
+<Seo title={`Tools · ${w.name}`} description={`The tools and instruments of ${w.name} on a09f.`} {noindex} />
 
 <ItemList {data} slug={w.slug} />

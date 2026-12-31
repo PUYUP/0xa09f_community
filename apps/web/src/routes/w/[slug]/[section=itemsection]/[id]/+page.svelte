@@ -30,6 +30,8 @@
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
 	import { inventoryListAddress } from '#lib/inventory-back.js';
 	import { compactCount } from '#lib/format.js';
+	import { each, money, sum, unpriced } from '#lib/money.js';
+	import PriceFields from '#lib/components/price-fields.svelte';
 	import type { PageProps } from './$types';
 	import type { LogPhoto, PartUsed, StockMovement, ToolUse } from '#lib/server/api.js';
 
@@ -38,11 +40,10 @@
 	const a = $derived(data.asset);
 	const kind = $derived(kindOf(a.kind));
 	const photos = $derived(a.photos ?? []);
-	// The item's section (devices: Repairs, projects: Projects, tools and parts:
-	// Inventory): its list and its own address.
+	// The item's section (Repairs, Projects, Tools or Parts): its list and its
+	// own address.
 	const home = $derived(`/w/${w.slug}/${sectionOf(a.kind)}`);
 	const self = $derived(`${home}/${a.id}`);
-	const base = $derived(`/w/${w.slug}/inventory`); // tools and parts
 	// Back to the list as it was left (kind, page); its first page without JavaScript.
 	let backHref = $state('');
 	$effect(() => {
@@ -54,6 +55,8 @@
 	// Stock form: the amount between the - and + buttons, and a reason box that
 	// grows with what is typed. After a change, back to 1 and an empty reason.
 	let amount = $state(1);
+	let price = $state('');
+	let shop = $state('');
 	// "Used for", when using parts: from ?for= (opened from a job's parts or the shopping list), else none.
 	type UsedFor = { id: number; name: string; status: string; kind?: string };
 	let usedFor = $derived<UsedFor | null>(data.usedFor); // writable: the picker changes it
@@ -61,10 +64,17 @@
 		await update({ reset: result.type === 'success' });
 		if (result.type === 'success') {
 			amount = 1;
+			price = shop = '';
 			usedFor = data.usedFor;
 			const reason = formElement.querySelector('textarea');
 			if (reason) reason.style.height = '';
 		}
+	};
+	// A price saved or removed: its form closes; a refusal keeps what was typed.
+	const savePrice = ({ formElement }: { formElement: HTMLFormElement }) => async ({ result, update }: { result: { type: string }; update: (o?: { reset?: boolean }) => Promise<void> }) => {
+		await update({ reset: false });
+		const details = formElement.closest('details');
+		if (result.type === 'success' && details) details.open = false;
 	};
 	// Cancel in a unit form: put back what is saved (every field's defaultValue
 	// follows the latest data) and close it.
@@ -174,7 +184,7 @@
 <!-- Devices and tools of public workshops are indexed; parts never are (members only). -->
 <Seo
 	title={`${a.name} · ${w.name}`}
-	description={a.notes ? summarize(a.notes) : `${a.name}${assetSubtitle(a) ? ` (${assetSubtitle(a)})` : ''}, in the inventory of ${w.name} on a09f.`}
+	description={a.notes ? summarize(a.notes) : `${a.name}${assetSubtitle(a) ? ` (${assetSubtitle(a)})` : ''}, at ${w.name} on a09f.`}
 	path={`${self}`}
 	noindex={w.visibility !== 'public' || a.kind === 'part'}
 	image={photos[0]?.url}
@@ -269,6 +279,34 @@
 			{/if}
 			{#if u.condition_note}<p class="text-muted-foreground mt-1.5 text-sm">{u.condition_note}</p>{/if}
 	</li>
+{/snippet}
+
+<!-- What parts added earlier cost: recorded or corrected afterwards. -->
+{#snippet priceForm(m: StockMovement)}
+	{@const failed = form?.priceFor === m.id ? form?.priceError : ''}
+	<details class="group" open={!!failed}>
+		<summary class="text-muted-foreground hover:text-foreground inline-flex h-8 cursor-pointer list-none items-center gap-1 text-sm underline [&::-webkit-details-marker]:hidden">
+			{#if m.cost}<Icon.Edit class="size-3.5" aria-hidden="true" />Edit price{:else}<Icon.Create class="size-3.5" aria-hidden="true" />Add price{/if}
+		</summary>
+		<div class="mt-1 space-y-3 rounded-lg border p-3">
+			{#if failed}<Alert variant="destructive"><AlertDescription>{failed}</AlertDescription></Alert>{/if}
+			<form id={`price-${m.id}`} method="POST" action="?/setPrice" use:enhance={savePrice}>
+				<input type="hidden" name="movement_id" value={m.id} />
+				<PriceFields id={`price-${m.id}`} quantity={m.delta} price={m.cost ? String(m.cost.amount / 100) : ''} shop={m.shop ?? ''} required />
+			</form>
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				{#if m.cost}
+					<form method="POST" action="?/removePrice" use:enhance={savePrice}>
+						<input type="hidden" name="movement_id" value={m.id} />
+						<ConfirmSubmit title="Remove this price?" description={`What was paid for these ${m.delta} is forgotten. The stock stays as it is; costs of repairs and projects are worked out without it.`} confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-10 text-base">
+							<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Remove
+						</ConfirmSubmit>
+					</form>
+				{:else}<span></span>{/if}
+				<Button type="submit" form={`price-${m.id}`} class="h-10 text-base"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> Save price</Button>
+			</div>
+		</div>
+	</details>
 {/snippet}
 
 {#snippet itemActions()}
@@ -491,6 +529,22 @@
 								More were used than the stock said. Count what is in the drawer and add the difference with <strong>Add</strong>.
 							</p>
 						{/if}
+						{#if a.price}
+							{@const p = a.price}
+							<!-- What it costs: the last purchase, and the average of all of them. -->
+							<dl class="grid grid-cols-2 gap-3 text-base">
+								<div>
+									<dt class="text-muted-foreground text-sm">Last price</dt>
+									<dd class="font-semibold tabular-nums">{each(p.last_cost, p.last_quantity, p.currency)} <span class="text-muted-foreground text-sm font-normal">each</span></dd>
+									<dd class="text-muted-foreground text-sm break-words">{fmt(p.last_at)}{p.last_shop ? ` · ${p.last_shop}` : ''}</dd>
+								</div>
+								<div>
+									<dt class="text-muted-foreground text-sm">Average price</dt>
+									<dd class="font-semibold tabular-nums">{each(p.total_cost, p.total_quantity, p.currency)} <span class="text-muted-foreground text-sm font-normal">each</span></dd>
+									<dd class="text-muted-foreground text-sm">Over {p.total_quantity} bought</dd>
+								</div>
+							</dl>
+						{/if}
 						{#if a.can_edit}
 							<!-- How many: a number between a red minus and a green plus, in one
 							     box; typing works too (and without JavaScript). Then why, and
@@ -530,6 +584,7 @@
 										</button>
 									</div>
 								</div>
+								<PriceFields id="add" quantity={Number(amount) || 0} bind:price bind:shop note="Only when you add parts." />
 								<div class="space-y-1.5">
 									<Label for="reason" class="text-sm" optional>Why</Label>
 									<textarea
@@ -561,13 +616,19 @@
 							{#if data.older.stock}<p class="text-muted-foreground text-sm">Older changes. <a href={`${self}`} class="underline">Back to the newest</a></p>{/if}
 							<ul class="divide-y text-sm">
 								{#each stockPages.items as m (m.id)}
-									<li class="flex items-baseline justify-between gap-3 py-2">
+									<li class="py-2">
+									<div class="flex items-baseline justify-between gap-3">
 										<span class="min-w-0"
 											><span class="block truncate">{m.reason || (m.delta > 0 ? 'Added' : 'Used')}</span>{#if m.device_id}{@const DK = m.device_kind === 'project' ? Icon.Project : Icon.Device}<a href={itemHref(w.slug, m.device_kind || 'device', m.device_id)} class="flex items-center gap-1 truncate text-xs underline"
 													><DK class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{m.device_name}</span></a
-												>{/if}<span class="text-muted-foreground text-xs">{fmt(m.created_at)}{m.by ? ` · ${m.by}` : ''}</span></span
+												>{/if}<span class="text-muted-foreground text-xs">{fmt(m.created_at)}{m.by ? ` · ${m.by}` : ''}{m.shop ? ` · ${m.shop}` : ''}</span></span
 										>
-										<span class="shrink-0 font-semibold tabular-nums {m.delta > 0 ? 'text-green-700 dark:text-green-400' : ''}">{m.delta > 0 ? `+${m.delta}` : m.delta}</span>
+										<span class="shrink-0 text-right">
+											<span class="block font-semibold tabular-nums {m.delta > 0 ? 'text-green-700 dark:text-green-400' : ''}">{m.delta > 0 ? `+${m.delta}` : m.delta}</span>
+											{#if m.cost}<span class="block tabular-nums">{money(m.cost)}</span>{/if}
+										</span>
+									</div>
+									{#if m.delta > 0 && a.can_edit}{@render priceForm(m)}{/if}
 									</li>
 								{/each}
 							</ul>
@@ -588,17 +649,30 @@
 		{#if a.bom}<AssetBom asset={a} {form} />{/if}
 		<section class="space-y-3" aria-labelledby="parts-used-title">
 			<h3 id="parts-used-title" class="flex items-baseline gap-2 text-lg font-semibold">Parts used <span class="text-muted-foreground text-base font-normal">{partsTotal} {partsTotal === 1 ? 'piece' : 'pieces'}</span></h3>
+			{#if a.parts_cost?.totals.length}
+				<!-- What they cost: the average paid for each part by the time it was used. -->
+				<p class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-lg border px-3 py-2.5">
+					<span class="text-base font-medium">Parts cost</span>
+					<span class="text-lg font-semibold tabular-nums">{sum(a.parts_cost)}</span>
+					{#if a.parts_cost.unpriced}<span class="text-muted-foreground w-full text-sm">Not counted: {unpriced(a.parts_cost)}. Add what you paid in the part's stock history.</span>{/if}
+				</p>
+			{:else if a.parts_cost?.unpriced}
+				<p class="text-muted-foreground text-sm">No cost yet: add what you paid in each part's stock history.</p>
+			{/if}
 			{#if data.older.parts}<p class="text-muted-foreground text-sm">Older uses. <a href={`${self}?tab=parts`} class="underline">Back to the newest</a></p>{/if}
 			{#if partsPages.items.length}
 				<ul class="divide-y rounded-lg border">
 					{#each partsPages.items as u (u.id)}
 						<li class="flex items-start justify-between gap-4 p-3">
 							<span class="min-w-0 space-y-0.5">
-								<a href={`${base}/${u.part_id}`} class="block text-base break-words underline">{u.part_name}</a>
+								<a href={itemHref(w.slug, 'part', u.part_id)} class="block text-base break-words underline">{u.part_name}</a>
 								{#if u.reason}<span class="block text-sm break-words">{u.reason}</span>{/if}
 								<span class="text-muted-foreground block text-sm">{fmt(u.created_at)}{u.by ? ` · ${u.by}` : ''}</span>
 							</span>
-							<span class="shrink-0 text-lg font-semibold tabular-nums">{u.quantity}×</span>
+							<span class="shrink-0 text-right">
+								<span class="block text-lg font-semibold tabular-nums">{u.quantity}×</span>
+								{#if u.cost}<span class="text-muted-foreground block text-sm tabular-nums">{money(u.cost)}</span>{/if}
+							</span>
 						</li>
 					{/each}
 				</ul>
@@ -661,14 +735,14 @@
 			<form method="POST" action="?/delete" use:enhance>
 				<ConfirmSubmit
 					title={`Remove ${a.name}?`}
-					description="It and its photos are removed from the inventory for everyone. This cannot be undone."
+					description="It and its photos are removed from the workshop for everyone. This cannot be undone."
 					confirmLabel="Remove"
 					confirmIcon={Icon.Delete}
 					destructive
 					variant="ghost"
 					class="text-destructive h-11 w-full justify-center text-base sm:w-auto sm:justify-start sm:px-0"
 				>
-					<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Remove from inventory
+					<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Remove {kind.label.toLowerCase()}
 				</ConfirmSubmit>
 			</form>
 		{/if}

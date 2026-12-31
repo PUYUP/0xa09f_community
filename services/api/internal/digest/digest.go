@@ -273,12 +273,14 @@ func quote(s string, n int) string {
 }
 
 func itemPath(slug, kind string, id int64) string {
-	section := "inventory"
+	section := "tools"
 	switch kind {
 	case "device":
 		section = "repairs"
 	case "project":
 		section = "projects"
+	case "part":
+		section = "parts"
 	}
 	return "/w/" + slug + "/" + section + "/" + strconv.FormatInt(id, 10)
 }

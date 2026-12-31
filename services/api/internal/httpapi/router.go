@@ -160,6 +160,7 @@ func (s *Server) Router() *gin.Engine {
 	authed.PATCH("/assets/:id", s.updateAsset)
 	authed.DELETE("/assets/:id", s.deleteAsset)
 	authed.POST("/assets/:id/stock", s.addStock)
+	authed.PATCH("/assets/:id/stock/:movement_id", s.setStockPrice)
 	authed.POST("/assets/:id/units", s.addAssetUnit)
 	authed.PATCH("/assets/:id/units/:unit_id", s.updateAssetUnit)
 	authed.DELETE("/assets/:id/units/:unit_id", s.deleteAssetUnit)

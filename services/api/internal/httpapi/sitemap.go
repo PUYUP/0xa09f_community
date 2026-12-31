@@ -96,7 +96,7 @@ func (s *Server) sitemapFile(c *gin.Context) {
 			for _, l := range []struct {
 				name string
 				at   time.Time
-			}{{"repairs", w.RepairsAt}, {"projects", w.ProjectsAt}, {"inventory", w.InventoryAt}, {"logbook", w.LogbookAt}} {
+			}{{"repairs", w.RepairsAt}, {"projects", w.ProjectsAt}, {"tools", w.ToolsAt}, {"logbook", w.LogbookAt}} {
 				if !l.at.IsZero() {
 					out = append(out, sitemapEntry{Path: "/w/" + w.Slug + "/" + l.name, UpdatedAt: l.at})
 				}
@@ -150,13 +150,15 @@ func (s *Server) sitemapFile(c *gin.Context) {
 }
 
 // itemSection is where an item's page lives: repairs (devices), projects,
-// or the inventory (tools and parts).
+// tools or parts.
 func itemSection(kind string) string {
 	switch kind {
 	case "device":
 		return "repairs"
 	case "project":
 		return "projects"
+	case "part":
+		return "parts"
 	}
-	return "inventory"
+	return "tools"
 }

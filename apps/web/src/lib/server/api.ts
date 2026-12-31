@@ -113,6 +113,8 @@ export type Workshop = {
 	created_at: string;
 	my_role: Role | null;
 	permissions: Permission[];
+	/** members: the currency of its parts' prices; absent until one is chosen */
+	currency?: string;
 	member_count?: number;
 	/** parts on the shopping list (members) */
 	to_buy_count?: number;
@@ -300,10 +302,28 @@ export type StockMovement = {
 	device_id?: number;
 	device_name?: string;
 	device_kind?: string; // device or project
+	/** parts added: what was paid for them all together, and where */
+	cost?: Money;
+	shop?: string;
 };
 
-/** Parts used on a device (members only). */
-export type PartUsed = { id: number; part_id: number; part_name: string; quantity: number; reason: string; created_at: string; by: string };
+/** An amount in whole hundredths of the currency's unit, for every currency (see #lib/money). */
+export type Money = { amount: number; currency: string };
+/** Prices added up: a total per currency, and how many different parts have none. */
+export type CostSum = { totals: Money[]; unpriced: number };
+/** What a part costs: its last purchase, and all of them in that currency (their average). */
+export type PartPrice = {
+	currency: string;
+	last_cost: number;
+	last_quantity: number;
+	last_shop: string;
+	last_at: string;
+	total_cost: number;
+	total_quantity: number;
+};
+
+/** Parts used on a device (members only). cost: of these pieces, by what had been paid by then. */
+export type PartUsed = { id: number; part_id: number; part_name: string; quantity: number; reason: string; created_at: string; by: string; cost?: Money };
 
 /** A logbook photo with its entry (the Photos tab lists them all). */
 export type LogPhoto = {
@@ -388,16 +408,16 @@ export type WorkshopLogbookEntry = LogEntry & {
 };
 
 /** One part of a project's bill of materials (members only). */
-export type BomLine = { id: number; part_id: number; part_name: string; note: string; needed: number; used: number; stock: number; missing: number };
+export type BomLine = { id: number; part_id: number; part_name: string; note: string; needed: number; used: number; stock: number; missing: number; /** what the missing ones cost at the last price */ estimate?: Money };
 
 /** A part the open projects still need beyond the stock. */
 /** A job (an open repair or project) that still needs a part, and how many. */
 export type ShoppingFor = { id: number; kind: 'device' | 'project'; name: string; short: number };
-export type ShoppingItem = { part_id: number; part_name: string; stock: number; needed: number; to_buy: number; for: ShoppingFor[] };
+export type ShoppingItem = { part_id: number; part_name: string; stock: number; needed: number; to_buy: number; for: ShoppingFor[]; /** what those to buy cost at the last price */ estimate?: Money };
 
 export type DeviceOwner = { name: string; address: string; contact: string };
 
-/** A workshop inventory entry: a device, a tool or a part. */
+/** A workshop's item: a device, a project, a tool or a part. */
 export type Asset = {
 	/** repairs: the workshop's service it is done under */
 	service?: { id: number; name: string; category: ServiceCategory };
@@ -444,6 +464,11 @@ export type Asset = {
 	used_in_has_more?: boolean;
 	/** projects, members only: the bill of materials */
 	bom?: BomLine[];
+	/** members only: what the parts used cost, and (repairs, projects) what buying the missing ones should come to */
+	parts_cost?: CostSum;
+	bom_estimate?: CostSum;
+	/** parts: absent until a price is recorded */
+	price?: PartPrice;
 	/** the workshop's people only */
 	documents?: AssetDocument[];
 	created_at: string;

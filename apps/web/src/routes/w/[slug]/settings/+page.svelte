@@ -13,6 +13,7 @@
 	import RequiredNote from '#lib/components/required-note.svelte';
 	import HandleField from '#lib/components/handle-field.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import { currencies } from '#lib/money.js';
 	import { VISIBILITY } from '#lib/workshop-roles.js';
 	import type { PageProps } from './$types';
 
@@ -79,6 +80,14 @@
 						</label>
 					{/each}
 				</fieldset>
+				<div class="space-y-2">
+					<Label for="currency" class="text-base" optional>Currency of part prices</Label>
+					<select id="currency" name="currency" class="border-input bg-background h-12 w-full rounded-md border px-3 text-base">
+						<option value="" selected={!w.currency}>Not chosen yet</option>
+						{#each currencies() as c (c.code)}<option value={c.code} selected={w.currency === c.code}>{c.label}</option>{/each}
+					</select>
+					<p class="text-muted-foreground text-sm">For new prices. Prices already recorded keep their currency; nothing is converted. Only people in this workshop see prices.</p>
+				</div>
 				<Button type="submit" size="lg" class="h-12 text-base"><Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> Save changes</Button>
 			</form>
 		</Card.Content>

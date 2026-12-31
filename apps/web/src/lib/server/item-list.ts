@@ -1,11 +1,10 @@
 /**
- * One page of a workshop's items for its three lists: Repairs (devices),
- * Projects, and the Inventory (tools and parts, ?kind= one of them), with
- * search words (?q=), a status (?status=, repairs and projects) or tools
+ * One page of a workshop's items for its four lists: Repairs (devices),
+ * Projects, Tools and Parts (members only; the API says so), with search words (?q=), a status (?status=, repairs and projects) or tools
  * needing attention (?attention=1), and ?page=.
  */
 import { api, rethrowAsPageError, workshopApi, type AssetList, type WorkshopService } from '#lib/server/api.js';
-import type { Section } from '#lib/assets.js';
+import { SECTION_KIND, type Section } from '#lib/assets.js';
 
 const STATUSES: Record<string, Set<string>> = {
 	device: new Set(['received', 'diagnosing', 'in_repair', 'testing', 'done']),
@@ -13,8 +12,7 @@ const STATUSES: Record<string, Set<string>> = {
 };
 
 export async function loadItemList(locals: App.Locals, slug: string, url: URL, section: Section) {
-	const k = url.searchParams.get('kind') ?? '';
-	const kind = section === 'repairs' ? 'device' : section === 'projects' ? 'project' : k === 'tool' || k === 'part' ? k : '';
+	const kind = SECTION_KIND[section];
 	const n = Number(url.searchParams.get('page') ?? '1');
 	const page = Number.isInteger(n) && n >= 1 && n <= 10000 ? n : 1;
 	const q = (url.searchParams.get('q') ?? '').trim().slice(0, 200);
@@ -23,9 +21,7 @@ export async function loadItemList(locals: App.Locals, slug: string, url: URL, s
 	const attention = kind === 'tool' && url.searchParams.get('attention') === '1';
 	// Repairs: those done under one of the workshop's services (?service=<id>).
 	const serviceId = kind === 'device' ? Number(url.searchParams.get('service')) || 0 : 0;
-	const qs = new URLSearchParams({ page: String(page) });
-	if (kind) qs.set('kind', kind);
-	if (section === 'inventory') qs.set('scope', 'inventory');
+	const qs = new URLSearchParams({ page: String(page), kind });
 	if (q) qs.set('q', q);
 	if (status) qs.set('status', status);
 	if (attention) qs.set('attention', 'true');

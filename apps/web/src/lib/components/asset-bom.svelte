@@ -26,6 +26,7 @@
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { toast } from 'svelte-sonner';
 	import { sectionOf } from '#lib/assets.js';
+	import { money, sum, unpriced } from '#lib/money.js';
 
 	let { asset: a, form }: { asset: Asset; form: Record<string, unknown> | null } = $props();
 	const lines = $derived(a.bom ?? []);
@@ -40,7 +41,7 @@
 	const allIn = $derived(lines.filter((l) => l.used >= l.needed));
 	const job = $derived(a.kind === 'project' ? 'project' : 'repair');
 	const toBuy = $derived(lines.filter((l) => l.missing > 0));
-	const partHref = (id: number) => `/w/${slug}/inventory/${id}?for=${a.id}`; // "Used for" set to this job
+	const partHref = (id: number) => `/w/${slug}/parts/${id}?for=${a.id}`; // "Used for" set to this job
 	async function copyList() {
 		const text = [`To buy for ${a.name}:`, ...toBuy.map((l) => `${l.missing}× ${l.part_name}${l.note ? ` (${l.note})` : ''}`)].join('\n');
 		try {
@@ -199,7 +200,7 @@
 				<ul class="divide-y divide-amber-500/20">
 					{#each toBuy as l (l.id)}
 						<li class="flex items-center justify-between gap-3 py-1.5">
-							<span class="min-w-0 text-base break-words"><span class="font-semibold tabular-nums">{l.missing}×</span> {l.part_name}{#if l.note}<span class="text-muted-foreground text-sm">{' · '}{l.note}</span>{/if}</span>
+							<span class="min-w-0 text-base break-words"><span class="font-semibold tabular-nums">{l.missing}×</span> {l.part_name}{#if l.note}<span class="text-muted-foreground text-sm">{' · '}{l.note}</span>{/if}{#if l.estimate}<span class="text-muted-foreground text-sm tabular-nums">{' · '}about {money(l.estimate)}</span>{/if}</span>
 							{#if a.can_edit}
 								<Button type="button" variant="outline" class="h-9 shrink-0 bg-background px-2.5 text-sm" onclick={() => (stockPart = { id: l.part_id, name: l.part_name, stock: l.stock, direction: 'in', amount: l.missing })}>
 									<Icon.Restock data-icon="inline-start" class="size-4" aria-hidden="true" /> Bought
@@ -208,6 +209,9 @@
 						</li>
 					{/each}
 				</ul>
+				{#if a.bom_estimate?.totals.length}
+					<p class="text-sm">About <strong class="tabular-nums">{sum(a.bom_estimate)}</strong> at the last prices{#if a.bom_estimate.unpriced}<span class="text-muted-foreground">{' · '}{unpriced(a.bom_estimate)}</span>{/if}</p>
+				{/if}
 				<div class="flex flex-wrap items-center justify-between gap-2 pt-1">
 					<Button type="button" variant="outline" class="h-9 bg-background px-2.5 text-sm" onclick={copyList}><Icon.Copy data-icon="inline-start" class="size-4" aria-hidden="true" /> Copy list</Button>
 					<a href={`/w/${slug}/shopping?from=${sectionOf(a.kind)}`} class="text-muted-foreground inline-flex h-9 items-center gap-1 text-sm underline">Shopping list for all jobs<Icon.Next class="size-4" aria-hidden="true" /></a>

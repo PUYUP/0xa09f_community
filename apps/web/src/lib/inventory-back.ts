@@ -1,5 +1,5 @@
 /**
- * "← Repairs / Projects / Inventory" on an item's page goes back to its list
+ * "← Repairs / Projects / Tools / Parts" on an item's page goes back to its list
  * as it was left: the same search, filter and page. Each list remembers its
  * address for this tab when it is actually shown (sessionStorage), not when
  * SvelteKit merely preloads it on hover, which a server-side cookie could not

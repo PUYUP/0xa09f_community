@@ -353,9 +353,9 @@ func (q *Queries) AddLogEntryTool(ctx context.Context, arg AddLogEntryToolParams
 
 const addStockMovement = `-- name: AddStockMovement :one
 
-INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, created_by)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, asset_id, delta, reason, created_by, created_at, device_id, log_entry_id
+INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, created_by, cost, currency, shop)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, asset_id, delta, reason, created_by, created_at, device_id, log_entry_id, cost, currency, shop
 `
 
 type AddStockMovementParams struct {
@@ -365,6 +365,9 @@ type AddStockMovementParams struct {
 	DeviceID   pgtype.Int8 `json:"device_id"`
 	LogEntryID pgtype.Int8 `json:"log_entry_id"`
 	CreatedBy  pgtype.Int8 `json:"created_by"`
+	Cost       pgtype.Int8 `json:"cost"`
+	Currency   pgtype.Text `json:"currency"`
+	Shop       string      `json:"shop"`
 }
 
 // ---- stock ---------------------------------------------------------------------
@@ -376,6 +379,9 @@ func (q *Queries) AddStockMovement(ctx context.Context, arg AddStockMovementPara
 		arg.DeviceID,
 		arg.LogEntryID,
 		arg.CreatedBy,
+		arg.Cost,
+		arg.Currency,
+		arg.Shop,
 	)
 	var i StockMovement
 	err := row.Scan(
@@ -387,6 +393,9 @@ func (q *Queries) AddStockMovement(ctx context.Context, arg AddStockMovementPara
 		&i.CreatedAt,
 		&i.DeviceID,
 		&i.LogEntryID,
+		&i.Cost,
+		&i.Currency,
+		&i.Shop,
 	)
 	return i, err
 }
@@ -1102,6 +1111,47 @@ func (q *Queries) GetWorkshopTool(ctx context.Context, arg GetWorkshopToolParams
 	var i GetWorkshopToolRow
 	err := row.Scan(&i.ID, &i.Name)
 	return i, err
+}
+
+const lastPrices = `-- name: LastPrices :many
+SELECT DISTINCT ON (m.asset_id) m.asset_id, m.cost::bigint AS cost, m.delta AS quantity, m.currency::text AS currency
+FROM stock_movements m
+WHERE m.asset_id = ANY($1::bigint[]) AND m.cost IS NOT NULL
+ORDER BY m.asset_id, m.created_at DESC, m.id DESC
+`
+
+type LastPricesRow struct {
+	AssetID  int64  `json:"asset_id"`
+	Cost     int64  `json:"cost"`
+	Quantity int32  `json:"quantity"`
+	Currency string `json:"currency"`
+}
+
+// What each of these parts cost when last bought (parts without a price are
+// left out).
+func (q *Queries) LastPrices(ctx context.Context, ids []int64) ([]LastPricesRow, error) {
+	rows, err := q.db.Query(ctx, lastPrices, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LastPricesRow{}
+	for rows.Next() {
+		var i LastPricesRow
+		if err := rows.Scan(
+			&i.AssetID,
+			&i.Cost,
+			&i.Quantity,
+			&i.Currency,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const latestLogStatus = `-- name: LatestLogStatus :one
@@ -1943,10 +1993,12 @@ func (q *Queries) ListLogPhotoKeysOfEntry(ctx context.Context, id int64) ([]List
 
 const listPartsUsedPage = `-- name: ListPartsUsedPage :many
 SELECT m.id, -m.delta AS quantity, m.reason, m.created_at, m.asset_id AS part_id, a.name AS part_name,
+       coalesce(u.cost, 0)::bigint AS cost, coalesce(u.currency, '')::text AS currency,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM stock_movements m
 JOIN assets a ON a.id = m.asset_id
 LEFT JOIN profiles p ON p.user_id = m.created_by
+LEFT JOIN LATERAL stock_use_cost(m.asset_id, m.created_at, m.id, -m.delta) u ON true
 WHERE m.device_id = $1
   AND ($2::bigint = 0 OR (m.created_at, m.id) < (SELECT b.created_at, b.id FROM stock_movements b WHERE b.id = $2 AND b.device_id = $1))
 ORDER BY m.created_at DESC, m.id DESC
@@ -1966,6 +2018,8 @@ type ListPartsUsedPageRow struct {
 	CreatedAt time.Time `json:"created_at"`
 	PartID    int64     `json:"part_id"`
 	PartName  string    `json:"part_name"`
+	Cost      int64     `json:"cost"`
+	Currency  string    `json:"currency"`
 	ByName    string    `json:"by_name"`
 	ByHandle  string    `json:"by_handle"`
 }
@@ -1987,6 +2041,8 @@ func (q *Queries) ListPartsUsedPage(ctx context.Context, arg ListPartsUsedPagePa
 			&i.CreatedAt,
 			&i.PartID,
 			&i.PartName,
+			&i.Cost,
+			&i.Currency,
 			&i.ByName,
 			&i.ByHandle,
 		); err != nil {
@@ -2047,7 +2103,7 @@ func (q *Queries) ListSitemapAssets(ctx context.Context, arg ListSitemapAssetsPa
 }
 
 const listStockMovementsPage = `-- name: ListStockMovementsPage :many
-SELECT m.id, m.delta, m.reason, m.created_at, m.device_id,
+SELECT m.id, m.delta, m.reason, m.created_at, m.device_id, m.cost, m.currency, m.shop,
        coalesce(d.name, '')::text AS device_name, coalesce(d.kind, '')::text AS device_kind,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM stock_movements m
@@ -2071,6 +2127,9 @@ type ListStockMovementsPageRow struct {
 	Reason     string      `json:"reason"`
 	CreatedAt  time.Time   `json:"created_at"`
 	DeviceID   pgtype.Int8 `json:"device_id"`
+	Cost       pgtype.Int8 `json:"cost"`
+	Currency   pgtype.Text `json:"currency"`
+	Shop       string      `json:"shop"`
 	DeviceName string      `json:"device_name"`
 	DeviceKind string      `json:"device_kind"`
 	ByName     string      `json:"by_name"`
@@ -2092,6 +2151,9 @@ func (q *Queries) ListStockMovementsPage(ctx context.Context, arg ListStockMovem
 			&i.Reason,
 			&i.CreatedAt,
 			&i.DeviceID,
+			&i.Cost,
+			&i.Currency,
+			&i.Shop,
 			&i.DeviceName,
 			&i.DeviceKind,
 			&i.ByName,
@@ -2179,35 +2241,33 @@ SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, 
 FROM assets a
 WHERE a.workshop_id = $1
   AND ($2::text = '' OR a.kind = $2::text)
-  AND (NOT $3::boolean OR a.kind IN ('tool', 'part'))
-  AND (a.kind <> 'part' OR $4::boolean)
+  AND (a.kind <> 'part' OR $3::boolean)
   AND NOT EXISTS (
-      SELECT 1 FROM unnest($5::text[]) w
+      SELECT 1 FROM unnest($4::text[]) w
       WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial,
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
-  AND ($6::text = '' OR a.status = $6::text)
-  AND ($7::bigint = 0 OR a.service_id = $7::bigint)
-  AND (NOT $8::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
-  AND (NOT $9::boolean OR EXISTS (
+  AND ($5::text = '' OR a.status = $5::text)
+  AND ($6::bigint = 0 OR a.service_id = $6::bigint)
+  AND (NOT $7::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
+  AND (NOT $8::boolean OR EXISTS (
       SELECT 1 FROM asset_units u WHERE u.asset_id = a.id
         AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair')))
 ORDER BY a.updated_at DESC, a.id DESC
-LIMIT $11 OFFSET $10
+LIMIT $10 OFFSET $9
 `
 
 type ListWorkshopAssetsParams struct {
-	WorkshopID    pgtype.Int8 `json:"workshop_id"`
-	Kind          string      `json:"kind"`
-	InventoryOnly bool        `json:"inventory_only"`
-	IncludeParts  bool        `json:"include_parts"`
-	Words         []string    `json:"words"`
-	Status        string      `json:"status"`
-	ServiceID     int64       `json:"service_id"`
-	OpenOnly      bool        `json:"open_only"`
-	Attention     bool        `json:"attention"`
-	SkipRows      int32       `json:"skip_rows"`
-	MaxRows       int32       `json:"max_rows"`
+	WorkshopID   pgtype.Int8 `json:"workshop_id"`
+	Kind         string      `json:"kind"`
+	IncludeParts bool        `json:"include_parts"`
+	Words        []string    `json:"words"`
+	Status       string      `json:"status"`
+	ServiceID    int64       `json:"service_id"`
+	OpenOnly     bool        `json:"open_only"`
+	Attention    bool        `json:"attention"`
+	SkipRows     int32       `json:"skip_rows"`
+	MaxRows      int32       `json:"max_rows"`
 }
 
 type ListWorkshopAssetsRow struct {
@@ -2241,7 +2301,7 @@ type ListWorkshopAssetsRow struct {
 	TotalRows             int32       `json:"total_rows"`
 }
 
-// One page of a workshop's inventory. kind ” means every kind the viewer
+// One page of a workshop's items. kind ” means every kind the viewer
 // may see; parts are left out unless include_parts (members only).
 // words: search words (LIKE-escaped), each must appear in the name, brand,
 // model or serial, or in a tool unit's name or serial. status filters
@@ -2251,7 +2311,6 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 	rows, err := q.db.Query(ctx, listWorkshopAssets,
 		arg.WorkshopID,
 		arg.Kind,
-		arg.InventoryOnly,
 		arg.IncludeParts,
 		arg.Words,
 		arg.Status,
@@ -2476,6 +2535,78 @@ type MoveAssetPhotoFirstParams struct {
 func (q *Queries) MoveAssetPhotoFirst(ctx context.Context, arg MoveAssetPhotoFirstParams) error {
 	_, err := q.db.Exec(ctx, moveAssetPhotoFirst, arg.ID, arg.AssetID)
 	return err
+}
+
+const partPrice = `-- name: PartPrice :one
+SELECT l.cost::bigint AS last_cost, l.delta AS last_quantity, l.shop AS last_shop, l.created_at AS last_at, l.currency::text AS currency,
+       (SELECT sum(b.cost) FROM stock_movements b WHERE b.asset_id = l.asset_id AND b.currency = l.currency)::bigint AS total_cost,
+       (SELECT sum(b.delta) FROM stock_movements b WHERE b.asset_id = l.asset_id AND b.currency = l.currency)::bigint AS total_quantity
+FROM stock_movements l
+WHERE l.asset_id = $1 AND l.cost IS NOT NULL
+ORDER BY l.created_at DESC, l.id DESC LIMIT 1
+`
+
+type PartPriceRow struct {
+	LastCost      int64     `json:"last_cost"`
+	LastQuantity  int32     `json:"last_quantity"`
+	LastShop      string    `json:"last_shop"`
+	LastAt        time.Time `json:"last_at"`
+	Currency      string    `json:"currency"`
+	TotalCost     int64     `json:"total_cost"`
+	TotalQuantity int64     `json:"total_quantity"`
+}
+
+// A part's prices: the last purchase, and the average over all purchases in
+// its currency. No row: no price recorded.
+func (q *Queries) PartPrice(ctx context.Context, assetID int64) (PartPriceRow, error) {
+	row := q.db.QueryRow(ctx, partPrice, assetID)
+	var i PartPriceRow
+	err := row.Scan(
+		&i.LastCost,
+		&i.LastQuantity,
+		&i.LastShop,
+		&i.LastAt,
+		&i.Currency,
+		&i.TotalCost,
+		&i.TotalQuantity,
+	)
+	return i, err
+}
+
+const partsUsedCosts = `-- name: PartsUsedCosts :many
+SELECT coalesce(u.currency, '')::text AS currency, coalesce(sum(u.cost), 0)::bigint AS cost, count(DISTINCT m.asset_id)::int AS parts
+FROM stock_movements m
+LEFT JOIN LATERAL stock_use_cost(m.asset_id, m.created_at, m.id, -m.delta) u ON true
+WHERE m.device_id = $1
+GROUP BY 1 ORDER BY 1
+`
+
+type PartsUsedCostsRow struct {
+	Currency string `json:"currency"`
+	Cost     int64  `json:"cost"`
+	Parts    int32  `json:"parts"`
+}
+
+// What the parts that went into a job cost, per currency; ” the parts used
+// without a price (parts: how many different ones).
+func (q *Queries) PartsUsedCosts(ctx context.Context, deviceID pgtype.Int8) ([]PartsUsedCostsRow, error) {
+	rows, err := q.db.Query(ctx, partsUsedCosts, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PartsUsedCostsRow{}
+	for rows.Next() {
+		var i PartsUsedCostsRow
+		if err := rows.Scan(&i.Currency, &i.Cost, &i.Parts); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const partsUsedTotals = `-- name: PartsUsedTotals :one
@@ -2704,6 +2835,35 @@ type SetStockMovementDeltaParams struct {
 func (q *Queries) SetStockMovementDelta(ctx context.Context, arg SetStockMovementDeltaParams) error {
 	_, err := q.db.Exec(ctx, setStockMovementDelta, arg.Delta, arg.ID)
 	return err
+}
+
+const setStockPrice = `-- name: SetStockPrice :execrows
+UPDATE stock_movements SET cost = $1, currency = $2, shop = $3
+WHERE id = $4 AND asset_id = $5 AND delta > 0
+`
+
+type SetStockPriceParams struct {
+	Cost     pgtype.Int8 `json:"cost"`
+	Currency pgtype.Text `json:"currency"`
+	Shop     string      `json:"shop"`
+	ID       int64       `json:"id"`
+	AssetID  int64       `json:"asset_id"`
+}
+
+// What parts added to the stock cost, recorded or corrected later (cost
+// NULL: not known).
+func (q *Queries) SetStockPrice(ctx context.Context, arg SetStockPriceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setStockPrice,
+		arg.Cost,
+		arg.Currency,
+		arg.Shop,
+		arg.ID,
+		arg.AssetID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const shoppingList = `-- name: ShoppingList :many

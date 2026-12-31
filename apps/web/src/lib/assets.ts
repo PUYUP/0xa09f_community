@@ -1,6 +1,6 @@
 /**
- * A workshop's inventory ("assets" in the code, "Inventory" on the site):
- * labels and icons shared by the pages. The rules live in the Go API.
+ * A workshop's items ("assets" in the code; Repairs, Projects, Tools and Parts
+ * on the site): labels and icons shared by the pages. The rules live in the Go API.
  */
 import * as Icon from '#lib/icons.js';
 
@@ -73,9 +73,10 @@ export const CONDITIONS: { value: UnitCondition; label: string; dot: string }[] 
 
 export const conditionOf = (c: string) => CONDITIONS.find((x) => x.value === c) ?? CONDITIONS[0];
 
-/** Where an item's page lives: devices under Repairs, projects under Projects, tools and parts in the Inventory. */
-export type Section = 'repairs' | 'projects' | 'inventory';
-export const sectionOf = (kind: string): Section => (kind === 'device' ? 'repairs' : kind === 'project' ? 'projects' : 'inventory');
-export const SECTION_LABEL: Record<Section, string> = { repairs: 'Repairs', projects: 'Projects', inventory: 'Inventory' };
+/** Where an item's page lives: each kind has its own section. */
+export type Section = 'repairs' | 'projects' | 'tools' | 'parts';
+export const SECTION_KIND: Record<Section, AssetKind> = { repairs: 'device', projects: 'project', tools: 'tool', parts: 'part' };
+export const sectionOf = (kind: string): Section => (kind === 'device' ? 'repairs' : kind === 'project' ? 'projects' : kind === 'part' ? 'parts' : 'tools');
+export const SECTION_LABEL: Record<Section, string> = { repairs: 'Repairs', projects: 'Projects', tools: 'Tools', parts: 'Parts' };
 /** The address of an item's page. */
 export const itemHref = (slug: string, kind: string, id: number | string) => `/w/${slug}/${sectionOf(kind)}/${id}`;

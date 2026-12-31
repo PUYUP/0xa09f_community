@@ -1,5 +1,5 @@
 <!--
-  The inventory form, for adding (kind chosen here) and editing (kind fixed).
+  The item form, for adding (kind chosen here) and editing (kind fixed).
   Fields of one kind only (status and owner for devices, starting stock for parts)
   appear for that kind. Works without JavaScript: all fields are sent and the
   API ignores the ones that do not apply.
@@ -15,6 +15,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import PriceFields from '#lib/components/price-fields.svelte';
 	import RequiredNote from '#lib/components/required-note.svelte';
 	import { CONDITIONS, conditionOf, KINDS, statusesFor, statusTitle, type AssetKind } from '#lib/assets.js';
 	import type { Asset } from '#lib/server/api.js';
@@ -69,7 +70,8 @@
 		const typed = values?.owner as Record<string, string> | undefined;
 		return typed?.[k] ?? asset?.owner?.[k] ?? '';
 	};
-	let kind = $state<AssetKind>('device');
+	// Set from the start, so the page as sent (and without JavaScript) has this kind's fields.
+	let kind = $state<AssetKind>(untrack(() => asset?.kind ?? ((values?.kind as AssetKind) || initialKind)));
 	const choices = $derived(KINDS.filter((k) => kinds.includes(k.value) && (k.value !== 'part' || canAddParts)));
 
 	// Adding a tool: its physical units, at least one. Each row is the same
@@ -100,6 +102,9 @@
 	$effect.pre(() => {
 		kind = asset?.kind ?? ((values?.kind as AssetKind) || initialKind);
 	});
+	// Parts: how many to start with, and what they cost (as typed, after a refusal).
+	let quantity = $state(untrack(() => Number(values?.quantity ?? 0)));
+	const typedPrice = $derived((values?.price_typed ?? {}) as { price?: string; shop?: string; currency?: string });
 	const thisYear = new Date().getFullYear();
 	const selectClass =
 		'border-input bg-background h-11 w-full rounded-md border px-3 text-base focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none';
@@ -250,10 +255,14 @@
 		{:else if kind === 'part' && !asset}
 			<div class="space-y-2">
 				<Label for="quantity" class="text-base">How many in stock</Label>
-				<Input id="quantity" name="quantity" type="number" min={0} max={1000000} value={v('quantity', '0')} class="h-11 text-base" />
+				<Input id="quantity" name="quantity" type="number" min={0} max={1000000} bind:value={quantity} class="h-11 text-base" />
 			</div>
 		{/if}
 	</div>
+
+	{#if kind === 'part' && !asset}
+		<PriceFields id="new" quantity={quantity || 0} price={typedPrice.price ?? ''} shop={typedPrice.shop ?? ''} currency={typedPrice.currency ?? ''} />
+	{/if}
 
 	{#if kind === 'device' && services.length}
 		{@const picked = Number(values?.service_id ?? asset?.service?.id ?? serviceId ?? 0)}

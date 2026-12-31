@@ -19,8 +19,9 @@ import (
 	"a09f/api/internal/workshop"
 )
 
-// A workshop's inventory ("assets" in the code, "Inventory" on the site):
-// devices being repaired, tools and instruments, and parts in stock.
+// A workshop's items ("assets" in the code; Repairs, Projects, Tools and
+// Parts on the site): devices being repaired, things being built, tools and
+// instruments, and parts in stock.
 //
 // Who may do what (on top of being able to see the workshop):
 //   - devices and tools: everyone who can see the workshop;
@@ -90,6 +91,8 @@ type assetInput struct {
 	// Repairs: the workshop's service it is done under (0: none; absent when
 	// editing: unchanged).
 	ServiceID *int64 `json:"service_id"`
+	// Parts, when adding: what the starting stock cost, all together.
+	Price *priceInput `json:"price"`
 }
 
 // manualTags: the item's Tags as typed, cleaned (and a message for a bad one).
@@ -216,8 +219,16 @@ func (in *assetInput) clean(kind string) string {
 		if *in.Quantity < 0 || *in.Quantity > maxStockQuantity {
 			return fmt.Sprintf("The quantity must be between 0 and %d.", maxStockQuantity)
 		}
+		if in.Price != nil {
+			if msg := in.Price.clean(); msg != "" {
+				return msg
+			}
+			if in.Price.Cost != nil && *in.Quantity == 0 {
+				return "Say how many are in stock for that price, or leave the price empty."
+			}
+		}
 	} else {
-		in.Quantity = nil
+		in.Quantity, in.Price = nil, nil
 	}
 	return ""
 }
@@ -280,6 +291,9 @@ type stockMovementResponse struct {
 	DeviceID   *int64    `json:"device_id,omitempty"` // used for this device
 	DeviceName string    `json:"device_name,omitempty"`
 	DeviceKind string    `json:"device_kind,omitempty"` // device or project
+	// Parts added: what was paid for them all together, and where.
+	Cost *money `json:"cost,omitempty"`
+	Shop string `json:"shop,omitempty"`
 }
 
 // partUsedResponse is one use of parts for a device, on the device's page.
@@ -291,6 +305,7 @@ type partUsedResponse struct {
 	Reason    string    `json:"reason"`
 	CreatedAt time.Time `json:"created_at"`
 	By        string    `json:"by"`
+	Cost      *money    `json:"cost,omitempty"` // of these pieces, by what had been paid by then
 }
 
 type assetResponse struct {
@@ -337,6 +352,12 @@ type assetResponse struct {
 	UsedInHasMore bool      `json:"used_in_has_more,omitempty"`
 	// Projects, members only: the bill of materials.
 	BOM *[]bomLine `json:"bom,omitempty"`
+	// Members only: what the parts used on it cost, and (repairs, projects)
+	// what buying those still missing should come to.
+	PartsCost   *costSum `json:"parts_cost,omitempty"`
+	BOMEstimate *costSum `json:"bom_estimate,omitempty"`
+	// Parts (members only, like them): the last and average price, once one is recorded.
+	Price *partPrice `json:"price,omitempty"`
 	// Devices, members only: the parts used on it.
 	PartsUsed []partUsedResponse `json:"parts_used,omitempty"`
 	// The workshop's people only: manuals, schematics, datasheets.
@@ -519,7 +540,7 @@ func requireAssetEdit(c *gin.Context, ac assetCtx) bool {
 	return false
 }
 
-// ---- workshop inventory --------------------------------------------------------------
+// ---- a workshop's items --------------------------------------------------------------
 
 type assetListQuery struct {
 	Kind      string `form:"kind"`
@@ -529,7 +550,6 @@ type assetListQuery struct {
 	Service   int64  `form:"service"`   // devices done under this service
 	Attention bool   `form:"attention"` // tools: only those with a unit needing attention
 	Open      bool   `form:"open"`      // devices not done yet (on the bench)
-	Scope     string `form:"scope"`     // "inventory": tools and parts only (the Inventory page)
 }
 
 // searchWords splits a search into at most 8 words, each escaped for LIKE.
@@ -578,7 +598,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	}
 	rows, err := s.q.ListWorkshopAssets(ctx, store.ListWorkshopAssetsParams{
 		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, IncludeParts: members,
-		Words: words, Status: in.Status, Attention: in.Attention, OpenOnly: in.Open, InventoryOnly: in.Scope == "inventory",
+		Words: words, Status: in.Status, Attention: in.Attention, OpenOnly: in.Open,
 		ServiceID: in.Service,
 		MaxRows:   assetsPerPage, SkipRows: (in.Page - 1) * assetsPerPage,
 	})
@@ -734,12 +754,22 @@ func (s *Server) createAsset(c *gin.Context) {
 			return nil
 		}
 		// The opening stock is the first movement of the part's history.
-		_, err = q.AddStockMovement(ctx, store.AddStockMovementParams{
+		first := store.AddStockMovementParams{
 			AssetID: a.ID, Delta: *in.Quantity, Reason: "Starting stock",
 			CreatedBy: pgtype.Int8{Int64: wc.user.UserID, Valid: true},
-		})
+		}
+		if in.Price != nil {
+			first.Shop = in.Price.Shop
+			if first.Cost, first.Currency, err = priceValues(ctx, c, q, wc.w.ID, wc.w.Currency, *in.Price); err != nil {
+				return err
+			}
+		}
+		_, err = q.AddStockMovement(ctx, first)
 		return err
 	})
+	if _, handled := err.(errHandled); handled {
+		return
+	}
 	if err != nil {
 		internalError(c, err)
 		return
@@ -820,7 +850,7 @@ func (s *Server) getAsset(c *gin.Context) {
 			internalError(c, err)
 			return
 		}
-		resp.BOM = &lines
+		resp.BOM, resp.BOMEstimate = &lines, bomEstimate(lines)
 	}
 	if hasLogbook(ac.a.Kind) && ac.role.Valid() { // parts are members only, so is what went in
 		used, more, err := s.partsUsedPage(c, ac, 0, partsUsedPageSize)
@@ -835,6 +865,10 @@ func (s *Server) getAsset(c *gin.Context) {
 		}
 		resp.PartsUsed, resp.PartsUsedHasMore = used, more
 		resp.PartsUsedUses, resp.PartsUsedPieces = &totals.Uses, &totals.Pieces
+		if resp.PartsCost, err = s.partsCost(ctx, ac.a.ID); err != nil {
+			internalError(c, err)
+			return
+		}
 	}
 	if ac.canSeeDocuments() {
 		docs, err := s.assetDocuments(c, ac)
@@ -928,6 +962,10 @@ func (s *Server) getAsset(c *gin.Context) {
 			return
 		}
 		resp.Stock, resp.StockHasMore, resp.StockTotal = moves, more, &total
+		if resp.Price, err = s.partPrice(ctx, ac.a.ID); err != nil {
+			internalError(c, err)
+			return
+		}
 	}
 	s.peopleJSON(c, http.StatusOK, resp)
 }
@@ -1083,6 +1121,7 @@ func (s *Server) deleteAsset(c *gin.Context) {
 // ---- stock ------------------------------------------------------------------------------
 
 // POST /v1/assets/:id/stock {"delta": -2, "reason": "Used in log book #45"}
+// Added (+): "cost" (all of them together), "shop" too, see priceInput.
 func (s *Server) addStock(c *gin.Context) {
 	ac, ok := s.loadAsset(c)
 	if !ok || !requireAssetEdit(c, ac) {
@@ -1096,6 +1135,7 @@ func (s *Server) addStock(c *gin.Context) {
 		Delta    int32  `json:"delta"`
 		Reason   string `json:"reason"`
 		DeviceID *int64 `json:"device_id"` // using parts: for this device (optional)
+		priceInput
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -1108,6 +1148,16 @@ func (s *Server) addStock(c *gin.Context) {
 		return
 	case len([]rune(in.Reason)) > 200 || strings.ContainsRune(in.Reason, 0):
 		apiError(c, http.StatusBadRequest, "invalid", "The reason can be at most 200 characters.")
+		return
+	case in.Delta < 0 && (in.Cost != nil || in.Shop != ""):
+		apiError(c, http.StatusBadRequest, "invalid", "Only parts added have a price.")
+		return
+	case in.Cost != nil && ac.w == nil:
+		apiError(c, http.StatusBadRequest, "invalid", "Prices belong to a workshop's parts.")
+		return
+	}
+	if msg := in.priceInput.clean(); msg != "" {
+		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
 	ctx := c.Request.Context()
@@ -1143,9 +1193,16 @@ func (s *Server) addStock(c *gin.Context) {
 			apiError(c, http.StatusBadRequest, "too_many", fmt.Sprintf("Stock can be at most %d.", maxStockQuantity))
 			return errHandled{}
 		}
-		if _, err := q.AddStockMovement(ctx, store.AddStockMovementParams{
+		move := store.AddStockMovementParams{
 			AssetID: a.ID, Delta: in.Delta, Reason: in.Reason, DeviceID: device, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
-		}); err != nil {
+			Shop: in.Shop,
+		}
+		if in.Cost != nil {
+			if move.Cost, move.Currency, err = priceValues(ctx, c, q, ac.w.ID, ac.w.Currency, in.priceInput); err != nil {
+				return err
+			}
+		}
+		if _, err := q.AddStockMovement(ctx, move); err != nil {
 			return err
 		}
 		if device.Valid { // the device was worked on just now

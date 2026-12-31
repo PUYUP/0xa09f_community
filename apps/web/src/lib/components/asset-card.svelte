@@ -1,5 +1,5 @@
 <!--
-  One inventory entry in a list: cover photo (or the kind's icon), name,
+  One item in a list: cover photo (or the kind's icon), name,
   brand/model/year, and the repair status (devices) or stock (parts).
 -->
 <script lang="ts">

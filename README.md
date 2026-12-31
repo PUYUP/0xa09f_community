@@ -149,6 +149,28 @@ Things learned while checking R2:
   endpoint; use `--tls-max 1.2` when debugging with curl. Go, Python 3.13 and
   browsers are fine.
 
+## Parts and what they cost
+
+Each kind of item has its own section: Repairs, Projects, Parts (members only)
+and Tools. `/w/<slug>/inventory/...`, the old home of parts and tools, moves
+to them for good (it is on printed labels).
+
+Parts added to the stock can say what was paid for them **all together**, as on
+the receipt, and where (`stock_movements.cost`, `currency`, `shop`). From that:
+
+- a part shows its last and average price;
+- a repair or project shows its parts cost: each part at the average paid by the
+  time it was used (`stock_use_cost()`, migration 00054). Later purchases do not
+  change it; correcting a price does. A part used before any price was recorded
+  takes the first one recorded after;
+- the shopping list and a job's missing parts say about what they should come to,
+  at the last price. Parts without a price are counted out loud, never as free.
+
+Amounts are whole hundredths of the currency's unit, for every currency. The
+first price chooses the workshop's currency (later: its settings); each price
+keeps its own, nothing is converted, and totals are per currency. Only the
+workshop's people see prices.
+
 ## Notifications
 
 Modelled on BuddyPress (`bp-notifications`), built in Go

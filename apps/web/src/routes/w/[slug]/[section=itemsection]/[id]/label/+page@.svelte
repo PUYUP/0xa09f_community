@@ -1,7 +1,7 @@
 <!--
   Print one label for an item (outside the workshop's layout: only the label
   is printed). The page is the label's size, for label printers; for sheets
-  of labels use the inventory's "Print labels".
+  of labels use a list's "Print labels".
 -->
 <script lang="ts">
 	import Seo from '#lib/components/seo.svelte';

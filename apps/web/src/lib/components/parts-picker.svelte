@@ -100,7 +100,7 @@
 	}
 
 
-	// Nothing called that yet: add it to the inventory (none in stock) and pick it.
+	// Nothing called that yet: add it to the workshop's parts (none in stock) and pick it.
 	const term = $derived(q.trim());
 	const canCreate = $derived(!!term && !found.some((f) => f.name.toLowerCase() === term.toLowerCase()));
 	let creating = $state(false);
@@ -141,7 +141,7 @@
 	<Dialog.Content showCloseButton={false} class="flex max-h-[85svh] flex-col gap-3 p-4 sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title class="text-xl">{purpose === 'needed' ? 'Parts needed' : 'Select parts'}</Dialog.Title>
-			<Dialog.Description class="text-base">{purpose === 'needed' ? 'Find the parts it needs, or add one the inventory does not have yet. You set how many and where they go in the entry.' : 'Find the parts you used and add them. You set how many in the entry.'}</Dialog.Description>
+			<Dialog.Description class="text-base">{purpose === 'needed' ? 'Find the parts it needs, or add one the workshop does not have yet. You set how many and where they go in the entry.' : 'Find the parts you used and add them. You set how many in the entry.'}</Dialog.Description>
 		</Dialog.Header>
 		<div class="relative">
 			<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
@@ -149,7 +149,7 @@
 			<Input id={`${buttonId}-search`} type="search" bind:value={q} oninput={typed} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (canCreate) createPart(); } }} placeholder={purpose === 'needed' ? 'Search or name a new part: BC550C…' : 'Search parts: ECC83, 100µF…'} autocomplete="off" class="h-11 pl-10 text-base" />
 		</div>
 		<div class="min-h-40 flex-1 overflow-y-auto rounded-lg border" aria-busy={loading}>
-			<!-- A part the inventory does not have: as soon as its name is typed (Enter adds it too); the matches below guard against a second one. -->
+			<!-- A part the workshop does not have: as soon as its name is typed (Enter adds it too); the matches below guard against a second one. -->
 			{#if canCreate}
 				<button type="button" class="hover:bg-muted flex w-full items-center gap-3 border-b p-3 text-left disabled:opacity-50" disabled={creating || picked.length >= 20} onclick={createPart}>
 					<span class="bg-primary/10 text-primary grid size-9 shrink-0 place-items-center rounded-full"><Icon.Create class="size-5" aria-hidden="true" /></span>

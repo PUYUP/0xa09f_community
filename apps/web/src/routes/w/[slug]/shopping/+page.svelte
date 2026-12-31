@@ -12,15 +12,16 @@
 	import StockDialog, { type StockPart } from '#lib/components/stock-dialog.svelte';
 	import { page } from '$app/state';
 	import { itemHref, SECTION_LABEL, type Section } from '#lib/assets.js';
+	import { money, sum, unpriced } from '#lib/money.js';
 	import type { ShoppingItem } from '#lib/server/api.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const w = $derived(data.workshop);
-	// Back to the list it was opened from (?from=repairs|projects|inventory), if any.
+	// Back to the list it was opened from (?from=repairs|projects|...), if any.
 	const from = $derived(((s) => (s && s in SECTION_LABEL ? (s as Section) : null))(page.url.searchParams.get('from')));
 	let stockPart = $state<StockPart | null>(null);
-	const partHref = (it: ShoppingItem) => `/w/${w.slug}/inventory/${it.part_id}${it.for.length === 1 ? `?for=${it.for[0].id}` : ''}`;
+	const partHref = (it: ShoppingItem) => `/w/${w.slug}/parts/${it.part_id}${it.for.length === 1 ? `?for=${it.for[0].id}` : ''}`;
 </script>
 
 <Seo title={`Shopping list · ${w.name}`} description="Parts to buy for the open repairs and projects." noindex />
@@ -33,6 +34,10 @@
 	</div>
 	<StockDialog bind:part={stockPart} action="?/partStock" />
 	{#if data.items.length}
+		{#if data.estimate.totals.length}
+			<!-- What the list should come to, at what each part cost last time. -->
+			<p class="rounded-lg border px-3 py-2.5 text-base">About <strong class="tabular-nums">{sum(data.estimate)}</strong> at the last prices{#if data.estimate.unpriced}<span class="text-muted-foreground">{' · '}{unpriced(data.estimate)}</span>{/if}</p>
+		{/if}
 		<ul class="divide-y rounded-lg border">
 			{#each data.items as it (it.part_id)}
 				<li class="space-y-2 p-3">
@@ -44,6 +49,7 @@
 						<div class="shrink-0 text-right">
 							<p class="text-2xl font-bold tabular-nums">{it.to_buy}</p>
 							<p class="text-muted-foreground text-xs">to buy</p>
+							{#if it.estimate}<p class="text-muted-foreground text-xs tabular-nums">about {money(it.estimate)}</p>{/if}
 						</div>
 					</div>
 					<div class="flex flex-wrap items-end justify-between gap-2">

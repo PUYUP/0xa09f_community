@@ -8,20 +8,13 @@
 	const w = $derived(data.workshop);
 </script>
 
-<Seo title={`Add to inventory · ${w.name}`} description="Add a tool or a part." noindex />
+<Seo title={`Add a part · ${w.name}`} description="Add a part you keep in stock." noindex />
 
 <div class="max-w-3xl space-y-4">
-	<h2 class="text-xl font-semibold sm:text-2xl">Add to inventory</h2>
+	<h2 class="text-xl font-semibold sm:text-2xl">Add a part</h2>
 	<Card.Root>
 		<Card.Content>
-			<AssetForm
-				kind={data.kind}
-				kinds={['tool', 'part']}
-				error={form?.error ?? ''}
-				values={form?.values}
-				submitLabel="Add"
-				cancelHref={`/w/${w.slug}/inventory`}
-			/>
+			<AssetForm kind="part" kinds={['part']} error={form?.error ?? ''} values={form?.values} submitLabel="Add" cancelHref={`/w/${w.slug}/parts`} />
 		</Card.Content>
 	</Card.Root>
 </div>

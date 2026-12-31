@@ -43,7 +43,7 @@
 				attachments (logs, PDFs, dumps), tools used, and parts consumed.
 			</li>
 			<li>
-				<strong>Inventory &amp; BOMs:</strong> Track spare parts, stock levels, and shopping lists
+				<strong>Parts, tools &amp; BOMs:</strong> Track spare parts, stock levels, and shopping lists
 				linked directly to repairs and builds.
 			</li>
 			<li>

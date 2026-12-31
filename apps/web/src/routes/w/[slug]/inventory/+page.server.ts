@@ -1,5 +1,6 @@
-import { loadItemList } from '#lib/server/item-list.js';
+import { redirect } from '@sveltejs/kit';
+import { movedInventory } from '#lib/server/item-section.js';
 import type { PageServerLoad } from './$types';
 
-// Inventory: readable by anyone who can see the workshop (parts: members only).
-export const load: PageServerLoad = async ({ locals, params, url }) => (await loadItemList(locals, params.slug, url, 'inventory'))!;
+// The Inventory is two sections now, Tools and Parts: old links move there.
+export const load: PageServerLoad = ({ params, url }) => redirect(301, movedInventory(params.slug, url));

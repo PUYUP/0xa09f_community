@@ -1,5 +1,5 @@
 <!--
-  Print labels for one page of the inventory, on A4 sheets of 3 × 7 labels
+  Print labels for one page of a list, on A4 sheets of 3 × 7 labels
   of 63.5 × 38.1 mm (Avery L7160 and the like). On screen a preview that
   wraps (nothing scrolls sideways); on paper the exact sheet layout.
 -->
@@ -17,14 +17,14 @@
 	const sheets = $derived(Array.from({ length: Math.ceil(data.labels.length / PER_SHEET) }, (_, i) => data.labels.slice(i * PER_SHEET, (i + 1) * PER_SHEET)));
 </script>
 
-<Seo title={`Print labels · ${workshop.name}`} description="Print inventory labels." noindex />
+<Seo title={`Print labels · ${workshop.name}`} description="Print item labels." noindex />
 
 <div class="space-y-6 print:hidden">
 	<a href={data.back} class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />Back</a>
 	<div class="space-y-2">
 		<h1 class="flex items-center gap-2 text-2xl font-bold sm:text-3xl"><Icon.Label class="size-7" aria-hidden="true" />Print labels</h1>
 		<p class="text-muted-foreground max-w-prose text-base">
-			{data.labels.length} {data.labels.length === 1 ? 'label' : 'labels'}, one for each item on that page of the inventory. They print on A4 sheets of 3 × 7 labels of 63.5 × 38.1 mm (Avery L7160 or similar). In the print dialog choose A4, no margins and 100% scale.
+			{data.labels.length} {data.labels.length === 1 ? 'label' : 'labels'}, one for each item on that page of the list. They print on A4 sheets of 3 × 7 labels of 63.5 × 38.1 mm (Avery L7160 or similar). In the print dialog choose A4, no margins and 100% scale.
 		</p>
 	</div>
 	{#if data.labels.length}

@@ -22,6 +22,7 @@ export const actions: Actions = {
 			name: field(data, 'name'),
 			description: field(data, 'description'),
 			visibility: field(data, 'visibility'),
+			currency: field(data, 'currency'),
 			// absent while the handle is locked (the box is disabled): unchanged
 			...(data.has('slug') ? { slug: field(data, 'slug').toLowerCase() } : {})
 		};

@@ -1,10 +1,10 @@
 <!--
-  A workshop's list of items, for its three sections: Repairs (devices being
-  repaired), Projects (things being built) and the Inventory (tools and parts,
-  what the other two use). Search (a plain GET form), a Filter menu (status,
-  or tools needing attention), the kinds (Inventory only), Add, the cards,
-  labels for the page, the shopping list (members) and the pages. Coming back
-  from an item scrolls to its card and makes it glow.
+  A workshop's list of items, for its four sections: Repairs (devices being
+  repaired), Projects (things being built), Tools and Parts (what the other
+  two use). Search (a plain GET form), a Filter menu (status, or tools
+  needing attention; parts have none), Add, the cards, labels for the page
+  and the pages. Coming back from an item scrolls to its card and makes it
+  glow.
 -->
 <script lang="ts">
 	import EmptyState from '#lib/components/empty-state.svelte';
@@ -15,7 +15,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import AssetCard from '#lib/components/asset-card.svelte';
-	import { itemHref, KINDS, SECTION_LABEL, statusesFor, statusLabel, statusTitle, type Section } from '#lib/assets.js';
+	import { itemHref, SECTION_LABEL, statusesFor, statusLabel, statusTitle, type Section } from '#lib/assets.js';
 	import { compactCount } from '#lib/format.js';
 	import { rememberInventoryList } from '#lib/inventory-back.js';
 	import type { AssetList } from '#lib/server/api.js';
@@ -36,21 +36,20 @@
 	const section = $derived(data.section);
 	const base = $derived(`/w/${slug}/${section}`);
 	const counts = $derived(data.list.counts);
-	const inventory = $derived(section === 'inventory');
-	// The Inventory's kinds: all of it (tools and parts), tools, parts (members).
-	const filters = $derived([
-		{ value: '', label: 'All', count: (counts.tool ?? 0) + (counts.part ?? 0), icon: Icon.Inventory },
-		...KINDS.filter((k) => (k.value === 'tool' || k.value === 'part') && k.value in counts).map((k) => ({ value: k.value, label: k.plural, count: counts[k.value] ?? 0, icon: k.icon }))
-	]);
-	const statuses = $derived(statusesFor(data.kind || (section === 'repairs' ? 'device' : section === 'projects' ? 'project' : '')));
-	const addLabel = $derived(section === 'repairs' ? 'Add repair' : section === 'projects' ? 'Add project' : 'Add to inventory');
-	const addHref = $derived(inventory ? `${base}/new${data.kind ? `?kind=${data.kind}` : ''}` : `${base}/new`);
+	const statuses = $derived(statusesFor(data.kind));
+	// Per section: its icon, one of it (and several), what the empty list says.
+	const SECTIONS: Record<Section, { icon: typeof Icon.Device; one: string; many: string; empty: string; emptyHint: string }> = {
+		repairs: { icon: Icon.Device, one: 'repair', many: 'repairs', empty: 'No repairs yet', emptyHint: 'Add a device you are repairing or restoring: its logbook keeps every step, and others can help when you are stuck.' },
+		projects: { icon: Icon.Project, one: 'project', many: 'projects', empty: 'No projects yet', emptyHint: 'Add what you are building, an Arduino gadget or a kit: its parts list, its logbook and its photos in one place.' },
+		tools: { icon: Icon.Tool, one: 'tool', many: 'tools', empty: 'No tools yet', emptyHint: 'Add your instruments and tools: each keeps its own logbook, condition and the jobs it was used on.' },
+		parts: { icon: Icon.Part, one: 'part', many: 'parts', empty: 'No parts yet', emptyHint: 'Add the parts you keep: repairs and projects take them from stock, and the shopping list fills itself.' }
+	};
+	const about = $derived(SECTIONS[section]);
+	const addHref = $derived(`${base}/new`);
 
-	// A list address. The search stays when the kind changes; the status and
-	// attention filters are dropped then.
-	const href = (kind: string, pageNo = 1, o: { status?: string; attention?: boolean; q?: string; service?: number } = {}) => {
+	// A list address, with the search kept unless said otherwise.
+	const href = (pageNo = 1, o: { status?: string; attention?: boolean; q?: string; service?: number } = {}) => {
 		const p = new URLSearchParams();
-		if (inventory && kind) p.set('kind', kind);
 		const q = o.q ?? data.q;
 		if (q) p.set('q', q);
 		if (o.service) p.set('service', String(o.service));
@@ -71,7 +70,6 @@
 		`inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium ${active ? 'bg-primary text-primary-foreground border-primary' : 'hover:bg-muted'}`;
 	// Labels for the page: the section's label sheet reads the same query.
 	const labelsHref = $derived(`/w/${slug}/${section}/labels${page.url.search}`);
-	const noun = $derived(section === 'repairs' ? ['repair', 'repairs'] : section === 'projects' ? ['project', 'projects'] : ['item', 'items']);
 
 	// Back from an item (#asset-<id>): make its card glow (the browser has already scrolled to it).
 	$effect(() => {
@@ -89,24 +87,21 @@
 </script>
 
 <div class="space-y-6">
-	{#if !inventory}
-		<!-- Repairs and Projects: the section and how many, Add on the right (full width on phones). -->
-		<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-			<h2 class="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
-				{#if section === 'repairs'}<Icon.Device class="text-muted-foreground size-6" aria-hidden="true" />{:else}<Icon.Project class="text-muted-foreground size-6" aria-hidden="true" />{/if}
-				{SECTION_LABEL[section]} <span class="text-muted-foreground text-base font-normal">{compactCount(counts[data.kind as keyof typeof counts] ?? 0)}</span>
-			</h2>
-			{#if data.list.can_add}
-				<Button href={addHref} class="h-11 w-full text-base sm:w-auto"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> {addLabel}</Button>
-			{/if}
-		</div>
-	{/if}
+	<!-- The section and how many, Add on the right (full width on phones). -->
+	<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+		<h2 class="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
+			<about.icon class="text-muted-foreground size-6" aria-hidden="true" />
+			{SECTION_LABEL[section]} <span class="text-muted-foreground text-base font-normal">{compactCount(counts[data.kind as keyof typeof counts] ?? 0)}</span>
+		</h2>
+		{#if data.list.can_add}
+			<Button href={addHref} class="h-11 w-full text-base sm:w-auto"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add {about.one}</Button>
+		{/if}
+	</div>
 
-	<!-- Search (a plain GET form: works without JavaScript; it keeps the kind
-	     and the filter), then the Filter menu. -->
+	<!-- Search (a plain GET form: works without JavaScript; it keeps the
+	     filter), then the Filter menu. -->
 	<div class="flex gap-2">
 		<form method="GET" action={base} role="search" class="flex min-w-0 flex-1 gap-2" data-sveltekit-reset="false">
-			{#if inventory && data.kind}<input type="hidden" name="kind" value={data.kind} />{/if}
 			{#if data.status}<input type="hidden" name="status" value={data.status} />{/if}
 			{#if data.service}<input type="hidden" name="service" value={data.service.id} />{/if}
 			{#if data.attention}<input type="hidden" name="attention" value="1" />{/if}
@@ -117,6 +112,7 @@
 			</div>
 			<Button type="submit" variant="outline" class="h-11 text-base"><Icon.Search data-icon="inline-start" class="size-5" aria-hidden="true" /> Search</Button>
 		</form>
+		{#if section !== 'parts'}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
@@ -127,100 +123,69 @@
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="end" class="min-w-60">
-				{#if inventory}
-					<DropdownMenu.Label class="text-muted-foreground flex items-center gap-2 text-sm font-normal"><Icon.Tool class="size-4" aria-hidden="true" />Tools</DropdownMenu.Label>
-					<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href('tool', 1, { attention: true }), { reset: false })}>
+				{#if section === 'tools'}
+					<DropdownMenu.Label class="text-muted-foreground text-sm font-normal">Condition</DropdownMenu.Label>
+					<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(1, { attention: true }), { reset: false })}>
 						<Icon.Selected class="size-5 {data.attention ? '' : 'invisible'}" aria-hidden="true" />Needs attention
 					</DropdownMenu.Item>
 				{:else}
 					<DropdownMenu.Label class="text-muted-foreground text-sm font-normal">{statusTitle(data.kind)}</DropdownMenu.Label>
 					{#each statuses as st (st.value)}
-						<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(data.kind, 1, { status: st.value, service: data.service?.id }), { reset: false })}>
+						<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(1, { status: st.value, service: data.service?.id }), { reset: false })}>
 							<Icon.Selected class="size-5 {data.status === st.value ? '' : 'invisible'}" aria-hidden="true" />{st.label}
 						</DropdownMenu.Item>
 					{/each}
 				{/if}
 				{#if filterLabel}
 					<DropdownMenu.Separator />
-					<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(data.kind), { reset: false })}>
+					<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(), { reset: false })}>
 						<Icon.Cancel class="size-5" aria-hidden="true" />Clear filter
 					</DropdownMenu.Item>
 				{/if}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
+		{/if}
 	</div>
 
-	{#if inventory}
-		<!-- Phones: the kinds as icon-over-label tiles in one even row, then a
-		     full-width Add button. Wider screens: a row of pills, Add on the right. -->
-		<div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-			<nav class="grid gap-1 sm:flex sm:flex-wrap sm:gap-2 {filters.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}" aria-label="Show">
-				{#each filters as f (f.value)}
-					{@const active = data.kind === f.value}
-					<a
-						href={href(f.value)}
-						aria-current={active ? 'page' : undefined}
-						class="flex min-w-0 flex-col items-center gap-0.5 rounded-lg border px-0.5 py-2 text-center text-sm leading-tight font-medium max-[359px]:text-xs sm:h-10 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3.5 sm:py-0 {active
-							? 'bg-primary text-primary-foreground border-primary'
-							: 'hover:bg-muted'}"
-					>
-						<f.icon class="size-5 sm:size-4" aria-hidden="true" />
-						<span>{f.label} <span class="font-normal {active ? 'opacity-80' : 'text-muted-foreground'}">{compactCount(f.count)}</span></span>
-					</a>
-				{/each}
-			</nav>
-			{#if data.list.can_add}
-				<Button href={addHref} class="h-11 w-full text-base sm:w-auto"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> {addLabel}</Button>
-			{/if}
-		</div>
-	{/if}
-
 	<!-- Without JavaScript the Filter menu cannot open: the same choices as links. -->
+	{#if section !== 'parts'}
 	<noscript>
 		<nav class="flex flex-wrap gap-2" aria-label="Filter">
-			{#if inventory}
-				<a href={href('tool', 1, { attention: true })} class={chip(data.attention)}>Needs attention</a>
+			{#if section === 'tools'}
+				<a href={href(1, { attention: true })} class={chip(data.attention)}>Needs attention</a>
 			{:else}
-				{#each statuses as st (st.value)}<a href={href(data.kind, 1, { status: st.value, service: data.service?.id })} class={chip(data.status === st.value)}>{st.label}</a>{/each}
+				{#each statuses as st (st.value)}<a href={href(1, { status: st.value, service: data.service?.id })} class={chip(data.status === st.value)}>{st.label}</a>{/each}
 			{/if}
 		</nav>
 	</noscript>
+	{/if}
 
 	{#if filtered}
 		<p class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-base" role="status">
 			<span>
-				{data.list.total} {data.list.total === 1 ? noun[0] : noun[1]}{#if data.q}{' '}matching <strong class="text-foreground">“{data.q}”</strong>{/if}{#if filterLabel}{' '}· <strong class="text-foreground">{filterLabel}</strong>{/if}
+				{data.list.total} {data.list.total === 1 ? about.one : about.many}{#if data.q}{' '}matching <strong class="text-foreground">“{data.q}”</strong>{/if}{#if filterLabel}{' '}· <strong class="text-foreground">{filterLabel}</strong>{/if}
 			</span>
 			{#if filterLabel}
-				<a href={href(data.kind)} class="inline-flex items-center gap-1.5 underline"><Icon.Cancel class="size-4" aria-hidden="true" />Clear filter</a>
+				<a href={href()} class="inline-flex items-center gap-1.5 underline"><Icon.Cancel class="size-4" aria-hidden="true" />Clear filter</a>
 			{/if}
 			{#if data.q}
-				<a href={href(data.kind, 1, { ...current, q: '' })} class="inline-flex items-center gap-1.5 underline"><Icon.ClearSearch class="size-4" aria-hidden="true" />Clear search</a>
+				<a href={href(1, { ...current, q: '' })} class="inline-flex items-center gap-1.5 underline"><Icon.ClearSearch class="size-4" aria-hidden="true" />Clear search</a>
 			{/if}
 		</p>
 	{/if}
 
 	{#if data.list.assets.length === 0}
-		{@const EmptyIcon = section === 'repairs' ? Icon.Device : section === 'projects' ? Icon.Project : Icon.Inventory}
 		{#if data.list.page > 1}
-			<EmptyState icon={EmptyIcon} title="Nothing on this page">
-				<Button href={href(data.kind, 1, current)} variant="outline" class="h-11 text-base"><Icon.Back data-icon="inline-start" class="size-5" aria-hidden="true" /> First page</Button>
+			<EmptyState icon={about.icon} title="Nothing on this page">
+				<Button href={href(1, current)} variant="outline" class="h-11 text-base"><Icon.Back data-icon="inline-start" class="size-5" aria-hidden="true" /> First page</Button>
 			</EmptyState>
 		{:else if filtered}
 			<EmptyState icon={Icon.Search} title="Nothing matches" text={`Try other words${data.status || data.attention ? ' or another filter' : ''}.`}>
-				{#if data.q}<Button href={href(data.kind, 1, { ...current, q: '' })} variant="outline" class="h-11 text-base"><Icon.ClearSearch data-icon="inline-start" class="size-5" aria-hidden="true" /> Clear search</Button>{/if}
-			</EmptyState>
-		{:else if section === 'repairs'}
-			<EmptyState icon={EmptyIcon} title="No repairs yet" text={data.list.can_add ? 'Add a device you are repairing or restoring: its logbook keeps every step, and others can help when you are stuck.' : 'Repairs added here show up on this page.'}>
-				{#if data.list.can_add}<Button href={addHref} class="h-11 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add a repair</Button>{/if}
-			</EmptyState>
-		{:else if section === 'projects'}
-			<EmptyState icon={EmptyIcon} title="No projects yet" text={data.list.can_add ? 'Add what you are building, an Arduino gadget or a kit: its parts list, its logbook and its photos in one place.' : 'Projects added here show up on this page.'}>
-				{#if data.list.can_add}<Button href={addHref} class="h-11 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add a project</Button>{/if}
+				{#if data.q}<Button href={href(1, { ...current, q: '' })} variant="outline" class="h-11 text-base"><Icon.ClearSearch data-icon="inline-start" class="size-5" aria-hidden="true" /> Clear search</Button>{/if}
 			</EmptyState>
 		{:else}
-			<EmptyState icon={EmptyIcon} title="Nothing in the inventory yet" text={data.list.can_add ? 'Add your tools and the parts you keep: repairs and projects take parts from stock, and the shopping list fills itself.' : 'Tools and parts added here show up on this page.'}>
-				{#if data.list.can_add}<Button href={addHref} class="h-11 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add {data.kind === 'part' ? 'a part' : data.kind === 'tool' ? 'a tool' : 'a tool or part'}</Button>{/if}
+			<EmptyState icon={about.icon} title={about.empty} text={data.list.can_add ? about.emptyHint : `${SECTION_LABEL[section]} added here show up on this page.`}>
+				{#if data.list.can_add}<Button href={addHref} class="h-11 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add a {about.one}</Button>{/if}
 			</EmptyState>
 		{/if}
 	{:else}
@@ -240,11 +205,11 @@
 		{#if data.pages > 1}
 			<nav class="flex items-center justify-between gap-3" aria-label="Pages">
 				{#if data.list.page > 1}
-					<Button href={href(data.kind, data.list.page - 1, current)} variant="outline" class="h-11 text-base" rel="prev"><Icon.Previous data-icon="inline-start" class="size-5" aria-hidden="true" /> Previous</Button>
+					<Button href={href(data.list.page - 1, current)} variant="outline" class="h-11 text-base" rel="prev"><Icon.Previous data-icon="inline-start" class="size-5" aria-hidden="true" /> Previous</Button>
 				{:else}<span></span>{/if}
 				<span class="text-muted-foreground text-base">Page {data.list.page} of {data.pages}</span>
 				{#if data.list.page < data.pages}
-					<Button href={href(data.kind, data.list.page + 1, current)} variant="outline" class="h-11 text-base" rel="next">Next <Icon.Next data-icon="inline-end" class="size-5" aria-hidden="true" /></Button>
+					<Button href={href(data.list.page + 1, current)} variant="outline" class="h-11 text-base" rel="next">Next <Icon.Next data-icon="inline-end" class="size-5" aria-hidden="true" /></Button>
 				{:else}<span></span>{/if}
 			</nav>
 		{/if}

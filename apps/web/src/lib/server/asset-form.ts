@@ -1,5 +1,5 @@
 /**
- * Reading the inventory form (new and edit pages) into the API's JSON. The
+ * Reading the item form (new and edit pages) into the API's JSON. The
  * API validates everything; this only turns form strings into the right types.
  */
 export function assetBody(data: FormData) {

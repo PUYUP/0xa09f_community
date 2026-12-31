@@ -8,9 +8,13 @@ SELECT * FROM workshops WHERE slug = $1;
 
 -- name: UpdateWorkshop :one
 UPDATE workshops
-SET name = $2, description = $3, visibility = $4, updated_at = now()
+SET name = $2, description = $3, visibility = $4, currency = sqlc.narg(currency), updated_at = now()
 WHERE id = $1
 RETURNING *;
+
+-- name: StartWorkshopCurrency :exec
+-- The first price recorded chooses the workshop's currency; one already chosen stays.
+UPDATE workshops SET currency = @currency::text WHERE id = @id AND currency IS NULL;
 
 -- name: DeleteWorkshop :exec
 DELETE FROM workshops WHERE id = $1;
@@ -180,12 +184,12 @@ WHERE w.id IN (SELECT id FROM visible_workshops(sqlc.arg(viewer_id)::bigint))
 -- Public workshops only: the pages search engines may index. With when each
 -- of its lists last changed, the zero time (year 1) when the list is empty
 -- (and so noindex):
--- repairs (devices), projects, the inventory (tools; parts are members
--- only) and the logbook.
+-- repairs (devices), projects, tools (parts are members only) and the
+-- logbook.
 SELECT w.slug, w.updated_at,
        coalesce((SELECT max(a.updated_at) FROM assets a WHERE a.workshop_id = w.id AND a.kind = 'device'), '0001-01-01 00:00:00+00')::timestamptz AS repairs_at,
        coalesce((SELECT max(a.updated_at) FROM assets a WHERE a.workshop_id = w.id AND a.kind = 'project'), '0001-01-01 00:00:00+00')::timestamptz AS projects_at,
-       coalesce((SELECT max(a.updated_at) FROM assets a WHERE a.workshop_id = w.id AND a.kind = 'tool'), '0001-01-01 00:00:00+00')::timestamptz AS inventory_at,
+       coalesce((SELECT max(a.updated_at) FROM assets a WHERE a.workshop_id = w.id AND a.kind = 'tool'), '0001-01-01 00:00:00+00')::timestamptz AS tools_at,
        coalesce((SELECT max(e.created_at) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
                  WHERE a.workshop_id = w.id AND a.kind <> 'part'), '0001-01-01 00:00:00+00')::timestamptz AS logbook_at
 FROM workshops w

@@ -1,6 +1,6 @@
 <!--
   Update a part's stock without leaving the page (from a project's BOM): how
-  many, an optional reason, then Add (bought, found) or Take out (lost, given
+  many, an optional price and reason, then Add (bought, found) or Take out (lost, given
   away); opened from - or + the matching button leads. Parts used for the project go in a logbook entry instead, so the BOM
   counts them. Posts ?tab=parts&/partStock; closes and the page reloads its data
   on success (the toast says the new stock).
@@ -15,6 +15,7 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import PriceFields from '#lib/components/price-fields.svelte';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 
 	let { part = $bindable(null), action = '?tab=parts&/partStock' }: { part: StockPart | null; /** the form action that updates the stock */ action?: string } = $props();
@@ -23,6 +24,8 @@
 	let open = $state(false);
 	let amount = $state(1);
 	let reason = $state('');
+	let price = $state('');
+	let shop = $state('');
 	let busy = $state(false);
 	let error = $state('');
 	// The last part shown, so the dialog keeps its text while it closes.
@@ -32,7 +35,7 @@
 		if (part) {
 			shown = part;
 			amount = part.amount ?? 1;
-			reason = '';
+			reason = price = shop = '';
 			error = '';
 			open = true;
 		}
@@ -92,9 +95,11 @@
 					</button>
 				</div>
 			</div>
+			<!-- Taking out has no price: the fields are there for Add. -->
+			{#if !out}<PriceFields id="stock" quantity={amount || 0} bind:price bind:shop />{/if}
 			<div class="space-y-1.5">
 				<Label for="stock-reason" class="text-sm" optional>Why</Label>
-				<input id="stock-reason" name="reason" maxlength="200" bind:value={reason} placeholder="Bought 10 from the market" class="border-input focus-visible:ring-ring/50 h-11 w-full rounded-md border bg-transparent px-3 text-base focus-visible:ring-3 focus-visible:outline-none" />
+				<input id="stock-reason" name="reason" maxlength="200" bind:value={reason} placeholder={out ? 'Lost one' : 'Spares for the shelf'} class="border-input focus-visible:ring-ring/50 h-11 w-full rounded-md border bg-transparent px-3 text-base focus-visible:ring-3 focus-visible:outline-none" />
 			</div>
 			<div class="grid grid-cols-2 gap-2">
 				<Button type="submit" name="direction" value="in" variant={out ? 'outline' : 'default'} class="h-11 text-base" disabled={busy}><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add</Button>
