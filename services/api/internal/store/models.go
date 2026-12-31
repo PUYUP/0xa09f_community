@@ -207,6 +207,7 @@ type Medium struct {
 	CreatedBy pgtype.Int8 `json:"created_by"`
 	CreatedAt time.Time   `json:"created_at"`
 	Scene     bool        `json:"scene"`
+	ReceiptID pgtype.Int8 `json:"receipt_id"`
 }
 
 type Message struct {
@@ -281,6 +282,21 @@ type ProfileHandleHistory struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type Receipt struct {
+	ID         int64       `json:"id"`
+	WorkshopID int64       `json:"workshop_id"`
+	Shop       string      `json:"shop"`
+	BoughtOn   pgtype.Date `json:"bought_on"`
+	Currency   pgtype.Text `json:"currency"`
+	Shipping   pgtype.Int8 `json:"shipping"`
+	Note       string      `json:"note"`
+	GoneParts  int32       `json:"gone_parts"`
+	GoneCost   int64       `json:"gone_cost"`
+	CreatedBy  pgtype.Int8 `json:"created_by"`
+	CreatedAt  time.Time   `json:"created_at"`
+	UpdatedAt  time.Time   `json:"updated_at"`
+}
+
 type Report struct {
 	ID         int64              `json:"id"`
 	ContentID  int64              `json:"content_id"`
@@ -302,6 +318,7 @@ type StockMovement struct {
 	Cost       pgtype.Int8 `json:"cost"`
 	Currency   pgtype.Text `json:"currency"`
 	Shop       string      `json:"shop"`
+	ReceiptID  pgtype.Int8 `json:"receipt_id"`
 }
 
 type Tag struct {

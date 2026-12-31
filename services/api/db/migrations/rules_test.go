@@ -19,6 +19,7 @@ var mayCascadeWithWorkshop = map[string]bool{
 	"workshop_invitations":    true, // pending invitations to it
 	"workshop_slug_history":   true, // the handles it gave up (they point at it)
 	"workshop_services":       true, // what it offers (its own listing)
+	"receipts":                true, // what it bought (the parts stay, and keep what they cost)
 	"workshop_message_blocks": true, // who it takes no questions from, or who refuses its messages
 }
 

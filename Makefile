@@ -69,6 +69,7 @@ smoke: ## End-to-end checks (needs auth, api, web and infra running)
 	$(PY) scripts/smoke_drawings.py
 	$(PY) scripts/smoke_assets.py
 	$(PY) scripts/smoke_prices.py
+	$(PY) scripts/smoke_receipts.py
 	$(PY) scripts/smoke_comments.py
 	$(PY) scripts/smoke_digest.py
 	$(PY) scripts/smoke_models.py

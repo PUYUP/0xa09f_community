@@ -294,6 +294,8 @@ type stockMovementResponse struct {
 	// Parts added: what was paid for them all together, and where.
 	Cost *money `json:"cost,omitempty"`
 	Shop string `json:"shop,omitempty"`
+	// Bought on this receipt: the price is changed there.
+	ReceiptID *int64 `json:"receipt_id,omitempty"`
 }
 
 // partUsedResponse is one use of parts for a device, on the device's page.

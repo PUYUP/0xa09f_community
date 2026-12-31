@@ -85,7 +85,8 @@
 		<ul class="list-disc space-y-2 pl-6">
 			<li>
 				<strong>Deleting a workshop does not delete its content.</strong> When the owner deletes a
-				workshop, the workshop itself, its member list and its invitations are removed. Assets, log
+				workshop, the workshop itself, its member list, its invitations and its purchase receipts
+				are removed. Assets, log
 				books, photos, comments and other content made in it stay on a09f. They are no longer part of
 				any workshop and stay credited to the members who made them.
 			</li>

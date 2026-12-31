@@ -221,7 +221,15 @@ func (s *Server) setStockPrice(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		if n == 0 { // another part's, or parts taken out: those have no price
+		if n == 0 { // on a receipt, another part's, or parts taken out: those have no price
+			on, err := q.StockMovementReceipt(ctx, store.StockMovementReceiptParams{ID: id, AssetID: ac.a.ID})
+			if err != nil && !isNotFound(err) {
+				return err
+			}
+			if on.Valid {
+				apiError(c, http.StatusConflict, "on_receipt", "This price is on a receipt. Change it there.")
+				return errHandled{}
+			}
 			apiError(c, http.StatusNotFound, "not_found", "Only parts added to the stock have a price.")
 			return errHandled{}
 		}

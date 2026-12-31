@@ -128,9 +128,9 @@ RETURNING *;
 
 -- name: SetStockPrice :execrows
 -- What parts added to the stock cost, recorded or corrected later (cost
--- NULL: not known).
+-- NULL: not known). Not those on a receipt: the receipt says it.
 UPDATE stock_movements SET cost = sqlc.narg(cost), currency = sqlc.narg(currency), shop = @shop
-WHERE id = @id AND asset_id = @asset_id AND delta > 0;
+WHERE id = @id AND asset_id = @asset_id AND delta > 0 AND receipt_id IS NULL;
 
 -- name: PartPrice :one
 -- A part's prices: the last purchase, and the average over all purchases in
@@ -437,7 +437,7 @@ LIMIT @max_rows;
 SELECT count(*)::int FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role = 'photo' WHERE e.asset_id = $1;
 
 -- name: ListStockMovementsPage :many
-SELECT m.id, m.delta, m.reason, m.created_at, m.device_id, m.cost, m.currency, m.shop,
+SELECT m.id, m.delta, m.reason, m.created_at, m.device_id, m.cost, m.currency, m.shop, m.receipt_id,
        coalesce(d.name, '')::text AS device_name, coalesce(d.kind, '')::text AS device_kind,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM stock_movements m

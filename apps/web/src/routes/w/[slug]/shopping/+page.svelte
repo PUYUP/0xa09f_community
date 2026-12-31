@@ -28,9 +28,15 @@
 
 <div class="space-y-5">
 	{#if from}<a href={`/w/${w.slug}/${from}`} class="text-muted-foreground inline-flex items-center gap-1.5 text-base underline"><Icon.Back class="size-5" aria-hidden="true" />{SECTION_LABEL[from]}</a>{/if}
-	<div class="space-y-1">
+	<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+	<div class="min-w-0 space-y-1">
 		<h2 class="flex items-center gap-2 text-xl font-semibold sm:text-2xl"><Icon.Shopping class="text-muted-foreground size-6" aria-hidden="true" />Shopping list</h2>
 		<p class="text-muted-foreground text-base">What the repairs not done and the projects not working yet still need, beyond what is in stock.</p>
+	</div>
+	{#if data.items.length && w.permissions.includes('edit_content')}
+		<!-- Several bought at once: one receipt, these parts first. -->
+		<Button href={`/w/${w.slug}/receipts/new`} class="h-11 w-full shrink-0 text-base sm:w-auto"><Icon.Receipt data-icon="inline-start" class="size-5" aria-hidden="true" /> Add receipt</Button>
+	{/if}
 	</div>
 	<StockDialog bind:part={stockPart} action="?/partStock" />
 	{#if data.items.length}

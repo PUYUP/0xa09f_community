@@ -355,7 +355,7 @@ const addStockMovement = `-- name: AddStockMovement :one
 
 INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, created_by, cost, currency, shop)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, asset_id, delta, reason, created_by, created_at, device_id, log_entry_id, cost, currency, shop
+RETURNING id, asset_id, delta, reason, created_by, created_at, device_id, log_entry_id, cost, currency, shop, receipt_id
 `
 
 type AddStockMovementParams struct {
@@ -396,6 +396,7 @@ func (q *Queries) AddStockMovement(ctx context.Context, arg AddStockMovementPara
 		&i.Cost,
 		&i.Currency,
 		&i.Shop,
+		&i.ReceiptID,
 	)
 	return i, err
 }
@@ -2103,7 +2104,7 @@ func (q *Queries) ListSitemapAssets(ctx context.Context, arg ListSitemapAssetsPa
 }
 
 const listStockMovementsPage = `-- name: ListStockMovementsPage :many
-SELECT m.id, m.delta, m.reason, m.created_at, m.device_id, m.cost, m.currency, m.shop,
+SELECT m.id, m.delta, m.reason, m.created_at, m.device_id, m.cost, m.currency, m.shop, m.receipt_id,
        coalesce(d.name, '')::text AS device_name, coalesce(d.kind, '')::text AS device_kind,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM stock_movements m
@@ -2130,6 +2131,7 @@ type ListStockMovementsPageRow struct {
 	Cost       pgtype.Int8 `json:"cost"`
 	Currency   pgtype.Text `json:"currency"`
 	Shop       string      `json:"shop"`
+	ReceiptID  pgtype.Int8 `json:"receipt_id"`
 	DeviceName string      `json:"device_name"`
 	DeviceKind string      `json:"device_kind"`
 	ByName     string      `json:"by_name"`
@@ -2154,6 +2156,7 @@ func (q *Queries) ListStockMovementsPage(ctx context.Context, arg ListStockMovem
 			&i.Cost,
 			&i.Currency,
 			&i.Shop,
+			&i.ReceiptID,
 			&i.DeviceName,
 			&i.DeviceKind,
 			&i.ByName,
@@ -2839,7 +2842,7 @@ func (q *Queries) SetStockMovementDelta(ctx context.Context, arg SetStockMovemen
 
 const setStockPrice = `-- name: SetStockPrice :execrows
 UPDATE stock_movements SET cost = $1, currency = $2, shop = $3
-WHERE id = $4 AND asset_id = $5 AND delta > 0
+WHERE id = $4 AND asset_id = $5 AND delta > 0 AND receipt_id IS NULL
 `
 
 type SetStockPriceParams struct {
@@ -2851,7 +2854,7 @@ type SetStockPriceParams struct {
 }
 
 // What parts added to the stock cost, recorded or corrected later (cost
-// NULL: not known).
+// NULL: not known). Not those on a receipt: the receipt says it.
 func (q *Queries) SetStockPrice(ctx context.Context, arg SetStockPriceParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setStockPrice,
 		arg.Cost,

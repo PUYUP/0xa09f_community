@@ -99,7 +99,7 @@
 				<Card.Title class="text-destructive text-xl">Delete workshop</Card.Title>
 				<Card.Description class="space-y-2 text-base">
 					<span class="block">
-						This removes the workshop, its member list and its invitations, and everyone loses
+						This removes the workshop, its member list, its invitations and its receipts, and everyone loses
 						access to it. It cannot be undone. Members are notified.
 					</span>
 					<span class="block">

@@ -305,6 +305,8 @@ export type StockMovement = {
 	/** parts added: what was paid for them all together, and where */
 	cost?: Money;
 	shop?: string;
+	/** bought on this receipt: the price is changed there */
+	receipt_id?: number;
 };
 
 /** An amount in whole hundredths of the currency's unit, for every currency (see #lib/money). */
@@ -414,6 +416,29 @@ export type BomLine = { id: number; part_id: number; part_name: string; note: st
 /** A job (an open repair or project) that still needs a part, and how many. */
 export type ShoppingFor = { id: number; kind: 'device' | 'project'; name: string; short: number };
 export type ShoppingItem = { part_id: number; part_name: string; stock: number; needed: number; to_buy: number; for: ShoppingFor[]; /** what those to buy cost at the last price */ estimate?: Money };
+
+/** One purchase of several parts (members only). */
+export type Receipt = {
+	id: number;
+	shop: string;
+	bought_on: string; // 2026-12-31
+	note: string;
+	currency: string; // '': no price on it
+	shipping?: Money;
+	lines: { part_id: number; part_name: string; quantity: number; /** all of them together */ cost?: Money; stock: number }[];
+	/** parts deleted since: what they cost still counts */
+	gone_parts: number;
+	gone_cost?: Money;
+	total: CostSum;
+	files: ReceiptFile[];
+	by: string;
+	created_at: string;
+	can_edit: boolean;
+};
+/** thumb_url: a photo; without it: a PDF */
+export type ReceiptFile = { id: number; name: string; url: string; thumb_url?: string; width?: number; height?: number; size: number };
+export type ReceiptSummary = { id: number; shop: string; bought_on: string; parts: number; pieces: number; names: string[]; files: number; total: CostSum };
+export type ReceiptList = { receipts: ReceiptSummary[]; has_more: boolean; count: number; totals: Money[]; can_edit: boolean };
 
 export type DeviceOwner = { name: string; address: string; contact: string };
 

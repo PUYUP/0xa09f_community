@@ -13,7 +13,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 
-	export type PickedPart = { id: number; name: string; stock: number; qty: number; /** where it goes (parts needed) */ note?: string };
+	export type PickedPart = { id: number; name: string; stock: number; qty: number; /** where it goes (parts needed) */ note?: string; /** a receipt: what was paid, as typed, and how many the stock already counts */ price?: string; was?: number };
 	type Found = { id: number; name: string; quantity: number };
 	type Needed = { part_id: number; part_name: string; needed: number; used: number; stock: number };
 
@@ -25,7 +25,9 @@
 		needed = [],
 		job = '',
 		purpose = 'used',
-		buttonLabel = ''
+		buttonLabel = '',
+		neededLabel = '',
+		max = 20
 	}: {
 		slug: string;
 		picked: PickedPart[];
@@ -36,8 +38,12 @@
 		needed?: Needed[];
 		/** "repair" or "project", for the heading of those */
 		job?: string;
-		/** what the parts are for: used now (taken from stock) or needed (to get) */
-		purpose?: 'used' | 'needed';
+		/** what the parts are for: used now (taken from stock), needed (to get) or bought (a receipt) */
+		purpose?: 'used' | 'needed' | 'bought';
+		/** the heading of those needed (default: Needed for this repair) */
+		neededLabel?: string;
+		/** how many different parts can be picked */
+		max?: number;
 		/** the button's text (default: Select parts / Select more) */
 		buttonLabel?: string;
 	} = $props();
@@ -90,13 +96,13 @@
 		const go = l.needed - l.used;
 		const p = picked.find((x) => x.id === l.part_id);
 		if (p) p.qty = Math.max(p.qty, go);
-		else if (picked.length < 20) picked.push({ id: l.part_id, name: l.part_name, stock: l.stock, qty: go });
+		else if (picked.length < max) picked.push({ id: l.part_id, name: l.part_name, stock: l.stock, qty: go });
 	}
 
 	function add(f: Found) {
 		const p = picked.find((x) => x.id === f.id);
 		if (p) p.qty = Math.min(10000, p.qty + 1);
-		else if (picked.length < 20) picked.push({ id: f.id, name: f.name, stock: f.quantity, qty: 1 });
+		else if (picked.length < max) picked.push({ id: f.id, name: f.name, stock: f.quantity, qty: 1 });
 	}
 
 
@@ -133,7 +139,7 @@
 	const stockText = (n: number) => (n > 0 ? `${n} in stock` : n === 0 ? 'Out of stock' : `${n} in stock (recount)`);
 </script>
 
-<Button id={buttonId} type="button" variant="outline" class={buttonClass} onclick={openDialog} disabled={picked.length >= 20}>
+<Button id={buttonId} type="button" variant="outline" class={buttonClass} onclick={openDialog} disabled={picked.length >= max}>
 	<Icon.Part data-icon="inline-start" class="size-4" aria-hidden="true" /> {buttonLabel || (picked.length ? 'Select more' : 'Select parts')}
 </Button>
 
@@ -141,17 +147,17 @@
 	<Dialog.Content showCloseButton={false} class="flex max-h-[85svh] flex-col gap-3 p-4 sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title class="text-xl">{purpose === 'needed' ? 'Parts needed' : 'Select parts'}</Dialog.Title>
-			<Dialog.Description class="text-base">{purpose === 'needed' ? 'Find the parts it needs, or add one the workshop does not have yet. You set how many and where they go in the entry.' : 'Find the parts you used and add them. You set how many in the entry.'}</Dialog.Description>
+			<Dialog.Description class="text-base">{purpose === 'needed' ? 'Find the parts it needs, or add one the workshop does not have yet. You set how many and where they go in the entry.' : purpose === 'bought' ? 'Find the parts you bought, or add one the workshop does not have yet. You set how many and the price on the receipt.' : 'Find the parts you used and add them. You set how many in the entry.'}</Dialog.Description>
 		</Dialog.Header>
 		<div class="relative">
 			<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
 			<label for={`${buttonId}-search`} class="sr-only">Search parts</label>
-			<Input id={`${buttonId}-search`} type="search" bind:value={q} oninput={typed} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (canCreate) createPart(); } }} placeholder={purpose === 'needed' ? 'Search or name a new part: BC550C…' : 'Search parts: ECC83, 100µF…'} autocomplete="off" class="h-11 pl-10 text-base" />
+			<Input id={`${buttonId}-search`} type="search" bind:value={q} oninput={typed} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (canCreate) createPart(); } }} placeholder={purpose !== 'used' ? 'Search or name a new part: BC550C…' : 'Search parts: ECC83, 100µF…'} autocomplete="off" class="h-11 pl-10 text-base" />
 		</div>
 		<div class="min-h-40 flex-1 overflow-y-auto rounded-lg border" aria-busy={loading}>
 			<!-- A part the workshop does not have: as soon as its name is typed (Enter adds it too); the matches below guard against a second one. -->
 			{#if canCreate}
-				<button type="button" class="hover:bg-muted flex w-full items-center gap-3 border-b p-3 text-left disabled:opacity-50" disabled={creating || picked.length >= 20} onclick={createPart}>
+				<button type="button" class="hover:bg-muted flex w-full items-center gap-3 border-b p-3 text-left disabled:opacity-50" disabled={creating || picked.length >= max} onclick={createPart}>
 					<span class="bg-primary/10 text-primary grid size-9 shrink-0 place-items-center rounded-full"><Icon.Create class="size-5" aria-hidden="true" /></span>
 					<span class="min-w-0">
 						<span class="block text-base font-medium break-words">{creating ? 'Adding…' : `Add “${term}” as a new part`}</span>
@@ -160,7 +166,7 @@
 				</button>
 			{/if}
 			{#if toGo.length}
-				<p class="text-muted-foreground bg-muted/40 border-b px-3 py-2 text-sm font-medium">Needed for this {job || 'job'} <span class="font-normal">{toGo.length}</span></p>
+				<p class="text-muted-foreground bg-muted/40 border-b px-3 py-2 text-sm font-medium">{neededLabel || `Needed for this ${job || 'job'}`} <span class="font-normal">{toGo.length}</span></p>
 				<ul class="divide-y border-b">
 					{#each toGo as l (l.part_id)}
 						{@const n = countOf(l.part_id)}
@@ -168,9 +174,9 @@
 						<li class="flex items-center justify-between gap-3 p-3">
 							<span class="min-w-0">
 								<span class="block text-base break-words">{l.part_name}</span>
-								<span class="text-muted-foreground block text-sm"><span class="text-foreground font-medium">{go} to go</span> · <span class={l.stock < go ? 'text-destructive' : ''}>{stockText(l.stock)}</span></span>
+								<span class="text-muted-foreground block text-sm"><span class="text-foreground font-medium">{go} {purpose === 'bought' ? 'to buy' : 'to go'}</span> · <span class={l.stock < go && purpose !== 'bought' ? 'text-destructive' : ''}>{stockText(l.stock)}</span></span>
 							</span>
-							<Button type="button" variant={n >= go ? 'secondary' : 'outline'} class="h-10 shrink-0 text-base" onclick={() => addNeeded(l)} disabled={!n && picked.length >= 20}>
+							<Button type="button" variant={n >= go ? 'secondary' : 'outline'} class="h-10 shrink-0 text-base" onclick={() => addNeeded(l)} disabled={!n && picked.length >= max}>
 								<Icon.Create data-icon="inline-start" class="size-4" aria-hidden="true" />
 								{n ? `Added ${n}` : `Add ${go}`}
 							</Button>
@@ -192,7 +198,7 @@
 								<span class="block text-base break-words">{f.name}</span>
 								<span class="block text-sm {f.quantity <= 0 ? 'text-destructive' : 'text-muted-foreground'}">{stockText(f.quantity)}</span>
 							</span>
-							<Button type="button" variant={n ? 'secondary' : 'outline'} class="h-10 shrink-0 text-base" onclick={() => add(f)} disabled={!n && picked.length >= 20}>
+							<Button type="button" variant={n ? 'secondary' : 'outline'} class="h-10 shrink-0 text-base" onclick={() => add(f)} disabled={!n && picked.length >= max}>
 								<Icon.Create data-icon="inline-start" class="size-4" aria-hidden="true" />
 								{n ? `Added ${n}` : 'Add'}
 							</Button>

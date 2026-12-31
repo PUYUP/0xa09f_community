@@ -1,6 +1,11 @@
 /** How many photos a logbook entry can have (the API checks it too: maxPhotosPerEntry). */
 export const MAX_ENTRY_PHOTOS = 100;
 
+/** A purchase receipt: how many parts, how many photos and PDFs, and their size (the API checks them too: receipts.go). */
+export const MAX_RECEIPT_LINES = 50;
+export const MAX_RECEIPT_FILES = 10;
+export const MAX_RECEIPT_FILE_BYTES = 15 * 1024 * 1024;
+
 /** How many attachments a logbook entry can have (the API checks it too: maxAttachmentsPerEntry). */
 export const MAX_ENTRY_ATTACHMENTS = 20;
 

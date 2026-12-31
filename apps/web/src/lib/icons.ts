@@ -90,6 +90,7 @@ export { default as Details } from '@lucide/svelte/icons/clipboard-list';
 export { default as Project } from '@lucide/svelte/icons/circuit-board';
 export { default as BOM } from '@lucide/svelte/icons/list-checks';
 export { default as Shopping } from '@lucide/svelte/icons/shopping-cart';
+export { default as Receipt } from '@lucide/svelte/icons/receipt-text';
 export { default as Code } from '@lucide/svelte/icons/code';
 export { default as Selected } from '@lucide/svelte/icons/check';
 export { default as StockOut } from '@lucide/svelte/icons/minus';

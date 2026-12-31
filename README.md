@@ -171,6 +171,21 @@ first price chooses the workshop's currency (later: its settings); each price
 keeps its own, nothing is converted, and totals are per currency. Only the
 workshop's people see prices.
 
+A **receipt** (`/w/<slug>/receipts`, `receipts.go`, migration 00055) is one
+purchase of several parts, with the shop, the day, shipping and its photos and
+PDFs. Its lines are the stock movements that put the parts in stock
+(`stock_movements.receipt_id`), so a price is kept once and is changed on the
+receipt only:
+
+- changing or deleting a receipt changes the stock by the difference. That may
+  take it below zero, when the parts were used meanwhile;
+- the movements are dated the day it was bought, so an old receipt written down
+  later does not become the last price;
+- shipping counts in the receipt's total, not in what each part cost;
+- a part deleted since still counts in the total (`gone_parts`, `gone_cost`);
+- receipts are the workshop's bookkeeping: they are deleted with it, files too.
+  The parts stay and keep what they cost.
+
 ## Notifications
 
 Modelled on BuddyPress (`bp-notifications`), built in Go

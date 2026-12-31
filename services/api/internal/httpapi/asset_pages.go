@@ -96,6 +96,9 @@ func (s *Server) stockPage(c *gin.Context, ac assetCtx, before int64, size int32
 			id := m.DeviceID.Int64
 			sm.DeviceID, sm.DeviceName, sm.DeviceKind = &id, m.DeviceName, m.DeviceKind
 		}
+		if m.ReceiptID.Valid {
+			sm.ReceiptID = &m.ReceiptID.Int64
+		}
 		out = append(out, sm)
 	}
 	return out, more, nil

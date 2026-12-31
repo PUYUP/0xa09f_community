@@ -619,7 +619,7 @@
 									<li class="py-2">
 									<div class="flex items-baseline justify-between gap-3">
 										<span class="min-w-0"
-											><span class="block truncate">{m.reason || (m.delta > 0 ? 'Added' : 'Used')}</span>{#if m.device_id}{@const DK = m.device_kind === 'project' ? Icon.Project : Icon.Device}<a href={itemHref(w.slug, m.device_kind || 'device', m.device_id)} class="flex items-center gap-1 truncate text-xs underline"
+											><span class="block truncate">{m.reason || (m.receipt_id ? 'Bought' : m.delta > 0 ? 'Added' : 'Used')}</span>{#if m.device_id}{@const DK = m.device_kind === 'project' ? Icon.Project : Icon.Device}<a href={itemHref(w.slug, m.device_kind || 'device', m.device_id)} class="flex items-center gap-1 truncate text-xs underline"
 													><DK class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{m.device_name}</span></a
 												>{/if}<span class="text-muted-foreground text-xs">{fmt(m.created_at)}{m.by ? ` · ${m.by}` : ''}{m.shop ? ` · ${m.shop}` : ''}</span></span
 										>
@@ -628,7 +628,10 @@
 											{#if m.cost}<span class="block tabular-nums">{money(m.cost)}</span>{/if}
 										</span>
 									</div>
-									{#if m.delta > 0 && a.can_edit}{@render priceForm(m)}{/if}
+									{#if m.receipt_id}
+										<!-- Its price is the receipt's: changed there. -->
+										<a href={`/w/${w.slug}/receipts/${m.receipt_id}`} class="text-muted-foreground hover:text-foreground inline-flex h-8 items-center gap-1 text-sm underline"><Icon.Receipt class="size-3.5" aria-hidden="true" />Receipt</a>
+									{:else if m.delta > 0 && a.can_edit}{@render priceForm(m)}{/if}
 									</li>
 								{/each}
 							</ul>

@@ -443,7 +443,12 @@ func (s *Server) deleteWorkshop(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	var receiptFiles []store.ListReceiptFileKeysOfWorkshopRow
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		var err error
+		if receiptFiles, err = q.ListReceiptFileKeysOfWorkshop(ctx, wc.w.ID); err != nil {
+			return err
+		}
 		// Tell everyone else first, while the member list still exists.
 		members, err := q.ListMembers(ctx, wc.w.ID)
 		if err != nil {
@@ -463,7 +468,10 @@ func (s *Server) deleteWorkshop(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	// The logo belongs to the workshop itself (not community content).
+	// The logo and the receipts belong to the workshop itself (not community content).
+	for _, f := range receiptFiles {
+		s.deleteReceiptFile(f.Key, f.ThumbKey)
+	}
 	if wc.w.LogoKey.Valid {
 		s.deleteQuietly(wc.w.LogoKey.String)
 	}
