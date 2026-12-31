@@ -56,7 +56,7 @@ SELECT count(*)::int
 FROM workshops w
 WHERE w.id IN (SELECT id FROM visible_workshops($1::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $1)
-  AND ($2::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', $2::text))
+  AND ($2::text = '' OR workshop_search_doc(w.name, w.slug, w.description) @@ to_tsquery('english', $2::text))
   AND ($3::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = $3::text))
 `
 
@@ -456,9 +456,9 @@ JOIN workshop_members o ON o.workshop_id = w.id AND o.role = 'owner'
 JOIN profiles p ON p.user_id = o.user_id
 WHERE w.id IN (SELECT id FROM visible_workshops($1::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $1)
-  AND ($2::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', $2::text))
+  AND ($2::text = '' OR workshop_search_doc(w.name, w.slug, w.description) @@ to_tsquery('english', $2::text))
   AND ($3::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = $3::text))
-ORDER BY CASE WHEN $2::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.description), to_tsquery('english', $2::text)) END DESC, w.created_at DESC, w.id DESC
+ORDER BY CASE WHEN $2::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.slug, w.description), to_tsquery('english', $2::text)) END DESC, w.created_at DESC, w.id DESC
 LIMIT $5 OFFSET $4
 `
 
@@ -645,8 +645,8 @@ LEFT JOIN LATERAL (
     WHERE o.workshop_id = w.id AND o.role = 'owner'
     LIMIT 1
 ) ow ON true
-WHERE ($2::text = '' OR workshop_search_doc(w.name, w.description) @@ to_tsquery('english', $2::text))
-ORDER BY CASE WHEN $2::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.description), to_tsquery('english', $2::text)) END DESC, (m.role = 'owner') DESC, w.name
+WHERE ($2::text = '' OR workshop_search_doc(w.name, w.slug, w.description) @@ to_tsquery('english', $2::text))
+ORDER BY CASE WHEN $2::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.slug, w.description), to_tsquery('english', $2::text)) END DESC, (m.role = 'owner') DESC, w.name
 `
 
 type ListMyWorkshopsParams struct {

@@ -136,6 +136,7 @@ func (s *Server) search(c *gin.Context) {
 		c.JSON(http.StatusOK, out)
 		return
 	}
+	marks := searchMarks(out.Query)
 	p, _ := authn.FromContext(c)
 	ctx := c.Request.Context()
 	var err error
@@ -160,7 +161,7 @@ func (s *Server) search(c *gin.Context) {
 	n := 0
 
 	if want("items") {
-		rows, err := s.q.SearchItems(ctx, store.SearchItemsParams{Query: query, Viewer: p.UserID, Lim: lim, Off: off})
+		rows, err := s.q.SearchItems(ctx, store.SearchItemsParams{Query: query, Marks: marks, Viewer: p.UserID, Lim: lim, Off: off})
 		if err != nil {
 			internalError(c, err)
 			return
@@ -172,7 +173,7 @@ func (s *Server) search(c *gin.Context) {
 		n = len(rows)
 	}
 	if want("entries") {
-		rows, err := s.q.SearchEntries(ctx, store.SearchEntriesParams{Query: query, Viewer: p.UserID, Lim: lim, Off: off})
+		rows, err := s.q.SearchEntries(ctx, store.SearchEntriesParams{Query: query, Marks: marks, Viewer: p.UserID, Lim: lim, Off: off})
 		if err != nil {
 			internalError(c, err)
 			return
@@ -185,7 +186,7 @@ func (s *Server) search(c *gin.Context) {
 		n = len(rows)
 	}
 	if want("comments") {
-		rows, err := s.q.SearchComments(ctx, store.SearchCommentsParams{Query: query, Viewer: p.UserID, Lim: lim, Off: off})
+		rows, err := s.q.SearchComments(ctx, store.SearchCommentsParams{Query: query, Marks: marks, Viewer: p.UserID, Lim: lim, Off: off})
 		if err != nil {
 			internalError(c, err)
 			return
@@ -204,7 +205,7 @@ func (s *Server) search(c *gin.Context) {
 		n = len(rows)
 	}
 	if want("posts") {
-		rows, err := s.q.SearchPosts(ctx, store.SearchPostsParams{Query: query, Viewer: p.UserID, Lim: lim, Off: off})
+		rows, err := s.q.SearchPosts(ctx, store.SearchPostsParams{Query: query, Marks: marks, Viewer: p.UserID, Lim: lim, Off: off})
 		if err != nil {
 			internalError(c, err)
 			return

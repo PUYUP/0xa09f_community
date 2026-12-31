@@ -65,8 +65,8 @@ check("a model code like TR-123 is found", dev["id"] in [x["id"] for x in r["ite
 # Codes and values with punctuation in them, typed as written or in pieces.
 CODES = ("TR-123", "3.3V", "AC/DC", "1N-4007", "1/4W", "+12", "1.5e-3")
 st, d2 = ana.api("POST", "/v1/workshops/%s/assets" % pub["slug"], {"kind": "device", "name": f"Codes {W}codes " + " ".join(CODES), "model": "ZX-81"})
-ana.api("POST", "/v1/assets/%d/log" % d2["id"], {"body": f"<p>{W}codelog</p><p>{' '.join(CODES)} R&amp;D</p>"})
-ana.api("POST", "/v1/assets/%d/comments" % d2["id"], {"body": f"{W}codecomment {' '.join(CODES)}"})
+ana.api("POST", "/v1/assets/%d/log" % d2["id"], {"body": f"<p>{W}codelog</p><p>{' '.join(CODES)} R&amp;D were all replaced yesterday evening</p>"})
+ana.api("POST", "/v1/assets/%d/comments" % d2["id"], {"body": f"{W}codecomment {' '.join(CODES)} were all replaced yesterday evening"})
 for code in CODES + ("tr 123", "ac dc", "3 3v", "zx 81"):
     _, r = search(None, f"{W}codes {code}")
     check(f"an item is found by {code!r}", [x["id"] for x in r["items"]] == [d2["id"]], r["counts"])
@@ -77,6 +77,31 @@ _, r = search(None, f"{W}codecomment 3.3V TR-123")
 check("...a comment too", len(r["comments"]) == 1, r["counts"])
 _, r = search(None, f"{W}codelog amp")
 check("HTML around the text is not searched (&amp; is no amp)", r["counts"]["entries"] == 0, r["counts"])
+
+# A hyphen left out, or put in; and what is marked in the snippets.
+marked = lambda s: s.replace("⟦", "").replace("⟧", "")
+st, d3 = ana.api("POST", "/v1/workshops/%s/assets" % pub["slug"], {"kind": "device", "name": f"Joined {W}joined 2SC1815 IN-14", "notes": f"{W}joinnote Regulator at 3.3V, valve IN-14, diode 1N-4007."})
+for code in ("1N4007", "TR123", "ZX81"):
+    _, r = search(None, f"{W}codes {code}")
+    check(f"{code!r} finds it written with a hyphen", [x["id"] for x in r["items"]] == [d2["id"]], r["counts"])
+for code in ("2SC-1815", "IN14"):
+    _, r = search(None, f"{W}joined {code}")
+    check(f"{code!r} finds it too", [x["id"] for x in r["items"]] == [d3["id"]], r["counts"])
+_, r = search(None, f"{W}codes 33V")
+check("...but 33V is not 3.3V", r["items"] == [], r["items"])
+for code, mark in (("TR-123", "⟦TR⟧-⟦123⟧"), ("TR123", "⟦TR⟧-⟦123⟧"), ("3.3V", "⟦3⟧.⟦3V⟧"), ("AC/DC", "⟦AC⟧/⟦DC⟧")):
+    _, r = search(None, f"{W}codelog {code}")
+    s = r["entries"][0]["snippet"]
+    check(f"an entry's snippet marks all of {code!r}, and stays as written", mark in s and "TR-123 3.3V AC/DC 1N-4007" in marked(s) and "\u200b" not in s, s)
+_, r = search(None, f"{W}codecomment 1N4007")
+check("...a comment's", "⟦1N⟧-⟦4007⟧" in r["comments"][0]["snippet"], r["comments"])
+_, r = search(None, f"{W}joinnote 1N4007")
+check("...an item's notes'", "⟦1N⟧-⟦4007⟧" in r["items"][0]["snippet"], r["items"])
+st, hw = ana.api("POST", "/v1/workshops", {"name": "Plain name", "slug": f"{W}-hd", "description": "", "visibility": "public"})
+for q in (hw["slug"], f"{W}hd"):
+    _, r = search(None, q)
+    check(f"a workshop is found by its handle ({'as written' if '-' in q else 'without the hyphen'})", st == 201 and [x["slug"] for x in r["workshops"]] == [f"{W}-hd"], (st, hw.get("slug"), r["workshops"]))
+ana.api("DELETE", f"/v1/workshops/{hw['slug']}", {"confirm_name": "Plain name"})
 st, r = search(None, f"SN{u}")
 check("...and a serial number", [x["id"] for x in r["items"]] == [dev["id"]], r["counts"])
 st, r = search(None, f"{W}cap")
