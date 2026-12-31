@@ -111,6 +111,13 @@ _, r = search(None, f"{W}codelog ACDC")
 check("'ACDC' finds AC/DC, and marks it", len(r["entries"]) == 1 and "⟦AC⟧/⟦DC⟧" in r["entries"][0]["snippet"], r["entries"])
 _, r = search(None, f"{W}codes 14W")
 check("...but 14W is not 1/4W", r["items"] == [], r["items"])
+# The parts of a number follow each other.
+st, d5 = ana.api("POST", "/v1/workshops/%s/assets" % pub["slug"], {"kind": "device", "name": f"Counter {W}counter", "notes": f"{W}counternote Counter 3 - 12.4GHz with a 35 MHz option, 1/4W parts, 5-12V input."})
+for code, found in (("12.4", True), ("12.4GHz", True), ("12,4GHz", True), ("1/4W", True), ("5-12V", True), ("3.4", False), ("3.5", False), ("1.12V", False), ("2.4GHz", False)):
+    _, r = search(None, f"{W}counter {code}")
+    check(f"{code} {'finds' if found else 'does not find'} 'Counter 3 - 12.4GHz with a 35 MHz option, 1/4W parts, 5-12V input'", [x["id"] for x in r["items"]] == ([d5["id"]] if found else []), r["counts"])
+_, r = search(None, f"{W}counternote 12.4GHz")
+check("...and the snippet marks it whole", "⟦12⟧.⟦4GHz⟧" in r["items"][0]["snippet"], r["items"])
 st, hw = ana.api("POST", "/v1/workshops", {"name": "Plain name", "slug": f"{W}-hd", "description": "", "visibility": "public"})
 for q in (hw["slug"], f"{W}hd"):
     _, r = search(None, q)

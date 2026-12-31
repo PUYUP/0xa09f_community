@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -35,9 +36,9 @@ var stopWords = func() map[string]bool {
 // PostgreSQL tsquery: every word must match, each as a prefix, so
 // "tub amp" finds "Tube Amplifier". Codes are found however they are written:
 // AU717, AU-717 and AU 717 find each other, and so do ACDC and AC/DC (the
-// index has them joined too: search_words(), migration 00059). Only letters
-// and digits survive, so nothing typed can be read as tsquery syntax. ""
-// means "no search".
+// index has them joined too: search_words(), migration 00059). The parts of a
+// number (3.4, 1/4W) must follow each other. Only letters and digits survive,
+// so nothing typed can be read as tsquery syntax. "" means "no search".
 func searchQuery(typed string) string { return tsquery(typed, false) }
 
 // searchMarks is what to mark in a snippet: the words of searchQuery, and the
@@ -46,9 +47,12 @@ func searchMarks(typed string) string { return tsquery(typed, true) }
 
 func tsquery(typed string, marks bool) string {
 	terms := []string{}
-	for _, words := range searchTerms(typed) {
+	for _, t := range searchTerms(typed) {
+		words := t.words
 		term := strings.Join(words, ":* & ") + ":*"
-		if len(words) > 1 {
+		if t.number {
+			term = "(" + strings.Join(words, " <-> ") + ":*)"
+		} else if len(words) > 1 {
 			term = "((" + term + ") | " + strings.Join(words, "") + ":*)"
 		} else if i := codeSplit(words[0]); i > 0 {
 			first, rest := words[0][:i], words[0][i:]
@@ -63,40 +67,64 @@ func tsquery(typed string, marks bool) string {
 	return strings.Join(terms, " & ")
 }
 
-// searchTerms splits what was typed into words. Those that may be one code
-// (TR-123, AC/DC, AU 717) come together.
-func searchTerms(typed string) [][]string {
+// numberParts is a number of several parts, maybe with its unit: 3.4, 3,3V,
+// 1/4W, 5-12V, 2026-11.
+var numberParts = regexp.MustCompile(`^\d+(?:[.,/-]\d+)*[.,/-]\d[\p{L}\d]*$`)
+
+// searchTerm is a word, or several: a code that may be written as one
+// (TR-123, AC/DC, AU 717) or the parts of a number.
+type searchTerm struct {
+	words  []string
+	number bool
+}
+
+func searchTerms(typed string) []searchTerm {
 	if r := []rune(typed); len(r) > maxSearchLength {
 		typed = string(r[:maxSearchLength])
 	}
-	terms, n := [][]string{}, 0
-	add := func(code bool, words ...string) {
+	terms, n := []searchTerm{}, 0
+	take := func(words []string) []string { // no more than maxSearchTerms in all
 		words = words[:min(len(words), maxSearchTerms-n)]
 		n += len(words)
+		return words
+	}
+	add := func(code bool, words ...string) {
+		words = take(words)
 		if code && len(words) > 1 {
-			terms = append(terms, words)
+			terms = append(terms, searchTerm{words: words})
 			return
 		}
 		for _, w := range words {
 			// "AU 717": a number after a word of its own.
-			if last := len(terms) - 1; last >= 0 && len(terms[last]) == 1 && codeSplit(terms[last][0]+w) == len(terms[last][0]) {
-				terms[last] = append(terms[last], w)
+			if last := len(terms) - 1; last >= 0 && len(terms[last].words) == 1 && codeSplit(terms[last].words[0]+w) == len(terms[last].words[0]) {
+				terms[last].words = append(terms[last].words, w)
 			} else {
-				terms = append(terms, []string{w})
+				terms = append(terms, searchTerm{words: []string{w}})
 			}
 		}
 	}
-	for _, chunk := range strings.FieldsFunc(strings.ToLower(typed), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '/'
-	}) {
-		parts := strings.FieldsFunc(chunk, func(r rune) bool { return r == '/' })
-		if len(parts) > 1 && !strings.ContainsFunc(chunk, func(r rune) bool { return r != '/' && !unicode.IsLetter(r) }) {
-			add(true, parts...)
+	split := func(s, keep string) []string {
+		return strings.FieldsFunc(s, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(keep, r)
+		})
+	}
+	for _, chunk := range split(strings.ToLower(typed), ".,/-") {
+		if number := strings.Trim(chunk, ".,/-"); numberParts.MatchString(number) {
+			if words := take(split(number, "")); len(words) > 0 {
+				terms = append(terms, searchTerm{words: words, number: len(words) > 1})
+			}
 			continue
 		}
-		for _, part := range parts {
-			words := strings.FieldsFunc(part, func(r rune) bool { return r == '-' })
-			add(len(words) > 1 && strings.ContainsFunc(words[0], unicode.IsLetter), words...)
+		for _, chunk := range split(chunk, "/-") {
+			parts := split(chunk, "-")
+			if len(parts) > 1 && !strings.ContainsFunc(chunk, func(r rune) bool { return r != '/' && !unicode.IsLetter(r) }) {
+				add(true, parts...)
+				continue
+			}
+			for _, part := range parts {
+				words := split(part, "")
+				add(len(words) > 1 && strings.ContainsFunc(words[0], unicode.IsLetter), words...)
+			}
 		}
 	}
 	return terms
