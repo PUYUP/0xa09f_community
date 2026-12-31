@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"path"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"a09f/api/internal/imaging"
+	"a09f/api/internal/receiptpdf"
 	"a09f/api/internal/store"
 	"a09f/api/internal/workshop"
 )
@@ -178,25 +180,34 @@ func (s *Server) getReceipt(c *gin.Context) {
 }
 
 func (s *Server) receiptJSON(c *gin.Context, status int, wc workshopCtx, id int64) {
+	if r, _, ok := s.receiptDetail(c, wc, id); ok {
+		c.JSON(status, r)
+	}
+}
+
+// receiptDetail reads a receipt, and its files as stored; when it cannot,
+// the answer has been given.
+func (s *Server) receiptDetail(c *gin.Context, wc workshopCtx, id int64) (receiptResponse, []store.ListReceiptFilesRow, bool) {
+	var none receiptResponse
 	ctx := c.Request.Context()
 	r, err := s.q.GetReceipt(ctx, store.GetReceiptParams{ID: id, WorkshopID: wc.w.ID})
 	if isNotFound(err) {
 		receiptNotFound(c)
-		return
+		return none, nil, false
 	}
 	if err != nil {
 		internalError(c, err)
-		return
+		return none, nil, false
 	}
 	lines, err := s.q.ListReceiptLines(ctx, pgtype.Int8{Int64: id, Valid: true})
 	if err != nil {
 		internalError(c, err)
-		return
+		return none, nil, false
 	}
 	files, err := s.q.ListReceiptFiles(ctx, id)
 	if err != nil {
 		internalError(c, err)
-		return
+		return none, nil, false
 	}
 	out := receiptResponse{ID: r.ID, Shop: r.Shop, BoughtOn: r.BoughtOn.Time.Format(day), Note: r.Note, Currency: r.Currency.String,
 		Shipping: toMoney(r.Shipping, r.Currency), Lines: make([]receiptLine, 0, len(lines)), GoneParts: r.GoneParts,
@@ -223,7 +234,71 @@ func (s *Server) receiptJSON(c *gin.Context, status int, wc workshopCtx, id int6
 		}
 		out.Files = append(out.Files, rf)
 	}
-	c.JSON(status, out)
+	return out, files, true
+}
+
+// GET /v1/workshops/:slug/receipts/:rid/pdf: the receipt as a PDF, with its
+// photos. Attached PDFs are only named in it.
+func (s *Server) receiptPDF(c *gin.Context) {
+	wc, ok := s.receiptWorkshop(c, false)
+	if !ok {
+		return
+	}
+	id, ok := receiptParam(c)
+	if !ok {
+		return
+	}
+	r, files, ok := s.receiptDetail(c, wc, id)
+	if !ok {
+		return
+	}
+	bought, err := time.Parse(day, r.BoughtOn)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	amount := func(m *money) *int64 {
+		if m == nil {
+			return nil
+		}
+		return &m.Amount
+	}
+	p := receiptpdf.Receipt{Workshop: wc.w.Name, Shop: r.Shop, BoughtOn: bought, By: r.By, Note: r.Note, Currency: r.Currency,
+		GoneParts: r.GoneParts, Shipping: amount(r.Shipping), Unpriced: r.Total.Unpriced, ExportedAt: time.Now()}
+	if r.GoneCost != nil {
+		p.GoneCost = r.GoneCost.Amount
+	}
+	if len(r.Total.Totals) > 0 { // one currency per receipt
+		p.Total = &r.Total.Totals[0].Amount
+	}
+	for _, l := range r.Lines {
+		p.Lines = append(p.Lines, receiptpdf.Line{Name: l.PartName, Quantity: l.Quantity, Cost: amount(l.Cost)})
+	}
+	for _, f := range files {
+		if !f.ThumbKey.Valid {
+			p.NotIncluded = append(p.NotIncluded, f.Name)
+			continue
+		}
+		data, err := s.store.Get(c.Request.Context(), f.Key, imaging.MaxPhotoBytes)
+		if err != nil { // the rest is still worth having, and the PDF says so
+			slog.Warn("receipt photo not in its pdf", "key", f.Key, "err", err)
+			p.NotIncluded = append(p.NotIncluded, f.Name)
+			continue
+		}
+		p.Photos = append(p.Photos, receiptpdf.Photo{Name: f.Name, JPEG: data})
+	}
+	out, err := receiptpdf.Write(p)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	name := "receipt-" + r.BoughtOn
+	if shop := strings.TrimSuffix(safeFileName(strings.ReplaceAll(r.Shop, "/", " ")+".pdf"), ".pdf"); shop != "document" {
+		name += "-" + strings.ToLower(shop)
+	}
+	c.Header("Content-Disposition", `attachment; filename="`+name+`.pdf"`)
+	c.Header("Cache-Control", "private, no-store")
+	c.Data(http.StatusOK, "application/pdf", out)
 }
 
 // ---- writing ------------------------------------------------------------------------------

@@ -183,6 +183,9 @@ receipt only:
   later does not become the last price;
 - shipping counts in the receipt's total, not in what each part cost;
 - a part deleted since still counts in the total (`gone_parts`, `gone_cost`);
+- a receipt exports to PDF (`internal/receiptpdf`, set in Geist like the site):
+  its lines and total, then its photos, one to a page. Attached PDFs are named
+  in it, not merged;
 - receipts are the workshop's bookkeeping: they are deleted with it, files too.
   The parts stay and keep what they cost.
 

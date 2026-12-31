@@ -33,8 +33,10 @@
 			<h2 class="text-xl font-semibold break-words sm:text-2xl">{title}</h2>
 			<p class="text-muted-foreground text-base">Bought on <span class="tabular-nums">{boughtOn(r.bought_on)}</span>{r.by ? ` · added by ${r.by}` : ''}</p>
 		</div>
-		{#if r.can_edit}
-			<div class="flex gap-2">
+		<div class="flex flex-wrap gap-2">
+			<!-- Its people can all take a copy. A plain link to the file: no JavaScript needed. -->
+			<Button href={`${base}/${r.id}/pdf`} data-sveltekit-reload variant="outline" class="h-11 text-base"><Icon.Download data-icon="inline-start" class="size-5" aria-hidden="true" /> Export PDF</Button>
+			{#if r.can_edit}
 				<Button href={`${base}/${r.id}/edit`} variant="outline" class="h-11 text-base"><Icon.Edit data-icon="inline-start" class="size-5" aria-hidden="true" /> Edit</Button>
 				<form method="POST" action="?/delete" use:enhance>
 					<ConfirmSubmit
@@ -48,8 +50,8 @@
 						<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Delete
 					</ConfirmSubmit>
 				</form>
-			</div>
-		{/if}
+			{/if}
+		</div>
 	</header>
 
 	<section class="space-y-2" aria-labelledby="receipt-lines">

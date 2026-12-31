@@ -11,9 +11,10 @@ import os
 import re
 import sys
 import time
+import urllib.error
 
 sys.path.insert(0, os.path.dirname(__file__))
-from testkit import Browser, Member, check, fetch, gone, png, put  # noqa: E402
+from testkit import WEB, Browser, Member, check, fetch, gone, png, put  # noqa: E402
 
 owner, member, viewer, outsider = Member("rowner"), Member("rmember"), Member("rviewer"), Member("routsider")
 st, w = owner.api("POST", "/v1/workshops", {"name": "Receipt Bench", "description": "", "visibility": "public"})
@@ -166,6 +167,24 @@ check("web: deleting it goes back to the list and the stock", st == 303 and loc.
 amp = add("project", "Headphone amp")
 member.api("POST", f"/v1/assets/{amp['id']}/bom", {"lines": [{"part_id": tube["id"], "quantity": 9}]})
 check("web: the shopping list starts a receipt", f'href="{B}/new"' in mb.get(f"/w/{slug}/shopping")[2])
+
+
+# --- export to PDF ------------------------------------------------------------------------------
+def pdf_of(browser, rec):
+    try:
+        res = browser.opener.open(WEB + f"{B}/{rec}/pdf")
+        return res.status, res.headers, res.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers, b""
+
+
+member.api("PUT", f"{R}/{old['id']}", {"shop": "Toko Ω / St. Jaya", "bought_on": day(400), "lines": [line(res, 10, 1000)]})
+st, h, body = pdf_of(mb, old["id"])
+check("pdf: a member exports it, named after the day and the shop", st == 200 and body.startswith(b"%PDF-") and h["Content-Type"] == "application/pdf"
+      and h["Content-Disposition"] == f'attachment; filename="receipt-{day(400)}-toko-st.-jaya.pdf"' and "no-store" in h["Cache-Control"], (st, dict(h)))
+check("pdf: its photo has a page of its own", len(re.findall(rb"/Type /Page\b(?!s)", body)) == 2 and b"/DCTDecode" in body, len(body))
+check("pdf: a viewer can too; the page has the button", pdf_of(vb, old["id"])[0] == 200 and f'href="{B}/{old["id"]}/pdf"' in vb.get(f"{B}/{old['id']}")[2])
+check("pdf: nobody else gets it", [pdf_of(anon, old["id"])[0], outsider.api("GET", f"{R}/{old['id']}/pdf")[0], outsider.api("GET", f"/v1/workshops/{w2['slug']}/receipts/{old['id']}/pdf")[0], pdf_of(mb, 999999999)[0]] == [404, 403, 404, 404])
 
 late = member.api("GET", f"{R}/{old['id']}")[1]["files"][0]
 owner.api("DELETE", W, {"confirm_name": "Receipt Bench"})

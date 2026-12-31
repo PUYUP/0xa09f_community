@@ -178,6 +178,7 @@ func (s *Server) Router() *gin.Engine {
 	authed.GET("/workshops/:slug/receipts", s.listReceipts)
 	authed.POST("/workshops/:slug/receipts", s.addReceipt)
 	authed.GET("/workshops/:slug/receipts/:rid", s.getReceipt)
+	authed.GET("/workshops/:slug/receipts/:rid/pdf", s.receiptPDF)
 	authed.PUT("/workshops/:slug/receipts/:rid", s.updateReceipt)
 	authed.DELETE("/workshops/:slug/receipts/:rid", s.deleteReceipt)
 	authed.POST("/workshops/:slug/receipt-files/upload", s.presignReceiptFile)

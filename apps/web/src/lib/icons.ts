@@ -83,6 +83,7 @@ export { default as Document } from '@lucide/svelte/icons/file-text';
 export { default as WebLink } from '@lucide/svelte/icons/link';
 export { default as UploadDocument } from '@lucide/svelte/icons/file-up';
 export { default as External } from '@lucide/svelte/icons/external-link';
+export { default as Download } from '@lucide/svelte/icons/download';
 export { default as Print } from '@lucide/svelte/icons/printer';
 export { default as Label } from '@lucide/svelte/icons/qr-code';
 export { default as Filter } from '@lucide/svelte/icons/list-filter';
