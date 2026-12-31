@@ -97,6 +97,20 @@ _, r = search(None, f"{W}codecomment 1N4007")
 check("...a comment's", "⟦1N⟧-⟦4007⟧" in r["comments"][0]["snippet"], r["comments"])
 _, r = search(None, f"{W}joinnote 1N4007")
 check("...an item's notes'", "⟦1N⟧-⟦4007⟧" in r["items"][0]["snippet"], r["items"])
+
+# Written with a space, and a slash between letters; words and values stay apart.
+st, d4 = ana.api("POST", "/v1/workshops/%s/assets" % pub["slug"], {"kind": "device", "name": f"Spaced {W}spaced", "brand": "HP", "model": "3478A", "notes": f"{W}spacenote Came with an AU 717 and a TA3650, ready in 14 days."})
+for code in ("AU717", "AU-717", "AU 717", "HP3478A", "HP 3478A", "TA 3650", "TA-3650"):
+    _, r = search(None, f"{W}spaced {code}")
+    check(f"{code!r} finds it, however it is written", [x["id"] for x in r["items"]] == [d4["id"]], r["counts"])
+_, r = search(None, f"{W}spaced IN14")
+check("...but IN14, a tube, is not 'in 14 days'", r["items"] == [], r["items"])
+_, r = search(None, f"{W}spacenote AU717")
+check("...and the snippet marks it", "⟦AU⟧ ⟦717⟧" in r["items"][0]["snippet"], r["items"])
+_, r = search(None, f"{W}codelog ACDC")
+check("'ACDC' finds AC/DC, and marks it", len(r["entries"]) == 1 and "⟦AC⟧/⟦DC⟧" in r["entries"][0]["snippet"], r["entries"])
+_, r = search(None, f"{W}codes 14W")
+check("...but 14W is not 1/4W", r["items"] == [], r["items"])
 st, hw = ana.api("POST", "/v1/workshops", {"name": "Plain name", "slug": f"{W}-hd", "description": "", "visibility": "public"})
 for q in (hw["slug"], f"{W}hd"):
     _, r = search(None, q)

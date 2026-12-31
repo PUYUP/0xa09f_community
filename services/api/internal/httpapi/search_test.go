@@ -12,14 +12,22 @@ func TestSearchQuery(t *testing.T) {
 		"Tube":                    "tube:*",
 		"tub amp":                 "tub:* & amp:*",
 		"Tube amp, Philips!":      "tube:* & amp:* & philips:*",
-		"Grundig's 1957":          "grundig:* & s:* & 1957:*",
+		"Grundig's 1957":          "grundig:* & ((s:* & 1957:*) | s1957:*)",
 		"a & b | !c <-> d:* ' \\": "a:* & b:* & c:* & d:*",
 		"Röhrenradio":             "röhrenradio:*",
 		"真空管":                     "真空管:*",
 		"1N-4007":                 "((1n:* & 4007:*) | 1n4007:*)",
-		"1N4007 diode":            "1n4007:* & diode:*",
+		"1N4007 diode":            "(1n4007:* | 1n <-> 4007:*) & diode:*",
+		"AU 717 amp":              "((au:* & 717:*) | au717:*) & amp:*",
+		"AU717":                   "(au717:* | au <-> 717:*)",
+		"IN14":                    "in14:*",
+		"AC/DC":                   "((ac:* & dc:*) | acdc:*)",
+		"ACDC":                    "acdc:*",
+		"1/4W":                    "1:* & 4w:*",
+		"3.3V":                    "3:* & 3v:*",
+		"TR/123":                  "((tr:* & 123:*) | tr123:*)",
 		"5-12V":                   "5:* & 12v:*",
-		"TR- -123 --":             "tr:* & 123:*",
+		"TR- -123 --":             "((tr:* & 123:*) | tr123:*)",
 		"a b c d e f g h-1-2":     "a:* & b:* & c:* & d:* & e:* & f:* & g:* & h:*",
 		"one two three four five six seven eight nine": "one:* & two:* & three:* & four:* & five:* & six:* & seven:* & eight:*",
 	}
@@ -35,10 +43,13 @@ func TestSearchQuery(t *testing.T) {
 
 func TestSearchMarks(t *testing.T) {
 	for in, want := range map[string]string{
-		"tube":     "tube:*",
+		"tube":     "(tube:* | (tu & be:*))", // four letters: may be two and two, as in hi-fi
+		"radio":    "radio:*",
 		"1N4007":   "(1n4007:* | (1n & 4007:*))",
 		"TR-123":   "((tr:* & 123:*) | tr123:*)",
 		"B5X42A x": "(b5x42a:* | (b5x & 42a:*)) & x:*",
+		"acdc":     "(acdc:* | (ac & dc:*))",
+		"IN14":     "(in14:* | (in & 14:*))",
 		"3478A":    "3478a:*",
 		"Röhre12":  "(röhre12:* | (röhre & 12:*))",
 	} {
