@@ -140,8 +140,11 @@ DATABASE_ROUTERS = ["config.routers.AppDataRouter"]
 # accounts/migrations/0002_cache_table.py.
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "BACKEND": "config.cache.SharedCache",
         "LOCATION": "django_cache",
+        # Django's own limit is 300, past which rate limits still counting
+        # would be thrown away.
+        "OPTIONS": {"MAX_ENTRIES": 10_000},
     }
 }
 
