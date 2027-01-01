@@ -10,8 +10,8 @@
   device at once), its photos kept with it as they are added; any device
   can go on with it, New entry lists it. Add time puts the time at the
   cursor ("22:31 "), for notes taken as the work goes. More holds the
-  status (repairs, projects; not set = no change), parts used, parts needed
-  and tools. Save posts it to the logbook and ends the draft. Used on the
+  job and the time spent, status (repairs, projects; not set = no change),
+  parts used, parts needed and tools. Save posts it to the logbook and ends the draft. Used on the
   item's page and on the workshop's Logbook (which names the item with
   asset_id). Posts to `action`.
 -->
@@ -43,18 +43,21 @@
 	import { imageStart, sceneStart, uploadTo } from '#lib/drawing/upload.js';
 	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
 	import StatusPicker from '#lib/components/status-picker.svelte';
+	import EntryJobFields from '#lib/components/entry-job-fields.svelte';
 	import EntryHeadingFields from '#lib/components/entry-heading-fields.svelte';
 	import { OUTCOMES } from '#lib/outcomes.js';
+	import { hoursText, minutesOf } from '#lib/jobs.js';
 	import { kindOf, statusesFor, statusLabel, statusTitle } from '#lib/assets.js';
-	import type { BomLine, LogDraft, LogPhoto } from '#lib/server/api.js';
+	import type { BomLine, Job, LogDraft, LogPhoto } from '#lib/server/api.js';
 
-	type Item = { id: number; kind: string; status?: string; workshop?: { slug: string }; bom?: BomLine[] };
+	type Item = { id: number; kind: string; status?: string; workshop?: { slug: string }; bom?: BomLine[]; jobs?: Job[] };
 	let {
 		asset: a,
 		form,
 		action = '?/addLog',
 		assetIdField = false,
 		draft,
+		job = 0,
 		onsaved
 	}: {
 		asset: Item;
@@ -64,6 +67,8 @@
 		assetIdField?: boolean;
 		/** one's open draft on the item: its text, status and photos */
 		draft?: LogDraft;
+		/** the job whose entries are shown: a new one starts in it */
+		job?: number;
 		onsaved?: () => void;
 	} = $props();
 
@@ -86,6 +91,20 @@
 	let title = $state('');
 	let workedOn = $state(''); // the day of the work; '' today
 	let milestone = $state(false);
+	// Repairs and projects: the job it was for, whether that finishes it, the time it took.
+	let jobId = $state(0);
+	let finishedJob = $state(false);
+	let spentHours = $state<string | number>('');
+	let spentMinutes = $state<string | number>('');
+	const spent = $derived(Math.max(0, minutesOf(spentHours, spentMinutes)));
+	// Parts to pick from first: those this job needs, else all the item needs.
+	const neededParts = $derived.by(() => {
+		const own = (a.bom ?? []).filter((l) => l.job_id === jobId);
+		return jobId && own.length ? own : (a.bom ?? []);
+	});
+	const jobName = $derived(a.jobs?.find((j) => j.id === jobId)?.name ?? '');
+	// What the server keeps of it, to tell whether anything changed.
+	const draftBody = () => ({ body: bodyText, status: statusValue, title, worked_on: workedOn, milestone, job_id: jobId, finished_job: !!jobId && finishedJob, minutes: spent });
 	let outcome = $state(''); // with the status Done: how the repair ended
 	let draftId = $state(0);
 	let savedAt = $state('');
@@ -115,9 +134,15 @@
 		title = draft?.title ?? '';
 		workedOn = draft?.worked_on ?? '';
 		milestone = !!draft?.milestone;
-		lastSaved = JSON.stringify([draft?.body ?? '', draft?.status ?? '', title, workedOn, milestone]);
+		const write = page.url.searchParams.get('write') === '1';
+		jobId = (write && job) || draft?.job_id || job;
+		finishedJob = !!draft?.finished_job && jobId === draft.job_id;
+		spentHours = draft?.minutes ? Math.floor(draft.minutes / 60) || '' : '';
+		spentMinutes = draft?.minutes ? draft.minutes % 60 || '' : '';
+		// A job chosen by where it was opened from is not worth a draft yet.
+		lastSaved = JSON.stringify({ ...draftBody(), body: draft?.body ?? '' });
 		if (draft) savedAt = draft.updated_at;
-		moreOpen = !!(draft?.status || title || workedOn || milestone);
+		moreOpen = !!(draft?.status || title || workedOn || milestone || jobId || spent);
 		// From New entry (?write=1): the form in view, the cursor at the end of the text.
 		if (page.url.searchParams.get('write') === '1' && !assetIdField) focusNotes();
 	});
@@ -140,14 +165,14 @@
 		else localStorage.removeItem(storeKey);
 	});
 	async function saveDraft() {
-		const now = JSON.stringify([bodyText.trim(), statusValue, title.trim(), workedOn, milestone]);
+		const now = JSON.stringify(draftBody());
 		if (now === lastSaved) return;
 		savingDraft = true;
 		try {
 			const res = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/draft`, {
 				method: 'PUT',
 				headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
-				body: JSON.stringify({ body: bodyText, status: statusValue, title, worked_on: workedOn, milestone })
+				body: now
 			});
 			const d = (await res.json().catch(() => ({}))) as { id?: number; updated_at?: string; message?: string };
 			if (!res.ok) throw new Error(d.message ?? 'The draft was not saved.');
@@ -167,6 +192,7 @@
 		void title;
 		void workedOn;
 		void milestone;
+		void [jobId, finishedJob, spent];
 		if (!mounted || !a.workshop) return;
 		clearTimeout(autosave);
 		autosave = setTimeout(() => saveDraft(), 1500);
@@ -325,10 +351,12 @@
 		bodyEl?.reset('');
 		if (mounted) localStorage.removeItem(storeKey);
 		statusValue = title = workedOn = outcome = '';
-		milestone = false;
+		milestone = finishedJob = false;
+		spentHours = spentMinutes = '';
+		jobId = job; // the next one is likely for the same job, when its entries are shown
 		draftId = 0;
 		savedAt = '';
-		lastSaved = JSON.stringify(['', '', '', '', false]);
+		lastSaved = JSON.stringify(draftBody());
 		photos = [];
 		uploadingPhotos = [];
 		picked = [];
@@ -342,6 +370,8 @@
 	// What More holds, in a few words.
 	const moreSummary = $derived(
 		[
+			jobName ? `${jobName}${finishedJob ? ' (finished)' : ''}` : '',
+			spent ? hoursText(spent) : '',
 			title.trim() ? `“${title.trim()}”` : '',
 			workedOn ? `done on ${new Date(`${workedOn}T12:00`).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}` : '',
 			milestone ? 'milestone' : '',
@@ -354,7 +384,7 @@
 			.join(' · ')
 	);
 	const moreLabel = $derived(
-		['title, date', statuses.length ? statusTitle(a.kind).toLowerCase() : '', a.workshop ? 'parts used' : '', withNeeded ? 'parts needed' : '', a.workshop ? 'tools' : '']
+		[a.jobs?.length ? 'job' : '', a.jobs ? 'time spent' : '', 'title, date', statuses.length ? statusTitle(a.kind).toLowerCase() : '', a.workshop ? 'parts used' : '', withNeeded ? 'parts needed' : '', a.workshop ? 'tools' : '']
 			.filter(Boolean)
 			.join(', ')
 	);
@@ -492,6 +522,7 @@
 				<span class="text-muted-foreground min-w-0 truncate">{moreSummary || moreLabel}</span>
 			</summary>
 			<div class="space-y-3 border-t px-3 pt-2 pb-3">
+				{#if a.jobs}<EntryJobFields id="new" jobs={a.jobs} bind:job={jobId} bind:finished={finishedJob} bind:hours={spentHours} bind:minutes={spentMinutes} />{/if}
 				<EntryHeadingFields id="new" bind:title bind:workedOn bind:milestone />
 				{#if statuses.length}
 					<StatusPicker {statuses} title={statusTitle(a.kind)} current={a.status ?? ''} value={draft?.status ?? ''} buttonClass={rowButton} onchange={(v) => (statusValue = v)} />
@@ -513,7 +544,7 @@
 					<div class="space-y-2">
 						<div class="flex items-center justify-between gap-2">
 							<Label for="parts-select" class="text-base" optional>Parts used</Label>
-							<PartsPicker slug={a.workshop.slug} bind:picked buttonClass={rowButton} buttonLabel="Add" needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} max={MAX_ENTRY_PARTS} />
+							<PartsPicker slug={a.workshop.slug} bind:picked buttonClass={rowButton} buttonLabel="Add" needed={neededParts} job={a.kind === 'project' ? 'project' : 'repair'} max={MAX_ENTRY_PARTS} />
 						</div>
 						{#if !picked.length}<p class="text-muted-foreground text-sm">The ones you pick come off the stock. Say where each went and what came out.</p>{/if}
 						<UsedParts bind:picked />

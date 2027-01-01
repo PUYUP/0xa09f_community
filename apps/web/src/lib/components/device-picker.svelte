@@ -1,8 +1,8 @@
 <!--
   "Used for" on a part's page: which repair (device) or project the parts went
   into, picked in a dialog with a search box (results as you type) over the
-  workshop's devices and projects, open and finished alike. Sends device_id
-  (empty: none in particular); a project's BOM counts them as used. Without
+  workshop's devices and projects, open and finished alike; a receipt's
+  "Bought for" too. Sends device_id, or the field named (empty: none in particular); a project's BOM counts them as used. Without
   JavaScript the parts are used without one.
 -->
 <script lang="ts">
@@ -13,7 +13,14 @@
 	import { jobLabel, statusLabel } from '#lib/assets.js';
 
 	type Device = { id: number; name: string; status: string; kind?: string };
-	let { slug, id = 'device-select', chosen = $bindable(null) }: { slug: string; id?: string; chosen?: Device | null } = $props();
+	let {
+		slug,
+		id = 'device-select',
+		name = 'device_id',
+		title = 'Used for',
+		description = 'Which repair or project did these parts go into? It shows on its page, and a project’s BOM counts them as used.',
+		chosen = $bindable(null)
+	}: { slug: string; id?: string; /** the field it sends */ name?: string; title?: string; description?: string; chosen?: Device | null } = $props();
 
 	let open = $state(false);
 	let q = $state('');
@@ -53,7 +60,7 @@
 	}
 </script>
 
-<input type="hidden" name="device_id" value={chosen?.id ?? ''} />
+<input type="hidden" {name} value={chosen?.id ?? ''} />
 <Button
 	{id}
 	type="button"
@@ -73,8 +80,8 @@
 <Dialog.Root bind:open>
 	<Dialog.Content showCloseButton={false} class="flex max-h-[85svh] flex-col gap-3 p-4 sm:max-w-lg">
 		<Dialog.Header>
-			<Dialog.Title class="text-xl">Used for</Dialog.Title>
-			<Dialog.Description class="text-base">Which repair or project did these parts go into? It shows on its page, and a project’s BOM counts them as used.</Dialog.Description>
+			<Dialog.Title class="text-xl">{title}</Dialog.Title>
+			<Dialog.Description class="text-base">{description}</Dialog.Description>
 		</Dialog.Header>
 		<div class="relative">
 			<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />

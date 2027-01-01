@@ -24,6 +24,8 @@
 	import DevicePicker from '#lib/components/device-picker.svelte';
 	import ShowOlder from '#lib/components/show-older.svelte';
 	import AssetBom from '#lib/components/asset-bom.svelte';
+	import AssetJobs from '#lib/components/asset-jobs.svelte';
+	import AssetCosts from '#lib/components/asset-costs.svelte';
 	import RepairSummary from '#lib/components/repair-summary.svelte';
 	import { Paged } from '#lib/paged.svelte.js';
 	import { loadMore, type ListName } from '#lib/load-more.js';
@@ -133,16 +135,21 @@
 	// are all in ("3/5"), a dot when some must be bought; else how many went in.
 	const bomIn = $derived((a.bom ?? []).filter((l) => l.used >= l.needed).length);
 	const partsBadge = $derived(a.bom?.length ? `${bomIn}/${a.bom.length}` : undefined);
-	type Tab = { value: string; label: string; icon: typeof Icon.Part; count: number; badge?: string; dot?: boolean; done?: boolean };
+	type Tab = { value: string; label: string; icon: typeof Icon.Part; count: number; badge?: string; /** what the badge counts, for screen readers */ says?: string; dot?: boolean; done?: boolean };
 	const tabs = $derived<Tab[]>([
 		...(a.kind === 'part'
 			? [{ value: 'stock', label: 'Stock', icon: Icon.Part, count: 0 }]
 			: [{ value: 'logbook', label: 'Logbook', icon: Icon.Logbook, count: a.log_total ?? 0 }]),
 		...(a.kind === 'tool' ? [{ value: 'used', label: 'Used in', icon: Icon.History, count: a.used_in_total ?? 0 }] : []),
+		// Repairs and projects: the jobs they are split into, for who can add them and, once there are some, everyone.
+		...(a.jobs && (a.can_edit || a.jobs.length)
+			? [{ value: 'jobs', label: 'Jobs', icon: Icon.Jobs, count: 0, badge: a.jobs_total ? `${a.jobs_done}/${a.jobs_total}` : undefined, done: !!a.jobs_total && a.jobs_done === a.jobs_total, says: 'jobs done' }]
+			: []),
 		// Parts: what was taken out and fitted; for members also what the job needs, the stock used and its cost.
 		...(a.kind !== 'part' && (member || fitted.length)
-			? [{ value: 'parts', label: 'Parts', icon: Icon.Part, count: partsTotal, badge: partsBadge, dot: (a.bom ?? []).some((l) => l.missing > 0), done: !!a.bom?.length && bomIn === a.bom.length }]
+			? [{ value: 'parts', label: 'Parts', icon: Icon.Part, count: partsTotal, badge: partsBadge, dot: (a.bom ?? []).some((l) => l.missing > 0), done: !!a.bom?.length && bomIn === a.bom.length, says: 'parts all in' }]
 			: []),
+		...(a.costs ? [{ value: 'costs', label: 'Costs', icon: Icon.Costs, count: 0 }] : []),
 		{ value: 'photos', label: 'Photos', icon: Icon.Gallery, count: photoCount },
 		// Repairs and projects: their discussion (anyone who can see them reads it).
 		...(a.discussion !== undefined ? [{ value: 'discussion', label: 'Discuss', icon: Icon.Comment, count: a.discussion }] : []),
@@ -476,7 +483,7 @@
 	     workshop's people (links: no JavaScript needed, Back works; switching
 	     keeps the scroll position instead of jumping to the top). -->
 	{#if tabs.length > 1}
-		<nav id="item-tabs" class="grid scroll-mt-24 gap-1 sm:flex sm:flex-wrap sm:gap-2 {['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-3'][tabs.length]}" aria-label="Item sections">
+		<nav id="item-tabs" class="grid scroll-mt-24 gap-1 sm:flex sm:flex-wrap sm:gap-2 {['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-3', 'grid-cols-4', 'grid-cols-4'][tabs.length]}" aria-label="Item sections">
 			{#each tabs as t (t.value)}
 				{@const active = tab === t.value}
 				<a
@@ -490,7 +497,7 @@
 					<t.icon class="size-5 sm:size-4" aria-hidden="true" />
 					<!-- The count: a small badge in the corner on phones (the label stays on one
 					     line), next to the label on wider screens. -->
-					<span class="truncate">{t.label}{#if t.badge || t.count}<span class="font-normal max-sm:sr-only {active ? 'opacity-80' : t.done ? 'font-medium text-green-700 dark:text-green-400' : 'text-muted-foreground'}">{' '}{t.badge ?? compactCount(t.count)}</span>{/if}{#if t.badge}<span class="sr-only"> parts all in{t.dot ? ', some to buy' : ''}</span>{/if}</span>
+					<span class="truncate">{t.label}{#if t.badge || t.count}<span class="font-normal max-sm:sr-only {active ? 'opacity-80' : t.done ? 'font-medium text-green-700 dark:text-green-400' : 'text-muted-foreground'}">{' '}{t.badge ?? compactCount(t.count)}</span>{/if}{#if t.badge}<span class="sr-only"> {t.says}{t.dot ? ', some to buy' : ''}</span>{/if}</span>
 					{#if t.badge || t.count}
 						<span class="absolute top-1 right-1 min-w-5 rounded-full px-1 text-[11px] leading-5 font-semibold tabular-nums sm:hidden {active ? 'text-primary bg-white' : t.done ? 'bg-green-600/15 text-green-700' : 'bg-muted text-foreground'}" aria-hidden="true">{t.badge ?? (t.count > 99 ? '99+' : t.count)}</span>
 					{/if}
@@ -509,7 +516,7 @@
 			<div class="min-w-0 space-y-6">
 				{#if tab === 'logbook'}
 					{#if a.can_edit || a.log?.length}
-						<AssetLogbook asset={a} {form} older={data.older.log} />
+						<AssetLogbook asset={a} {form} older={data.older.log} job={data.job} />
 					{:else}
 						<EmptyState compact icon={Icon.Logbook} title="No logbook entries yet" text="Its steps, measurements and fixes show up here as they are written." />
 					{/if}
@@ -744,6 +751,10 @@
 		</section>
 		{/if}
 		</div>
+	{:else if tab === 'jobs'}
+		<AssetJobs asset={a} templates={data.templates} {self} {form} />
+	{:else if tab === 'costs' && a.costs}
+		<AssetCosts asset={a} slug={w.slug} {self} {form} />
 	{:else if tab === 'discussion'}
 		{#if data.thread}
 			<CommentThread thread={data.thread} assetId={a.id} entryId={0} {form} title="Discussion" placeholder={a.kind === 'project' ? 'Ask about it, suggest a part, share your build…' : 'Ask about it, share a tip, point to a schematic…'} />

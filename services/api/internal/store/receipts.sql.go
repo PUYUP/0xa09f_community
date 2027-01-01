@@ -14,8 +14,8 @@ import (
 )
 
 const addReceipt = `-- name: AddReceipt :one
-INSERT INTO receipts (workshop_id, shop, bought_on, currency, shipping, note, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO receipts (workshop_id, shop, bought_on, currency, shipping, note, created_by, asset_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING id
 `
 
@@ -27,6 +27,7 @@ type AddReceiptParams struct {
 	Shipping   pgtype.Int8 `json:"shipping"`
 	Note       string      `json:"note"`
 	CreatedBy  pgtype.Int8 `json:"created_by"`
+	AssetID    pgtype.Int8 `json:"asset_id"`
 }
 
 func (q *Queries) AddReceipt(ctx context.Context, arg AddReceiptParams) (int64, error) {
@@ -38,6 +39,7 @@ func (q *Queries) AddReceipt(ctx context.Context, arg AddReceiptParams) (int64, 
 		arg.Shipping,
 		arg.Note,
 		arg.CreatedBy,
+		arg.AssetID,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -148,8 +150,9 @@ func (q *Queries) DeleteReceiptFile(ctx context.Context, arg DeleteReceiptFilePa
 }
 
 const getReceipt = `-- name: GetReceipt :one
-SELECT r.id, r.workshop_id, r.shop, r.bought_on, r.currency, r.shipping, r.note, r.gone_parts, r.gone_cost, r.created_by, r.created_at, r.updated_at, coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
-FROM receipts r LEFT JOIN profiles p ON p.user_id = r.created_by
+SELECT r.id, r.workshop_id, r.shop, r.bought_on, r.currency, r.shipping, r.note, r.gone_parts, r.gone_cost, r.created_by, r.created_at, r.updated_at, r.asset_id, r.field, coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle,
+       coalesce(a.name, '')::text AS asset_name, coalesce(a.kind, '')::text AS asset_kind
+FROM receipts r LEFT JOIN profiles p ON p.user_id = r.created_by LEFT JOIN assets a ON a.id = r.asset_id
 WHERE r.id = $1 AND r.workshop_id = $2
 `
 
@@ -171,8 +174,12 @@ type GetReceiptRow struct {
 	CreatedBy  pgtype.Int8 `json:"created_by"`
 	CreatedAt  time.Time   `json:"created_at"`
 	UpdatedAt  time.Time   `json:"updated_at"`
+	AssetID    pgtype.Int8 `json:"asset_id"`
+	Field      pgtype.Text `json:"field"`
 	ByName     string      `json:"by_name"`
 	ByHandle   string      `json:"by_handle"`
+	AssetName  string      `json:"asset_name"`
+	AssetKind  string      `json:"asset_kind"`
 }
 
 func (q *Queries) GetReceipt(ctx context.Context, arg GetReceiptParams) (GetReceiptRow, error) {
@@ -191,14 +198,18 @@ func (q *Queries) GetReceipt(ctx context.Context, arg GetReceiptParams) (GetRece
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AssetID,
+		&i.Field,
 		&i.ByName,
 		&i.ByHandle,
+		&i.AssetName,
+		&i.AssetKind,
 	)
 	return i, err
 }
 
 const getReceiptForUpdate = `-- name: GetReceiptForUpdate :one
-SELECT id, workshop_id, shop, bought_on, currency, shipping, note, gone_parts, gone_cost, created_by, created_at, updated_at FROM receipts WHERE id = $1 AND workshop_id = $2 FOR UPDATE
+SELECT id, workshop_id, shop, bought_on, currency, shipping, note, gone_parts, gone_cost, created_by, created_at, updated_at, asset_id, field FROM receipts WHERE id = $1 AND workshop_id = $2 FOR UPDATE
 `
 
 type GetReceiptForUpdateParams struct {
@@ -222,6 +233,8 @@ func (q *Queries) GetReceiptForUpdate(ctx context.Context, arg GetReceiptForUpda
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AssetID,
+		&i.Field,
 	)
 	return i, err
 }
@@ -453,8 +466,8 @@ func (q *Queries) ReceiptTotals(ctx context.Context, workshopID int64) ([]Receip
 
 const setReceipt = `-- name: SetReceipt :exec
 UPDATE receipts SET shop = $1, bought_on = $2, currency = $3, shipping = $4,
-    note = $5, updated_at = now()
-WHERE id = $6
+    note = $5, asset_id = $6, updated_at = now()
+WHERE id = $7
 `
 
 type SetReceiptParams struct {
@@ -463,6 +476,7 @@ type SetReceiptParams struct {
 	Currency pgtype.Text `json:"currency"`
 	Shipping pgtype.Int8 `json:"shipping"`
 	Note     string      `json:"note"`
+	AssetID  pgtype.Int8 `json:"asset_id"`
 	ID       int64       `json:"id"`
 }
 
@@ -473,6 +487,7 @@ func (q *Queries) SetReceipt(ctx context.Context, arg SetReceiptParams) error {
 		arg.Currency,
 		arg.Shipping,
 		arg.Note,
+		arg.AssetID,
 		arg.ID,
 	)
 	return err

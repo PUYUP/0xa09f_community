@@ -956,7 +956,7 @@ func (s *Server) getLogEntryThread(c *gin.Context) {
 	if !ok || entryID == 0 {
 		return
 	}
-	entries, _, err := s.logPage(c, ac, 0, entryID, 1)
+	entries, _, err := s.logPage(c, ac, 0, entryID, 0, 1)
 	if err != nil {
 		internalError(c, err)
 		return

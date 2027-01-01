@@ -173,7 +173,7 @@ class WorkshopAdmin(SafeEditAdmin):
     search_fields = ("name", "slug", "description")
     date_hierarchy = "created_at"
     fields = (
-        "name", "slug", "description", "visibility", "show_parts", "owner", "created_by", "logo_key",
+        "name", "slug", "description", "visibility", "show_parts", "show_hours", "owner", "created_by", "logo_key",
         "created_at", "updated_at", "on_site", "member_list", "invitation_list",
     )
 

@@ -1,10 +1,11 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { api, tryApi, type Asset, type Thread, type LogEntry, type LogPhoto, type PartUsed, type StockMovement, type ToolUse } from '#lib/server/api.js';
+import { api, tryApi, type Asset, type JobTemplate, type Thread, type LogEntry, type LogPhoto, type PartUsed, type StockMovement, type ToolUse } from '#lib/server/api.js';
 import { loadAsset } from '#lib/server/asset-load.js';
 import { flash } from '#lib/server/flash.js';
 import { BAD_QUANTITY, dialogStock, moveStock, priceOf } from '#lib/server/stock-form.js';
 import { parseQuantity, quantityText, stepped } from '#lib/units.js';
-import { headingOf, logEntryBody, neededOf, partLinesOf } from '#lib/server/log-form.js';
+import { headingOf, logEntryBody, neededOf, partLinesOf, workOf } from '#lib/server/log-form.js';
+import { jobActions } from '#lib/server/job-actions.js';
 import { inSection } from '#lib/server/item-section.js';
 import { commentActions } from '#lib/server/comment-actions.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -24,10 +25,12 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const page = <T>(path: string, qs: Record<string, string>) =>
 		tryApi(() => api<T & { has_more: boolean }>(locals, `/v1/assets/${asset.id}/${path}?${new URLSearchParams(qs)}`));
 
+	// ?job=<id>: that job's entries only (a job that is gone: all of them).
 	const logBefore = idParam('log_before'), logFrom = idParam('log_from');
-	if (logBefore || logFrom) {
-		const r = await page<{ entries: LogEntry[] }>('log', logFrom ? { from: logFrom } : { before: logBefore });
-		if (r.ok) [asset.log, asset.log_has_more, older.log] = [r.value.entries, r.value.has_more, true];
+	const job = (asset.jobs ?? []).find((j) => String(j.id) === idParam('job'))?.id ?? 0;
+	if (logBefore || logFrom || job) {
+		const r = await page<{ entries: LogEntry[] }>('log', { ...(logFrom ? { from: logFrom } : logBefore ? { before: logBefore } : {}), ...(job ? { job: String(job) } : {}) });
+		if (r.ok) [asset.log, asset.log_has_more, older.log] = [r.value.entries, r.value.has_more, !!(logBefore || logFrom)];
 	}
 	const photosBefore = idParam('photos_before');
 	if (photosBefore) {
@@ -65,12 +68,20 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		const r = await tryApi(() => api<Thread>(locals, `/v1/assets/${asset.id}/comments?entry=0${sort}`));
 		if (r.ok) thread = r.value;
 	}
-	return { asset, older, usedFor, thread };
+	// The Jobs tab: the ready-made lists to start from.
+	let templates: JobTemplate[] = [];
+	if (url.searchParams.get('tab') === 'jobs' && asset.jobs && asset.can_edit) {
+		const r = await tryApi(() => api<{ templates: JobTemplate[] }>(locals, `/v1/job-templates?${new URLSearchParams({ kind: asset.kind, field: asset.field })}`));
+		if (r.ok) templates = r.value.templates;
+	}
+	return { asset, older, usedFor, thread, job, templates };
 };
 
 export const actions: Actions = {
 	// Comments (the Discussion tab) and ❤ on its logbook entries.
 	...commentActions,
+	// Jobs and costs (their tabs).
+	...jobActions,
 	// Help wanted: ask about one problem (a thread in the discussion; up to 3
 	// open), change what is asked, close one (solved or no longer needed).
 	askHelp: async ({ request, locals, params, cookies }) => {
@@ -151,7 +162,7 @@ export const actions: Actions = {
 			.getAll('part_id')
 			.map((id, i) => ({ part_id: Number(id), quantity: qty[i] }))
 			.filter((p) => Number.isInteger(p.part_id) && p.part_id > 0);
-		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/bom`, { method: 'POST', body: { lines } }));
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/bom`, { method: 'POST', body: { lines, job_id: Number(data.get('job_id')) || 0 } }));
 		if (!r.ok) return fail(r.status, { bomError: r.message });
 		flash(cookies, lines.length === 1 ? 'Added to the list of parts.' : `${lines.length} parts added to the list.`);
 	},
@@ -159,9 +170,11 @@ export const actions: Actions = {
 	setBom: async ({ request, locals, params, cookies }) => {
 		const data = await request.formData();
 		const id = Number(data.get('line_id'));
-		// Where it goes (its own little form), or how many: the stepper's - / + send step (-1 / 1) without JavaScript.
+		// Where it goes, for which job (their own little forms), or how many: the stepper's - / + send step (-1 / 1) without JavaScript.
 		const body = data.has('note')
 			? { note: String(data.get('note') ?? '').trim() }
+			: data.has('job_id')
+			? { job_id: Number(data.get('job_id')) || 0 }
 			: { quantity: data.has('step') ? stepped(Number(data.get('quantity')), data.get('step') === '-1' ? -1 : 1, String(data.get('unit') ?? ''), 100_000) : parseQuantity(data.get('quantity')) || -1 };
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/bom/${id}`, { method: 'PATCH', body }));
 		if (!r.ok) return fail(r.status, { bomError: r.message, bomLine: id });
@@ -177,7 +190,7 @@ export const actions: Actions = {
 		if (!Number.isInteger(part) || part <= 0) return fail(400, { bomError: 'Choose a part.' });
 		if (!amount) return fail(400, { bomError: BAD_QUANTITY });
 		const r = await tryApi(() =>
-			api<{ quantity: number }>(locals, `/v1/assets/${part}/stock`, { method: 'POST', body: { delta: -amount, reason: '', device_id: Number(params.id) } })
+			api<{ quantity: number }>(locals, `/v1/assets/${part}/stock`, { method: 'POST', body: { delta: -amount, reason: '', device_id: Number(params.id), job_id: Number(data.get('job_id')) || 0 } })
 		);
 		if (!r.ok) return fail(r.status, { bomError: r.message });
 		flash(cookies, `Used ${quantityText(amount, unit)}. ${quantityText(r.value.quantity, unit)} left in stock.`);
@@ -261,6 +274,7 @@ export const actions: Actions = {
 				body: {
 					body: String(data.get('body') ?? '').trim(),
 					...(data.has('heading_edited') ? headingOf(data) : {}),
+					...(data.has('work_edited') ? workOf(data) : {}),
 					photo_keys: data.getAll('photo_key').map(String),
 					photo_captions: data.getAll('photo_caption').map(String),
 					attachment_keys: data.getAll('attachment_key').map(String),

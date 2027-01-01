@@ -24,6 +24,7 @@ export const actions: Actions = {
 			visibility: field(data, 'visibility'),
 			currency: field(data, 'currency'),
 			show_parts: data.get('show_parts') === '1',
+			show_hours: data.get('show_hours') === '1',
 			// absent while the handle is locked (the box is disabled): unchanged
 			...(data.has('slug') ? { slug: field(data, 'slug').toLowerCase() } : {})
 		};

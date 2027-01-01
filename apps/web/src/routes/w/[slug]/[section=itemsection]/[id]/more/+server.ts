@@ -1,6 +1,6 @@
 /**
  * The next page of one of an item's long lists, as JSON, for "Show older":
- *   GET ?list=log|photos|stock|parts|used&before=<last id shown>&limit=
+ *   GET ?list=log|photos|stock|parts|used&before=<last id shown>&limit=&job=<the logbook of one job>
  * (the API decides who may see what).
  */
 import { error, json } from '@sveltejs/kit';
@@ -13,7 +13,7 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 	const path = PATHS[url.searchParams.get('list') ?? ''];
 	if (!path || !/^\d{1,18}$/.test(params.id)) error(404, 'Not found');
 	const qs = new URLSearchParams();
-	for (const k of ['before', 'from', 'limit']) {
+	for (const k of ['before', 'from', 'limit', 'job']) {
 		const v = url.searchParams.get(k);
 		if (v && /^\d{1,18}$/.test(v)) qs.set(k, v);
 	}

@@ -1,6 +1,6 @@
 /**
  * Saving the entry being written as a draft (as it is typed, or "Save as
- * draft"):  PUT {body, status} -> {id, updated_at}
+ * draft"):  PUT {body, status, title, worked_on, milestone, job_id, finished_job, minutes} -> {id, updated_at}
  */
 import { error, json } from '@sveltejs/kit';
 import { api, tryApi } from '#lib/server/api.js';
@@ -13,7 +13,7 @@ export const PUT: RequestHandler = async ({ request, locals, params }) => {
 	if (!/^\d{1,18}$/.test(params.id)) error(404, 'Not found');
 	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
 	const r = await tryApi(() =>
-		api(locals, `/v1/assets/${params.id}/draft`, { method: 'PUT', body: { body: String(body.body ?? ''), status: String(body.status ?? ''), title: String(body.title ?? ''), worked_on: String(body.worked_on ?? ''), milestone: body.milestone === true } })
+		api(locals, `/v1/assets/${params.id}/draft`, { method: 'PUT', body: { body: String(body.body ?? ''), status: String(body.status ?? ''), title: String(body.title ?? ''), worked_on: String(body.worked_on ?? ''), milestone: body.milestone === true, job_id: Number(body.job_id) || 0, finished_job: body.finished_job === true, minutes: Number(body.minutes) || 0 } })
 	);
 	return r.ok ? json(r.value) : json({ message: r.message }, { status: r.status });
 };

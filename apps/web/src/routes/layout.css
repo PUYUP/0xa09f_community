@@ -164,6 +164,11 @@
 		   pushing the page wider than a phone screen. */
 		overflow-wrap: break-word;
 	}
+	/* Ticks in the site's teal, not the browser's blue. */
+	input[type='checkbox'],
+	input[type='radio'] {
+		accent-color: var(--primary);
+	}
 	html {
 		@apply font-sans;
 		/* Base size: 16px on every device. Every rem-based size (text,

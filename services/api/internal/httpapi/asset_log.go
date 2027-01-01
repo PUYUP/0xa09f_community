@@ -41,6 +41,11 @@ type logEntryResponse struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	By        string    `json:"by"`
 	CanEdit   bool      `json:"can_edit"`
+	// The job it was for, whether it finished it, and how many minutes it took
+	// (absent: none, not said, or not shown to this viewer; see jobs.go).
+	Job         *entryJob `json:"job,omitempty"`
+	FinishedJob bool      `json:"finished_job,omitempty"`
+	Minutes     int32     `json:"minutes,omitempty"`
 	// What was taken out and fitted (see log_parts.go): members, and visitors
 	// where the workshop shows its parts.
 	Parts []logPart `json:"parts,omitempty"`
@@ -207,8 +212,9 @@ func neededLines(c *gin.Context, lines []neededLine) ([]neededLine, bool) {
 	return out, true
 }
 
-// addNeeded records an entry's parts needed and adds them to the item's list.
-func addNeeded(ctx context.Context, c *gin.Context, q *store.Queries, ac assetCtx, entryID int64, lines []neededLine) ([]logNeeded, error) {
+// addNeeded records an entry's parts needed and adds them to the item's list,
+// for the entry's job.
+func addNeeded(ctx context.Context, c *gin.Context, q *store.Queries, ac assetCtx, entryID int64, job pgtype.Int8, lines []neededLine) ([]logNeeded, error) {
 	var out []logNeeded
 	for _, l := range lines {
 		part, err := q.GetWorkshopPartForUpdate(ctx, store.GetWorkshopPartForUpdateParams{ID: l.PartID, WorkshopID: pgtype.Int8{Int64: ac.w.ID, Valid: true}})
@@ -222,7 +228,7 @@ func addNeeded(ctx context.Context, c *gin.Context, q *store.Queries, ac assetCt
 		if err := q.AddLogEntryNeeded(ctx, store.AddLogEntryNeededParams{EntryID: entryID, AssetID: ac.a.ID, PartID: l.PartID, Quantity: l.Quantity, Note: l.Note}); err != nil {
 			return nil, err
 		}
-		if err := q.AddToBOM(ctx, store.AddToBOMParams{AssetID: ac.a.ID, PartID: l.PartID, Quantity: l.Quantity, Note: l.Note}); err != nil {
+		if err := q.AddToBOM(ctx, store.AddToBOMParams{AssetID: ac.a.ID, PartID: l.PartID, Quantity: l.Quantity, Note: l.Note, JobID: job}); err != nil {
 			return nil, err
 		}
 		out = append(out, logNeeded{PartID: l.PartID, PartName: part.Name, Quantity: l.Quantity, Unit: part.Unit, Note: l.Note})
@@ -230,19 +236,20 @@ func addNeeded(ctx context.Context, c *gin.Context, q *store.Queries, ac assetCt
 	return out, nil
 }
 
-// takeNeeded undoes an entry's parts needed on the item's list (before they change).
-func takeNeeded(ctx context.Context, q *store.Queries, ac assetCtx, entryID int64) error {
+// takeNeeded undoes an entry's parts needed on the item's list (before they
+// change); job: the one the entry was for until now.
+func takeNeeded(ctx context.Context, q *store.Queries, ac assetCtx, entryID int64, job pgtype.Int8) error {
 	old, err := q.ListLogEntryNeeded(ctx, []int64{entryID})
 	if err != nil {
 		return err
 	}
 	for _, o := range old {
-		n, err := q.TakeFromBOM(ctx, store.TakeFromBOMParams{AssetID: ac.a.ID, PartID: o.PartID, Quantity: o.Quantity})
+		n, err := q.TakeFromBOM(ctx, store.TakeFromBOMParams{AssetID: ac.a.ID, PartID: o.PartID, Quantity: o.Quantity, JobID: job})
 		if err != nil {
 			return err
 		}
 		if n == 0 {
-			if err := q.DropFromBOM(ctx, store.DropFromBOMParams{AssetID: ac.a.ID, PartID: o.PartID, Quantity: o.Quantity}); err != nil {
+			if err := q.DropFromBOM(ctx, store.DropFromBOMParams{AssetID: ac.a.ID, PartID: o.PartID, Quantity: o.Quantity, JobID: job}); err != nil {
 				return err
 			}
 		}
@@ -306,9 +313,10 @@ func cleanLogBody(s string) (string, string) {
 // logPage is one page of the item's logbook, newest first: entries older
 // than `before` (an entry id; 0 = from the newest), or from entry `from` on.
 // It says whether older entries remain.
-func (s *Server) logPage(c *gin.Context, ac assetCtx, before, from int64, size int32) ([]logEntryResponse, bool, error) {
+// job: only that job's entries (0: all).
+func (s *Server) logPage(c *gin.Context, ac assetCtx, before, from, job int64, size int32) ([]logEntryResponse, bool, error) {
 	rows, err := s.q.ListAssetLogPage(c.Request.Context(), store.ListAssetLogPageParams{
-		AssetID: ac.a.ID, Before: before, FromID: from, MaxRows: size + 1,
+		AssetID: ac.a.ID, Before: before, FromID: from, JobID: job, MaxRows: size + 1,
 	})
 	if err != nil {
 		return nil, false, err
@@ -351,6 +359,12 @@ func (s *Server) decorateLog(c *gin.Context, out []logEntryResponse, ids []int64
 	for _, d := range details {
 		if i, ok := at[d.ID]; ok {
 			out[i].Title, out[i].Milestone, out[i].WorkedAt = d.Title, d.Milestone, d.WorkedAt
+			if d.JobID != 0 {
+				out[i].Job, out[i].FinishedJob = &entryJob{ID: d.JobID, Name: d.JobName}, d.FinishedJob
+			}
+			if members || d.HoursShown {
+				out[i].Minutes = d.Minutes
+			}
 		}
 	}
 	photos, err := s.q.ListLogEntryPhotos(c.Request.Context(), ids)
@@ -487,6 +501,11 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		// Ending a repair (status done): how it ended.
 		Outcome string `json:"outcome"`
 		Reason  string `json:"outcome_reason"`
+		// Repairs, projects: the job it was for (0: none), whether the job is
+		// done with it; and how long it took (0: not said).
+		JobID       int64 `json:"job_id"`
+		FinishedJob bool  `json:"finished_job"`
+		Minutes     int32 `json:"minutes"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -512,6 +531,10 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 	}
 	if msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
+		return
+	}
+	work, ok := s.workOf(c, ac, in.JobID, in.FinishedJob, in.Minutes)
+	if !ok {
 		return
 	}
 	backDated := worked.Before(now)
@@ -607,7 +630,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", "This item no longer belongs to a workshop with tools.")
 		return
 	}
-	if body == "" && title == "" && in.Outcome == "" && !status.Valid && len(parts) == 0 && len(in.PhotoKeys) == 0 && len(in.AttachmentKeys) == 0 && len(toolIDs) == 0 && len(needed) == 0 {
+	if body == "" && title == "" && in.Outcome == "" && !work.finished && !work.minutes.Valid && !status.Valid && len(parts) == 0 && len(in.PhotoKeys) == 0 && len(in.AttachmentKeys) == 0 && len(toolIDs) == 0 && len(needed) == 0 {
 		apiError(c, http.StatusBadRequest, "empty", "Write what you did or found, change the status, or add parts, photos, or attachments.")
 		return
 	}
@@ -638,8 +661,12 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		}
 		me := pgtype.Int8{Int64: ac.user.UserID, Valid: true}
 		e, err = q.AddAssetLogEntry(ctx, store.AddAssetLogEntryParams{AssetID: ac.a.ID, Body: body, Status: status, CreatedBy: me,
-			Title: title, Milestone: in.Milestone, WorkedAt: pgtype.Timestamptz{Time: worked, Valid: true}})
+			Title: title, Milestone: in.Milestone, WorkedAt: pgtype.Timestamptz{Time: worked, Valid: true},
+			JobID: work.job, FinishedJob: work.finished, Minutes: work.minutes})
 		if err != nil {
+			return err
+		}
+		if err = followJobs(ctx, q, entryWork{}, work, worked); err != nil {
 			return err
 		}
 		if status.Valid {
@@ -666,7 +693,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 			}
 		}
 		if len(needed) > 0 {
-			if resp.Needed, err = addNeeded(ctx, c, q, ac, e.ID, needed); err != nil {
+			if resp.Needed, err = addNeeded(ctx, c, q, ac, e.ID, work.job, needed); err != nil {
 				return err
 			}
 		}
@@ -732,6 +759,10 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 	resp.Title, resp.Milestone, resp.WorkedAt = e.Title, e.Milestone, e.WorkedAt
 	if e.Status.Valid {
 		resp.Status = &e.Status.String
+	}
+	resp.FinishedJob, resp.Minutes = e.FinishedJob, e.Minutes.Int32
+	if e.JobID.Valid {
+		resp.Job = &entryJob{ID: e.JobID.Int64}
 	}
 	s.peopleJSON(c, http.StatusCreated, resp)
 }
@@ -808,9 +839,27 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		WorkedOn  *string `json:"worked_on"`
 		TZ        string  `json:"tz"`
 		Milestone *bool   `json:"milestone"`
+		// Absent: unchanged. The job and "done with it" go together.
+		JobID       *int64 `json:"job_id"`
+		FinishedJob bool   `json:"finished_job"`
+		Minutes     *int32 `json:"minutes"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		return
+	}
+	was := entryWork{job: e.JobID, finished: e.FinishedJob, minutes: e.Minutes}
+	job, minutes := e.JobID.Int64, e.Minutes.Int32
+	if in.JobID != nil {
+		job = *in.JobID
+	} else {
+		in.FinishedJob = e.FinishedJob
+	}
+	if in.Minutes != nil {
+		minutes = *in.Minutes
+	}
+	work, ok := s.workOf(c, ac, job, in.FinishedJob, minutes)
+	if !ok {
 		return
 	}
 	ctx := c.Request.Context()
@@ -870,14 +919,15 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 			return
 		}
 	}
-	neededAfter := len(needed)
 	if in.Needed == nil {
 		had, err := s.q.ListLogEntryNeeded(ctx, []int64{e.ID})
 		if err != nil {
 			internalError(c, err)
 			return
 		}
-		neededAfter = len(had)
+		for _, n := range had {
+			needed = append(needed, neededLine{PartID: n.PartID, Quantity: n.Quantity, Note: n.Note})
+		}
 	}
 	status := e.Status
 	if in.Status != nil {
@@ -915,7 +965,7 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		msg = fmt.Sprintf("An entry can have at most %d photos.", maxPhotosPerEntry)
 	case int(haveAttachments)+len(in.AttachmentKeys) > maxAttachmentsPerEntry:
 		msg = fmt.Sprintf("An entry can have at most %d attachments.", maxAttachmentsPerEntry)
-	case body == "" && title == "" && !status.Valid && have == 0 && len(in.PhotoKeys) == 0 && haveAttachments == 0 && len(in.AttachmentKeys) == 0 && partsAfter == 0 && toolsAfter == 0 && neededAfter == 0:
+	case body == "" && title == "" && !work.finished && !work.minutes.Valid && !status.Valid && have == 0 && len(in.PhotoKeys) == 0 && haveAttachments == 0 && len(in.AttachmentKeys) == 0 && partsAfter == 0 && toolsAfter == 0 && len(needed) == 0:
 		msg = "Write what you did or found."
 	}
 	if msg != "" {
@@ -947,8 +997,14 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 	var u store.AssetLogEntry
 	err = s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
 		var err error
-		if u, err = q.UpdateAssetLogEntry(ctx, store.UpdateAssetLogEntryParams{ID: e.ID, AssetID: ac.a.ID, Body: body, Title: title, Milestone: milestone, WorkedAt: worked}); err != nil {
+		if u, err = q.UpdateAssetLogEntry(ctx, store.UpdateAssetLogEntryParams{ID: e.ID, AssetID: ac.a.ID, Body: body, Title: title, Milestone: milestone, WorkedAt: worked,
+			JobID: work.job, FinishedJob: work.finished, Minutes: work.minutes}); err != nil {
 			return err
+		}
+		if was.job != work.job || was.finished != work.finished || (work.finished && !worked.Equal(e.WorkedAt)) {
+			if err = followJobs(ctx, q, was, work, worked); err != nil {
+				return err
+			}
 		}
 		if err := syncTags(ctx, q, e.ContentID, "text", extractTags(body)); err != nil {
 			return err
@@ -968,11 +1024,11 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 				return err
 			}
 		}
-		if in.Needed != nil {
-			if err := takeNeeded(ctx, q, ac, e.ID); err != nil {
+		if in.Needed != nil || (was.job != work.job && len(needed) > 0) {
+			if err := takeNeeded(ctx, q, ac, e.ID, was.job); err != nil {
 				return err
 			}
-			if _, err := addNeeded(ctx, c, q, ac, e.ID, needed); err != nil {
+			if _, err := addNeeded(ctx, c, q, ac, e.ID, work.job, needed); err != nil {
 				return err
 			}
 		}
@@ -1023,7 +1079,11 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	resp := logEntryResponse{ID: u.ID, Title: u.Title, Body: u.Body, Milestone: u.Milestone, WorkedAt: u.WorkedAt, CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt, CanEdit: true}
+	resp := logEntryResponse{ID: u.ID, Title: u.Title, Body: u.Body, Milestone: u.Milestone, WorkedAt: u.WorkedAt, CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt, CanEdit: true,
+		FinishedJob: u.FinishedJob, Minutes: u.Minutes.Int32}
+	if u.JobID.Valid {
+		resp.Job = &entryJob{ID: u.JobID.Int64}
+	}
 	if u.Status.Valid {
 		resp.Status = &u.Status.String
 	}

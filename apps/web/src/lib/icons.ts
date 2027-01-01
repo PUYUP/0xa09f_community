@@ -127,3 +127,10 @@ export { default as Camera } from '@lucide/svelte/icons/camera';
 // Drawings (Excalidraw): a sketch, or drawing on a photo.
 export { default as Draw } from '@lucide/svelte/icons/pen-line';
 export { default as Annotate } from '@lucide/svelte/icons/highlighter';
+// Jobs inside a repair or project, and what it costs.
+export { default as Jobs } from '@lucide/svelte/icons/list-todo';
+export { default as Costs } from '@lucide/svelte/icons/wallet';
+export { default as Material } from '@lucide/svelte/icons/paint-bucket';
+export { default as Shipping } from '@lucide/svelte/icons/truck';
+export { default as Undo } from '@lucide/svelte/icons/undo-2';
+export { default as Template } from '@lucide/svelte/icons/clipboard-copy';

@@ -40,7 +40,7 @@ DELETE FROM log_drafts WHERE id = $1;
 
 -- name: ListAssetDrafts :many
 -- An item's open notes, by who wrote them (the oldest started first).
-SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body, d.status, d.title, d.worked_on, d.milestone,
+SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body, d.status, d.title, d.worked_on, d.milestone, d.job_id, d.finished_job, d.minutes,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
 FROM log_drafts d JOIN profiles p ON p.user_id = d.author_id
 WHERE d.asset_id = $1
@@ -54,10 +54,12 @@ WHERE n.draft_id = ANY(@draft_ids::bigint[]) ORDER BY n.draft_id, n.position, n.
 
 -- name: SetDraftEntry :one
 -- One's draft on an item: the entry being written (started if none).
-INSERT INTO log_drafts (asset_id, author_id, workshop_id, body, status, title, worked_on, milestone)
-VALUES (@asset_id, @author_id, (SELECT a.workshop_id FROM assets a WHERE a.id = @asset_id), @body, @status, @title, sqlc.narg(worked_on), @milestone)
+INSERT INTO log_drafts (asset_id, author_id, workshop_id, body, status, title, worked_on, milestone, job_id, finished_job, minutes)
+VALUES (@asset_id, @author_id, (SELECT a.workshop_id FROM assets a WHERE a.id = @asset_id), @body, @status, @title, sqlc.narg(worked_on), @milestone,
+        sqlc.narg(job_id), @finished_job, sqlc.narg(minutes))
 ON CONFLICT (asset_id, author_id) DO UPDATE SET body = EXCLUDED.body, status = EXCLUDED.status, title = EXCLUDED.title,
-    worked_on = EXCLUDED.worked_on, milestone = EXCLUDED.milestone, updated_at = now()
+    worked_on = EXCLUDED.worked_on, milestone = EXCLUDED.milestone, job_id = EXCLUDED.job_id, finished_job = EXCLUDED.finished_job,
+    minutes = EXCLUDED.minutes, updated_at = now()
 RETURNING *;
 
 -- name: DeleteEmptyDraft :exec

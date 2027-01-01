@@ -44,6 +44,8 @@ SELECT a.*,
           AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention,
        (SELECT count(*) FROM help_requests h WHERE h.asset_id = a.id AND h.closed_at IS NULL)::int AS open_help,
        EXISTS (SELECT 1 FROM log_drafts d WHERE d.asset_id = a.id)::boolean AS notes_open,
+       (SELECT count(*) FROM item_jobs j WHERE j.asset_id = a.id AND j.status <> 'not_needed')::int AS jobs,
+       (SELECT count(*) FROM item_jobs j WHERE j.asset_id = a.id AND j.status = 'done')::int AS jobs_done,
        count(*) OVER ()::int AS total_rows
 FROM assets a
 WHERE a.workshop_id = @workshop_id
@@ -131,8 +133,8 @@ UPDATE assets SET updated_at = now() WHERE id = $1;
 
 -- name: AddStockMovement :one
 -- created_at NULL: now; else when the parts were used (a back-dated entry).
-INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, created_by, cost, currency, shop, created_at)
-VALUES (@asset_id, @delta, @reason, sqlc.narg(device_id), sqlc.narg(log_entry_id), @created_by, sqlc.narg(cost), sqlc.narg(currency), @shop, coalesce(sqlc.narg(created_at), now()))
+INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, job_id, created_by, cost, currency, shop, created_at)
+VALUES (@asset_id, @delta, @reason, sqlc.narg(device_id), sqlc.narg(log_entry_id), sqlc.narg(job_id), @created_by, sqlc.narg(cost), sqlc.narg(currency), @shop, coalesce(sqlc.narg(created_at), now()))
 RETURNING *;
 
 -- name: SetStockPrice :execrows
@@ -215,8 +217,8 @@ SELECT count(*)::int FROM asset_units WHERE asset_id = $1;
 
 -- name: AddAssetLogEntry :one
 -- worked_at NULL: now.
-INSERT INTO asset_log_entries (asset_id, body, status, created_by, title, milestone, worked_at)
-VALUES (@asset_id, @body, sqlc.narg(status), @created_by, @title, @milestone, sqlc.narg(worked_at))
+INSERT INTO asset_log_entries (asset_id, body, status, created_by, title, milestone, worked_at, job_id, finished_job, minutes)
+VALUES (@asset_id, @body, sqlc.narg(status), @created_by, @title, @milestone, sqlc.narg(worked_at), sqlc.narg(job_id), @finished_job, sqlc.narg(minutes))
 RETURNING *;
 
 -- name: MoveEntryParts :exec
@@ -224,8 +226,13 @@ RETURNING *;
 UPDATE stock_movements SET created_at = @worked_at WHERE log_entry_id = @entry_id;
 
 -- name: EntryDetails :many
--- What every list of entries shows beside the text.
-SELECT id, title, milestone, worked_at FROM asset_log_entries WHERE id = ANY(@ids::bigint[]);
+-- What every list of entries shows beside the text. hours_shown: visitors may
+-- see how long it took.
+SELECT e.id, e.title, e.milestone, e.worked_at, coalesce(e.job_id, 0)::bigint AS job_id, coalesce(j.name, '')::text AS job_name,
+       e.finished_job, coalesce(e.minutes, 0)::int AS minutes, coalesce(w.show_hours, false)::boolean AS hours_shown
+FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
+LEFT JOIN item_jobs j ON j.id = e.job_id LEFT JOIN workshops w ON w.id = a.workshop_id
+WHERE e.id = ANY(@ids::bigint[]);
 
 -- name: SetOutcome :one
 -- How a repair ended and its three lines. outcome NULL: not recorded.
@@ -237,7 +244,8 @@ RETURNING *;
 SELECT * FROM asset_log_entries WHERE id = @id AND asset_id = @asset_id;
 
 -- name: UpdateAssetLogEntry :one
-UPDATE asset_log_entries SET body = @body, title = @title, milestone = @milestone, worked_at = @worked_at, updated_at = now()
+UPDATE asset_log_entries SET body = @body, title = @title, milestone = @milestone, worked_at = @worked_at,
+    job_id = sqlc.narg(job_id), finished_job = @finished_job, minutes = sqlc.narg(minutes), updated_at = now()
 WHERE id = @id AND asset_id = @asset_id
 RETURNING *;
 
@@ -458,13 +466,15 @@ SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
 FROM asset_log_entries e
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE e.asset_id = @asset_id
+  AND (@job_id::bigint = 0 OR e.job_id = @job_id)
   AND (@before::bigint = 0 OR (e.worked_at, e.id) < (SELECT b.worked_at, b.id FROM asset_log_entries b WHERE b.id = @before AND b.asset_id = @asset_id))
   AND (@from_id::bigint = 0 OR (e.worked_at, e.id) <= (SELECT f.worked_at, f.id FROM asset_log_entries f WHERE f.id = @from_id AND f.asset_id = @asset_id))
 ORDER BY e.worked_at DESC, e.id DESC
 LIMIT @max_rows;
 
 -- name: CountAssetLog :one
-SELECT count(*)::int FROM asset_log_entries WHERE asset_id = $1;
+-- job_id 0: all of them.
+SELECT count(*)::int FROM asset_log_entries WHERE asset_id = @asset_id AND (@job_id::bigint = 0 OR job_id = @job_id);
 
 -- name: ListAssetLogPhotosPage :many
 -- Every photo of an item's logbook, newest first, with its entry.
@@ -587,17 +597,17 @@ WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
 
 -- name: ListBOM :many
 -- A project's parts: how many it needs, how many went into it so far and the stock.
-SELECT b.id, b.part_id, a.name AS part_name, a.unit, a.part_number, b.quantity AS needed, b.note,
-       coalesce((SELECT sum(-m.delta) FROM stock_movements m WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0)::numeric AS used,
-       coalesce(a.quantity, 0)::numeric AS stock
+SELECT b.id, b.part_id, a.name AS part_name, a.unit, a.part_number, b.quantity AS needed, b.note, coalesce(b.job_id, 0)::bigint AS job_id,
+       coalesce(u.used, 0)::numeric AS used, coalesce(a.quantity, 0)::numeric AS stock
 FROM asset_bom b JOIN assets a ON a.id = b.part_id
-WHERE b.asset_id = $1
+LEFT JOIN bom_use(ARRAY[@asset_id::bigint]) u ON u.line_id = b.id
+WHERE b.asset_id = @asset_id::bigint
 ORDER BY a.name, b.id;
 
 -- name: SetBOMLine :one
--- Add a part to a project's BOM, or set how many it needs.
-INSERT INTO asset_bom (asset_id, part_id, quantity, note) VALUES (@asset_id, @part_id, @quantity, @note)
-ON CONFLICT (asset_id, part_id) DO UPDATE SET quantity = EXCLUDED.quantity,
+-- Add a part to a project's BOM (for one of its jobs), or set how many it needs.
+INSERT INTO asset_bom (asset_id, part_id, quantity, note, job_id) VALUES (@asset_id, @part_id, @quantity, @note, sqlc.narg(job_id))
+ON CONFLICT (asset_id, part_id, job_id) DO UPDATE SET quantity = EXCLUDED.quantity,
     note = CASE WHEN EXCLUDED.note = '' THEN asset_bom.note ELSE EXCLUDED.note END
 RETURNING id;
 
@@ -607,11 +617,14 @@ UPDATE asset_bom SET quantity = @quantity WHERE id = @id AND asset_id = @asset_i
 -- name: SetBOMNote :execrows
 UPDATE asset_bom SET note = @note WHERE id = @id AND asset_id = @asset_id;
 
+-- name: SetBOMJob :execrows
+UPDATE asset_bom SET job_id = sqlc.narg(job_id) WHERE id = @id AND asset_id = @asset_id;
+
 -- name: AddToBOM :exec
 -- A logbook entry found parts needed: they add to the item's list (a new
 -- line, or more of one already there; its note gains the entry's).
-INSERT INTO asset_bom (asset_id, part_id, quantity, note) VALUES (@asset_id, @part_id, @quantity, @note)
-ON CONFLICT (asset_id, part_id) DO UPDATE SET
+INSERT INTO asset_bom (asset_id, part_id, quantity, note, job_id) VALUES (@asset_id, @part_id, @quantity, @note, sqlc.narg(job_id))
+ON CONFLICT (asset_id, part_id, job_id) DO UPDATE SET
     quantity = least(asset_bom.quantity + EXCLUDED.quantity, 100000),
     note = CASE WHEN EXCLUDED.note = '' OR position(EXCLUDED.note IN asset_bom.note) > 0 THEN asset_bom.note
                 WHEN asset_bom.note = '' THEN EXCLUDED.note
@@ -620,11 +633,11 @@ ON CONFLICT (asset_id, part_id) DO UPDATE SET
 -- name: TakeFromBOM :execrows
 -- An entry's parts needed were changed or taken off: fewer on the list...
 UPDATE asset_bom SET quantity = quantity - @quantity
-WHERE asset_id = @asset_id AND part_id = @part_id AND quantity > @quantity;
+WHERE asset_id = @asset_id AND part_id = @part_id AND job_id IS NOT DISTINCT FROM sqlc.narg(job_id) AND quantity > @quantity;
 
 -- name: DropFromBOM :exec
 -- ...or, when none would be left, the line goes.
-DELETE FROM asset_bom WHERE asset_id = @asset_id AND part_id = @part_id AND quantity <= @quantity;
+DELETE FROM asset_bom WHERE asset_id = @asset_id AND part_id = @part_id AND job_id IS NOT DISTINCT FROM sqlc.narg(job_id) AND quantity <= @quantity;
 
 -- name: ListLogEntryNeeded :many
 -- The parts found needed in logbook entries (members only), with the part's name.
@@ -651,13 +664,17 @@ SELECT count(*)::int FROM asset_bom WHERE asset_id = $1;
 -- per job) against the stock; and what it takes to keep a part's minimum on
 -- the shelf. Only parts that fall short. for_items: the jobs that still need
 -- it, as JSON [{id, kind, name, short}].
-WITH still AS (
-    SELECT b.part_id, b.asset_id,
-           greatest(b.quantity - coalesce((SELECT sum(-m.delta) FROM stock_movements m
-                                           WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0), 0) AS short
-    FROM asset_bom b JOIN assets p ON p.id = b.asset_id
+WITH open AS (
+    SELECT p.id FROM assets p
     WHERE p.workshop_id = @workshop_id
       AND ((p.kind = 'project' AND p.status <> 'working') OR (p.kind = 'device' AND p.status <> 'done'))
+), still AS (
+    SELECT b.part_id, b.asset_id, sum(greatest(b.quantity - coalesce(u.used, 0), 0)) AS short
+    FROM asset_bom b
+    LEFT JOIN bom_use(ARRAY(SELECT o.id FROM open o)) u ON u.line_id = b.id
+    LEFT JOIN item_jobs j ON j.id = b.job_id
+    WHERE b.asset_id IN (SELECT o.id FROM open o) AND coalesce(j.status, 'todo') <> 'not_needed'
+    GROUP BY b.part_id, b.asset_id
 )
 SELECT a.id AS part_id, a.name AS part_name, a.unit, a.part_number, a.spec, a.equivalents, coalesce(a.quantity, 0)::numeric AS stock,
        coalesce(a.min_stock, 0)::numeric AS min_stock,

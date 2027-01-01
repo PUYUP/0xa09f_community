@@ -88,8 +88,17 @@
 	// How many of a part are picked, on all its lines.
 	const countOf = (id: number) => round3(picked.reduce((n, p) => (p.id === id ? n + (Number(p.qty) || 0) : n), 0));
 	// Still to go in, matching the search; the other parts below them (each part once).
+	const perPart = $derived.by(() => {
+		// A part needed for two jobs is on the list twice: here once, for both.
+		const all = new Map<number, NeededPart>();
+		for (const l of needed) {
+			const p = all.get(l.part_id);
+			all.set(l.part_id, p ? { ...p, needed: round3(p.needed + l.needed), used: round3(p.used + l.used), note: [p.note, l.note].filter(Boolean).join(', ') } : l);
+		}
+		return [...all.values()];
+	});
 	const toGo = $derived(
-		needed.filter((l) => l.needed > l.used && (!q.trim() || l.part_name.toLowerCase().includes(q.trim().toLowerCase())))
+		perPart.filter((l) => l.needed > l.used && (!q.trim() || l.part_name.toLowerCase().includes(q.trim().toLowerCase())))
 	);
 	const others = $derived(found.filter((f) => !toGo.some((l) => l.part_id === f.id)));
 

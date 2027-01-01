@@ -1,16 +1,17 @@
 -- name: AddReceipt :one
-INSERT INTO receipts (workshop_id, shop, bought_on, currency, shipping, note, created_by)
-VALUES (@workshop_id, @shop, @bought_on, sqlc.narg(currency), sqlc.narg(shipping), @note, @created_by)
+INSERT INTO receipts (workshop_id, shop, bought_on, currency, shipping, note, created_by, asset_id)
+VALUES (@workshop_id, @shop, @bought_on, sqlc.narg(currency), sqlc.narg(shipping), @note, @created_by, sqlc.narg(asset_id))
 RETURNING id;
 
 -- name: SetReceipt :exec
 UPDATE receipts SET shop = @shop, bought_on = @bought_on, currency = sqlc.narg(currency), shipping = sqlc.narg(shipping),
-    note = @note, updated_at = now()
+    note = @note, asset_id = sqlc.narg(asset_id), updated_at = now()
 WHERE id = @id;
 
 -- name: GetReceipt :one
-SELECT r.*, coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
-FROM receipts r LEFT JOIN profiles p ON p.user_id = r.created_by
+SELECT r.*, coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle,
+       coalesce(a.name, '')::text AS asset_name, coalesce(a.kind, '')::text AS asset_kind
+FROM receipts r LEFT JOIN profiles p ON p.user_id = r.created_by LEFT JOIN assets a ON a.id = r.asset_id
 WHERE r.id = @id AND r.workshop_id = @workshop_id;
 
 -- name: GetReceiptForUpdate :one

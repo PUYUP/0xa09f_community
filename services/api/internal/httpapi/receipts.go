@@ -74,6 +74,7 @@ type receiptResponse struct {
 	GoneCost  *money        `json:"gone_cost,omitempty"`
 	Total     costSum       `json:"total"`
 	Files     []receiptFile `json:"files"`
+	For       *boughtFor    `json:"for,omitempty"` // the repair or project it was bought for
 	By        string        `json:"by"`
 	CreatedAt time.Time     `json:"created_at"`
 	CanEdit   bool          `json:"can_edit"`
@@ -214,6 +215,9 @@ func (s *Server) receiptDetail(c *gin.Context, wc workshopCtx, id int64) (receip
 		Shipping: toMoney(r.Shipping, r.Currency), Lines: make([]receiptLine, 0, len(lines)), GoneParts: r.GoneParts,
 		Files: make([]receiptFile, 0, len(files)), By: byLabel(r.ByName, r.ByHandle), CreatedAt: r.CreatedAt,
 		CanEdit: wc.role.Can(workshop.EditContent)}
+	if r.AssetID.Valid {
+		out.For = &boughtFor{ID: r.AssetID.Int64, Kind: r.AssetKind, Name: r.AssetName}
+	}
 	if r.GoneCost > 0 {
 		out.GoneCost = toMoney(pgtype.Int8{Int64: r.GoneCost, Valid: true}, r.Currency)
 	}
@@ -320,7 +324,8 @@ type receiptInput struct {
 	Shipping *int64             `json:"shipping"`
 	Currency string             `json:"currency"` // only read while the workshop has none yet
 	Lines    []receiptLineInput `json:"lines"`
-	Files    []receiptFileInput `json:"files"` // when added; later: /files
+	Files    []receiptFileInput `json:"files"`    // when added; later: /files
+	AssetID  int64              `json:"asset_id"` // the repair or project it was for (0: none): its shipping counts there
 
 	boughtOn time.Time
 }
@@ -412,6 +417,10 @@ func (s *Server) addReceipt(c *gin.Context) {
 		noParts(c)
 		return
 	}
+	item, ok := s.receiptItem(c, wc, in.AssetID)
+	if !ok {
+		return
+	}
 	ctx := c.Request.Context()
 	files := make([]store.AddReceiptFileParams, 0, len(in.Files))
 	dropFiles := func() {
@@ -434,7 +443,7 @@ func (s *Server) addReceipt(c *gin.Context) {
 			return err
 		}
 		id, err = q.AddReceipt(ctx, store.AddReceiptParams{WorkshopID: wc.w.ID, Shop: in.Shop, BoughtOn: pgtype.Date{Time: in.boughtOn, Valid: true},
-			Currency: cur, Shipping: optInt8(in.Shipping), Note: in.Note, CreatedBy: pgtype.Int8{Int64: wc.user.UserID, Valid: true}})
+			Currency: cur, Shipping: optInt8(in.Shipping), Note: in.Note, AssetID: item, CreatedBy: pgtype.Int8{Int64: wc.user.UserID, Valid: true}})
 		if err != nil {
 			return err
 		}
@@ -477,6 +486,10 @@ func (s *Server) updateReceipt(c *gin.Context) {
 	if !ok {
 		return
 	}
+	item, ok := s.receiptItem(c, wc, in.AssetID)
+	if !ok {
+		return
+	}
 	ctx := c.Request.Context()
 	err := s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
 		r, err := lockReceipt(ctx, c, q, wc, id)
@@ -496,7 +509,7 @@ func (s *Server) updateReceipt(c *gin.Context) {
 			return err
 		}
 		if err := q.SetReceipt(ctx, store.SetReceiptParams{ID: id, Shop: in.Shop, BoughtOn: pgtype.Date{Time: in.boughtOn, Valid: true},
-			Currency: cur, Shipping: optInt8(in.Shipping), Note: in.Note}); err != nil {
+			Currency: cur, Shipping: optInt8(in.Shipping), Note: in.Note, AssetID: item}); err != nil {
 			return err
 		}
 		// Parts added to it later were bought with the others.

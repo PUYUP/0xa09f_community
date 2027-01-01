@@ -28,6 +28,7 @@
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import LogAttachmentUploader, { type LogAttachmentUpload } from '#lib/components/log-attachment-uploader.svelte';
 	import QuillEditor from '#lib/components/quill-editor.svelte';
+	import EntryJobFields from '#lib/components/entry-job-fields.svelte';
 	import EntryHeadingFields from '#lib/components/entry-heading-fields.svelte';
 	import { dayOf, entryWhen, isBackDated } from '#lib/work-date.js';
 	import { outcomeOf } from '#lib/outcomes.js';
@@ -36,25 +37,30 @@
 	import EntryAttachments from '#lib/components/entry-attachments.svelte';
 	import BeforeAfter from '#lib/components/before-after.svelte';
 	import EntrySocial from '#lib/components/entry-social.svelte';
+	import EntryWork from '#lib/components/entry-work.svelte';
 	import { page } from '$app/state';
 	import RichText from '#lib/components/rich-text.svelte';
 	import LogEntryForm from '#lib/components/log-entry-form.svelte';
 	import WorkingNotes from '#lib/components/working-notes.svelte';
 	import { loadMore } from '#lib/load-more.js';
 	import { untrack } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import DrawingEditor from '#lib/components/drawing-editor.svelte';
 	import { imageStart, sceneStart, uploadTo } from '#lib/drawing/upload.js';
 	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
+	import { hoursText } from '#lib/jobs.js';
 	import { itemHref, kindOf, statusLabel, statusesFor, statusTitle } from '#lib/assets.js';
 	import type { Asset, LogEntry } from '#lib/server/api.js';
 
 	let {
 		asset: a,
 		form,
-		older = false
-	}: { asset: Asset; form: Record<string, unknown> | null; /** showing an older page (a link to it) */ older?: boolean } = $props();
+		older = false,
+		job = 0
+	}: { asset: Asset; form: Record<string, unknown> | null; /** showing an older page (a link to it) */ older?: boolean; /** showing this job's entries only */ job?: number } = $props();
+	const jobs = $derived(a.jobs ?? []);
+	const self = $derived(itemHref(a.workshop?.slug ?? '', a.kind, a.id));
 
 	// The first page comes with the item; "Show older" adds the next ones here.
 	let more = $state<LogEntry[]>([]);
@@ -75,7 +81,7 @@
 		loading = true;
 		loadError = '';
 		try {
-			const r = await loadMore<{ entries: LogEntry[]; has_more: boolean }>(a.workshop.slug, a.id, 'log', { before: lastId });
+			const r = await loadMore<{ entries: LogEntry[]; has_more: boolean }>(a.workshop.slug, a.id, 'log', { before: lastId, job });
 			more = [...more, ...r.entries];
 			moreHasMore = r.has_more;
 		} catch (e) {
@@ -90,7 +96,7 @@
 		const first = a.log ?? [];
 		const n = untrack(() => more.length);
 		if (!n || !a.workshop || !first.length) return;
-		loadMore<{ entries: LogEntry[]; has_more: boolean }>(a.workshop.slug, a.id, 'log', { before: first.at(-1)!.id, limit: n })
+		loadMore<{ entries: LogEntry[]; has_more: boolean }>(a.workshop.slug, a.id, 'log', { before: first.at(-1)!.id, limit: n, job })
 			.then((r) => {
 				more = r.entries;
 				moreHasMore = r.has_more;
@@ -131,6 +137,10 @@
 	type Heading = { title: string; workedOn: string; milestone: boolean };
 	let editHeading = $state<Record<number, Heading>>({});
 	const headingOf = (e: LogEntry): Heading => ({ title: e.title ?? '', workedOn: isBackDated(e) ? dayOf(e.worked_at!) : '', milestone: !!e.milestone });
+	// The job it was for, whether that finished it, and the time it took.
+	type Work = { job: number; finished: boolean; hours: string | number; minutes: string | number };
+	let editWork = $state<Record<number, Work>>({});
+	const workOf = (e: LogEntry): Work => ({ job: e.job?.id ?? 0, finished: !!e.finished_job, hours: Math.floor((e.minutes ?? 0) / 60) || '', minutes: (e.minutes ?? 0) % 60 || '' });
 	let editUploads = $state<Record<number, LogUpload[]>>({});
 	let editAttachmentUploads = $state<Record<number, LogAttachmentUpload[]>>({});
 	// Parts of entries being edited, per entry: start from what the entry used.
@@ -143,6 +153,7 @@
 		for (const e of entries) {
 			if (!(e.id in editBody)) editBody[e.id] = e.body;
 			if (!(e.id in editHeading)) editHeading[e.id] = headingOf(e);
+			if (!(e.id in editWork)) editWork[e.id] = workOf(e);
 			if (!(e.id in editUploads)) editUploads[e.id] = [];
 			if (!(e.id in editAttachmentUploads)) editAttachmentUploads[e.id] = [];
 			if (!(e.id in editPicked)) editPicked[e.id] = usedOf(e);
@@ -190,6 +201,7 @@
 		if (entry) {
 			editBody[id] = entry.body;
 			editHeading[id] = headingOf(entry);
+			editWork[id] = workOf(entry);
 			editPicked[id] = usedOf(entry);
 			editTools[id] = toolsOf(entry);
 			editNeeded[id] = neededOf(entry);
@@ -210,8 +222,11 @@
 		<p class="text-muted-foreground text-sm">
 			<time datetime={e.worked_at ?? e.created_at} title={isBackDated(e) ? `Written ${new Date(e.created_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}` : undefined}>{entryWhen(e)}</time>{#if e.by}{' '}<span class="look-dot">·</span> {e.by}{/if}{#if edited(e)}{' '}· edited{/if}
 		</p>
-		{#if e.status}
-			<Badge variant="secondary" class="mt-1 group-has-[details[open]]/entry:hidden">Status: {statusLabel(e.status)}</Badge>
+		{#if e.status || e.job || e.minutes}
+			<div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 group-has-[details[open]]/entry:hidden">
+				{#if e.status}<Badge variant="secondary">Status: {statusLabel(e.status)}</Badge>{/if}
+				<EntryWork entry={e} href={e.job ? `${self}?job=${e.job.id}#log-title` : ''} />
+			</div>
 		{/if}
 		</div>
 		{#if e.title || e.milestone}
@@ -301,6 +316,7 @@
 								// Saved: back to reading the entry (its parts again from the server).
 								delete editBody[e.id];
 								delete editHeading[e.id];
+								delete editWork[e.id];
 								editUploads[e.id] = [];
 								editAttachmentUploads[e.id] = [];
 								delete editPicked[e.id];
@@ -315,6 +331,10 @@
 					<input type="hidden" name="entry_id" value={e.id} />
 					<input type="hidden" name="heading_edited" value="1" />
 					{#if editHeading[e.id]}<EntryHeadingFields id={String(e.id)} bind:title={editHeading[e.id].title} bind:workedOn={editHeading[e.id].workedOn} bind:milestone={editHeading[e.id].milestone} />{/if}
+					{#if a.jobs && editWork[e.id]}
+						<input type="hidden" name="work_edited" value="1" />
+						<EntryJobFields id={String(e.id)} {jobs} bind:job={editWork[e.id].job} bind:finished={editWork[e.id].finished} bind:hours={editWork[e.id].hours} bind:minutes={editWork[e.id].minutes} />
+					{/if}
 					<label for={`log-body-${e.id}`} class="sr-only">Entry text</label>
 					<QuillEditor id={`log-body-${e.id}`} name="body" bind:value={editBody[e.id]} maxlength={20000} minHeight="4.5rem" />
 					<!-- As when writing: one row each, [label]   [button]. The device's
@@ -441,14 +461,26 @@
 		<WorkingNotes assetId={a.id} slug={a.workshop?.slug ?? ''} drafts={(a.drafts ?? []).filter((d) => !d.mine)} canEdit={false} {form} />
 	{/if}
 	{#if a.can_edit}
-		<LogEntryForm asset={a} {form} draft={a.drafts?.find((d) => d.mine)} />
+		<LogEntryForm asset={a} {form} draft={a.drafts?.find((d) => d.mine)} {job} />
 	{/if}
 
+	{#if jobs.length && (a.log_total || job)}
+		<!-- One job's entries, or all of them (without JavaScript: Show). -->
+		<form method="GET" action={self} class="flex flex-wrap items-center gap-2">
+			<label for="log-job" class="text-muted-foreground text-sm font-medium">Entries of</label>
+			<select id="log-job" name="job" value={job} onchange={(e) => goto(e.currentTarget.value === '0' ? self : `${self}?job=${e.currentTarget.value}`, { reset: false })} class="border-input bg-background h-10 max-w-full min-w-0 rounded-md border px-3 text-base">
+				<option value={0}>All jobs</option>
+				{#each jobs as j (j.id)}<option value={j.id}>{j.name}{j.entries ? ` (${j.entries})` : ''}</option>{/each}
+			</select>
+			<noscript><Button type="submit" variant="outline" class="h-10 px-3 text-base"><Icon.Filter data-icon="inline-start" class="size-4" aria-hidden="true" /> Show</Button></noscript>
+			{#if job && a.minutes !== undefined}{@const j = jobs.find((x) => x.id === job)}{#if j?.minutes}<span class="text-muted-foreground text-sm tabular-nums">{hoursText(j.minutes)}</span>{/if}{/if}
+		</form>
+	{/if}
 	{#if older}
 		<!-- A link to an older page (or "Show older" without JavaScript) shows it on its own. -->
 		<p class="bg-muted/60 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border p-3 text-base">
 			<span>You are looking at older entries.</span>
-			<a href={itemHref(a.workshop?.slug ?? '', a.kind, a.id)} class="inline-flex items-center gap-1.5 underline"><Icon.Back class="size-4" aria-hidden="true" />Newest entries</a>
+			<a href={job ? `${self}?job=${job}` : self} class="inline-flex items-center gap-1.5 underline"><Icon.Back class="size-4" aria-hidden="true" />Newest entries</a>
 		</p>
 	{/if}
 	{#if entries.length}
@@ -458,7 +490,7 @@
 		{#if loadError}<Alert variant="destructive"><AlertDescription>{loadError}</AlertDescription></Alert>{/if}
 		{#if hasMore}
 			<a
-				href={`?log_before=${lastId}#log-title`}
+				href={`?${job ? `job=${job}&` : ''}log_before=${lastId}#log-title`}
 				onclick={showOlder}
 				class="hover:bg-muted inline-flex h-11 items-center gap-2 rounded-md border px-4 text-base font-medium {loading ? 'pointer-events-none opacity-60' : ''}"
 				aria-busy={loading}
@@ -467,7 +499,7 @@
 			</a>
 		{/if}
 	{:else}
-		<p class="text-muted-foreground text-base">No entries yet.{#if a.can_edit}{' '}Write down what you do and find, step by step: it helps the next time, and others.{/if}</p>
+		<p class="text-muted-foreground text-base">{job ? 'No entries for this job yet.' : 'No entries yet.'}{#if a.can_edit}{' '}Write down what you do and find, step by step: it helps the next time, and others.{/if}</p>
 	{/if}
 </section>
 

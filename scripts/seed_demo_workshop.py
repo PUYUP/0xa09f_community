@@ -15,6 +15,7 @@ electronics bench, about a year of activity. Development databases only.
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --services
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --outcomes
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --parts
+    uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --jobs
 
 - six services the workshop offers (restoration, repairs, calibration, valve
   testing), with the demo repairs done under them;
@@ -24,6 +25,8 @@ electronics bench, about a year of activity. Development databases only.
 - what each part is (unit, type number, equivalents, where it is kept, the
   least to keep), and what every entry took out and fitted, and where; shown to
   visitors;
+- jobs with tasks on four bigger repairs, their entries with the time they
+  took, and what was paid for them besides parts (a budget on two);
 - document links (search pages for manuals and datasheets, never made-up files);
 - maker parts and six Arduino-style projects (build status, logbooks with
   wiring and serial output as code, parts and tools used, bills of materials
@@ -329,6 +332,76 @@ def seed_outcomes(db, asset_ids) -> int:
                               WHERE id = ANY(%s) AND kind = 'device' AND status = 'done' AND brand || ' ' || model = %s""",
                            [outcome, reason, symptom, cause, fix, asset_ids, model]).rowcount
     return made
+
+
+# brand + model: (budget, jobs: (name, status, tasks done, tasks), costs: (kind, what for, paid to, amount, job)).
+# Amounts in hundredths; the repair's logbook entries go to its jobs in order, each with the time it took.
+REPAIR_JOBS = {
+    "Marantz 2270": (40_000, [
+        ("As found", "done", 3, ["Photos of every board", "First power-up on the dim-bulb tester", "Measure the DC offset and bias"]),
+        ("Driver stage, left channel", "done", 3, ["Find the noisy transistor", "Match a pair of 2SC1000", "Replace both"]),
+        ("Lamps and dial", "done", 2, ["Warm-white LEDs", "Clean the dial glass"]),
+        ("Bias, offset and soak test", "done", 2, ["Set the bias and the offset", "48-hour soak test"]),
+    ], [("item", "The receiver, from an estate sale", "", 22_000, None), ("material", "Contact cleaner and thermal paste", "Conrad", 2_350, None),
+        ("outside_work", "Faceplate lettering restored", "Panel & Print", 6_500, "Lamps and dial")]),
+    "Sansui AU-717": (25_000, [
+        ("As found", "done", 2, ["Photos of every side", "DC offset on both channels"]),
+        ("Protection circuit and relay", "in_progress", 1, ["Clean the relay contacts", "Replace the relay", "Check the trip voltage"]),
+        ("Power amplifier boards", "todo", 0, ["Measure the bias resistors", "Replace the electrolytics"]),
+        ("Cabinet", "not_needed", 0, []),
+    ], [("material", "Isopropyl alcohol, 1 L", "Chemist", 900, None), ("shipping", "Relay from Japan, import charge", "Customs", 1_250, "Protection circuit and relay")]),
+    "Collins R-390A": (None, [
+        ("IF deck", "done", 4, ["Take it out", "Replace the paper capacitors", "Test the mechanical filters", "Align at 455 kHz"]),
+        ("RF deck", "in_progress", 2, ["Take it out", "Clean the gear train", "Oil the bearings", "Align the slug racks"]),
+        ("Audio deck", "waiting", 0, ["Replace the electrolytic cans", "Check the output transformer"]),
+        ("Power supply", "todo", 0, ["Replace the 26Z5W rectifiers", "Measure the ripple"]),
+        ("Front panel", "todo", 0, ["Strip and repaint", "Engraving filled in white"]),
+    ], [("item", "The receiver, without its cabinet", "", 45_000, None), ("tool_hire", "Sweep generator, one week", "Test Gear Rental", 7_000, "IF deck"),
+        ("money_back", "Sold the spare audio deck", "", 6_000, None)]),
+    "Roland Juno-60": (30_000, [
+        ("Battery leak", "in_progress", 2, ["Take the old battery out", "Neutralise and clean the board", "Repair the eaten tracks", "New battery holder"]),
+        ("Voices out of tune", "todo", 0, ["Find the two voices", "Test the 80017A chips", "Calibrate the filters"]),
+        ("Keys and sliders", "todo", 0, ["Clean the key contacts", "Clean every slider"]),
+    ], [("material", "White vinegar, swabs and lacquer", "", 750, "Battery leak")]),
+}
+
+
+def seed_jobs(db, workshop_id, asset_ids, owner, rng) -> tuple[int, int]:
+    """(Re)split REPAIR_JOBS into jobs, with the time their entries took and what was paid: (jobs, costs)."""
+    currency = db.execute("UPDATE workshops SET currency = coalesce(currency, 'USD') WHERE id = %s RETURNING currency", [workshop_id]).fetchone()[0]
+    made = paid = 0
+    for model, (budget, jobs, costs) in REPAIR_JOBS.items():
+        row = db.execute("SELECT id, created_at FROM assets WHERE id = ANY(%s) AND kind = 'device' AND brand || ' ' || model = %s", [asset_ids, model]).fetchone()
+        if not row:
+            continue
+        asset_id, created = row
+        db.execute("DELETE FROM item_costs WHERE asset_id = %s", [asset_id])
+        db.execute("DELETE FROM item_jobs WHERE asset_id = %s", [asset_id])
+        db.execute("UPDATE assets SET budget = %s, budget_currency = %s WHERE id = %s", [budget, currency if budget else None, asset_id])
+        entries = [r[0] for r in db.execute("SELECT id FROM asset_log_entries WHERE asset_id = %s ORDER BY worked_at, id", [asset_id]).fetchall()]
+        ids, worked = {}, [j for j in jobs if j[1] in ("done", "in_progress", "waiting")]
+        for at, (name, status, ticked, tasks) in enumerate(jobs, 1):
+            job = db.execute("INSERT INTO item_jobs (asset_id, name, status, position, done_at) VALUES (%s,%s,%s,%s, CASE WHEN %s THEN now() END) RETURNING id",
+                             [asset_id, name, status, at, status == "done"]).fetchone()[0]
+            ids[name] = job
+            for n, text in enumerate(tasks, 1):
+                db.execute("INSERT INTO item_job_tasks (job_id, text, position, done_at) VALUES (%s,%s,%s, CASE WHEN %s THEN now() END)", [job, text, n, n <= ticked])
+            made += 1
+        for i, entry in enumerate(entries):
+            name, status, *_ = worked[min(i * len(worked) // max(len(entries), 1), len(worked) - 1)]
+            db.execute("UPDATE asset_log_entries SET job_id = %s, minutes = %s WHERE id = %s", [ids[name], rng.choice([25, 40, 45, 60, 75, 90, 120, 150, 180]), entry])
+        # A job that is done was finished by its last entry.
+        for name, status, *_ in worked:
+            if status == "done":
+                db.execute("UPDATE item_jobs j SET done_at = coalesce((SELECT max(worked_at) FROM asset_log_entries WHERE job_id = j.id), now()) WHERE id = %s", [ids[name]])
+                db.execute("""UPDATE asset_log_entries SET finished_job = true WHERE id = (
+                              SELECT id FROM asset_log_entries WHERE job_id = %s ORDER BY worked_at DESC, id DESC LIMIT 1)""", [ids[name]])
+        for kind, what, vendor, amount, name in costs:
+            day = (created + timedelta(days=rng.randint(0, 20))).date()
+            db.execute("""INSERT INTO item_costs (asset_id, job_id, kind, description, vendor, paid_on, amount, currency, created_by)
+                          VALUES (%s,%s,%s,%s,%s, least(%s, current_date),%s,%s,%s)""", [asset_id, ids.get(name), kind, what, vendor, day, amount, currency, owner])
+            paid += 1
+    return made, paid
 
 
 def seed_owners(db, asset_ids) -> int:
@@ -718,6 +791,7 @@ def main():
     ap.add_argument("--services", action="store_true", help="(re)make the demo services, with the demo repairs under them, only")
     ap.add_argument("--outcomes", action="store_true", help="(re)set how the finished demo repairs ended only")
     ap.add_argument("--parts", action="store_true", help="(re)set what the demo parts are and what the demo entries took out and fitted, shown to visitors, only")
+    ap.add_argument("--jobs", action="store_true", help="(re)split the bigger demo repairs into jobs, with hours and costs, only")
     args = ap.parse_args()
 
     with psycopg.connect(database_url(), options="-c search_path=app") as db:
@@ -759,6 +833,10 @@ def main():
         if args.parts:
             n, lines = seed_parts(db, workshop_id, existing)
             print(f"Described {n} demo parts of {args.slug} and {lines} lines of parts in its logbooks; visitors see them.")
+            return
+        if args.jobs:
+            n, costs = seed_jobs(db, workshop_id, existing, owner, random.Random(f"a09f-jobs-{args.slug}"))
+            print(f"Made {n} jobs and {costs} costs on the demo repairs of {args.slug}.")
             return
         if args.units:
             n = seed_units(db, existing)
@@ -882,6 +960,7 @@ def main():
         seed_parts_needed(db, workshop_id)
         seed_parts(db, workshop_id, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
         seed_outcomes(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
+        seed_jobs(db, workshop_id, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()], owner, rng)
         print(f"Seeded {args.slug}: {len(DEVICES)} devices {statuses}, {len(TOOLS)} tools, "
               f"{len(PARTS)} parts ({out_of_stock} out of stock, {movements} stock movements).")
 

@@ -15,6 +15,7 @@
 	import { enhance } from '$app/forms';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import PartsPicker from '#lib/components/parts-picker.svelte';
@@ -28,6 +29,7 @@
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { toast } from 'svelte-sonner';
 	import { sectionOf } from '#lib/assets.js';
+	import { openFirst } from '#lib/jobs.js';
 	import { money, sum, unpriced } from '#lib/money.js';
 
 	let { asset: a, form }: { asset: Asset; form: Record<string, unknown> | null } = $props();
@@ -36,12 +38,15 @@
 	const missingParts = $derived(lines.filter((l) => l.missing > 0).length);
 	const allInCount = $derived(lines.filter((l) => l.used >= l.needed).length);
 	let picked = $state<PickedPart[]>([]);
+	let forJob = $state(0);
 	let adding = $state(false);
 	let stockPart = $state<StockPart | null>(null);
 	let removing = $state<BomLine | null>(null);
 	const active = $derived(lines.filter((l) => l.used < l.needed));
 	const allIn = $derived(lines.filter((l) => l.used >= l.needed));
 	const job = $derived(a.kind === 'project' ? 'project' : 'repair');
+	const jobs = $derived(a.jobs ?? []);
+	const jobName = (id: number | undefined) => jobs.find((j) => j.id === id)?.name;
 	const toBuy = $derived(lines.filter((l) => l.missing > 0));
 	const partHref = (id: number) => `/w/${slug}/parts/${id}?for=${a.id}`; // "Used for" set to this job
 	async function copyList() {
@@ -81,6 +86,18 @@
 						/>
 					</form>
 				{:else if l.note}<p class="text-muted-foreground text-sm">{l.note}</p>{/if}
+				<!-- Which job of the item it is for: saved when it changes. -->
+				{#if jobs.length && a.can_edit}
+					<form method="POST" action="?tab=parts&/setBom" use:enhance={() => async ({ update }) => update({ reset: false })} class="flex items-center gap-1">
+						<input type="hidden" name="line_id" value={l.id} />
+						<label for={`bom-job-${l.id}`} class="sr-only">Job {l.part_name} is for</label>
+						<select id={`bom-job-${l.id}`} name="job_id" value={l.job_id ?? 0} onchange={(e) => e.currentTarget.form?.requestSubmit()} class="text-muted-foreground hover:border-input focus:border-input focus:text-foreground -ml-1.5 h-8 max-w-full rounded-md border border-transparent bg-transparent px-0.5 text-sm">
+							<option value={0}>No job in particular</option>
+							{#each openFirst(jobs) as j (j.id)}<option value={j.id}>{j.name}</option>{/each}
+						</select>
+						<noscript><Button type="submit" variant="outline" class="h-8 px-2 text-sm"><Icon.Save class="size-4" aria-hidden="true" /> Save</Button></noscript>
+					</form>
+				{:else if jobName(l.job_id)}<p class="text-muted-foreground inline-flex items-center gap-1 text-sm"><Icon.Jobs class="size-3.5" aria-hidden="true" />{jobName(l.job_id)}</p>{/if}
 			</div>
 			<div class="flex shrink-0 items-start gap-1">
 				<!-- Used and where the part stands, in one box coloured by the status. -->
@@ -154,6 +171,7 @@
 				{#if use > 0}
 					<form method="POST" action="?tab=parts&/usePart" use:enhance={() => async ({ update }) => update({ reset: false })} class="ml-auto">
 						<input type="hidden" name="part_id" value={l.part_id} />
+						<input type="hidden" name="job_id" value={l.job_id ?? 0} />
 						<input type="hidden" name="amount" value={use} />
 						<input type="hidden" name="unit" value={l.unit} />
 						<ConfirmSubmit
@@ -280,6 +298,15 @@
 			<p class="text-base font-medium">Add parts it needs</p>
 			<PartsPicker {slug} bind:picked buttonId="bom-parts-select" />
 			<PickedParts bind:picked />
+			{#if picked.length && jobs.length}
+				<div class="space-y-1.5">
+					<Label for="bom-job" class="text-base" optional>For which job</Label>
+					<select id="bom-job" name="job_id" bind:value={forJob} class="border-input bg-background h-11 w-full rounded-md border px-3 text-base">
+						<option value={0}>No job in particular</option>
+						{#each openFirst(jobs) as j (j.id)}<option value={j.id}>{j.name}</option>{/each}
+					</select>
+				</div>
+			{/if}
 			{#if picked.length}
 				<Button type="submit" class="h-11 w-full text-base sm:w-auto" disabled={adding}>
 					<Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> {adding ? 'Saving…' : 'Add to the list'}

@@ -1,16 +1,19 @@
+import { minutesOf } from '#lib/jobs.js';
 import { parseQuantity } from '#lib/units.js';
 
 /**
  * A logbook entry form (see log-entry-form.svelte) as the API's JSON: the
  * text, the status, parts (a line per place: used-parts.svelte), photos (photo_key /
  * photo_caption pairs), tools (tool_id) and parts found needed (needed_id /
- * needed_qty / needed_note). The API checks everything.
+ * needed_qty / needed_note), the job it was for and the time it took
+ * (entry-job-fields.svelte). The API checks everything.
  */
 export function logEntryBody(data: FormData) {
 	return {
 		body: String(data.get('body') ?? '').trim(),
 		status: String(data.get('status') ?? ''),
 		...headingOf(data),
+		...workOf(data),
 		// ending a repair: how it ended (said only with the status Done)
 		...(data.get('status') === 'done' && data.get('outcome') ? { outcome: String(data.get('outcome')), outcome_reason: String(data.get('outcome_reason') ?? '') } : {}),
 		parts: partLinesOf(data),
@@ -33,6 +36,12 @@ export function headingOf(data: FormData) {
 		tz: String(data.get('tz') ?? '').slice(0, 64),
 		milestone: data.get('milestone') === '1'
 	};
+}
+
+/** The job an entry was for, whether that finished it, and the time it took (entry-job-fields.svelte). */
+export function workOf(data: FormData) {
+	const job = Number(data.get('job_id')) || 0;
+	return { job_id: job, finished_job: job > 0 && data.get('finished_job') === '1', minutes: minutesOf(data.get('spent_hours'), data.get('spent_minutes')) };
 }
 
 // A quantity that is none is refused by the API, with its reason.

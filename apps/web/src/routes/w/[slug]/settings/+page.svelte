@@ -90,6 +90,16 @@
 						</span>
 					</label>
 				</div>
+				<div id="show-hours" class="scroll-mt-24 space-y-2">
+					<p class="text-base font-medium">Time spent</p>
+					<label class="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-checked:border-primary">
+						<input type="checkbox" name="show_hours" value="1" checked={w.show_hours} class="mt-1.5 size-4" />
+						<span>
+							<span class="block text-base font-medium">Show visitors how long the work took</span>
+							<span class="text-muted-foreground block text-sm">The hours in each logbook entry, per job and in all. What it cost is never shown.</span>
+						</span>
+					</label>
+				</div>
 				<div class="space-y-2">
 					<Label for="currency" class="text-base" optional>Currency of part prices</Label>
 					<select id="currency" name="currency" class="border-input bg-background h-12 w-full rounded-md border px-3 text-base">

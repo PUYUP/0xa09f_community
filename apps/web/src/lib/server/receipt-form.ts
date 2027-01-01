@@ -16,7 +16,9 @@ export function receiptOf(data: FormData) {
 		.filter((l) => Number.isInteger(l.id) && l.id > 0);
 	const fileNames = all(data, 'file_name');
 	const files = all(data, 'file_key').map((key, i) => ({ key, name: fileNames[i] ?? '' }));
-	const values = { shop: text(data, 'shop'), bought_on: text(data, 'bought_on'), note: text(data, 'note'), shipping: text(data, 'shipping'), currency: text(data, 'currency'), lines, files };
+	const forId = text(data, 'for_id');
+	const item: BoughtFor | null = /^\d{1,18}$/.test(forId) ? { id: Number(forId), name: text(data, 'for_name'), kind: text(data, 'for_kind'), status: '' } : null;
+	const values = { for: item, shop: text(data, 'shop'), bought_on: text(data, 'bought_on'), note: text(data, 'note'), shipping: text(data, 'shipping'), currency: text(data, 'currency'), lines, files };
 
 	const shipping = parseAmount(values.shipping);
 	const costs = lines.map((l) => parseAmount(l.price ?? ''));
@@ -28,6 +30,7 @@ export function receiptOf(data: FormData) {
 	else if (Number.isNaN(shipping)) error = 'Enter shipping as an amount, like 20000 or 2.50.';
 
 	const body = {
+		asset_id: item?.id ?? 0,
 		shop: values.shop,
 		bought_on: values.bought_on,
 		note: values.note,
@@ -38,4 +41,6 @@ export function receiptOf(data: FormData) {
 	};
 	return { error, values, body };
 }
+/** The repair or project a receipt was bought for, as <DevicePicker> shows it. */
+export type BoughtFor = { id: number; name: string; kind?: string; status: string };
 export type ReceiptValues = ReturnType<typeof receiptOf>['values'];

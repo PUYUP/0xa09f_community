@@ -446,6 +446,14 @@ type assetResponse struct {
 	Tags []tagRef `json:"tags,omitempty"`
 	// Repairs (detail): the workshop's service it is done under.
 	Service *assetService `json:"service,omitempty"`
+	// Repairs and projects: "3 of 7 jobs done" (jobs.go), and (detail) the
+	// jobs, how long the entries took in all where the viewer may see it, and
+	// what it cost (members only, costs.go).
+	JobsDone  *int32     `json:"jobs_done,omitempty"`
+	JobsTotal *int32     `json:"jobs_total,omitempty"`
+	Jobs      []itemJob  `json:"jobs,omitempty"`
+	Minutes   *int64     `json:"minutes,omitempty"`
+	Costs     *itemCosts `json:"costs,omitempty"`
 }
 
 type assetService struct {
@@ -707,6 +715,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 		resp.PhotoCount = r.PhotoCount
 		if hasStatus(r.Kind) {
 			resp.HelpCount = r.OpenHelp
+			resp.JobsDone, resp.JobsTotal = &r.JobsDone, &r.Jobs
 		}
 		resp.NotesOpen = r.NotesOpen
 		if r.Kind == "tool" {
@@ -916,6 +925,12 @@ func (s *Server) getAsset(c *gin.Context) {
 			return
 		}
 	}
+	if hasJobs(ac.a.Kind) {
+		if err := s.withJobs(ctx, &resp, ac); err != nil {
+			internalError(c, err)
+			return
+		}
+	}
 	if err := s.withModel(ctx, &resp, ac); err != nil {
 		internalError(c, err)
 		return
@@ -985,12 +1000,12 @@ func (s *Server) getAsset(c *gin.Context) {
 		resp.Documents = &docs
 	}
 	if hasLogbook(ac.a.Kind) {
-		log, more, err := s.logPage(c, ac, 0, 0, logPageSize)
+		log, more, err := s.logPage(c, ac, 0, 0, 0, logPageSize)
 		if err != nil {
 			internalError(c, err)
 			return
 		}
-		total, err := s.q.CountAssetLog(ctx, ac.a.ID)
+		total, err := s.q.CountAssetLog(ctx, store.CountAssetLogParams{AssetID: ac.a.ID})
 		if err != nil {
 			internalError(c, err)
 			return
@@ -1260,6 +1275,7 @@ func (s *Server) addStock(c *gin.Context) {
 		Delta    qty.Qty `json:"delta"`
 		Reason   string  `json:"reason"`
 		DeviceID *int64  `json:"device_id"` // using parts: for this device (optional)
+		JobID    int64   `json:"job_id"`    // ...and this job of it (0: none)
 		priceInput
 	}
 	if c.ShouldBindJSON(&in) != nil {
@@ -1286,7 +1302,7 @@ func (s *Server) addStock(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	var device pgtype.Int8
+	var device, job pgtype.Int8
 	if in.DeviceID != nil && *in.DeviceID != 0 {
 		if in.Delta > 0 || ac.w == nil {
 			apiError(c, http.StatusBadRequest, "invalid", "Only parts taken out can go to a device.")
@@ -1302,6 +1318,9 @@ func (s *Server) addStock(c *gin.Context) {
 			return
 		}
 		device = pgtype.Int8{Int64: d.ID, Valid: true}
+		if job, ok = s.chosenJob(c, assetCtx{a: store.Asset{ID: d.ID, Kind: d.Kind}}, in.JobID); !ok {
+			return
+		}
 	}
 	var quantity qty.Qty
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
@@ -1320,7 +1339,7 @@ func (s *Server) addStock(c *gin.Context) {
 			return errHandled{}
 		}
 		move := store.AddStockMovementParams{
-			AssetID: a.ID, Delta: in.Delta, Reason: in.Reason, DeviceID: device, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
+			AssetID: a.ID, Delta: in.Delta, Reason: in.Reason, DeviceID: device, JobID: job, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true},
 			Shop: in.Shop,
 		}
 		if in.Cost != nil {

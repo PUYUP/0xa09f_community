@@ -14,7 +14,7 @@
 	<h2 class="text-xl font-semibold sm:text-2xl">Add a receipt</h2>
 	<Card.Root>
 		<Card.Content>
-			<ReceiptForm slug={w.slug} toBuy={data.toBuy} today={data.today} error={form?.error ?? ''} values={form?.values} submitLabel="Add receipt" cancelHref={`/w/${w.slug}/receipts`} />
+			<ReceiptForm slug={w.slug} toBuy={data.toBuy} boughtFor={data.boughtFor} today={data.today} error={form?.error ?? ''} values={form?.values} submitLabel="Add receipt" cancelHref={`/w/${w.slug}/receipts`} />
 		</Card.Content>
 	</Card.Root>
 </div>

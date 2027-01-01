@@ -272,6 +272,34 @@ deleting the repair does not change it.
   a warranty goes in its note;
 - like receipts, invoices are deleted with the workshop.
 
+## Jobs, hours and costs
+
+A repair or project can be split into **jobs** ("Power supply", "Cabinet":
+`item_jobs`, `jobs.go`, migration 00063), in order, each with its tasks. An item
+without jobs stays one piece of work; nothing asks for them.
+
+- A logbook entry, a part needed and a cost can each be for one job of the same
+  item (the database checks that it is the same: `UNIQUE (id, asset_id)`). The
+  logbook can show one job's entries (`?job=`).
+- The first entry or ticked task starts a job; an entry that "finishes the job"
+  sets it done on the day of that entry, and taking that back opens it again.
+- "3 of 7 jobs done" leaves out those marked not needed.
+- Removing a job keeps its entries, costs and parts needed, in no job
+  (trigger `job_gone`; the same part needed twice is added up).
+- Ready-made lists to start from are in Go (`job_templates.go`), each for one
+  field and one kind of item. Those for electronics and for vehicles never mix.
+
+An entry can say how long the work took (`asset_log_entries.minutes`). Visitors
+see hours unless the workshop hides them (`workshops.show_hours`).
+
+**Everything it cost** (`item_costs`, `costs.go`; the Costs tab, for the
+workshop's people only) is the parts used from the stock, at what was paid by
+then, plus what is entered by hand (parts bought for it, materials, outside
+work, shipping, tool hire, the item itself) less money back, plus the shipping
+of receipts bought for it (`receipts.asset_id`). A part on such a receipt counts
+once it is used, so nothing is counted twice. Totals are per currency and per
+job, beside an optional budget for the item and for each job.
+
 ## Notifications
 
 Modelled on BuddyPress (`bp-notifications`), built in Go

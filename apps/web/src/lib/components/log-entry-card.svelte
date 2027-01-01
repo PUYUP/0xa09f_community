@@ -14,6 +14,7 @@
 	import EntryAttachments from '#lib/components/entry-attachments.svelte';
 	import BeforeAfter from '#lib/components/before-after.svelte';
 	import EntrySocial from '#lib/components/entry-social.svelte';
+	import EntryWork from '#lib/components/entry-work.svelte';
 	import PartLines from '#lib/components/part-lines.svelte';
 	import { countText } from '#lib/units.js';
 	import { page } from '$app/state';
@@ -38,7 +39,12 @@
 			<Icon.Next class="size-4" aria-hidden="true" />Open
 		</a>
 	</header>
-	{#if e.status}<Badge variant="secondary">{statusTitle(e.asset_kind)}: {statusLabel(e.status)}</Badge>{/if}
+	{#if e.status || e.job || e.minutes}
+		<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+			{#if e.status}<Badge variant="secondary">{statusTitle(e.asset_kind)}: {statusLabel(e.status)}</Badge>{/if}
+			<EntryWork entry={e} href={e.job ? `${item}?job=${e.job.id}#log-title` : ''} />
+		</div>
+	{/if}
 	{#if e.title || e.milestone}
 		<h3 class="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold break-words">
 			{#if e.milestone}<Badge class="gap-1"><Icon.Milestone class="size-3.5" aria-hidden="true" />Milestone</Badge>{/if}{e.title ?? ''}

@@ -16,6 +16,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import DevicePicker from '#lib/components/device-picker.svelte';
 	import PartsPicker from '#lib/components/parts-picker.svelte';
 	import ReceiptFiles, { type ReceiptUpload } from '#lib/components/receipt-files.svelte';
 	import RequiredNote from '#lib/components/required-note.svelte';
@@ -25,7 +26,7 @@
 	import { numberBox, perUnit, quantityText, round3, unitLabel } from '#lib/units.js';
 	import { currencies, each, money, parseAmount } from '#lib/money.js';
 	import type { Receipt, ShoppingItem } from '#lib/server/api.js';
-	import type { ReceiptValues } from '#lib/server/receipt-form.js';
+	import type { BoughtFor, ReceiptValues } from '#lib/server/receipt-form.js';
 
 	let {
 		slug,
@@ -33,6 +34,7 @@
 		values,
 		error = '',
 		toBuy = [],
+		boughtFor = null,
 		today = '',
 		submitLabel,
 		cancelHref
@@ -45,12 +47,15 @@
 		error?: string;
 		/** the shopping list: its parts come first in the dialog */
 		toBuy?: ShoppingItem[];
+		/** adding: the repair or project it was opened from */
+		boughtFor?: BoughtFor | null;
 		/** adding: the day to start with */
 		today?: string;
 		submitLabel: string;
 		cancelHref: string;
 	} = $props();
 
+	let item = $state(untrack(() => values?.for ?? (receipt?.for ? { ...receipt.for, status: '' } : boughtFor)));
 	const typed = (amount?: number) => (amount === undefined ? '' : String(amount / 100));
 	let shop = $state(untrack(() => values?.shop ?? receipt?.shop ?? ''));
 	let boughtOn = $state(untrack(() => values?.bought_on ?? receipt?.bought_on ?? today));
@@ -120,6 +125,13 @@
 				<p class="text-muted-foreground text-sm">The workshop keeps it for the next prices.</p>
 			</div>
 		{/if}
+	</div>
+
+	<div class="space-y-1.5">
+		<Label for="receipt-for" class="text-base" optional>Bought for</Label>
+		<DevicePicker {slug} id="receipt-for" name="for_id" title="Bought for" description="Which repair or project was this bought for? Its costs then count the shipping; each part counts once it is used." bind:chosen={item} />
+		<input type="hidden" name="for_name" value={item?.name ?? ''} />
+		<input type="hidden" name="for_kind" value={item?.kind ?? ''} />
 	</div>
 
 	<section class="space-y-3" aria-labelledby="receipt-parts-title">

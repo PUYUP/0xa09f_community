@@ -66,19 +66,22 @@ func (q *Queries) AddAssetDocument(ctx context.Context, arg AddAssetDocumentPara
 const addAssetLogEntry = `-- name: AddAssetLogEntry :one
 
 
-INSERT INTO asset_log_entries (asset_id, body, status, created_by, title, milestone, worked_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, asset_id, body, status, created_by, created_at, updated_at, content_id, field, worked_at, title, milestone, parts_text
+INSERT INTO asset_log_entries (asset_id, body, status, created_by, title, milestone, worked_at, job_id, finished_job, minutes)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, asset_id, body, status, created_by, created_at, updated_at, content_id, field, worked_at, title, milestone, parts_text, job_id, finished_job, minutes
 `
 
 type AddAssetLogEntryParams struct {
-	AssetID   int64              `json:"asset_id"`
-	Body      string             `json:"body"`
-	Status    pgtype.Text        `json:"status"`
-	CreatedBy pgtype.Int8        `json:"created_by"`
-	Title     string             `json:"title"`
-	Milestone bool               `json:"milestone"`
-	WorkedAt  pgtype.Timestamptz `json:"worked_at"`
+	AssetID     int64              `json:"asset_id"`
+	Body        string             `json:"body"`
+	Status      pgtype.Text        `json:"status"`
+	CreatedBy   pgtype.Int8        `json:"created_by"`
+	Title       string             `json:"title"`
+	Milestone   bool               `json:"milestone"`
+	WorkedAt    pgtype.Timestamptz `json:"worked_at"`
+	JobID       pgtype.Int8        `json:"job_id"`
+	FinishedJob bool               `json:"finished_job"`
+	Minutes     pgtype.Int4        `json:"minutes"`
 }
 
 // ---- logbook ---------------------------------------------------------------------
@@ -92,6 +95,9 @@ func (q *Queries) AddAssetLogEntry(ctx context.Context, arg AddAssetLogEntryPara
 		arg.Title,
 		arg.Milestone,
 		arg.WorkedAt,
+		arg.JobID,
+		arg.FinishedJob,
+		arg.Minutes,
 	)
 	var i AssetLogEntry
 	err := row.Scan(
@@ -108,6 +114,9 @@ func (q *Queries) AddAssetLogEntry(ctx context.Context, arg AddAssetLogEntryPara
 		&i.Title,
 		&i.Milestone,
 		&i.PartsText,
+		&i.JobID,
+		&i.FinishedJob,
+		&i.Minutes,
 	)
 	return i, err
 }
@@ -404,9 +413,9 @@ func (q *Queries) AddLogEntryTool(ctx context.Context, arg AddLogEntryToolParams
 
 const addStockMovement = `-- name: AddStockMovement :one
 
-INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, created_by, cost, currency, shop, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10, now()))
-RETURNING id, asset_id, delta, reason, created_by, created_at, device_id, log_entry_id, cost, currency, shop, receipt_id, field
+INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, job_id, created_by, cost, currency, shop, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11, now()))
+RETURNING id, asset_id, delta, reason, created_by, created_at, device_id, log_entry_id, cost, currency, shop, receipt_id, field, job_id
 `
 
 type AddStockMovementParams struct {
@@ -415,6 +424,7 @@ type AddStockMovementParams struct {
 	Reason     string      `json:"reason"`
 	DeviceID   pgtype.Int8 `json:"device_id"`
 	LogEntryID pgtype.Int8 `json:"log_entry_id"`
+	JobID      pgtype.Int8 `json:"job_id"`
 	CreatedBy  pgtype.Int8 `json:"created_by"`
 	Cost       pgtype.Int8 `json:"cost"`
 	Currency   pgtype.Text `json:"currency"`
@@ -431,6 +441,7 @@ func (q *Queries) AddStockMovement(ctx context.Context, arg AddStockMovementPara
 		arg.Reason,
 		arg.DeviceID,
 		arg.LogEntryID,
+		arg.JobID,
 		arg.CreatedBy,
 		arg.Cost,
 		arg.Currency,
@@ -452,13 +463,14 @@ func (q *Queries) AddStockMovement(ctx context.Context, arg AddStockMovementPara
 		&i.Shop,
 		&i.ReceiptID,
 		&i.Field,
+		&i.JobID,
 	)
 	return i, err
 }
 
 const addToBOM = `-- name: AddToBOM :exec
-INSERT INTO asset_bom (asset_id, part_id, quantity, note) VALUES ($1, $2, $3, $4)
-ON CONFLICT (asset_id, part_id) DO UPDATE SET
+INSERT INTO asset_bom (asset_id, part_id, quantity, note, job_id) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (asset_id, part_id, job_id) DO UPDATE SET
     quantity = least(asset_bom.quantity + EXCLUDED.quantity, 100000),
     note = CASE WHEN EXCLUDED.note = '' OR position(EXCLUDED.note IN asset_bom.note) > 0 THEN asset_bom.note
                 WHEN asset_bom.note = '' THEN EXCLUDED.note
@@ -466,10 +478,11 @@ ON CONFLICT (asset_id, part_id) DO UPDATE SET
 `
 
 type AddToBOMParams struct {
-	AssetID  int64   `json:"asset_id"`
-	PartID   int64   `json:"part_id"`
-	Quantity qty.Qty `json:"quantity"`
-	Note     string  `json:"note"`
+	AssetID  int64       `json:"asset_id"`
+	PartID   int64       `json:"part_id"`
+	Quantity qty.Qty     `json:"quantity"`
+	Note     string      `json:"note"`
+	JobID    pgtype.Int8 `json:"job_id"`
 }
 
 // A logbook entry found parts needed: they add to the item's list (a new
@@ -480,6 +493,7 @@ func (q *Queries) AddToBOM(ctx context.Context, arg AddToBOMParams) error {
 		arg.PartID,
 		arg.Quantity,
 		arg.Note,
+		arg.JobID,
 	)
 	return err
 }
@@ -533,11 +547,17 @@ func (q *Queries) CountAssetDocuments(ctx context.Context, id int64) (int32, err
 }
 
 const countAssetLog = `-- name: CountAssetLog :one
-SELECT count(*)::int FROM asset_log_entries WHERE asset_id = $1
+SELECT count(*)::int FROM asset_log_entries WHERE asset_id = $1 AND ($2::bigint = 0 OR job_id = $2)
 `
 
-func (q *Queries) CountAssetLog(ctx context.Context, assetID int64) (int32, error) {
-	row := q.db.QueryRow(ctx, countAssetLog, assetID)
+type CountAssetLogParams struct {
+	AssetID int64 `json:"asset_id"`
+	JobID   int64 `json:"job_id"`
+}
+
+// job_id 0: all of them.
+func (q *Queries) CountAssetLog(ctx context.Context, arg CountAssetLogParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countAssetLog, arg.AssetID, arg.JobID)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -739,7 +759,7 @@ INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, 
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14, $15, $16,
         $17, $18, $19, $20, $21, $22, $23)
-RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin
+RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency
 `
 
 type CreateAssetParams struct {
@@ -830,6 +850,8 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset
 		&i.Location,
 		&i.MinStock,
 		&i.Origin,
+		&i.Budget,
+		&i.BudgetCurrency,
 	)
 	return i, err
 }
@@ -995,33 +1017,49 @@ func (q *Queries) DeleteStockMovement(ctx context.Context, id int64) error {
 }
 
 const dropFromBOM = `-- name: DropFromBOM :exec
-DELETE FROM asset_bom WHERE asset_id = $1 AND part_id = $2 AND quantity <= $3
+DELETE FROM asset_bom WHERE asset_id = $1 AND part_id = $2 AND job_id IS NOT DISTINCT FROM $3 AND quantity <= $4
 `
 
 type DropFromBOMParams struct {
-	AssetID  int64   `json:"asset_id"`
-	PartID   int64   `json:"part_id"`
-	Quantity qty.Qty `json:"quantity"`
+	AssetID  int64       `json:"asset_id"`
+	PartID   int64       `json:"part_id"`
+	JobID    pgtype.Int8 `json:"job_id"`
+	Quantity qty.Qty     `json:"quantity"`
 }
 
 // ...or, when none would be left, the line goes.
 func (q *Queries) DropFromBOM(ctx context.Context, arg DropFromBOMParams) error {
-	_, err := q.db.Exec(ctx, dropFromBOM, arg.AssetID, arg.PartID, arg.Quantity)
+	_, err := q.db.Exec(ctx, dropFromBOM,
+		arg.AssetID,
+		arg.PartID,
+		arg.JobID,
+		arg.Quantity,
+	)
 	return err
 }
 
 const entryDetails = `-- name: EntryDetails :many
-SELECT id, title, milestone, worked_at FROM asset_log_entries WHERE id = ANY($1::bigint[])
+SELECT e.id, e.title, e.milestone, e.worked_at, coalesce(e.job_id, 0)::bigint AS job_id, coalesce(j.name, '')::text AS job_name,
+       e.finished_job, coalesce(e.minutes, 0)::int AS minutes, coalesce(w.show_hours, false)::boolean AS hours_shown
+FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
+LEFT JOIN item_jobs j ON j.id = e.job_id LEFT JOIN workshops w ON w.id = a.workshop_id
+WHERE e.id = ANY($1::bigint[])
 `
 
 type EntryDetailsRow struct {
-	ID        int64     `json:"id"`
-	Title     string    `json:"title"`
-	Milestone bool      `json:"milestone"`
-	WorkedAt  time.Time `json:"worked_at"`
+	ID          int64     `json:"id"`
+	Title       string    `json:"title"`
+	Milestone   bool      `json:"milestone"`
+	WorkedAt    time.Time `json:"worked_at"`
+	JobID       int64     `json:"job_id"`
+	JobName     string    `json:"job_name"`
+	FinishedJob bool      `json:"finished_job"`
+	Minutes     int32     `json:"minutes"`
+	HoursShown  bool      `json:"hours_shown"`
 }
 
-// What every list of entries shows beside the text.
+// What every list of entries shows beside the text. hours_shown: visitors may
+// see how long it took.
 func (q *Queries) EntryDetails(ctx context.Context, ids []int64) ([]EntryDetailsRow, error) {
 	rows, err := q.db.Query(ctx, entryDetails, ids)
 	if err != nil {
@@ -1036,6 +1074,11 @@ func (q *Queries) EntryDetails(ctx context.Context, ids []int64) ([]EntryDetails
 			&i.Title,
 			&i.Milestone,
 			&i.WorkedAt,
+			&i.JobID,
+			&i.JobName,
+			&i.FinishedJob,
+			&i.Minutes,
+			&i.HoursShown,
 		); err != nil {
 			return nil, err
 		}
@@ -1048,7 +1091,7 @@ func (q *Queries) EntryDetails(ctx context.Context, ids []int64) ([]EntryDetails
 }
 
 const getAsset = `-- name: GetAsset :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin FROM assets WHERE id = $1
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency FROM assets WHERE id = $1
 `
 
 func (q *Queries) GetAsset(ctx context.Context, id int64) (Asset, error) {
@@ -1089,12 +1132,14 @@ func (q *Queries) GetAsset(ctx context.Context, id int64) (Asset, error) {
 		&i.Location,
 		&i.MinStock,
 		&i.Origin,
+		&i.Budget,
+		&i.BudgetCurrency,
 	)
 	return i, err
 }
 
 const getAssetForUpdate = `-- name: GetAssetForUpdate :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin FROM assets WHERE id = $1 FOR UPDATE
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency FROM assets WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetAssetForUpdate(ctx context.Context, id int64) (Asset, error) {
@@ -1135,12 +1180,14 @@ func (q *Queries) GetAssetForUpdate(ctx context.Context, id int64) (Asset, error
 		&i.Location,
 		&i.MinStock,
 		&i.Origin,
+		&i.Budget,
+		&i.BudgetCurrency,
 	)
 	return i, err
 }
 
 const getAssetLogEntry = `-- name: GetAssetLogEntry :one
-SELECT id, asset_id, body, status, created_by, created_at, updated_at, content_id, field, worked_at, title, milestone, parts_text FROM asset_log_entries WHERE id = $1 AND asset_id = $2
+SELECT id, asset_id, body, status, created_by, created_at, updated_at, content_id, field, worked_at, title, milestone, parts_text, job_id, finished_job, minutes FROM asset_log_entries WHERE id = $1 AND asset_id = $2
 `
 
 type GetAssetLogEntryParams struct {
@@ -1165,6 +1212,9 @@ func (q *Queries) GetAssetLogEntry(ctx context.Context, arg GetAssetLogEntryPara
 		&i.Title,
 		&i.Milestone,
 		&i.PartsText,
+		&i.JobID,
+		&i.FinishedJob,
+		&i.Minutes,
 	)
 	return i, err
 }
@@ -1227,7 +1277,7 @@ func (q *Queries) GetWorkshopDevice(ctx context.Context, arg GetWorkshopDevicePa
 }
 
 const getWorkshopPartForUpdate = `-- name: GetWorkshopPartForUpdate :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin FROM assets WHERE id = $1 AND workshop_id = $2 AND kind = 'part' FOR UPDATE
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency FROM assets WHERE id = $1 AND workshop_id = $2 AND kind = 'part' FOR UPDATE
 `
 
 type GetWorkshopPartForUpdateParams struct {
@@ -1274,6 +1324,8 @@ func (q *Queries) GetWorkshopPartForUpdate(ctx context.Context, arg GetWorkshopP
 		&i.Location,
 		&i.MinStock,
 		&i.Origin,
+		&i.Budget,
+		&i.BudgetCurrency,
 	)
 	return i, err
 }
@@ -1469,14 +1521,16 @@ SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
 FROM asset_log_entries e
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE e.asset_id = $1
-  AND ($2::bigint = 0 OR (e.worked_at, e.id) < (SELECT b.worked_at, b.id FROM asset_log_entries b WHERE b.id = $2 AND b.asset_id = $1))
-  AND ($3::bigint = 0 OR (e.worked_at, e.id) <= (SELECT f.worked_at, f.id FROM asset_log_entries f WHERE f.id = $3 AND f.asset_id = $1))
+  AND ($2::bigint = 0 OR e.job_id = $2)
+  AND ($3::bigint = 0 OR (e.worked_at, e.id) < (SELECT b.worked_at, b.id FROM asset_log_entries b WHERE b.id = $3 AND b.asset_id = $1))
+  AND ($4::bigint = 0 OR (e.worked_at, e.id) <= (SELECT f.worked_at, f.id FROM asset_log_entries f WHERE f.id = $4 AND f.asset_id = $1))
 ORDER BY e.worked_at DESC, e.id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListAssetLogPageParams struct {
 	AssetID int64 `json:"asset_id"`
+	JobID   int64 `json:"job_id"`
 	Before  int64 `json:"before"`
 	FromID  int64 `json:"from_id"`
 	MaxRows int32 `json:"max_rows"`
@@ -1500,6 +1554,7 @@ type ListAssetLogPageRow struct {
 func (q *Queries) ListAssetLogPage(ctx context.Context, arg ListAssetLogPageParams) ([]ListAssetLogPageRow, error) {
 	rows, err := q.db.Query(ctx, listAssetLogPage,
 		arg.AssetID,
+		arg.JobID,
 		arg.Before,
 		arg.FromID,
 		arg.MaxRows,
@@ -1691,11 +1746,11 @@ func (q *Queries) ListAssetUnits(ctx context.Context, assetID int64) ([]AssetUni
 
 const listBOM = `-- name: ListBOM :many
 
-SELECT b.id, b.part_id, a.name AS part_name, a.unit, a.part_number, b.quantity AS needed, b.note,
-       coalesce((SELECT sum(-m.delta) FROM stock_movements m WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0)::numeric AS used,
-       coalesce(a.quantity, 0)::numeric AS stock
+SELECT b.id, b.part_id, a.name AS part_name, a.unit, a.part_number, b.quantity AS needed, b.note, coalesce(b.job_id, 0)::bigint AS job_id,
+       coalesce(u.used, 0)::numeric AS used, coalesce(a.quantity, 0)::numeric AS stock
 FROM asset_bom b JOIN assets a ON a.id = b.part_id
-WHERE b.asset_id = $1
+LEFT JOIN bom_use(ARRAY[$1::bigint]) u ON u.line_id = b.id
+WHERE b.asset_id = $1::bigint
 ORDER BY a.name, b.id
 `
 
@@ -1707,6 +1762,7 @@ type ListBOMRow struct {
 	PartNumber string  `json:"part_number"`
 	Needed     qty.Qty `json:"needed"`
 	Note       string  `json:"note"`
+	JobID      int64   `json:"job_id"`
 	Used       qty.Qty `json:"used"`
 	Stock      qty.Qty `json:"stock"`
 }
@@ -1730,6 +1786,7 @@ func (q *Queries) ListBOM(ctx context.Context, assetID int64) ([]ListBOMRow, err
 			&i.PartNumber,
 			&i.Needed,
 			&i.Note,
+			&i.JobID,
 			&i.Used,
 			&i.Stock,
 		); err != nil {
@@ -2506,7 +2563,7 @@ func (q *Queries) ListToolUsesPage(ctx context.Context, arg ListToolUsesPagePara
 }
 
 const listWorkshopAssets = `-- name: ListWorkshopAssets :many
-SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id, a.service_id, a.field, a.outcome, a.outcome_reason, a.symptom, a.cause, a.fix, a.unit, a.part_number, a.spec, a.equivalents, a.location, a.min_stock, a.origin,
+SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id, a.service_id, a.field, a.outcome, a.outcome_reason, a.symptom, a.cause, a.fix, a.unit, a.part_number, a.spec, a.equivalents, a.location, a.min_stock, a.origin, a.budget, a.budget_currency,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        (SELECT count(*) FROM media p WHERE p.content_id = a.content_id AND p.role = 'photo')::int AS photo_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
@@ -2514,6 +2571,8 @@ SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, 
           AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention,
        (SELECT count(*) FROM help_requests h WHERE h.asset_id = a.id AND h.closed_at IS NULL)::int AS open_help,
        EXISTS (SELECT 1 FROM log_drafts d WHERE d.asset_id = a.id)::boolean AS notes_open,
+       (SELECT count(*) FROM item_jobs j WHERE j.asset_id = a.id AND j.status <> 'not_needed')::int AS jobs,
+       (SELECT count(*) FROM item_jobs j WHERE j.asset_id = a.id AND j.status = 'done')::int AS jobs_done,
        count(*) OVER ()::int AS total_rows
 FROM assets a
 WHERE a.workshop_id = $1
@@ -2588,12 +2647,16 @@ type ListWorkshopAssetsRow struct {
 	Location              string      `json:"location"`
 	MinStock              *qty.Qty    `json:"min_stock"`
 	Origin                pgtype.Text `json:"origin"`
+	Budget                pgtype.Int8 `json:"budget"`
+	BudgetCurrency        pgtype.Text `json:"budget_currency"`
 	CoverThumbKey         string      `json:"cover_thumb_key"`
 	PhotoCount            int32       `json:"photo_count"`
 	UnitCount             int32       `json:"unit_count"`
 	UnitsNeedingAttention int32       `json:"units_needing_attention"`
 	OpenHelp              int32       `json:"open_help"`
 	NotesOpen             bool        `json:"notes_open"`
+	Jobs                  int32       `json:"jobs"`
+	JobsDone              int32       `json:"jobs_done"`
 	TotalRows             int32       `json:"total_rows"`
 }
 
@@ -2662,12 +2725,16 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 			&i.Location,
 			&i.MinStock,
 			&i.Origin,
+			&i.Budget,
+			&i.BudgetCurrency,
 			&i.CoverThumbKey,
 			&i.PhotoCount,
 			&i.UnitCount,
 			&i.UnitsNeedingAttention,
 			&i.OpenHelp,
 			&i.NotesOpen,
+			&i.Jobs,
+			&i.JobsDone,
 			&i.TotalRows,
 		); err != nil {
 			return nil, err
@@ -3049,27 +3116,47 @@ func (q *Queries) SetAssetStatus(ctx context.Context, arg SetAssetStatusParams) 
 	return err
 }
 
+const setBOMJob = `-- name: SetBOMJob :execrows
+UPDATE asset_bom SET job_id = $1 WHERE id = $2 AND asset_id = $3
+`
+
+type SetBOMJobParams struct {
+	JobID   pgtype.Int8 `json:"job_id"`
+	ID      int64       `json:"id"`
+	AssetID int64       `json:"asset_id"`
+}
+
+func (q *Queries) SetBOMJob(ctx context.Context, arg SetBOMJobParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setBOMJob, arg.JobID, arg.ID, arg.AssetID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setBOMLine = `-- name: SetBOMLine :one
-INSERT INTO asset_bom (asset_id, part_id, quantity, note) VALUES ($1, $2, $3, $4)
-ON CONFLICT (asset_id, part_id) DO UPDATE SET quantity = EXCLUDED.quantity,
+INSERT INTO asset_bom (asset_id, part_id, quantity, note, job_id) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (asset_id, part_id, job_id) DO UPDATE SET quantity = EXCLUDED.quantity,
     note = CASE WHEN EXCLUDED.note = '' THEN asset_bom.note ELSE EXCLUDED.note END
 RETURNING id
 `
 
 type SetBOMLineParams struct {
-	AssetID  int64   `json:"asset_id"`
-	PartID   int64   `json:"part_id"`
-	Quantity qty.Qty `json:"quantity"`
-	Note     string  `json:"note"`
+	AssetID  int64       `json:"asset_id"`
+	PartID   int64       `json:"part_id"`
+	Quantity qty.Qty     `json:"quantity"`
+	Note     string      `json:"note"`
+	JobID    pgtype.Int8 `json:"job_id"`
 }
 
-// Add a part to a project's BOM, or set how many it needs.
+// Add a part to a project's BOM (for one of its jobs), or set how many it needs.
 func (q *Queries) SetBOMLine(ctx context.Context, arg SetBOMLineParams) (int64, error) {
 	row := q.db.QueryRow(ctx, setBOMLine,
 		arg.AssetID,
 		arg.PartID,
 		arg.Quantity,
 		arg.Note,
+		arg.JobID,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -3158,7 +3245,7 @@ func (q *Queries) SetMediaScene(ctx context.Context, id int64) error {
 const setOutcome = `-- name: SetOutcome :one
 UPDATE assets SET outcome = $1, outcome_reason = $2, symptom = $3, cause = $4, fix = $5, updated_at = now()
 WHERE id = $6 AND kind = 'device'
-RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin
+RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency
 `
 
 type SetOutcomeParams struct {
@@ -3216,6 +3303,8 @@ func (q *Queries) SetOutcome(ctx context.Context, arg SetOutcomeParams) (Asset, 
 		&i.Location,
 		&i.MinStock,
 		&i.Origin,
+		&i.Budget,
+		&i.BudgetCurrency,
 	)
 	return i, err
 }
@@ -3264,13 +3353,17 @@ func (q *Queries) SetStockPrice(ctx context.Context, arg SetStockPriceParams) (i
 }
 
 const shoppingList = `-- name: ShoppingList :many
-WITH still AS (
-    SELECT b.part_id, b.asset_id,
-           greatest(b.quantity - coalesce((SELECT sum(-m.delta) FROM stock_movements m
-                                           WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0), 0) AS short
-    FROM asset_bom b JOIN assets p ON p.id = b.asset_id
+WITH open AS (
+    SELECT p.id FROM assets p
     WHERE p.workshop_id = $1
       AND ((p.kind = 'project' AND p.status <> 'working') OR (p.kind = 'device' AND p.status <> 'done'))
+), still AS (
+    SELECT b.part_id, b.asset_id, sum(greatest(b.quantity - coalesce(u.used, 0), 0)) AS short
+    FROM asset_bom b
+    LEFT JOIN bom_use(ARRAY(SELECT o.id FROM open o)) u ON u.line_id = b.id
+    LEFT JOIN item_jobs j ON j.id = b.job_id
+    WHERE b.asset_id IN (SELECT o.id FROM open o) AND coalesce(j.status, 'todo') <> 'not_needed'
+    GROUP BY b.part_id, b.asset_id
 )
 SELECT a.id AS part_id, a.name AS part_name, a.unit, a.part_number, a.spec, a.equivalents, coalesce(a.quantity, 0)::numeric AS stock,
        coalesce(a.min_stock, 0)::numeric AS min_stock,
@@ -3341,18 +3434,24 @@ func (q *Queries) ShoppingList(ctx context.Context, workshopID pgtype.Int8) ([]S
 
 const takeFromBOM = `-- name: TakeFromBOM :execrows
 UPDATE asset_bom SET quantity = quantity - $1
-WHERE asset_id = $2 AND part_id = $3 AND quantity > $1
+WHERE asset_id = $2 AND part_id = $3 AND job_id IS NOT DISTINCT FROM $4 AND quantity > $1
 `
 
 type TakeFromBOMParams struct {
-	Quantity qty.Qty `json:"quantity"`
-	AssetID  int64   `json:"asset_id"`
-	PartID   int64   `json:"part_id"`
+	Quantity qty.Qty     `json:"quantity"`
+	AssetID  int64       `json:"asset_id"`
+	PartID   int64       `json:"part_id"`
+	JobID    pgtype.Int8 `json:"job_id"`
 }
 
 // An entry's parts needed were changed or taken off: fewer on the list...
 func (q *Queries) TakeFromBOM(ctx context.Context, arg TakeFromBOMParams) (int64, error) {
-	result, err := q.db.Exec(ctx, takeFromBOM, arg.Quantity, arg.AssetID, arg.PartID)
+	result, err := q.db.Exec(ctx, takeFromBOM,
+		arg.Quantity,
+		arg.AssetID,
+		arg.PartID,
+		arg.JobID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -3377,7 +3476,7 @@ SET name = $1, brand = $2, model = $3, year = $4, serial = $5,
     unit = $13, part_number = $14, spec = $15, equivalents = $16, location = $17,
     min_stock = $18, origin = $19, updated_at = now()
 WHERE id = $20
-RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin
+RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency
 `
 
 type UpdateAssetParams struct {
@@ -3463,23 +3562,29 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Asset
 		&i.Location,
 		&i.MinStock,
 		&i.Origin,
+		&i.Budget,
+		&i.BudgetCurrency,
 	)
 	return i, err
 }
 
 const updateAssetLogEntry = `-- name: UpdateAssetLogEntry :one
-UPDATE asset_log_entries SET body = $1, title = $2, milestone = $3, worked_at = $4, updated_at = now()
-WHERE id = $5 AND asset_id = $6
-RETURNING id, asset_id, body, status, created_by, created_at, updated_at, content_id, field, worked_at, title, milestone, parts_text
+UPDATE asset_log_entries SET body = $1, title = $2, milestone = $3, worked_at = $4,
+    job_id = $5, finished_job = $6, minutes = $7, updated_at = now()
+WHERE id = $8 AND asset_id = $9
+RETURNING id, asset_id, body, status, created_by, created_at, updated_at, content_id, field, worked_at, title, milestone, parts_text, job_id, finished_job, minutes
 `
 
 type UpdateAssetLogEntryParams struct {
-	Body      string    `json:"body"`
-	Title     string    `json:"title"`
-	Milestone bool      `json:"milestone"`
-	WorkedAt  time.Time `json:"worked_at"`
-	ID        int64     `json:"id"`
-	AssetID   int64     `json:"asset_id"`
+	Body        string      `json:"body"`
+	Title       string      `json:"title"`
+	Milestone   bool        `json:"milestone"`
+	WorkedAt    time.Time   `json:"worked_at"`
+	JobID       pgtype.Int8 `json:"job_id"`
+	FinishedJob bool        `json:"finished_job"`
+	Minutes     pgtype.Int4 `json:"minutes"`
+	ID          int64       `json:"id"`
+	AssetID     int64       `json:"asset_id"`
 }
 
 func (q *Queries) UpdateAssetLogEntry(ctx context.Context, arg UpdateAssetLogEntryParams) (AssetLogEntry, error) {
@@ -3488,6 +3593,9 @@ func (q *Queries) UpdateAssetLogEntry(ctx context.Context, arg UpdateAssetLogEnt
 		arg.Title,
 		arg.Milestone,
 		arg.WorkedAt,
+		arg.JobID,
+		arg.FinishedJob,
+		arg.Minutes,
 		arg.ID,
 		arg.AssetID,
 	)
@@ -3506,6 +3614,9 @@ func (q *Queries) UpdateAssetLogEntry(ctx context.Context, arg UpdateAssetLogEnt
 		&i.Title,
 		&i.Milestone,
 		&i.PartsText,
+		&i.JobID,
+		&i.FinishedJob,
+		&i.Minutes,
 	)
 	return i, err
 }

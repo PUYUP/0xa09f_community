@@ -117,6 +117,8 @@ export type Workshop = {
 	currency?: string;
 	/** visitors see what was taken out and fitted (never the stock, prices or shops) */
 	show_parts: boolean;
+	/** visitors see how long the work took */
+	show_hours: boolean;
 	member_count?: number;
 	/** parts on the shopping list (members) */
 	to_buy_count?: number;
@@ -378,6 +380,10 @@ export type LogEntry = {
 	body: string;
 	/** the new repair status, when the entry changed it */
 	status?: string;
+	/** the job it was for, whether it finished it, and how long it took (absent: not said, or not shown) */
+	job?: { id: number; name: string };
+	finished_job?: boolean;
+	minutes?: number;
 	created_at: string;
 	updated_at: string;
 	by: string;
@@ -440,7 +446,7 @@ export type WorkshopLogbookEntry = LogEntry & {
 };
 
 /** One part of a project's bill of materials (members only). */
-export type BomLine = { id: number; part_id: number; part_name: string; part_number?: string; note: string; unit: string; needed: number; used: number; stock: number; missing: number; /** what the missing ones cost at the last price */ estimate?: Money };
+export type BomLine = { id: number; part_id: number; /** the job it is for */ job_id?: number; part_name: string; part_number?: string; note: string; unit: string; needed: number; used: number; stock: number; missing: number; /** what the missing ones cost at the last price */ estimate?: Money };
 
 /** A part the open projects still need beyond the stock. */
 /** A job (an open repair or project) that still needs a part, and how many. */
@@ -460,6 +466,8 @@ export type Receipt = {
 	gone_parts: number;
 	gone_cost?: Money;
 	total: CostSum;
+	/** the repair or project it was bought for: its shipping counts there */
+	for?: { id: number; kind: 'device' | 'project'; name: string };
 	files: ReceiptFile[];
 	by: string;
 	created_at: string;
@@ -506,6 +514,8 @@ export type InvoiceDraft = {
 
 /** A workshop's item: a device, a project, a tool or a part. */
 export type Asset = {
+	/** electronics or a vehicle; both: a tool or part used for either */
+	field: 'electronics' | 'vehicle' | 'both';
 	/** repairs: the workshop's service it is done under */
 	service?: { id: number; name: string; category: ServiceCategory };
 	id: number;
@@ -569,6 +579,13 @@ export type Asset = {
 	used_in?: ToolUse[];
 	used_in_total?: number;
 	used_in_has_more?: boolean;
+	/** repairs and projects: how many of their jobs are done (lists too), the jobs, and the hours */
+	jobs_done?: number;
+	jobs_total?: number;
+	jobs?: Job[];
+	minutes?: number;
+	/** members only: everything it cost */
+	costs?: ItemCosts;
 	/** projects, members only: the bill of materials */
 	bom?: BomLine[];
 	/** members only: what the parts used cost, and (repairs, projects) what buying the missing ones should come to */
@@ -595,6 +612,40 @@ export type Asset = {
 	/** items with a logbook: working notes still open (detail), whether there are any (lists) */
 	drafts?: LogDraft[];
 	notes_open?: boolean;
+};
+
+/** A job inside a repair or project, with its tasks. */
+export type JobStatus = 'todo' | 'in_progress' | 'waiting' | 'done' | 'not_needed';
+export type Job = {
+	id: number;
+	name: string;
+	note: string;
+	status: JobStatus;
+	done_at?: string;
+	tasks: { id: number; text: string; done: boolean }[];
+	/** logbook entries for it, and the newest */
+	entries: number;
+	last_entry?: number;
+	/** absent: the workshop keeps its hours to itself */
+	minutes?: number;
+	/** members only */
+	budget?: Money;
+	cost?: CostSum;
+};
+/** A list of jobs to start from. */
+export type JobTemplate = { id: string; field: string; kind: string; name: string; description: string; jobs: { name: string; tasks: string[] }[] };
+
+export type CostKind = 'stock' | 'part' | 'material' | 'outside_work' | 'shipping' | 'tool_hire' | 'other' | 'item' | 'money_back';
+export type CostLine = { id: number; kind: CostKind; description: string; vendor: string; /** 2026-12-31 */ paid_on: string; cost: Money; job_id?: number; by: string; created_at: string };
+/** What a repair or project cost (members only). */
+export type ItemCosts = {
+	total: CostSum;
+	kinds: { kind: CostKind; total: CostSum }[];
+	lines: CostLine[];
+	receipts: { id: number; shop: string; bought_on: string; parts: number; shipping?: Money }[];
+	budget?: Money;
+	/** what is in no job, when it has jobs */
+	no_job?: CostSum;
 };
 
 export type AssetList = {
@@ -736,6 +787,9 @@ export type LogDraft = {
 	/** "2019-06-01"; absent: the day it is posted */
 	worked_on?: string;
 	milestone?: boolean;
+	job_id?: number;
+	finished_job?: boolean;
+	minutes?: number;
 	started_at: string;
 	updated_at: string;
 	notes: DraftNote[];

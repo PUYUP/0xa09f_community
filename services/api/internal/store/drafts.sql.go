@@ -62,7 +62,7 @@ VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1), $3)
 ON CONFLICT (asset_id, author_id) DO UPDATE
 SET body = left(CASE WHEN log_drafts.body = '' THEN EXCLUDED.body ELSE log_drafts.body || E'\n' || EXCLUDED.body END, 5000),
     updated_at = now()
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone, job_id, finished_job, minutes
 `
 
 type AppendDraftLineParams struct {
@@ -88,6 +88,9 @@ func (q *Queries) AppendDraftLine(ctx context.Context, arg AppendDraftLineParams
 		&i.Title,
 		&i.WorkedOn,
 		&i.Milestone,
+		&i.JobID,
+		&i.FinishedJob,
+		&i.Minutes,
 	)
 	return i, err
 }
@@ -145,7 +148,7 @@ func (q *Queries) CountUnfinished(ctx context.Context, arg CountUnfinishedParams
 const createQuickLog = `-- name: CreateQuickLog :one
 
 INSERT INTO log_drafts (workshop_id, author_id, body) VALUES ($1, $2, $3)
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone, job_id, finished_job, minutes
 `
 
 type CreateQuickLogParams struct {
@@ -171,6 +174,9 @@ func (q *Queries) CreateQuickLog(ctx context.Context, arg CreateQuickLogParams) 
 		&i.Title,
 		&i.WorkedOn,
 		&i.Milestone,
+		&i.JobID,
+		&i.FinishedJob,
+		&i.Minutes,
 	)
 	return i, err
 }
@@ -248,7 +254,7 @@ func (q *Queries) GetDraftNote(ctx context.Context, id int64) (GetDraftNoteRow, 
 }
 
 const getLogDraft = `-- name: GetLogDraft :one
-SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone FROM log_drafts WHERE id = $1
+SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone, job_id, finished_job, minutes FROM log_drafts WHERE id = $1
 `
 
 func (q *Queries) GetLogDraft(ctx context.Context, id int64) (LogDraft, error) {
@@ -267,12 +273,15 @@ func (q *Queries) GetLogDraft(ctx context.Context, id int64) (LogDraft, error) {
 		&i.Title,
 		&i.WorkedOn,
 		&i.Milestone,
+		&i.JobID,
+		&i.FinishedJob,
+		&i.Minutes,
 	)
 	return i, err
 }
 
 const getMyDraft = `-- name: GetMyDraft :one
-SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone FROM log_drafts WHERE asset_id = $1 AND author_id = $2
+SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone, job_id, finished_job, minutes FROM log_drafts WHERE asset_id = $1 AND author_id = $2
 `
 
 type GetMyDraftParams struct {
@@ -297,12 +306,15 @@ func (q *Queries) GetMyDraft(ctx context.Context, arg GetMyDraftParams) (LogDraf
 		&i.Title,
 		&i.WorkedOn,
 		&i.Milestone,
+		&i.JobID,
+		&i.FinishedJob,
+		&i.Minutes,
 	)
 	return i, err
 }
 
 const listAssetDrafts = `-- name: ListAssetDrafts :many
-SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body, d.status, d.title, d.worked_on, d.milestone,
+SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body, d.status, d.title, d.worked_on, d.milestone, d.job_id, d.finished_job, d.minutes,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
 FROM log_drafts d JOIN profiles p ON p.user_id = d.author_id
 WHERE d.asset_id = $1
@@ -319,6 +331,9 @@ type ListAssetDraftsRow struct {
 	Title        string      `json:"title"`
 	WorkedOn     pgtype.Date `json:"worked_on"`
 	Milestone    bool        `json:"milestone"`
+	JobID        pgtype.Int8 `json:"job_id"`
+	FinishedJob  bool        `json:"finished_job"`
+	Minutes      pgtype.Int4 `json:"minutes"`
 	AuthorHandle string      `json:"author_handle"`
 	AuthorName   string      `json:"author_name"`
 }
@@ -343,6 +358,9 @@ func (q *Queries) ListAssetDrafts(ctx context.Context, assetID pgtype.Int8) ([]L
 			&i.Title,
 			&i.WorkedOn,
 			&i.Milestone,
+			&i.JobID,
+			&i.FinishedJob,
+			&i.Minutes,
 			&i.AuthorHandle,
 			&i.AuthorName,
 		); err != nil {
@@ -608,7 +626,7 @@ const openLogDraft = `-- name: OpenLogDraft :one
 INSERT INTO log_drafts (asset_id, author_id, workshop_id)
 VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1))
 ON CONFLICT (asset_id, author_id) DO UPDATE SET updated_at = now()
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone, job_id, finished_job, minutes
 `
 
 type OpenLogDraftParams struct {
@@ -634,26 +652,34 @@ func (q *Queries) OpenLogDraft(ctx context.Context, arg OpenLogDraftParams) (Log
 		&i.Title,
 		&i.WorkedOn,
 		&i.Milestone,
+		&i.JobID,
+		&i.FinishedJob,
+		&i.Minutes,
 	)
 	return i, err
 }
 
 const setDraftEntry = `-- name: SetDraftEntry :one
-INSERT INTO log_drafts (asset_id, author_id, workshop_id, body, status, title, worked_on, milestone)
-VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1), $3, $4, $5, $6, $7)
+INSERT INTO log_drafts (asset_id, author_id, workshop_id, body, status, title, worked_on, milestone, job_id, finished_job, minutes)
+VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1), $3, $4, $5, $6, $7,
+        $8, $9, $10)
 ON CONFLICT (asset_id, author_id) DO UPDATE SET body = EXCLUDED.body, status = EXCLUDED.status, title = EXCLUDED.title,
-    worked_on = EXCLUDED.worked_on, milestone = EXCLUDED.milestone, updated_at = now()
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone
+    worked_on = EXCLUDED.worked_on, milestone = EXCLUDED.milestone, job_id = EXCLUDED.job_id, finished_job = EXCLUDED.finished_job,
+    minutes = EXCLUDED.minutes, updated_at = now()
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone, job_id, finished_job, minutes
 `
 
 type SetDraftEntryParams struct {
-	AssetID   pgtype.Int8 `json:"asset_id"`
-	AuthorID  int64       `json:"author_id"`
-	Body      string      `json:"body"`
-	Status    string      `json:"status"`
-	Title     string      `json:"title"`
-	WorkedOn  pgtype.Date `json:"worked_on"`
-	Milestone bool        `json:"milestone"`
+	AssetID     pgtype.Int8 `json:"asset_id"`
+	AuthorID    int64       `json:"author_id"`
+	Body        string      `json:"body"`
+	Status      string      `json:"status"`
+	Title       string      `json:"title"`
+	WorkedOn    pgtype.Date `json:"worked_on"`
+	Milestone   bool        `json:"milestone"`
+	JobID       pgtype.Int8 `json:"job_id"`
+	FinishedJob bool        `json:"finished_job"`
+	Minutes     pgtype.Int4 `json:"minutes"`
 }
 
 // One's draft on an item: the entry being written (started if none).
@@ -666,6 +692,9 @@ func (q *Queries) SetDraftEntry(ctx context.Context, arg SetDraftEntryParams) (L
 		arg.Title,
 		arg.WorkedOn,
 		arg.Milestone,
+		arg.JobID,
+		arg.FinishedJob,
+		arg.Minutes,
 	)
 	var i LogDraft
 	err := row.Scan(
@@ -681,6 +710,9 @@ func (q *Queries) SetDraftEntry(ctx context.Context, arg SetDraftEntryParams) (L
 		&i.Title,
 		&i.WorkedOn,
 		&i.Milestone,
+		&i.JobID,
+		&i.FinishedJob,
+		&i.Minutes,
 	)
 	return i, err
 }
@@ -719,7 +751,7 @@ func (q *Queries) SetDraftNoteOrder(ctx context.Context, arg SetDraftNoteOrderPa
 
 const setQuickLogBody = `-- name: SetQuickLogBody :one
 UPDATE log_drafts SET body = $1, updated_at = now() WHERE id = $2 AND asset_id IS NULL
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone, job_id, finished_job, minutes
 `
 
 type SetQuickLogBodyParams struct {
@@ -743,6 +775,9 @@ func (q *Queries) SetQuickLogBody(ctx context.Context, arg SetQuickLogBodyParams
 		&i.Title,
 		&i.WorkedOn,
 		&i.Milestone,
+		&i.JobID,
+		&i.FinishedJob,
+		&i.Minutes,
 	)
 	return i, err
 }

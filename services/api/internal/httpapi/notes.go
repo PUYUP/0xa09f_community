@@ -51,6 +51,9 @@ type logDraft struct {
 	Title     string      `json:"title,omitempty"`
 	WorkedOn  string      `json:"worked_on,omitempty"` // "2019-04-27"; absent: the day it is posted
 	Milestone bool        `json:"milestone,omitempty"`
+	JobID     int64       `json:"job_id,omitempty"`
+	Finished  bool        `json:"finished_job,omitempty"`
+	Minutes   int32       `json:"minutes,omitempty"`
 	StartedAt time.Time   `json:"started_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
 	Notes     []draftNote `json:"notes"`
@@ -78,8 +81,12 @@ func (s *Server) withDrafts(ctx context.Context, r *assetResponse, ac assetCtx) 
 		r.Drafts = append(r.Drafts, logDraft{
 			ID: d.ID, Author: &commentAuthor{Handle: d.AuthorHandle, Name: d.AuthorName}, Mine: d.AuthorID == ac.user.UserID,
 			Body: d.Body, Status: d.Status, Title: d.Title, WorkedOn: dayText(d.WorkedOn), Milestone: d.Milestone,
+			JobID: d.JobID.Int64, Finished: d.FinishedJob, Minutes: d.Minutes.Int32,
 			StartedAt: d.StartedAt, UpdatedAt: d.UpdatedAt, Notes: []draftNote{},
 		})
+		if !r.Drafts[i].Mine && !ac.seesHours() {
+			r.Drafts[i].Minutes = 0
+		}
 	}
 	notes, err := s.q.ListDraftNotes(ctx, ids)
 	if err != nil {
@@ -224,6 +231,10 @@ func (s *Server) saveDraftEntry(c *gin.Context) {
 		Title     string `json:"title"`
 		WorkedOn  string `json:"worked_on"`
 		Milestone bool   `json:"milestone"`
+
+		JobID       int64 `json:"job_id"`
+		FinishedJob bool  `json:"finished_job"`
+		Minutes     int32 `json:"minutes"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -250,8 +261,13 @@ func (s *Server) saveDraftEntry(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", "Choose a status.")
 		return
 	}
+	work, ok := s.workOf(c, ac, in.JobID, in.FinishedJob, in.Minutes)
+	if !ok {
+		return
+	}
 	ctx := c.Request.Context()
-	d, err := s.q.SetDraftEntry(ctx, store.SetDraftEntryParams{AssetID: pgInt8(ac.a.ID), AuthorID: ac.user.UserID, Body: body, Status: in.Status, Title: title, WorkedOn: workedOn, Milestone: in.Milestone})
+	d, err := s.q.SetDraftEntry(ctx, store.SetDraftEntryParams{AssetID: pgInt8(ac.a.ID), AuthorID: ac.user.UserID, Body: body, Status: in.Status, Title: title, WorkedOn: workedOn, Milestone: in.Milestone,
+		JobID: work.job, FinishedJob: work.finished, Minutes: work.minutes})
 	if err != nil {
 		internalError(c, err)
 		return

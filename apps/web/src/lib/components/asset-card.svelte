@@ -9,6 +9,7 @@
 	import StockBadge from '#lib/components/stock-badge.svelte';
 	import StatusBadge from '#lib/components/status-badge.svelte';
 	import { assetSubtitle, kindOf } from '#lib/assets.js';
+	import { jobsDone } from '#lib/jobs.js';
 	import type { Asset } from '#lib/server/api.js';
 
 	let { asset: a, href, id }: { asset: Asset; href: string; /** anchor for coming back to this card */ id?: string } = $props();
@@ -39,6 +40,7 @@
 			<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
 			{#if (a.kind === 'device' || a.kind === 'project') && a.status}
 				<StatusBadge kind={a.kind} status={a.status} outcome={a.outcome} />
+				{#if a.jobs_total}<span class="text-muted-foreground inline-flex items-center gap-1 tabular-nums"><Icon.Jobs class="size-3.5 shrink-0" aria-hidden="true" />{jobsDone(a.jobs_done, a.jobs_total)}</span>{/if}
 				{#if a.help_count}<Badge variant="outline" class="border-amber-500/60 text-amber-900 dark:text-amber-200"><Icon.HelpWanted class="size-3.5" aria-hidden="true" />Help wanted{a.help_count > 1 ? ` (${a.help_count})` : ''}</Badge>{/if}
 			{:else if a.kind === 'tool' && a.unit_count}
 				<Badge variant="secondary">{a.unit_count} {a.unit_count === 1 ? 'unit' : 'units'}</Badge>

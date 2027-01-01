@@ -30,6 +30,7 @@ type pageQuery struct {
 	Before int64 `form:"before"` // the last id already shown
 	From   int64 `form:"from"`   // logbook: start at this entry (a link to it)
 	Limit  int32 `form:"limit"`
+	Job    int64 `form:"job"` // logbook: only this job's entries
 }
 
 func (q pageQuery) size(def int32) int32 {
@@ -44,7 +45,7 @@ func (q pageQuery) size(def int32) int32 {
 
 func bindPage(c *gin.Context) (pageQuery, bool) {
 	var q pageQuery
-	if c.ShouldBindQuery(&q) != nil || q.Before < 0 || q.From < 0 {
+	if c.ShouldBindQuery(&q) != nil || q.Before < 0 || q.From < 0 || q.Job < 0 {
 		apiError(c, http.StatusBadRequest, "invalid", "Unknown page.")
 		return q, false
 	}
@@ -127,7 +128,8 @@ func (s *Server) partsUsedPage(c *gin.Context, ac assetCtx, before int64, size i
 	return out, more, nil
 }
 
-// GET /v1/assets/:id/log?before=&from=&limit=: a page of the logbook.
+// GET /v1/assets/:id/log?before=&from=&job=&limit=: a page of the logbook, or
+// of one job's entries; total: how many there are in all.
 func (s *Server) listAssetLog(c *gin.Context) {
 	ac, ok := s.loadAsset(c)
 	if !ok {
@@ -141,12 +143,17 @@ func (s *Server) listAssetLog(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "no_logbook", "Parts have no logbook.")
 		return
 	}
-	entries, more, err := s.logPage(c, ac, q.Before, q.From, q.size(logPageSize))
+	entries, more, err := s.logPage(c, ac, q.Before, q.From, q.Job, q.size(logPageSize))
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"entries": entries, "has_more": more})
+	total, err := s.q.CountAssetLog(c.Request.Context(), store.CountAssetLogParams{AssetID: ac.a.ID, JobID: q.Job})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"entries": entries, "has_more": more, "total": total})
 }
 
 // GET /v1/assets/:id/log/photos?before=: a page of all the logbook's photos.

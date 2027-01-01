@@ -7,6 +7,7 @@
 	import PartLines from '#lib/components/part-lines.svelte';
 	import { countText } from '#lib/units.js';
 	import CommentThread from '#lib/components/comment-thread.svelte';
+	import EntryWork from '#lib/components/entry-work.svelte';
 	import EntryLike from '#lib/components/entry-like.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { itemHref, jobLabel, kindOf, statusLabel, statusTitle } from '#lib/assets.js';
@@ -48,7 +49,12 @@
 				{#if e.milestone}<Badge class="gap-1"><Icon.Milestone class="size-3.5" aria-hidden="true" />Milestone</Badge>{/if}{e.title ?? ''}
 			</h1>
 		{/if}
-		{#if e.status}<Badge variant="secondary">{statusTitle(a.kind)}: {statusLabel(e.status)}</Badge>{/if}
+		{#if e.status || e.job || e.minutes}
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				{#if e.status}<Badge variant="secondary">{statusTitle(a.kind)}: {statusLabel(e.status)}</Badge>{/if}
+				<EntryWork entry={e} href={e.job ? `${item}?job=${e.job.id}#log-title` : ''} />
+			</div>
+		{/if}
 		{#if e.body}<div class="text-base break-words"><RichText text={e.body} embeds /></div>{/if}
 		{#if e.parts?.length}
 			<section class="bg-muted/40 rounded-md border px-3 py-2" aria-labelledby="entry-parts">

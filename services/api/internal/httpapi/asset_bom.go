@@ -28,7 +28,8 @@ type bomLine struct {
 	PartID     int64   `json:"part_id"`
 	PartName   string  `json:"part_name"`
 	PartNumber string  `json:"part_number,omitempty"`
-	Note       string  `json:"note"` // where it goes ("C12, C13")
+	Note       string  `json:"note"`             // where it goes ("C12, C13")
+	JobID      int64   `json:"job_id,omitempty"` // the job it is for
 	Unit       string  `json:"unit"`
 	Needed     qty.Qty `json:"needed"`
 	Used       qty.Qty `json:"used"`  // already went into the project
@@ -45,22 +46,32 @@ func (s *Server) bom(c *gin.Context, projectID int64) ([]bomLine, error) {
 	out := make([]bomLine, 0, len(rows))
 	for _, r := range rows {
 		still := max(r.Needed-r.Used, 0)
-		out = append(out, bomLine{ID: r.ID, PartID: r.PartID, PartName: r.PartName, PartNumber: r.PartNumber, Unit: r.Unit, Note: r.Note, Needed: r.Needed, Used: r.Used, Stock: r.Stock,
-			Missing: max(still-max(r.Stock, 0), 0)})
+		out = append(out, bomLine{ID: r.ID, PartID: r.PartID, PartName: r.PartName, PartNumber: r.PartNumber, Unit: r.Unit, Note: r.Note, JobID: r.JobID, Needed: r.Needed, Used: r.Used, Stock: r.Stock,
+			Missing: still})
+	}
+	// The stock goes to the lines in order: a part for two jobs is on two.
+	left := map[int64]qty.Qty{}
+	for i, l := range out {
+		have, seen := left[l.PartID]
+		if !seen {
+			have = max(l.Stock, 0)
+		}
+		take := min(have, l.Missing)
+		out[i].Missing, left[l.PartID] = l.Missing-take, have-take
 	}
 	toBuy := map[int64]qty.Qty{}
 	for _, l := range out {
 		if l.Missing > 0 {
-			toBuy[l.PartID] = l.Missing
+			toBuy[l.PartID] += l.Missing
 		}
 	}
 	prices, err := s.estimates(c.Request.Context(), toBuy)
 	if err != nil {
 		return nil, err
 	}
-	for i := range out {
-		if out[i].Missing > 0 {
-			out[i].Estimate = prices[out[i].PartID]
+	for i, l := range out {
+		if p := prices[l.PartID]; l.Missing > 0 && p != nil {
+			out[i].Estimate = &money{Amount: qty.Share(p.Amount, l.Missing, toBuy[l.PartID]), Currency: p.Currency}
 		}
 	}
 	return out, nil
@@ -93,7 +104,8 @@ func (s *Server) loadProject(c *gin.Context) (assetCtx, bool) {
 	return ac, true
 }
 
-// POST /v1/assets/:id/bom {"lines": [{"part_id", "quantity"}]}: add parts, or set how many.
+// POST /v1/assets/:id/bom {"lines": [{"part_id", "quantity"}], "job_id"}: add
+// parts (for one of its jobs), or set how many.
 func (s *Server) addBOMLines(c *gin.Context) {
 	ac, ok := s.loadProject(c)
 	if !ok {
@@ -101,6 +113,7 @@ func (s *Server) addBOMLines(c *gin.Context) {
 	}
 	var in struct {
 		Lines []neededLine `json:"lines"` // part_id, quantity, note (where it goes)
+		JobID int64        `json:"job_id"`
 	}
 	if c.ShouldBindJSON(&in) != nil || len(in.Lines) == 0 {
 		apiError(c, http.StatusBadRequest, "invalid", "Choose the parts it needs.")
@@ -122,6 +135,10 @@ func (s *Server) addBOMLines(c *gin.Context) {
 	if !ok {
 		return
 	}
+	job, ok := s.chosenJob(c, ac, in.JobID)
+	if !ok {
+		return
+	}
 	ctx := c.Request.Context()
 	err := s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
 		n, err := q.CountBOM(ctx, ac.a.ID)
@@ -139,7 +156,7 @@ func (s *Server) addBOMLines(c *gin.Context) {
 			} else if err != nil {
 				return err
 			}
-			if _, err := q.SetBOMLine(ctx, store.SetBOMLineParams{AssetID: ac.a.ID, PartID: id, Quantity: many[id], Note: notes[id]}); err != nil {
+			if _, err := q.SetBOMLine(ctx, store.SetBOMLineParams{AssetID: ac.a.ID, PartID: id, Quantity: many[id], Note: notes[id], JobID: job}); err != nil {
 				return err
 			}
 		}
@@ -169,8 +186,8 @@ func bomLineID(c *gin.Context) (int64, bool) {
 	return id, true
 }
 
-// PATCH /v1/assets/:id/bom/:line_id {"quantity", "note"}: how many it needs,
-// where it goes (either or both).
+// PATCH /v1/assets/:id/bom/:line_id {"quantity", "note", "job_id"}: how many it
+// needs, where it goes, for which job (any of them).
 func (s *Server) setBOMQuantity(c *gin.Context) {
 	ac, ok := s.loadProject(c)
 	if !ok {
@@ -183,8 +200,9 @@ func (s *Server) setBOMQuantity(c *gin.Context) {
 	var in struct {
 		Quantity *qty.Qty `json:"quantity"`
 		Note     *string  `json:"note"`
+		JobID    *int64   `json:"job_id"` // 0: none
 	}
-	if c.ShouldBindJSON(&in) != nil || (in.Quantity == nil && in.Note == nil) || (in.Quantity != nil && (*in.Quantity <= 0 || *in.Quantity > maxNeeded)) {
+	if c.ShouldBindJSON(&in) != nil || (in.Quantity == nil && in.Note == nil && in.JobID == nil) || (in.Quantity != nil && (*in.Quantity <= 0 || *in.Quantity > maxNeeded)) {
 		apiError(c, http.StatusBadRequest, "invalid", "Enter how many it needs, above 0.")
 		return
 	}
@@ -193,6 +211,12 @@ func (s *Server) setBOMQuantity(c *gin.Context) {
 		note = strings.TrimSpace(*in.Note)
 		if utf8.RuneCountInString(note) > 200 || strings.ContainsRune(note, 0) {
 			apiError(c, http.StatusBadRequest, "invalid", "Where it goes: at most 200 characters.")
+			return
+		}
+	}
+	var job pgtype.Int8
+	if in.JobID != nil {
+		if job, ok = s.chosenJob(c, ac, *in.JobID); !ok {
 			return
 		}
 	}
@@ -206,10 +230,19 @@ func (s *Server) setBOMQuantity(c *gin.Context) {
 			}
 		}
 		if in.Note != nil {
-			n, err = q.SetBOMNote(ctx, store.SetBOMNoteParams{ID: id, AssetID: ac.a.ID, Note: note})
+			if n, err = q.SetBOMNote(ctx, store.SetBOMNoteParams{ID: id, AssetID: ac.a.ID, Note: note}); err != nil {
+				return err
+			}
+		}
+		if in.JobID != nil {
+			n, err = q.SetBOMJob(ctx, store.SetBOMJobParams{ID: id, AssetID: ac.a.ID, JobID: job})
 		}
 		return err
 	})
+	if isUniqueViolation(err) {
+		apiError(c, http.StatusConflict, "already_listed", "That job lists this part already. Change how many it needs there.")
+		return
+	}
 	if err != nil {
 		internalError(c, err)
 		return

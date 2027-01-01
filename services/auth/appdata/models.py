@@ -64,6 +64,7 @@ class Workshop(models.Model):
     last_invoice = models.IntegerField(default=0)  # the last invoice number given out
     fields = ArrayField(models.TextField())  # what it works on: electronics, vehicle
     show_parts = models.BooleanField(default=True)  # visitors see the parts it fits (never its stock or prices)
+    show_hours = models.BooleanField(default=True)  # visitors see how long the work took (never what it cost)
 
     class Meta:
         managed = False

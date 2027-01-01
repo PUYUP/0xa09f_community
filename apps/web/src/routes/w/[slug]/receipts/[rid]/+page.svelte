@@ -33,6 +33,7 @@
 		<div class="min-w-0 space-y-1">
 			<h2 class="text-xl font-semibold break-words sm:text-2xl">{title}</h2>
 			<p class="text-muted-foreground text-base">Bought on <span class="tabular-nums">{boughtOn(r.bought_on)}</span>{r.by ? ` · added by ${r.by}` : ''}</p>
+			{#if r.for}{@const For = r.for.kind === 'project' ? Icon.Project : Icon.Device}<p class="text-base">For <a href={itemHref(w.slug, r.for.kind, r.for.id)} class="inline-flex items-center gap-1 underline"><For class="size-4" aria-hidden="true" />{r.for.name}</a></p>{/if}
 		</div>
 		<div class="flex flex-wrap gap-2">
 			<!-- Its people can all take a copy. A plain link to the file: no JavaScript needed. -->
