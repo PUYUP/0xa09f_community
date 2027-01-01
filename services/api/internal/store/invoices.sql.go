@@ -9,6 +9,7 @@ import (
 	"context"
 	"time"
 
+	"a09f/api/internal/qty"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -54,15 +55,16 @@ func (q *Queries) AddInvoice(ctx context.Context, arg AddInvoiceParams) (int64, 
 }
 
 const addInvoiceLine = `-- name: AddInvoiceLine :exec
-INSERT INTO invoice_lines (invoice_id, kind, description, quantity, unit_price) VALUES ($1, $2, $3, $4, $5)
+INSERT INTO invoice_lines (invoice_id, kind, description, quantity, unit, unit_price) VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type AddInvoiceLineParams struct {
-	InvoiceID   int64  `json:"invoice_id"`
-	Kind        string `json:"kind"`
-	Description string `json:"description"`
-	Quantity    int32  `json:"quantity"`
-	UnitPrice   int64  `json:"unit_price"`
+	InvoiceID   int64   `json:"invoice_id"`
+	Kind        string  `json:"kind"`
+	Description string  `json:"description"`
+	Quantity    qty.Qty `json:"quantity"`
+	Unit        string  `json:"unit"`
+	UnitPrice   int64   `json:"unit_price"`
 }
 
 func (q *Queries) AddInvoiceLine(ctx context.Context, arg AddInvoiceLineParams) error {
@@ -71,6 +73,7 @@ func (q *Queries) AddInvoiceLine(ctx context.Context, arg AddInvoiceLineParams) 
 		arg.Kind,
 		arg.Description,
 		arg.Quantity,
+		arg.Unit,
 		arg.UnitPrice,
 	)
 	return err
@@ -212,7 +215,7 @@ func (q *Queries) GetInvoiceForUpdate(ctx context.Context, arg GetInvoiceForUpda
 
 const invoiceTotals = `-- name: InvoiceTotals :many
 SELECT i.currency, count(*)::int AS invoices, (count(*) FILTER (WHERE i.paid_on IS NULL))::int AS unpaid,
-       coalesce(sum(coalesce((SELECT sum(l.quantity * l.unit_price) FROM invoice_lines l WHERE l.invoice_id = i.id), 0) - i.discount)
+       coalesce(sum(coalesce((SELECT sum(round(l.quantity * l.unit_price)) FROM invoice_lines l WHERE l.invoice_id = i.id), 0) - i.discount)
            FILTER (WHERE i.paid_on IS NULL), 0)::bigint AS to_pay
 FROM invoices i WHERE i.workshop_id = $1
 GROUP BY i.currency ORDER BY i.currency
@@ -253,14 +256,15 @@ func (q *Queries) InvoiceTotals(ctx context.Context, workshopID int64) ([]Invoic
 }
 
 const listInvoiceLines = `-- name: ListInvoiceLines :many
-SELECT kind, description, quantity, unit_price FROM invoice_lines WHERE invoice_id = $1 ORDER BY id
+SELECT kind, description, quantity, unit, unit_price FROM invoice_lines WHERE invoice_id = $1 ORDER BY id
 `
 
 type ListInvoiceLinesRow struct {
-	Kind        string `json:"kind"`
-	Description string `json:"description"`
-	Quantity    int32  `json:"quantity"`
-	UnitPrice   int64  `json:"unit_price"`
+	Kind        string  `json:"kind"`
+	Description string  `json:"description"`
+	Quantity    qty.Qty `json:"quantity"`
+	Unit        string  `json:"unit"`
+	UnitPrice   int64   `json:"unit_price"`
 }
 
 func (q *Queries) ListInvoiceLines(ctx context.Context, invoiceID int64) ([]ListInvoiceLinesRow, error) {
@@ -276,6 +280,7 @@ func (q *Queries) ListInvoiceLines(ctx context.Context, invoiceID int64) ([]List
 			&i.Kind,
 			&i.Description,
 			&i.Quantity,
+			&i.Unit,
 			&i.UnitPrice,
 		); err != nil {
 			return nil, err
@@ -290,7 +295,7 @@ func (q *Queries) ListInvoiceLines(ctx context.Context, invoiceID int64) ([]List
 
 const listInvoices = `-- name: ListInvoices :many
 SELECT i.id, i.number, i.issued_on, i.paid_on, i.customer_name, i.item, i.currency,
-       (coalesce((SELECT sum(l.quantity * l.unit_price) FROM invoice_lines l WHERE l.invoice_id = i.id), 0) - i.discount)::bigint AS total
+       (coalesce((SELECT sum(round(l.quantity * l.unit_price)) FROM invoice_lines l WHERE l.invoice_id = i.id), 0) - i.discount)::bigint AS total
 FROM invoices i
 WHERE i.workshop_id = $1 AND ($2::int = 0 OR i.number < $2) AND (NOT $3::boolean OR i.paid_on IS NULL)
   AND ($4::bigint = 0 OR i.asset_id = $4)
@@ -368,22 +373,23 @@ func (q *Queries) NextInvoiceNumber(ctx context.Context, id int64) (int32, error
 }
 
 const partsForInvoice = `-- name: PartsForInvoice :many
-SELECT a.name, sum(-m.delta)::int AS quantity,
+SELECT a.name, a.unit, sum(-m.delta)::numeric AS quantity,
        (CASE WHEN count(*) = count(u.cost) AND min(u.currency) = max(u.currency) THEN sum(u.cost) ELSE 0 END)::bigint AS cost,
        (CASE WHEN count(*) = count(u.cost) AND min(u.currency) = max(u.currency) THEN min(u.currency) ELSE '' END)::text AS currency
 FROM stock_movements m
 JOIN assets a ON a.id = m.asset_id
 LEFT JOIN LATERAL stock_use_cost(m.asset_id, m.created_at, m.id, -m.delta) u ON true
 WHERE m.device_id = $1
-GROUP BY a.id, a.name HAVING sum(-m.delta) > 0
+GROUP BY a.id, a.name, a.unit HAVING sum(-m.delta) > 0
 ORDER BY min(m.id)
 `
 
 type PartsForInvoiceRow struct {
-	Name     string `json:"name"`
-	Quantity int32  `json:"quantity"`
-	Cost     int64  `json:"cost"`
-	Currency string `json:"currency"`
+	Name     string  `json:"name"`
+	Unit     string  `json:"unit"`
+	Quantity qty.Qty `json:"quantity"`
+	Cost     int64   `json:"cost"`
+	Currency string  `json:"currency"`
 }
 
 // The parts that went into a repair, a line each, with what they cost in all
@@ -399,6 +405,7 @@ func (q *Queries) PartsForInvoice(ctx context.Context, deviceID pgtype.Int8) ([]
 		var i PartsForInvoiceRow
 		if err := rows.Scan(
 			&i.Name,
+			&i.Unit,
 			&i.Quantity,
 			&i.Cost,
 			&i.Currency,

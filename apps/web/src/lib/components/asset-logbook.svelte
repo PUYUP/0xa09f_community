@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import { smallUrl } from '#lib/photo-sizes.js';
-	import { MAX_ENTRY_ATTACHMENTS, MAX_ENTRY_PHOTOS } from '#lib/limits.js';
+	import { MAX_ENTRY_ATTACHMENTS, MAX_ENTRY_PARTS, MAX_ENTRY_PHOTOS } from '#lib/limits.js';
 	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
 	import * as Icon from '#lib/icons.js';
@@ -17,8 +17,12 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
-	import PartsPicker, { type PickedPart } from '#lib/components/parts-picker.svelte';
+	import PartsPicker from '#lib/components/parts-picker.svelte';
 	import PickedParts from '#lib/components/picked-parts.svelte';
+	import UsedParts from '#lib/components/used-parts.svelte';
+	import PartLines from '#lib/components/part-lines.svelte';
+	import { neededOf, usedOf, type PickedPart } from '#lib/picked-parts.js';
+	import { countText } from '#lib/units.js';
 	import ToolsPicker, { type PickedTool } from '#lib/components/tools-picker.svelte';
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
@@ -129,15 +133,10 @@
 	const headingOf = (e: LogEntry): Heading => ({ title: e.title ?? '', workedOn: isBackDated(e) ? dayOf(e.worked_at!) : '', milestone: !!e.milestone });
 	let editUploads = $state<Record<number, LogUpload[]>>({});
 	let editAttachmentUploads = $state<Record<number, LogAttachmentUpload[]>>({});
-	// Parts of entries being edited, per entry: start from what the entry
-	// used; `stock` is the stock before the entry took them.
+	// Parts of entries being edited, per entry: start from what the entry used.
 	let editPicked = $state<Record<number, PickedPart[]>>({});
-	const partsOf = (e: LogEntry): PickedPart[] =>
-		(e.parts ?? []).map((p) => ({ id: p.part_id, name: p.part_name, stock: p.stock + p.quantity, qty: p.quantity }));
 	let editTools = $state<Record<number, PickedTool[]>>({});
 	let editNeeded = $state<Record<number, PickedPart[]>>({});
-	const neededOf = (e: LogEntry): PickedPart[] =>
-		(e.needed ?? []).map((n) => ({ id: n.part_id, name: n.part_name, stock: 0, qty: n.quantity, note: n.note ?? '' }));
 	const withNeeded = $derived(!!a.workshop && !!a.bom); // members, repairs and projects
 	const toolsOf = (e: LogEntry): PickedTool[] => (e.tools ?? []).map((t) => ({ id: t.tool_id, name: t.tool_name }));
 	$effect.pre(() => {
@@ -146,7 +145,7 @@
 			if (!(e.id in editHeading)) editHeading[e.id] = headingOf(e);
 			if (!(e.id in editUploads)) editUploads[e.id] = [];
 			if (!(e.id in editAttachmentUploads)) editAttachmentUploads[e.id] = [];
-			if (!(e.id in editPicked)) editPicked[e.id] = partsOf(e);
+			if (!(e.id in editPicked)) editPicked[e.id] = usedOf(e);
 			if (!(e.id in editTools)) editTools[e.id] = toolsOf(e);
 			if (!(e.id in editNeeded)) editNeeded[e.id] = neededOf(e);
 		}
@@ -191,7 +190,7 @@
 		if (entry) {
 			editBody[id] = entry.body;
 			editHeading[id] = headingOf(entry);
-			editPicked[id] = partsOf(entry);
+			editPicked[id] = usedOf(entry);
 			editTools[id] = toolsOf(entry);
 			editNeeded[id] = neededOf(entry);
 		}
@@ -222,17 +221,10 @@
 		{/if}
 		{#if e.body}<div class="mt-1 text-base break-words group-has-[details[open]]/entry:hidden"><RichText text={e.body} embeds /></div>{/if}
 		{#if e.parts?.length}
-			<!-- Parts used: one per line, how many in a column of its own. -->
+			<!-- What was taken out and fitted, a line per place. -->
 			<div class="bg-muted/40 mt-2 max-w-md rounded-md border px-3 py-2 group-has-[details[open]]/entry:hidden">
-				<p class="text-muted-foreground flex items-center gap-1.5 text-xs font-medium"><Icon.Part class="size-3.5" aria-hidden="true" />Parts used</p>
-				<ul class="mt-1 space-y-1 text-sm">
-					{#each e.parts as p (p.part_id)}
-						<li class="flex items-baseline gap-2">
-							<span class="w-9 shrink-0 text-right font-semibold tabular-nums">{p.quantity}×</span>
-							<a href={`/w/${a.workshop?.slug}/parts/${p.part_id}`} class="min-w-0 break-words underline">{p.part_name}</a>
-						</li>
-					{/each}
-				</ul>
+				<p class="text-muted-foreground flex items-center gap-1.5 text-xs font-medium"><Icon.Part class="size-3.5" aria-hidden="true" />Parts</p>
+				<PartLines parts={e.parts} partHref={(id) => `/w/${a.workshop?.slug}/parts/${id}`} />
 			</div>
 		{/if}
 		{#if e.needed?.length}
@@ -242,7 +234,7 @@
 				<ul class="mt-1 space-y-1 text-sm">
 					{#each e.needed as n (n.part_id)}
 						<li class="flex items-baseline gap-2">
-							<span class="w-9 shrink-0 text-right font-semibold tabular-nums">{n.quantity}×</span>
+							<span class="min-w-9 shrink-0 text-right font-semibold whitespace-nowrap tabular-nums">{countText(n.quantity, n.unit)}</span>
 							<span class="min-w-0"><a href={`/w/${a.workshop?.slug}/parts/${n.part_id}?for=${a.id}`} class="break-words underline">{n.part_name}</a>{#if n.note}<span class="text-muted-foreground">{' · '}{n.note}</span>{/if}</span>
 						</li>
 					{/each}
@@ -335,10 +327,10 @@
 							<input type="hidden" name="parts_edited" value="1" />
 							<div class="flex items-center justify-between gap-2">
 								<Label for={`parts-select-${e.id}`} class="text-base" optional>Parts used</Label>
-								<PartsPicker slug={a.workshop.slug} bind:picked={editPicked[e.id]} buttonId={`parts-select-${e.id}`} buttonClass={rowButton} buttonLabel="Add" needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} />
+								<PartsPicker slug={a.workshop.slug} bind:picked={editPicked[e.id]} buttonId={`parts-select-${e.id}`} buttonClass={rowButton} buttonLabel="Add" needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} max={MAX_ENTRY_PARTS} />
 							</div>
 							{#if !editPicked[e.id].length}<p class="text-muted-foreground text-sm">No parts. The ones you pick come off the stock.</p>{/if}
-							<PickedParts bind:picked={editPicked[e.id]} />
+							<UsedParts bind:picked={editPicked[e.id]} id={`e${e.id}`} />
 						</div>
 					{/if}
 					{#if withNeeded && a.workshop && editNeeded[e.id]}
@@ -349,7 +341,7 @@
 								<PartsPicker slug={a.workshop.slug} bind:picked={editNeeded[e.id]} buttonId={`needed-select-${e.id}`} buttonClass={rowButton} buttonLabel="Add" purpose="needed" />
 							</div>
 							{#if !editNeeded[e.id].length}<p class="text-muted-foreground text-sm">None. Parts found broken or missing go onto its parts needed.</p>{/if}
-							<PickedParts bind:picked={editNeeded[e.id]} using={false} field="needed" where label="Parts needed" />
+							<PickedParts bind:picked={editNeeded[e.id]} field="needed" where />
 						</div>
 					{/if}
 					{#if a.workshop && editTools[e.id]}

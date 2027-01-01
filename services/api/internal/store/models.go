@@ -7,6 +7,7 @@ package store
 import (
 	"time"
 
+	"a09f/api/internal/qty"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -31,7 +32,7 @@ type Asset struct {
 	Serial        string      `json:"serial"`
 	Notes         string      `json:"notes"`
 	Status        pgtype.Text `json:"status"`
-	Quantity      pgtype.Int4 `json:"quantity"`
+	Quantity      *qty.Qty    `json:"quantity"`
 	CreatedBy     pgtype.Int8 `json:"created_by"`
 	CreatedAt     time.Time   `json:"created_at"`
 	UpdatedAt     time.Time   `json:"updated_at"`
@@ -48,13 +49,20 @@ type Asset struct {
 	Symptom       string      `json:"symptom"`
 	Cause         string      `json:"cause"`
 	Fix           string      `json:"fix"`
+	Unit          string      `json:"unit"`
+	PartNumber    string      `json:"part_number"`
+	Spec          string      `json:"spec"`
+	Equivalents   string      `json:"equivalents"`
+	Location      string      `json:"location"`
+	MinStock      *qty.Qty    `json:"min_stock"`
+	Origin        pgtype.Text `json:"origin"`
 }
 
 type AssetBom struct {
 	ID        int64     `json:"id"`
 	AssetID   int64     `json:"asset_id"`
 	PartID    int64     `json:"part_id"`
-	Quantity  int32     `json:"quantity"`
+	Quantity  qty.Qty   `json:"quantity"`
 	CreatedAt time.Time `json:"created_at"`
 	Note      string    `json:"note"`
 	Field     string    `json:"field"`
@@ -73,6 +81,7 @@ type AssetLogEntry struct {
 	WorkedAt  time.Time   `json:"worked_at"`
 	Title     string      `json:"title"`
 	Milestone bool        `json:"milestone"`
+	PartsText string      `json:"parts_text"`
 }
 
 type AssetLogNeeded struct {
@@ -80,10 +89,25 @@ type AssetLogNeeded struct {
 	EntryID   int64     `json:"entry_id"`
 	AssetID   int64     `json:"asset_id"`
 	PartID    int64     `json:"part_id"`
-	Quantity  int32     `json:"quantity"`
+	Quantity  qty.Qty   `json:"quantity"`
 	Note      string    `json:"note"`
 	CreatedAt time.Time `json:"created_at"`
 	Field     string    `json:"field"`
+}
+
+type AssetLogPart struct {
+	ID         int64       `json:"id"`
+	EntryID    int64       `json:"entry_id"`
+	AssetID    int64       `json:"asset_id"`
+	Field      string      `json:"field"`
+	PartID     pgtype.Int8 `json:"part_id"`
+	Name       string      `json:"name"`
+	PartNumber string      `json:"part_number"`
+	Quantity   qty.Qty     `json:"quantity"`
+	Unit       string      `json:"unit"`
+	Place      string      `json:"place"`
+	Removed    string      `json:"removed"`
+	Origin     pgtype.Text `json:"origin"`
 }
 
 type AssetLogTool struct {
@@ -203,12 +227,13 @@ type Invoice struct {
 }
 
 type InvoiceLine struct {
-	ID          int64  `json:"id"`
-	InvoiceID   int64  `json:"invoice_id"`
-	Kind        string `json:"kind"`
-	Description string `json:"description"`
-	Quantity    int32  `json:"quantity"`
-	UnitPrice   int64  `json:"unit_price"`
+	ID          int64   `json:"id"`
+	InvoiceID   int64   `json:"invoice_id"`
+	Kind        string  `json:"kind"`
+	Description string  `json:"description"`
+	Quantity    qty.Qty `json:"quantity"`
+	UnitPrice   int64   `json:"unit_price"`
+	Unit        string  `json:"unit"`
 }
 
 type Like struct {
@@ -358,7 +383,7 @@ type Report struct {
 type StockMovement struct {
 	ID         int64       `json:"id"`
 	AssetID    int64       `json:"asset_id"`
-	Delta      int32       `json:"delta"`
+	Delta      qty.Qty     `json:"delta"`
 	Reason     string      `json:"reason"`
 	CreatedBy  pgtype.Int8 `json:"created_by"`
 	CreatedAt  time.Time   `json:"created_at"`
@@ -408,6 +433,7 @@ type Workshop struct {
 	Currency      pgtype.Text        `json:"currency"`
 	LastInvoice   int32              `json:"last_invoice"`
 	Fields        []string           `json:"fields"`
+	ShowParts     bool               `json:"show_parts"`
 }
 
 type WorkshopInvitation struct {

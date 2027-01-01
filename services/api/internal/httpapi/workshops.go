@@ -51,6 +51,8 @@ type workshopResponse struct {
 	Currency string `json:"currency,omitempty"`
 	// What it works on: electronics, vehicle or both (see fields.go).
 	Fields []string `json:"fields"`
+	// Visitors see the parts fitted in its logbooks (never stock or prices).
+	ShowParts bool `json:"show_parts"`
 }
 
 func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) workshopResponse {
@@ -62,6 +64,7 @@ func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) worksh
 		CreatedAt:   w.CreatedAt,
 		Permissions: role.Permissions(),
 		Fields:      w.Fields,
+		ShowParts:   w.ShowParts,
 	}
 	if role.Valid() {
 		name := string(role)
@@ -159,6 +162,8 @@ type workshopInput struct {
 	Currency string `json:"currency"`
 	// electronics, vehicle or both; absent when creating: electronics.
 	Fields []string `json:"fields"`
+	// Whether visitors see the parts fitted; in its settings (new ones: yes).
+	ShowParts bool `json:"show_parts"`
 }
 
 func (in *workshopInput) clean() (msg string) {
@@ -380,7 +385,7 @@ func (s *Server) updateWorkshop(c *gin.Context) {
 	if !ok || !require(c, wc, workshop.EditSettings) {
 		return
 	}
-	in := workshopInput{Name: wc.w.Name, Description: wc.w.Description, Visibility: wc.w.Visibility, Currency: wc.w.Currency.String, Fields: slices.Clone(wc.w.Fields)}
+	in := workshopInput{Name: wc.w.Name, Description: wc.w.Description, Visibility: wc.w.Visibility, Currency: wc.w.Currency.String, Fields: slices.Clone(wc.w.Fields), ShowParts: wc.w.ShowParts}
 	if err := c.ShouldBindJSON(&in); err != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
 		return
@@ -426,7 +431,7 @@ func (s *Server) updateWorkshop(c *gin.Context) {
 		var err error
 		if w, err = q.UpdateWorkshop(ctx, store.UpdateWorkshopParams{
 			ID: wc.w.ID, Name: in.Name, Description: in.Description, Visibility: in.Visibility,
-			Currency: pgtype.Text{String: in.Currency, Valid: in.Currency != ""}, Fields: in.Fields,
+			Currency: pgtype.Text{String: in.Currency, Valid: in.Currency != ""}, Fields: in.Fields, ShowParts: in.ShowParts,
 		}); err != nil {
 			return err
 		}

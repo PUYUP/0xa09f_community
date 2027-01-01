@@ -20,8 +20,8 @@ export const actions: Actions = {
 		if (bad) return fail(400, { error: bad, values });
 		const r = await tryApi(() => api<Receipt>(locals, `${workshopApi(params.slug)}/receipts`, { method: 'POST', body }));
 		if (!r.ok) return fail(r.status, { error: r.message, values });
-		const n = r.value.lines.reduce((sum, l) => sum + l.quantity, 0);
-		flash(cookies, `Receipt added. ${n} ${n === 1 ? 'piece' : 'pieces'} went into the stock.`);
+		const n = r.value.lines.length;
+		flash(cookies, `Receipt added. ${n} ${n === 1 ? 'part' : 'parts'} went into the stock.`);
 		redirect(303, `/w/${params.slug}/receipts/${r.value.id}`);
 	}
 };

@@ -9,6 +9,7 @@ import (
 	"context"
 	"time"
 
+	"a09f/api/internal/qty"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -80,7 +81,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 
 type AddReceiptLineParams struct {
 	AssetID   int64       `json:"asset_id"`
-	Delta     int32       `json:"delta"`
+	Delta     qty.Qty     `json:"delta"`
 	ReceiptID pgtype.Int8 `json:"receipt_id"`
 	CreatedBy pgtype.Int8 `json:"created_by"`
 	Cost      pgtype.Int8 `json:"cost"`
@@ -300,7 +301,7 @@ func (q *Queries) ListReceiptFiles(ctx context.Context, receiptID int64) ([]List
 }
 
 const listReceiptLines = `-- name: ListReceiptLines :many
-SELECT m.id, m.asset_id AS part_id, a.name AS part_name, m.delta AS quantity, m.cost, coalesce(a.quantity, 0)::int AS stock
+SELECT m.id, m.asset_id AS part_id, a.name AS part_name, m.delta AS quantity, a.unit, m.cost, coalesce(a.quantity, 0)::numeric AS stock
 FROM stock_movements m JOIN assets a ON a.id = m.asset_id
 WHERE m.receipt_id = $1 ORDER BY m.id
 `
@@ -309,9 +310,10 @@ type ListReceiptLinesRow struct {
 	ID       int64       `json:"id"`
 	PartID   int64       `json:"part_id"`
 	PartName string      `json:"part_name"`
-	Quantity int32       `json:"quantity"`
+	Quantity qty.Qty     `json:"quantity"`
+	Unit     string      `json:"unit"`
 	Cost     pgtype.Int8 `json:"cost"`
-	Stock    int32       `json:"stock"`
+	Stock    qty.Qty     `json:"stock"`
 }
 
 func (q *Queries) ListReceiptLines(ctx context.Context, receiptID pgtype.Int8) ([]ListReceiptLinesRow, error) {
@@ -328,6 +330,7 @@ func (q *Queries) ListReceiptLines(ctx context.Context, receiptID pgtype.Int8) (
 			&i.PartID,
 			&i.PartName,
 			&i.Quantity,
+			&i.Unit,
 			&i.Cost,
 			&i.Stock,
 		); err != nil {
@@ -343,11 +346,11 @@ func (q *Queries) ListReceiptLines(ctx context.Context, receiptID pgtype.Int8) (
 
 const listReceipts = `-- name: ListReceipts :many
 SELECT r.id, r.shop, r.bought_on, r.currency, r.shipping, r.gone_parts, r.gone_cost,
-       l.parts, l.pieces, l.cost, l.unpriced, l.names,
+       l.parts, l.cost, l.unpriced, l.names,
        (SELECT count(*) FROM media f WHERE f.receipt_id = r.id)::int AS files
 FROM receipts r
 CROSS JOIN LATERAL (
-    SELECT count(*)::int AS parts, coalesce(sum(m.delta), 0)::bigint AS pieces, coalesce(sum(m.cost), 0)::bigint AS cost,
+    SELECT count(*)::int AS parts, coalesce(sum(m.cost), 0)::bigint AS cost,
            (count(*) FILTER (WHERE m.cost IS NULL))::int AS unpriced,
            coalesce((array_agg(a.name ORDER BY m.id))[1:4], '{}')::text[] AS names
     FROM stock_movements m JOIN assets a ON a.id = m.asset_id WHERE m.receipt_id = r.id
@@ -373,7 +376,6 @@ type ListReceiptsRow struct {
 	GoneParts int32       `json:"gone_parts"`
 	GoneCost  int64       `json:"gone_cost"`
 	Parts     int32       `json:"parts"`
-	Pieces    int64       `json:"pieces"`
 	Cost      int64       `json:"cost"`
 	Unpriced  int32       `json:"unpriced"`
 	Names     []string    `json:"names"`
@@ -399,7 +401,6 @@ func (q *Queries) ListReceipts(ctx context.Context, arg ListReceiptsParams) ([]L
 			&i.GoneParts,
 			&i.GoneCost,
 			&i.Parts,
-			&i.Pieces,
 			&i.Cost,
 			&i.Unpriced,
 			&i.Names,
@@ -482,7 +483,7 @@ UPDATE stock_movements SET delta = $1, cost = $2, currency = $3 WHERE id = $4
 `
 
 type SetReceiptLineParams struct {
-	Delta    int32       `json:"delta"`
+	Delta    qty.Qty     `json:"delta"`
 	Cost     pgtype.Int8 `json:"cost"`
 	Currency pgtype.Text `json:"currency"`
 	ID       int64       `json:"id"`

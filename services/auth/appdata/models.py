@@ -63,6 +63,7 @@ class Workshop(models.Model):
     currency = models.TextField(null=True, blank=True)  # of its parts' prices (IDR); null until chosen
     last_invoice = models.IntegerField(default=0)  # the last invoice number given out
     fields = ArrayField(models.TextField())  # what it works on: electronics, vehicle
+    show_parts = models.BooleanField(default=True)  # visitors see the parts it fits (never its stock or prices)
 
     class Meta:
         managed = False

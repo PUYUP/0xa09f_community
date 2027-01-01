@@ -19,6 +19,7 @@ import (
 
 	"a09f/api/internal/imaging"
 	"a09f/api/internal/paper"
+	"a09f/api/internal/qty"
 	"a09f/api/internal/store"
 	"a09f/api/internal/workshop"
 )
@@ -43,11 +44,12 @@ const (
 var oldestReceipt = time.Date(1950, 1, 1, 0, 0, 0, 0, time.UTC)
 
 type receiptLine struct {
-	PartID   int64  `json:"part_id"`
-	PartName string `json:"part_name"`
-	Quantity int32  `json:"quantity"`
-	Cost     *money `json:"cost,omitempty"` // for all of them together
-	Stock    int32  `json:"stock"`          // now
+	PartID   int64   `json:"part_id"`
+	PartName string  `json:"part_name"`
+	Quantity qty.Qty `json:"quantity"`
+	Unit     string  `json:"unit"`
+	Cost     *money  `json:"cost,omitempty"` // for all of them together
+	Stock    qty.Qty `json:"stock"`          // now
 }
 
 type receiptFile struct {
@@ -82,7 +84,6 @@ type receiptSummary struct {
 	Shop     string   `json:"shop"`
 	BoughtOn string   `json:"bought_on"`
 	Parts    int32    `json:"parts"`
-	Pieces   int64    `json:"pieces"`
 	Names    []string `json:"names"` // the first few parts
 	Files    int32    `json:"files"`
 	Total    costSum  `json:"total"`
@@ -152,7 +153,7 @@ func (s *Server) listReceipts(c *gin.Context) {
 	}
 	out := make([]receiptSummary, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, receiptSummary{ID: r.ID, Shop: r.Shop, BoughtOn: r.BoughtOn.Time.Format(day), Parts: r.Parts + r.GoneParts, Pieces: r.Pieces,
+		out = append(out, receiptSummary{ID: r.ID, Shop: r.Shop, BoughtOn: r.BoughtOn.Time.Format(day), Parts: r.Parts + r.GoneParts,
 			Names: r.Names, Files: r.Files, Total: receiptTotal(r.Currency, r.Cost, r.Shipping, r.GoneCost, r.Unpriced)})
 	}
 	var count int32
@@ -224,7 +225,7 @@ func (s *Server) receiptDetail(c *gin.Context, wc workshopCtx, id int64) (receip
 		} else {
 			unpriced++
 		}
-		out.Lines = append(out.Lines, receiptLine{PartID: l.PartID, PartName: l.PartName, Quantity: l.Quantity, Cost: toMoney(l.Cost, r.Currency), Stock: l.Stock})
+		out.Lines = append(out.Lines, receiptLine{PartID: l.PartID, PartName: l.PartName, Quantity: l.Quantity, Unit: l.Unit, Cost: toMoney(l.Cost, r.Currency), Stock: l.Stock})
 	}
 	out.Total = receiptTotal(r.Currency, paid, r.Shipping, r.GoneCost, unpriced)
 	for _, f := range files {
@@ -272,7 +273,7 @@ func (s *Server) receiptPDF(c *gin.Context) {
 		p.Total = &r.Total.Totals[0].Amount
 	}
 	for _, l := range r.Lines {
-		p.Lines = append(p.Lines, paper.Line{Name: l.PartName, Quantity: l.Quantity, Cost: amount(l.Cost)})
+		p.Lines = append(p.Lines, paper.Line{Name: l.PartName, Quantity: l.Quantity, Unit: l.Unit, Cost: amount(l.Cost)})
 	}
 	for _, f := range files {
 		if !f.ThumbKey.Valid {
@@ -302,9 +303,9 @@ func (s *Server) receiptPDF(c *gin.Context) {
 // ---- writing ------------------------------------------------------------------------------
 
 type receiptLineInput struct {
-	PartID   int64  `json:"part_id"`
-	Quantity int32  `json:"quantity"`
-	Cost     *int64 `json:"cost"` // hundredths, for all of them together; null: not said
+	PartID   int64   `json:"part_id"`
+	Quantity qty.Qty `json:"quantity"`
+	Cost     *int64  `json:"cost"` // hundredths, for all of them together; null: not said
 }
 
 type receiptFileInput struct {
@@ -349,8 +350,8 @@ func (in *receiptInput) clean(now time.Time) string {
 	seen := map[int64]bool{}
 	for _, l := range in.Lines {
 		switch {
-		case l.PartID <= 0 || l.Quantity < 1 || l.Quantity > maxPartsPerUse:
-			return "Each part needs a number from 1 to 10000."
+		case l.PartID <= 0 || l.Quantity <= 0 || l.Quantity > maxPerUse:
+			return "Each part needs a quantity above 0, at most 10000."
 		case l.Cost != nil && (*l.Cost < 0 || *l.Cost > maxCost):
 			return "The price must be 0 or more."
 		case seen[l.PartID]:
@@ -591,7 +592,7 @@ func receiptCurrency(ctx context.Context, c *gin.Context, q *store.Queries, wc w
 func setReceiptLines(ctx context.Context, c *gin.Context, q *store.Queries, wc workshopCtx, receiptID int64, cur pgtype.Text, shop string, at time.Time,
 	current []store.ListReceiptLinesRow, want []receiptLineInput) error {
 	had := map[int64]store.ListReceiptLinesRow{}
-	delta := map[int64]int32{}
+	delta := map[int64]qty.Qty{}
 	for _, l := range current {
 		had[l.PartID] = l
 		delta[l.PartID] -= l.Quantity
@@ -619,7 +620,7 @@ func setReceiptLines(ctx context.Context, c *gin.Context, q *store.Queries, wc w
 		if err != nil {
 			return err
 		}
-		if n := int64(p.Quantity.Int32) + int64(delta[id]); n > maxStockQuantity || n < -maxStockQuantity {
+		if n := stockOf(p) + delta[id]; n > maxStock || n < -maxStock {
 			apiError(c, http.StatusBadRequest, "too_many", fmt.Sprintf("%s: stock can be at most %d.", p.Name, maxStockQuantity))
 			return errHandled{}
 		}

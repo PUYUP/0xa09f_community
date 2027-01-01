@@ -15,6 +15,7 @@ import (
 
 	"a09f/api/internal/authn"
 	"a09f/api/internal/imaging"
+	"a09f/api/internal/qty"
 	"a09f/api/internal/store"
 	"a09f/api/internal/workshop"
 )
@@ -70,15 +71,24 @@ type assetInput struct {
 	Kind string `json:"kind"`
 	// electronics or vehicle; tools and parts may be for both (see fields.go).
 	// Absent when adding: the workshop's only field; when editing: unchanged.
-	Field    string  `json:"field"`
-	Name     string  `json:"name"`
-	Brand    string  `json:"brand"`
-	Model    string  `json:"model"`
-	Year     *int32  `json:"year"`
-	Serial   string  `json:"serial"`
-	Notes    string  `json:"notes"`
-	Status   *string `json:"status"`
-	Quantity *int32  `json:"quantity"`
+	Field  string  `json:"field"`
+	Name   string  `json:"name"`
+	Brand  string  `json:"brand"`
+	Model  string  `json:"model"`
+	Year   *int32  `json:"year"`
+	Serial string  `json:"serial"`
+	Notes  string  `json:"notes"`
+	Status *string `json:"status"`
+	// Parts: the starting stock (when adding), in what it is counted, what it
+	// is, where it lies, the fewest to keep, and where it comes from.
+	Quantity    *qty.Qty `json:"quantity"`
+	Unit        string   `json:"unit"`
+	PartNumber  string   `json:"part_number"`
+	Spec        string   `json:"spec"`
+	Equivalents string   `json:"equivalents"`
+	Location    string   `json:"location"`
+	MinStock    *qty.Qty `json:"min_stock"`
+	Origin      string   `json:"origin"`
 	// Tools, when adding: each physical unit (name, serial, condition)...
 	UnitList []unitInput `json:"unit_list"`
 	// ...or just how many identical units, and their condition.
@@ -137,7 +147,7 @@ type deviceOwner struct {
 
 // clean tidies the input for an asset of the given kind and returns a
 // message for the first problem.
-func (in *assetInput) clean(kind string) string {
+func (in *assetInput) clean(kind string, editing bool) string {
 	in.Name = strings.TrimSpace(in.Name)
 	in.Brand = strings.TrimSpace(in.Brand)
 	in.Model = strings.TrimSpace(in.Model)
@@ -219,10 +229,9 @@ func (in *assetInput) clean(kind string) string {
 	}
 	if kind == "part" {
 		if in.Quantity == nil {
-			zero := int32(0)
-			in.Quantity = &zero
+			in.Quantity = new(qty.Qty)
 		}
-		if *in.Quantity < 0 || *in.Quantity > maxStockQuantity {
+		if *in.Quantity > maxStock || (!editing && *in.Quantity < 0) {
 			return fmt.Sprintf("The quantity must be between 0 and %d.", maxStockQuantity)
 		}
 		if in.Price != nil {
@@ -233,8 +242,34 @@ func (in *assetInput) clean(kind string) string {
 				return "Say how many are in stock for that price, or leave the price empty."
 			}
 		}
+		if in.Unit == "" {
+			in.Unit = "pcs"
+		}
+		for _, v := range []*string{&in.PartNumber, &in.Spec, &in.Equivalents, &in.Location} {
+			if *v = strings.Join(strings.Fields(*v), " "); strings.ContainsRune(*v, 0) {
+				return "The text contains characters that cannot be stored."
+			}
+		}
+		switch {
+		case !qty.ValidUnit(in.Unit):
+			return "Choose a unit."
+		case len([]rune(in.PartNumber)) > 80:
+			return "The part number can be at most 80 characters."
+		case len([]rune(in.Spec)) > 300, len([]rune(in.Equivalents)) > 300:
+			return "The specification and the equivalents can be at most 300 characters each."
+		case len([]rune(in.Location)) > 120:
+			return "Where it lies can be at most 120 characters."
+		case in.MinStock != nil && (*in.MinStock < 0 || *in.MinStock > maxStock):
+			return fmt.Sprintf("The minimum stock must be between 0 and %d.", maxStockQuantity)
+		case in.Origin != "" && qty.Origins[in.Origin] == "":
+			return "Choose where the part comes from."
+		}
+		if in.MinStock != nil && *in.MinStock == 0 { // none
+			in.MinStock = nil
+		}
 	} else {
-		in.Quantity, in.Price = nil, nil
+		in.Quantity, in.Price, in.MinStock = nil, nil, nil
+		in.Unit, in.PartNumber, in.Spec, in.Equivalents, in.Location, in.Origin = "pcs", "", "", "", "", ""
 	}
 	return ""
 }
@@ -290,7 +325,7 @@ func toUnitResponse(u store.AssetUnit) unitResponse {
 
 type stockMovementResponse struct {
 	ID         int64     `json:"id"`
-	Delta      int32     `json:"delta"`
+	Delta      qty.Qty   `json:"delta"`
 	Reason     string    `json:"reason"`
 	CreatedAt  time.Time `json:"created_at"`
 	By         string    `json:"by"`
@@ -309,7 +344,8 @@ type partUsedResponse struct {
 	ID        int64     `json:"id"`
 	PartID    int64     `json:"part_id"`
 	PartName  string    `json:"part_name"`
-	Quantity  int32     `json:"quantity"`
+	Quantity  qty.Qty   `json:"quantity"`
+	Unit      string    `json:"unit"`
 	Reason    string    `json:"reason"`
 	CreatedAt time.Time `json:"created_at"`
 	By        string    `json:"by"`
@@ -317,18 +353,25 @@ type partUsedResponse struct {
 }
 
 type assetResponse struct {
-	ID            int64   `json:"id"`
-	Kind          string  `json:"kind"`
-	Field         string  `json:"field"` // electronics, vehicle or (tools, parts) both
-	Name          string  `json:"name"`
-	Brand         string  `json:"brand"`
-	Model         string  `json:"model"`
-	Year          *int32  `json:"year"`
-	Serial        string  `json:"serial"`
-	Notes         string  `json:"notes"`
-	Status        *string `json:"status,omitempty"`
-	Quantity      *int32  `json:"quantity,omitempty"`
-	CoverThumbURL *string `json:"cover_thumb_url"`
+	ID            int64    `json:"id"`
+	Kind          string   `json:"kind"`
+	Field         string   `json:"field"` // electronics, vehicle or (tools, parts) both
+	Name          string   `json:"name"`
+	Brand         string   `json:"brand"`
+	Model         string   `json:"model"`
+	Year          *int32   `json:"year"`
+	Serial        string   `json:"serial"`
+	Notes         string   `json:"notes"`
+	Status        *string  `json:"status,omitempty"`
+	Quantity      *qty.Qty `json:"quantity,omitempty"`
+	Unit          string   `json:"unit,omitempty"`
+	PartNumber    string   `json:"part_number,omitempty"`
+	Spec          string   `json:"spec,omitempty"`
+	Equivalents   string   `json:"equivalents,omitempty"`
+	Location      string   `json:"location,omitempty"`
+	MinStock      *qty.Qty `json:"min_stock,omitempty"`
+	Origin        string   `json:"origin,omitempty"`
+	CoverThumbURL *string  `json:"cover_thumb_url"`
 	// Repairs: how it ended (absent: not recorded), why it was not fixed, and
 	// the repair in three lines (see outcome.go).
 	Outcome       string `json:"outcome,omitempty"`
@@ -360,7 +403,7 @@ type assetResponse struct {
 	StockTotal       *int32              `json:"stock_total,omitempty"`
 	StockHasMore     bool                `json:"stock_has_more,omitempty"`
 	PartsUsedUses    *int32              `json:"parts_used_uses,omitempty"`
-	PartsUsedPieces  *int32              `json:"parts_used_pieces,omitempty"`
+	PartsUsedParts   *int32              `json:"parts_used_parts,omitempty"` // how many different ones
 	PartsUsedHasMore bool                `json:"parts_used_has_more,omitempty"`
 	// Tools: the jobs it was used on (first page, total).
 	UsedIn        []toolUse `json:"used_in,omitempty"`
@@ -374,6 +417,9 @@ type assetResponse struct {
 	BOMEstimate *costSum `json:"bom_estimate,omitempty"`
 	// Parts (members only, like them): the last and average price, once one is recorded.
 	Price *partPrice `json:"price,omitempty"`
+	// What was taken out and fitted, from its logbook: members, and visitors
+	// where the workshop shows its parts.
+	Fitted []fittedPart `json:"fitted,omitempty"`
 	// Devices, members only: the parts used on it.
 	PartsUsed []partUsedResponse `json:"parts_used,omitempty"`
 	// The workshop's people only: manuals, schematics, datasheets.
@@ -461,8 +507,9 @@ func (s *Server) toAssetResponse(a store.Asset) assetResponse {
 	if a.Status.Valid {
 		r.Status = &a.Status.String
 	}
-	if a.Quantity.Valid {
-		r.Quantity = &a.Quantity.Int32
+	if a.Kind == "part" {
+		r.Quantity, r.MinStock, r.Unit, r.PartNumber, r.Spec = a.Quantity, a.MinStock, a.Unit, a.PartNumber, a.Spec
+		r.Equivalents, r.Location, r.Origin = a.Equivalents, a.Location, a.Origin.String
 	}
 	return r
 }
@@ -569,6 +616,7 @@ type assetListQuery struct {
 	Outcome   string `form:"outcome"`   // repairs that ended so; "unrecorded": done, and nobody said how
 	Service   int64  `form:"service"`   // devices done under this service
 	Attention bool   `form:"attention"` // tools: only those with a unit needing attention
+	Low       bool   `form:"low"`       // parts: only those that ran out or fell below their minimum
 	Open      bool   `form:"open"`      // devices not done yet (on the bench)
 }
 
@@ -623,7 +671,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	}
 	rows, err := s.q.ListWorkshopAssets(ctx, store.ListWorkshopAssetsParams{
 		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Field: field, IncludeParts: members,
-		Words: words, Status: in.Status, Outcome: in.Outcome, Attention: in.Attention, OpenOnly: in.Open,
+		Words: words, Status: in.Status, Outcome: in.Outcome, Attention: in.Attention, Low: in.Low, OpenOnly: in.Open,
 		ServiceID: in.Service,
 		MaxRows:   assetsPerPage, SkipRows: (in.Page - 1) * assetsPerPage,
 	})
@@ -642,7 +690,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 			total += k.N
 		}
 	}
-	if in.Status != "" || in.Outcome != "" || in.Attention || in.Open || in.Service != 0 { // narrower than a kind: the list counts itself
+	if in.Status != "" || in.Outcome != "" || in.Attention || in.Low || in.Open || in.Service != 0 { // narrower than a kind: the list counts itself
 		total = 0
 		if len(rows) > 0 {
 			total = rows[0].TotalRows
@@ -654,6 +702,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 			ID: r.ID, WorkshopID: r.WorkshopID, Kind: r.Kind, Field: r.Field, Name: r.Name, Brand: r.Brand, Model: r.Model,
 			Year: r.Year, Serial: r.Serial, Notes: r.Notes, Status: r.Status, Quantity: r.Quantity,
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Outcome: r.Outcome,
+			Unit: r.Unit, PartNumber: r.PartNumber, Spec: r.Spec, Equivalents: r.Equivalents, Location: r.Location, MinStock: r.MinStock, Origin: r.Origin,
 		})
 		resp.PhotoCount = r.PhotoCount
 		if hasStatus(r.Kind) {
@@ -687,7 +736,7 @@ func (s *Server) createAsset(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
 		return
 	}
-	if msg := in.clean(in.Kind); msg != "" {
+	if msg := in.clean(in.Kind, false); msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
@@ -731,7 +780,9 @@ func (s *Server) createAsset(c *gin.Context) {
 			ServiceID:  serviceID,
 			WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Field: field, Name: in.Name,
 			Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year), Serial: assetSerial(in), Notes: in.Notes,
-			Status: optText(in.Status), Quantity: optInt4(in.Quantity),
+			Status: optText(in.Status), Quantity: in.Quantity,
+			Unit: in.Unit, PartNumber: in.PartNumber, Spec: in.Spec, Equivalents: in.Equivalents, Location: in.Location, MinStock: in.MinStock,
+			Origin:    pgtype.Text{String: in.Origin, Valid: in.Origin != ""},
 			OwnerName: in.Owner.Name, OwnerAddress: in.Owner.Address, OwnerContact: in.Owner.Contact,
 			CreatedBy: pgtype.Int8{Int64: wc.user.UserID, Valid: true},
 		})
@@ -903,11 +954,19 @@ func (s *Server) getAsset(c *gin.Context) {
 			return
 		}
 		resp.PartsUsed, resp.PartsUsedHasMore = used, more
-		resp.PartsUsedUses, resp.PartsUsedPieces = &totals.Uses, &totals.Pieces
+		resp.PartsUsedUses, resp.PartsUsedParts = &totals.Uses, &totals.Parts
 		if resp.PartsCost, err = s.partsCost(ctx, ac.a.ID); err != nil {
 			internalError(c, err)
 			return
 		}
+	}
+	if hasLogbook(ac.a.Kind) && (ac.role.Valid() || (ac.w != nil && ac.w.ShowParts)) {
+		fitted, err := s.fittedParts(ctx, ac.a.ID, ac.role.Valid())
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.Fitted = fitted
 	}
 	if ac.a.Kind == "device" && ac.w != nil && ac.role.Valid() {
 		invoices, err := s.repairInvoices(ctx, ac.w.ID, ac.a.ID)
@@ -1025,7 +1084,12 @@ func (s *Server) updateAsset(c *gin.Context) {
 	}
 	a := ac.a
 	in := assetInput{Field: a.Field, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial, Notes: a.Notes,
+		Unit: a.Unit, PartNumber: a.PartNumber, Spec: a.Spec, Equivalents: a.Equivalents, Location: a.Location, Origin: a.Origin.String,
 		Owner: deviceOwner{Name: a.OwnerName, Address: a.OwnerAddress, Contact: a.OwnerContact}}
+	if a.MinStock != nil {
+		least := *a.MinStock // a copy, as below
+		in.MinStock = &least
+	}
 	if a.Year.Valid {
 		y := a.Year.Int32
 		in.Year = &y
@@ -1044,9 +1108,9 @@ func (s *Server) updateAsset(c *gin.Context) {
 	}
 	in.Quantity = nil // not editable here
 	if a.Kind == "part" {
-		in.Quantity = &a.Quantity.Int32
+		in.Quantity = a.Quantity
 	}
-	if msg := in.clean(a.Kind); msg != "" {
+	if msg := in.clean(a.Kind, true); msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
@@ -1081,6 +1145,8 @@ func (s *Server) updateAsset(c *gin.Context) {
 		ServiceID: serviceID, Field: in.Field,
 		ID: a.ID, Name: in.Name, Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year),
 		Serial: assetSerial(in), Notes: in.Notes, Status: optText(in.Status),
+		Unit: in.Unit, PartNumber: in.PartNumber, Spec: in.Spec, Equivalents: in.Equivalents, Location: in.Location, MinStock: in.MinStock,
+		Origin:    pgtype.Text{String: in.Origin, Valid: in.Origin != ""},
 		OwnerName: in.Owner.Name, OwnerAddress: in.Owner.Address, OwnerContact: in.Owner.Contact,
 	})
 	if err != nil {
@@ -1191,9 +1257,9 @@ func (s *Server) addStock(c *gin.Context) {
 		return
 	}
 	var in struct {
-		Delta    int32  `json:"delta"`
-		Reason   string `json:"reason"`
-		DeviceID *int64 `json:"device_id"` // using parts: for this device (optional)
+		Delta    qty.Qty `json:"delta"`
+		Reason   string  `json:"reason"`
+		DeviceID *int64  `json:"device_id"` // using parts: for this device (optional)
 		priceInput
 	}
 	if c.ShouldBindJSON(&in) != nil {
@@ -1202,7 +1268,7 @@ func (s *Server) addStock(c *gin.Context) {
 	}
 	in.Reason = strings.TrimSpace(in.Reason)
 	switch {
-	case in.Delta == 0 || in.Delta > maxStockQuantity || in.Delta < -maxStockQuantity:
+	case in.Delta == 0 || in.Delta > maxStock || in.Delta < -maxStock:
 		apiError(c, http.StatusBadRequest, "invalid", "Enter how many were added (+) or used (-).")
 		return
 	case len([]rune(in.Reason)) > 200 || strings.ContainsRune(in.Reason, 0):
@@ -1237,18 +1303,19 @@ func (s *Server) addStock(c *gin.Context) {
 		}
 		device = pgtype.Int8{Int64: d.ID, Valid: true}
 	}
-	var quantity int32
+	var quantity qty.Qty
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		a, err := q.GetAssetForUpdate(ctx, ac.a.ID) // one change at a time per part
 		if err != nil {
 			return err
 		}
-		if int64(a.Quantity.Int32)+int64(in.Delta) < 0 {
+		have := stockOf(a)
+		if in.Delta < 0 && have+in.Delta < 0 {
 			apiError(c, http.StatusBadRequest, "not_enough",
-				fmt.Sprintf("Only %d in stock: you cannot take %d.", a.Quantity.Int32, -in.Delta))
+				fmt.Sprintf("Only %s in stock: you cannot take %s.", have.With(a.Unit), (-in.Delta).With(a.Unit)))
 			return errHandled{}
 		}
-		if int64(a.Quantity.Int32)+int64(in.Delta) > maxStockQuantity {
+		if have+in.Delta > maxStock {
 			apiError(c, http.StatusBadRequest, "too_many", fmt.Sprintf("Stock can be at most %d.", maxStockQuantity))
 			return errHandled{}
 		}

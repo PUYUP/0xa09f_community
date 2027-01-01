@@ -1,21 +1,19 @@
+import { parseQuantity } from '#lib/units.js';
+
 /**
  * A logbook entry form (see log-entry-form.svelte) as the API's JSON: the
- * text, the status, parts (part_id / part_qty pairs), photos (photo_key /
+ * text, the status, parts (a line per place: used-parts.svelte), photos (photo_key /
  * photo_caption pairs), tools (tool_id) and parts found needed (needed_id /
  * needed_qty / needed_note). The API checks everything.
  */
 export function logEntryBody(data: FormData) {
-	const qty = data.getAll('part_qty').map(Number);
 	return {
 		body: String(data.get('body') ?? '').trim(),
 		status: String(data.get('status') ?? ''),
 		...headingOf(data),
 		// ending a repair: how it ended (said only with the status Done)
 		...(data.get('status') === 'done' && data.get('outcome') ? { outcome: String(data.get('outcome')), outcome_reason: String(data.get('outcome_reason') ?? '') } : {}),
-		parts: data
-			.getAll('part_id')
-			.map((id, i) => ({ part_id: Number(id), quantity: qty[i] }))
-			.filter((p) => Number.isInteger(p.part_id) && p.part_id > 0),
+		parts: partLinesOf(data),
 		photo_keys: data.getAll('photo_key').map(String),
 		photo_captions: data.getAll('photo_caption').map(String),
 		attachment_keys: data.getAll('attachment_key').map(String),
@@ -37,9 +35,27 @@ export function headingOf(data: FormData) {
 	};
 }
 
+// A quantity that is none is refused by the API, with its reason.
+const quantityOf = (typed: unknown) => parseQuantity(typed) || -1;
+
+/** What was taken out and fitted: a line per place, each field sent once per line (part_id 0: not from the stock). */
+export function partLinesOf(data: FormData) {
+	const all = (k: string) => data.getAll(k).map((v) => String(v).trim());
+	const [names, qtys, units, places, removed, origins] = ['part_name', 'part_qty', 'part_unit', 'part_place', 'part_removed', 'part_origin'].map(all);
+	return all('part_id').map((id, i) => ({
+		part_id: /^\d{1,18}$/.test(id) ? Number(id) : 0,
+		name: names[i] ?? '',
+		quantity: quantityOf(qtys[i]),
+		unit: units[i] ?? '',
+		place: places[i] ?? '',
+		removed: removed[i] ?? '',
+		origin: origins[i] ?? ''
+	}));
+}
+
 /** The parts found needed in an entry form. */
 export function neededOf(data: FormData) {
-	const qty = data.getAll('needed_qty').map(Number);
+	const qty = data.getAll('needed_qty').map(quantityOf);
 	const note = data.getAll('needed_note').map(String);
 	return data
 		.getAll('needed_id')

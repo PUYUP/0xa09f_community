@@ -17,7 +17,7 @@
 -->
 <script lang="ts">
 	import { smallUrl } from '#lib/photo-sizes.js';
-	import { MAX_ENTRY_ATTACHMENTS, MAX_ENTRY_PHOTOS } from '#lib/limits.js';
+	import { MAX_ENTRY_ATTACHMENTS, MAX_ENTRY_PARTS, MAX_ENTRY_PHOTOS } from '#lib/limits.js';
 	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
 	import { onMount } from 'svelte';
@@ -30,8 +30,10 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
-	import PartsPicker, { type PickedPart } from '#lib/components/parts-picker.svelte';
+	import PartsPicker from '#lib/components/parts-picker.svelte';
 	import PickedParts from '#lib/components/picked-parts.svelte';
+	import UsedParts from '#lib/components/used-parts.svelte';
+	import type { PickedPart } from '#lib/picked-parts.js';
 	import ToolsPicker, { type PickedTool } from '#lib/components/tools-picker.svelte';
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
@@ -511,10 +513,10 @@
 					<div class="space-y-2">
 						<div class="flex items-center justify-between gap-2">
 							<Label for="parts-select" class="text-base" optional>Parts used</Label>
-							<PartsPicker slug={a.workshop.slug} bind:picked buttonClass={rowButton} buttonLabel="Add" needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} />
+							<PartsPicker slug={a.workshop.slug} bind:picked buttonClass={rowButton} buttonLabel="Add" needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} max={MAX_ENTRY_PARTS} />
 						</div>
-						{#if !picked.length}<p class="text-muted-foreground text-sm">The ones you pick come off the stock.</p>{/if}
-						<PickedParts bind:picked />
+						{#if !picked.length}<p class="text-muted-foreground text-sm">The ones you pick come off the stock. Say where each went and what came out.</p>{/if}
+						<UsedParts bind:picked />
 					</div>
 					{#if withNeeded}
 						<div class="space-y-2">
@@ -523,7 +525,7 @@
 								<PartsPicker slug={a.workshop.slug} bind:picked={pickedNeeded} buttonId="needed-select" buttonClass={rowButton} buttonLabel="Add" purpose="needed" />
 							</div>
 							{#if !pickedNeeded.length}<p class="text-muted-foreground text-sm">Found broken or missing: they go onto its parts needed, and the shopping list.</p>{/if}
-							<PickedParts bind:picked={pickedNeeded} using={false} field="needed" where label="Parts needed" />
+							<PickedParts bind:picked={pickedNeeded} field="needed" where />
 						</div>
 					{/if}
 					<div class="space-y-2">

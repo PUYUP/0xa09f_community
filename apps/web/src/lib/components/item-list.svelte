@@ -1,8 +1,8 @@
 <!--
   A workshop's list of items, for its four sections: Repairs (devices being
   repaired), Projects (things being built), Tools and Parts (what the other
-  two use). Search (a plain GET form), a Filter menu (status, or tools
-  needing attention; parts have none), Add, the cards, labels for the page
+  two use). Search (a plain GET form), a Filter menu (status, tools needing
+  attention, or parts running low), Add, the cards, labels for the page
   and the pages. Coming back from an item scrolls to its card and makes it
   glow.
 -->
@@ -30,6 +30,8 @@
 		/** repairs that ended so, or 'unrecorded' */
 		outcome: string;
 		attention: boolean;
+		/** parts gone or below the minimum kept */
+		low: boolean;
 		/** repairs done under this service only */
 		service?: { id: number; name: string } | null;
 		pages: number;
@@ -52,7 +54,7 @@
 	const addHref = $derived(`${base}/new`);
 
 	// A list address, with the search kept unless said otherwise.
-	const href = (pageNo = 1, o: { status?: string; outcome?: string; attention?: boolean; q?: string; service?: number } = {}) => {
+	const href = (pageNo = 1, o: { status?: string; outcome?: string; attention?: boolean; low?: boolean; q?: string; service?: number } = {}) => {
 		const p = new URLSearchParams();
 		const q = o.q ?? data.q;
 		if (q) p.set('q', q);
@@ -60,14 +62,15 @@
 		if (o.status) p.set('status', o.status);
 		if (o.outcome) p.set('outcome', o.outcome);
 		if (o.attention) p.set('attention', '1');
+		if (o.low) p.set('low', '1');
 		if (pageNo > 1) p.set('page', String(pageNo));
 		const s = p.toString();
 		return s ? `${base}?${s}` : base;
 	};
-	const current = $derived({ status: data.status, outcome: data.outcome, attention: data.attention, service: data.service?.id });
-	const filtered = $derived(!!(data.q || data.status || data.outcome || data.attention || data.service));
+	const current = $derived({ status: data.status, outcome: data.outcome, attention: data.attention, low: data.low, service: data.service?.id });
+	const filtered = $derived(!!(data.q || data.status || data.outcome || data.attention || data.low || data.service));
 	const filterLabel = $derived(
-		[data.service ? `Service: ${data.service.name}` : '', data.status ? statusLabel(data.status) : data.outcome ? (outcomeOf(data.outcome)?.label ?? NOT_RECORDED) : data.attention ? 'Needs attention' : '']
+		[data.service ? `Service: ${data.service.name}` : '', data.status ? statusLabel(data.status) : data.outcome ? (outcomeOf(data.outcome)?.label ?? NOT_RECORDED) : data.attention ? 'Needs attention' : data.low ? 'Running low' : '']
 			.filter(Boolean)
 			.join(' · ')
 	);
@@ -111,14 +114,14 @@
 			{#if data.outcome}<input type="hidden" name="outcome" value={data.outcome} />{/if}
 			{#if data.service}<input type="hidden" name="service" value={data.service.id} />{/if}
 			{#if data.attention}<input type="hidden" name="attention" value="1" />{/if}
+			{#if data.low}<input type="hidden" name="low" value="1" />{/if}
 			<label for="items-search" class="sr-only">Search {SECTION_LABEL[section].toLowerCase()}</label>
 			<div class="relative min-w-0 flex-1">
 				<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
-				<Input id="items-search" name="q" type="search" value={data.q} maxlength={200} enterkeyhint="search" placeholder={section === 'projects' ? 'Name or notes' : 'Name, brand, model or serial'} class="h-11 pl-10 text-base" />
+				<Input id="items-search" name="q" type="search" value={data.q} maxlength={200} enterkeyhint="search" placeholder={section === 'projects' ? 'Name or notes' : section === 'parts' ? 'Name, number or place' : 'Name, brand, model or serial'} class="h-11 pl-10 text-base" />
 			</div>
 			<Button type="submit" variant="outline" class="h-11 text-base"><Icon.Search data-icon="inline-start" class="size-5" aria-hidden="true" /> Search</Button>
 		</form>
-		{#if section !== 'parts'}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
@@ -133,6 +136,11 @@
 					<DropdownMenu.Label class="text-muted-foreground text-sm font-normal">Condition</DropdownMenu.Label>
 					<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(1, { attention: true }), { reset: false })}>
 						<Icon.Selected class="size-5 {data.attention ? '' : 'invisible'}" aria-hidden="true" />Needs attention
+					</DropdownMenu.Item>
+				{:else if section === 'parts'}
+					<DropdownMenu.Label class="text-muted-foreground text-sm font-normal">Stock</DropdownMenu.Label>
+					<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(1, { low: true }), { reset: false })}>
+						<Icon.Selected class="size-5 {data.low ? '' : 'invisible'}" aria-hidden="true" />Running low
 					</DropdownMenu.Item>
 				{:else}
 					<DropdownMenu.Label class="text-muted-foreground text-sm font-normal">{statusTitle(data.kind)}</DropdownMenu.Label>
@@ -159,22 +167,21 @@
 				{/if}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
-		{/if}
 	</div>
 
 	<!-- Without JavaScript the Filter menu cannot open: the same choices as links. -->
-	{#if section !== 'parts'}
 	<noscript>
 		<nav class="flex flex-wrap gap-2" aria-label="Filter">
 			{#if section === 'tools'}
 				<a href={href(1, { attention: true })} class={chip(data.attention)}>Needs attention</a>
+			{:else if section === 'parts'}
+				<a href={href(1, { low: true })} class={chip(data.low)}>Running low</a>
 			{:else}
 				{#each statuses as st (st.value)}<a href={href(1, { status: st.value, service: data.service?.id })} class={chip(data.status === st.value)}>{st.label}</a>{/each}
 				{#if data.kind === 'device'}{#each outcomes as o (o.value)}<a href={href(1, { outcome: o.value, service: data.service?.id })} class={chip(data.outcome === o.value)}>{o.label}</a>{/each}{/if}
 			{/if}
 		</nav>
 	</noscript>
-	{/if}
 
 	{#if filtered}
 		<p class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-base" role="status">
@@ -196,7 +203,7 @@
 				<Button href={href(1, current)} variant="outline" class="h-11 text-base"><Icon.Back data-icon="inline-start" class="size-5" aria-hidden="true" /> First page</Button>
 			</EmptyState>
 		{:else if filtered}
-			<EmptyState icon={Icon.Search} title="Nothing matches" text={`Try other words${data.status || data.outcome || data.attention ? ' or another filter' : ''}.`}>
+			<EmptyState icon={Icon.Search} title="Nothing matches" text={`Try other words${filterLabel ? ' or another filter' : ''}.`}>
 				{#if data.q}<Button href={href(1, { ...current, q: '' })} variant="outline" class="h-11 text-base"><Icon.ClearSearch data-icon="inline-start" class="size-5" aria-hidden="true" /> Clear search</Button>{/if}
 			</EmptyState>
 		{:else}

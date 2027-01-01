@@ -5,17 +5,21 @@ import (
 	"testing"
 	"time"
 
+	"a09f/api/internal/qty"
 	"a09f/api/internal/store"
 )
 
 func TestInvoiceInput(t *testing.T) {
 	now := time.Date(2026, 12, 31, 20, 0, 0, 0, time.UTC)
 	good := func() invoiceInput {
-		return invoiceInput{IssuedOn: "2026-12-31", Customer: deviceOwner{Name: " Budi "}, Lines: []invoiceLine{{"work", "Recapping", 1, 5000}, {"part", "EL84", 2, 1000}}}
+		return invoiceInput{IssuedOn: "2026-12-31", Customer: deviceOwner{Name: " Budi "}, Lines: []invoiceLine{{"work", "Recapping", qty.Of(1), "h", 5000}, {"part", "EL84", qty.Of(2), "pcs", 1000}}}
 	}
 	in := good()
 	if msg := in.clean(now); msg != "" || in.Customer.Name != "Budi" {
 		t.Fatalf("a good one: %q, %q", msg, in.Customer.Name)
+	}
+	if in.Lines[0].Unit != "h" || in.Lines[1].Unit != "" { // pieces are just a number
+		t.Errorf("units: %+v", in.Lines)
 	}
 	for name, change := range map[string]func(*invoiceInput){
 		"no customer":            func(in *invoiceInput) { in.Customer.Name = " " },
@@ -23,6 +27,7 @@ func TestInvoiceInput(t *testing.T) {
 		"another kind of line":   func(in *invoiceInput) { in.Lines[0].Kind = "tax" },
 		"nothing described":      func(in *invoiceInput) { in.Lines[0].Description = "  " },
 		"none of it":             func(in *invoiceInput) { in.Lines[0].Quantity = 0 },
+		"no such unit":           func(in *invoiceInput) { in.Lines[0].Unit = "bag" },
 		"a negative price":       func(in *invoiceInput) { in.Lines[0].UnitPrice = -1 },
 		"past what adds up":      func(in *invoiceInput) { in.Lines[1].UnitPrice = maxCost },
 		"discount over the rest": func(in *invoiceInput) { in.Discount = 7001 },

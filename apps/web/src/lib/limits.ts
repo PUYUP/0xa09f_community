@@ -1,6 +1,9 @@
 /** How many photos a logbook entry can have (the API checks it too: maxPhotosPerEntry). */
 export const MAX_ENTRY_PHOTOS = 100;
 
+/** How many parts a logbook entry can list, a line per place (the API checks it too: maxPartLines). */
+export const MAX_ENTRY_PARTS = 50;
+
 /** A purchase receipt: how many parts, how many photos and PDFs, and their size (the API checks them too: receipts.go). */
 export const MAX_RECEIPT_LINES = 50;
 export const MAX_RECEIPT_FILES = 10;

@@ -80,6 +80,16 @@
 						</label>
 					{/each}
 				</fieldset>
+				<div id="show-parts" class="scroll-mt-24 space-y-2">
+					<p class="text-base font-medium">Parts</p>
+					<label class="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-checked:border-primary">
+						<input type="checkbox" name="show_parts" value="1" checked={w.show_parts} class="mt-1.5 size-4" />
+						<span>
+							<span class="block text-base font-medium">Show visitors the parts you fit</span>
+							<span class="text-muted-foreground block text-sm">What was taken out, what went in and where, in each logbook entry and on a list per item: it helps others with the same repair. Your stock, prices and shops are never shown.</span>
+						</span>
+					</label>
+				</div>
 				<div class="space-y-2">
 					<Label for="currency" class="text-base" optional>Currency of part prices</Label>
 					<select id="currency" name="currency" class="border-input bg-background h-12 w-full rounded-md border px-3 text-base">

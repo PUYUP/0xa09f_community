@@ -11,7 +11,7 @@ SELECT
    WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
      AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS items,
   (SELECT count(*) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id, q
-   WHERE a.kind <> 'part' AND html_search_doc(e.title || E'\n' || e.body) @@ q.q
+   WHERE a.kind <> 'part' AND html_search_doc(e.title || E'\n' || e.body || E'\n' || e.parts_text) @@ q.q
      AND e.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS entries,
   (SELECT count(*) FROM comments c, q
    WHERE c.deleted_at IS NULL AND c.hidden_at IS NULL AND text_search_doc(c.body) @@ q.q
@@ -44,14 +44,16 @@ WITH q AS (SELECT to_tsquery('english', @query::text) AS q)
 SELECT e.id, e.worked_at AS created_at, e.title, a.id AS asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name,
-       search_snippet(e.body, to_tsquery('english', @marks::text), 35, 15)::text AS snippet
+       -- the parts only when it is them that match
+       search_snippet(CASE WHEN e.parts_text <> '' AND NOT html_search_doc(e.title || E'\n' || e.body) @@ q.q AND html_search_doc(e.parts_text) @@ q.q
+                           THEN e.parts_text ELSE e.body END, to_tsquery('english', @marks::text), 35, 15)::text AS snippet
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = e.created_by, q
-WHERE a.kind <> 'part' AND html_search_doc(e.title || E'\n' || e.body) @@ q.q
+WHERE a.kind <> 'part' AND html_search_doc(e.title || E'\n' || e.body || E'\n' || e.parts_text) @@ q.q
   AND e.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
-ORDER BY ts_rank_cd(html_search_doc(e.title || E'\n' || e.body), q.q) DESC, e.created_at DESC, e.id DESC
+ORDER BY ts_rank_cd(html_search_doc(e.title || E'\n' || e.body || E'\n' || e.parts_text), q.q) DESC, e.created_at DESC, e.id DESC
 LIMIT @lim OFFSET @off;
 
 -- name: SearchComments :many

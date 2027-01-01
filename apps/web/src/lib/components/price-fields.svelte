@@ -9,10 +9,12 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { currencies, each, money, parseAmount } from '#lib/money.js';
+	import { perUnit, quantityText } from '#lib/units.js';
 
 	let {
 		id,
 		quantity,
+		unit = 'pcs',
 		price = $bindable(''),
 		shop = $bindable(''),
 		currency = '',
@@ -23,6 +25,7 @@
 		id: string;
 		/** how many the price is for; 0 when not known */
 		quantity: number;
+		unit?: string;
 		price?: string;
 		shop?: string;
 		/** what was picked before (a refusal), or the currency a price already has */
@@ -61,7 +64,7 @@
 		{#if amount !== null && Number.isNaN(amount)}
 			<span class="text-destructive">Enter an amount, like 20000 or 2.50.</span>
 		{:else if amount !== null && code}
-			<span class="text-foreground font-medium tabular-nums">{money({ amount, currency: code })}</span>{#if quantity > 1}{' '}for {quantity}: <span class="tabular-nums">{each(amount, quantity, code)}</span> each{/if}
+			<span class="text-foreground font-medium tabular-nums">{money({ amount, currency: code })}</span>{#if quantity > 0 && quantity !== 1}{' '}for {quantityText(quantity, unit)}: <span class="tabular-nums">{each(amount, quantity, code)}</span> {perUnit(unit)}{/if}
 		{:else if amount !== null}
 			Choose the currency. The workshop keeps it for the next prices.
 		{:else}

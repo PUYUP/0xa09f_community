@@ -4,6 +4,8 @@
 	import RichText from '#lib/components/rich-text.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
 	import EntryAttachments from '#lib/components/entry-attachments.svelte';
+	import PartLines from '#lib/components/part-lines.svelte';
+	import { countText } from '#lib/units.js';
 	import CommentThread from '#lib/components/comment-thread.svelte';
 	import EntryLike from '#lib/components/entry-like.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -48,10 +50,15 @@
 		{/if}
 		{#if e.status}<Badge variant="secondary">{statusTitle(a.kind)}: {statusLabel(e.status)}</Badge>{/if}
 		{#if e.body}<div class="text-base break-words"><RichText text={e.body} embeds /></div>{/if}
-		{#if e.parts?.length || e.tools?.length || e.needed?.length}
+		{#if e.parts?.length}
+			<section class="bg-muted/40 rounded-md border px-3 py-2" aria-labelledby="entry-parts">
+				<h2 id="entry-parts" class="text-muted-foreground flex items-center gap-1.5 text-xs font-medium"><Icon.Part class="size-3.5" aria-hidden="true" />Parts</h2>
+				<PartLines parts={e.parts} partHref={(id) => itemHref(w.slug, 'part', id)} />
+			</section>
+		{/if}
+		{#if e.tools?.length || e.needed?.length}
 			<ul class="text-muted-foreground space-y-1 text-sm">
-				{#each e.parts ?? [] as p (p.part_id)}<li><Icon.Part class="mr-1 inline size-3.5" aria-hidden="true" />Used {p.quantity}× {p.part_name}</li>{/each}
-				{#each e.needed ?? [] as n (n.part_id)}<li><Icon.Shopping class="mr-1 inline size-3.5" aria-hidden="true" />Needs {n.quantity}× {n.part_name}{n.note ? ` (${n.note})` : ''}</li>{/each}
+				{#each e.needed ?? [] as n (n.part_id)}<li><Icon.Shopping class="mr-1 inline size-3.5" aria-hidden="true" />Needs {countText(n.quantity, n.unit)} {n.part_name}{n.note ? ` (${n.note})` : ''}</li>{/each}
 				{#each e.tools ?? [] as t (t.tool_id)}<li><Icon.Tool class="mr-1 inline size-3.5" aria-hidden="true" />{t.tool_name}</li>{/each}
 			</ul>
 		{/if}

@@ -1,3 +1,5 @@
+import { parseQuantity } from '#lib/units.js';
+
 /**
  * Reading the item form (new and edit pages) into the API's JSON. The
  * API validates everything; this only turns form strings into the right types.
@@ -5,7 +7,8 @@
 export function assetBody(data: FormData) {
 	const text = (k: string) => String(data.get(k) ?? '').trim();
 	const year = text('year');
-	const quantity = text('quantity');
+	// A quantity; undefined: left empty. One that is none is refused by the API, with its reason.
+	const amount = (k: string) => (text(k) === '' ? undefined : Number(text(k)) === 0 ? 0 : parseQuantity(text(k)) || -1);
 	const units = text('units');
 	// Adding a tool: one row of fields per physical unit (repeated names).
 	const all = (k: string) => data.getAll(k).map((v) => String(v).trim());
@@ -39,7 +42,19 @@ export function assetBody(data: FormData) {
 		first_entry: text('first_entry') || undefined,
 		started_on: text('started_on') || undefined,
 		tz: text('tz') || undefined,
-		quantity: quantity ? Number(quantity) : undefined,
+		quantity: amount('quantity'),
+		// parts: what it is, where it is kept, and the least to keep
+		...(data.has('part_number')
+			? {
+					unit: text('unit'),
+					part_number: text('part_number'),
+					spec: text('spec'),
+					equivalents: text('equivalents'),
+					location: text('location'),
+					min_stock: amount('min_stock') ?? null,
+					origin: text('origin')
+				}
+			: {}),
 		units: units ? Number(units) : undefined,
 		unit_list: unitList.length ? unitList : undefined,
 		condition: text('condition') || undefined,

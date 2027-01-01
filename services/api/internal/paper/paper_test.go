@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"a09f/api/internal/qty"
 )
 
 func TestAmounts(t *testing.T) {
@@ -16,10 +18,10 @@ func TestAmounts(t *testing.T) {
 		{Amount(250, "USD"), "USD 2.50"},
 		{Amount(123456705, "USD"), "USD 1,234,567.05"},
 		{Amount(0, "EUR"), "EUR 0"},
-		{each(12500000, 12, "IDR"), "IDR 10,416.67"},
-		{each(12500000, 10, "IDR"), "IDR 12,500"},
-		{each(250, 100, "USD"), "USD 0.025"},
-		{each(50, 1, "USD"), "USD 0.50"},
+		{each(12500000, qty.Of(12), "IDR"), "IDR 10,416.67"},
+		{each(12500000, qty.Of(10), "IDR"), "IDR 12,500"},
+		{each(250, qty.Of(100), "USD"), "USD 0.025"},
+		{each(50, qty.Of(1), "USD"), "USD 0.50"},
 	} {
 		if tc.got != tc.want {
 			t.Errorf("got %q, want %q", tc.got, tc.want)
@@ -35,6 +37,23 @@ func TestPrintable(t *testing.T) {
 	}
 }
 
+func TestQuantity(t *testing.T) {
+	for _, c := range []struct {
+		n          qty.Qty
+		unit, want string
+	}{{qty.Of(2), "pcs", "2"}, {3500, "L", "3.5 L"}, {qty.Of(1200), "", "1,200"}, {1234500, "m", "1,234.5 m"}, {500, "floz", "0.5 fl oz"}} {
+		if got := quantity(c.n, c.unit); got != c.want {
+			t.Errorf("%v %s: %q, want %q", c.n, c.unit, got, c.want)
+		}
+	}
+	if got := each(4900, 3500, "USD"); got != "USD 14" { // 49.00 for 3.5 L
+		t.Errorf("each: %q", got)
+	}
+	if v := (InvoiceLine{Quantity: 2250, UnitPrice: 5000}).amount(); v != 11250 {
+		t.Errorf("2.25 h at 50.00 = %d", v)
+	}
+}
+
 func TestWriteReceipt(t *testing.T) {
 	var jpg bytes.Buffer
 	if err := jpeg.Encode(&jpg, image.NewRGBA(image.Rect(0, 0, 60, 200)), nil); err != nil {
@@ -44,7 +63,7 @@ func TestWriteReceipt(t *testing.T) {
 	r := Receipt{Workshop: "Bench", BoughtOn: time.Now(), Currency: "IDR", Total: &total, Unpriced: 1, ExportedAt: time.Now(),
 		Note: strings.Repeat("A long note. ", 150), NotIncluded: []string{"invoice.pdf"}, Photos: []Photo{{"a.jpg", jpg.Bytes()}, {"b.jpg", jpg.Bytes()}}}
 	for range 50 { // the most a receipt can list, over several pages
-		r.Lines = append(r.Lines, Line{strings.Repeat("Resistor 10k ", 12), 10000, &cost}, Line{"Unbroken" + strings.Repeat("X", 190), 1, nil})
+		r.Lines = append(r.Lines, Line{strings.Repeat("Resistor 10k ", 12), qty.Of(10000), "", &cost}, Line{"Unbroken" + strings.Repeat("X", 190), 3500, "L", nil})
 	}
 	out, err := WriteReceipt(r)
 	if err != nil || !bytes.HasPrefix(out, []byte("%PDF-")) {
@@ -70,8 +89,8 @@ func TestWriteInvoice(t *testing.T) {
 	v := Invoice{Number: "INV-0001", Workshop: strings.Repeat("Vintage bench ", 8), LogoPNG: logo.Bytes(), IssuedOn: paid, PaidOn: &paid, Customer: "Budi",
 		Address: strings.Repeat("Jalan Panjang 1\n", 10), Item: strings.Repeat("Philips ", 30), Currency: "IDR", Discount: 5, Note: "Thank you", ExportedAt: paid}
 	for range 40 {
-		v.Work = append(v.Work, InvoiceLine{strings.Repeat("Recapping ", 18), 1, 100})
-		v.Parts = append(v.Parts, InvoiceLine{"EL84", 10000, 10_000_000_000})
+		v.Work = append(v.Work, InvoiceLine{strings.Repeat("Recapping ", 18), 2250, "h", 100})
+		v.Parts = append(v.Parts, InvoiceLine{"EL84", qty.Of(10000), "", 10_000_000_000})
 	}
 	for _, l := range [][]byte{logo.Bytes(), nil, []byte("not a picture")} { // a broken logo is left out
 		v.LogoPNG = l

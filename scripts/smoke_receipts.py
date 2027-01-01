@@ -155,7 +155,7 @@ st, loc, _ = mb.post(f"{B}/new?/save", **form())
 check("web: a receipt is added and opens (600.000 is six hundred thousand)", st == 303 and re.search(r"/receipts/\d+$", loc) is not None and get(tube)["quantity"] == 5, (st, loc))
 page = f"{B}/{loc.rsplit('/', 1)[1]}"
 st, _, html = mb.get(page)
-check("web: its page says what each cost, shipping and the total", all(s in text(html) for s in ("IDR 600,000", "4 × IDR 150,000", "IDR 12,500", "IDR 612,500")), text(html)[-900:])
+check("web: its page says what each cost, shipping and the total", all(s in text(html) for s in ("IDR 600,000", "4 · IDR 150,000 each", "IDR 12,500", "IDR 612,500")), text(html)[-900:])
 st, _, html = mb.get(f"/w/{slug}/parts/{tube['id']}")
 check("web: the part's history links to it instead of Edit price", f'href="{page}"' in html and "Edit price" not in text(html), st)
 st, _, html = mb.get(f"{page}/edit")

@@ -13,6 +13,7 @@
 	import { page } from '$app/state';
 	import { itemHref, SECTION_LABEL, type Section } from '#lib/assets.js';
 	import { money, sum, unpriced } from '#lib/money.js';
+	import { quantityText } from '#lib/units.js';
 	import type { ShoppingItem } from '#lib/server/api.js';
 	import type { PageProps } from './$types';
 
@@ -31,7 +32,7 @@
 	<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 	<div class="min-w-0 space-y-1">
 		<h2 class="flex items-center gap-2 text-xl font-semibold sm:text-2xl"><Icon.Shopping class="text-muted-foreground size-6" aria-hidden="true" />Shopping list</h2>
-		<p class="text-muted-foreground text-base">What the repairs not done and the projects not working yet still need, beyond what is in stock.</p>
+		<p class="text-muted-foreground text-base">What the repairs not done and the projects not working yet still need beyond what is in stock, and the parts below the minimum you keep.</p>
 	</div>
 	{#if data.items.length && w.permissions.includes('edit_content')}
 		<!-- Several bought at once: one receipt, these parts first. -->
@@ -50,10 +51,12 @@
 					<div class="flex items-start justify-between gap-3">
 						<div class="min-w-0 space-y-0.5">
 							<a href={partHref(it)} class="block text-base font-medium break-words underline">{it.part_name}</a>
-							<p class="text-muted-foreground text-sm">Needed {it.needed} · in stock {it.stock}</p>
+							{#if it.part_number || it.spec}<p class="text-sm break-words">{#if it.part_number}<span class="font-mono">{it.part_number}</span>{/if}{it.part_number && it.spec ? ' · ' : ''}{it.spec ?? ''}</p>{/if}
+							{#if it.equivalents}<p class="text-muted-foreground text-sm break-words">Or: {it.equivalents}</p>{/if}
+							<p class="text-muted-foreground text-sm">{#if it.needed}Needed {quantityText(it.needed, it.unit)} · {/if}in stock {quantityText(it.stock, it.unit)}{#if it.min_stock !== undefined}{' · '}keep at least {quantityText(it.min_stock, it.unit)}{/if}</p>
 						</div>
 						<div class="shrink-0 text-right">
-							<p class="text-2xl font-bold tabular-nums">{it.to_buy}</p>
+							<p class="text-2xl font-bold tabular-nums">{quantityText(it.to_buy, it.unit)}</p>
 							<p class="text-muted-foreground text-xs">to buy</p>
 							{#if it.estimate}<p class="text-muted-foreground text-xs tabular-nums">about {money(it.estimate)}</p>{/if}
 						</div>
@@ -65,12 +68,12 @@
 								{@const K = f.kind === 'project' ? Icon.Project : Icon.Device}
 								<li>
 									<a href={`${itemHref(w.slug, f.kind, f.id)}?tab=parts`} class="hover:bg-muted inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border px-2.5 text-sm">
-										<K class="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{f.name}</span><span class="text-muted-foreground shrink-0">needs <span class="tabular-nums">{f.short}</span></span>
+										<K class="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{f.name}</span><span class="text-muted-foreground shrink-0">needs <span class="tabular-nums">{quantityText(f.short, it.unit)}</span></span>
 									</a>
 								</li>
 							{/each}
 						</ul>
-						<Button type="button" variant="outline" class="ml-auto h-9 shrink-0 px-2.5 text-sm" onclick={() => (stockPart = { id: it.part_id, name: it.part_name, stock: it.stock, direction: 'in', amount: it.to_buy })}>
+						<Button type="button" variant="outline" class="ml-auto h-9 shrink-0 px-2.5 text-sm" onclick={() => (stockPart = { id: it.part_id, name: it.part_name, stock: it.stock, unit: it.unit, direction: 'in', amount: it.to_buy })}>
 							<Icon.Restock data-icon="inline-start" class="size-4" aria-hidden="true" /> Bought
 						</Button>
 					</div>
@@ -78,6 +81,6 @@
 			{/each}
 		</ul>
 	{:else}
-		<EmptyState icon={Icon.Shopping} title="Nothing to buy" text="The open repairs and projects have what they need. Parts found missing in a logbook entry, or short in a project’s parts list, show up here." />
+		<EmptyState icon={Icon.Shopping} title="Nothing to buy" text="The open repairs and projects have what they need. Parts found missing in a logbook entry, or short in a project’s parts list, or below the minimum you keep, show up here." />
 	{/if}
 </div>

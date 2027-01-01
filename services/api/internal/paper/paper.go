@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +15,8 @@ import (
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
+
+	"a09f/api/internal/qty"
 )
 
 // Geist, as on the site (SIL Open Font License, see fonts/OFL.txt).
@@ -54,8 +57,8 @@ func Amount(hundredths int64, currency string) string {
 }
 
 // each is what one cost; a small part keeps the digits it needs (0.025).
-func each(cost int64, n int32, currency string) string {
-	unit := float64(cost) / 100 / float64(n)
+func each(cost int64, n qty.Qty, currency string) string {
+	unit := float64(cost) * 10 / float64(n) // hundredths over thousandths
 	switch {
 	case math.Abs(unit-math.Round(unit)) < 0.00005:
 		return en.Sprintf("%s %.0f", currency, unit)
@@ -67,6 +70,16 @@ func each(cost int64, n int32, currency string) string {
 		return currency + " " + s
 	}
 	return en.Sprintf("%s %.2f", currency, unit)
+}
+
+// quantity is "1,200", "3.5 L".
+func quantity(n qty.Qty, unit string) string {
+	s := n.With(unit)
+	if whole := int64(n) / 1000; whole >= 1000 {
+		_, rest, _ := strings.Cut(s, strconv.FormatInt(whole, 10))
+		s = en.Sprintf("%d", whole) + rest
+	}
+	return s
 }
 
 // printable swaps what the font cannot draw (emoji, Chinese...) for "?", so a

@@ -8,7 +8,7 @@ SELECT * FROM workshops WHERE slug = $1;
 
 -- name: UpdateWorkshop :one
 UPDATE workshops
-SET name = @name, description = @description, visibility = @visibility, currency = sqlc.narg(currency), fields = @fields::text[], updated_at = now()
+SET name = @name, description = @description, visibility = @visibility, currency = sqlc.narg(currency), fields = @fields::text[], show_parts = @show_parts, updated_at = now()
 WHERE id = @id
 RETURNING *;
 

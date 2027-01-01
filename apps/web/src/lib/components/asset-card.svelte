@@ -6,6 +6,7 @@
 	import { thumbSrcset } from '#lib/photo-sizes.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Icon from '#lib/icons.js';
+	import StockBadge from '#lib/components/stock-badge.svelte';
 	import StatusBadge from '#lib/components/status-badge.svelte';
 	import { assetSubtitle, kindOf } from '#lib/assets.js';
 	import type { Asset } from '#lib/server/api.js';
@@ -32,6 +33,7 @@
 		<div class="space-y-0.5">
 			<p class="line-clamp-2 text-lg font-semibold">{a.name}</p>
 			{#if subtitle}<p class="text-muted-foreground line-clamp-1 text-sm">{subtitle}</p>{/if}
+			{#if a.part_number}<p class="text-muted-foreground line-clamp-1 font-mono text-sm">{a.part_number}</p>{/if}
 		</div>
 		<div class="mt-auto flex flex-wrap items-center gap-2 text-sm">
 			<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
@@ -44,7 +46,8 @@
 					<Badge variant="outline" class="border-amber-500/60"><span class="size-2 rounded-full bg-amber-500" aria-hidden="true"></span>{a.units_needing_attention} {a.units_needing_attention === 1 ? 'needs' : 'need'} attention</Badge>
 				{/if}
 			{:else if a.kind === 'part' && a.quantity !== undefined}
-				<Badge variant={a.quantity <= 0 ? 'destructive' : 'secondary'}>{a.quantity === 0 ? 'Out of stock' : a.quantity < 0 ? `${a.quantity} in stock: recount` : `${a.quantity} in stock`}</Badge>
+				<StockBadge part={a} />
+				{#if a.location}<span class="text-muted-foreground inline-flex min-w-0 items-center gap-1"><Icon.Address class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{a.location}</span></span>{/if}
 			{/if}
 			<!-- Someone is writing an entry on it (a draft): work in progress. -->
 			{#if a.notes_open}<Badge variant="outline" class="border-green-600/50 text-green-800 dark:text-green-300"><span class="size-2 rounded-full bg-green-600" aria-hidden="true"></span>Being written</Badge>{/if}

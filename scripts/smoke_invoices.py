@@ -55,9 +55,9 @@ for body, why in (({"customer": {"name": " "}}, "no customer"), ({"lines": []}, 
 # --- filled in from the repair --------------------------------------------------------------------
 st, d = member.api("GET", f"{R}/invoice-draft")
 check("a new one is filled in: owner, device, service", st == 200 and d["customer"]["name"] == "Budi Santoso" and d["item"] == "Philips B5X42A, serial 4711"
-      and d["lines"][0] == {"kind": "work", "description": "Radio repair", "quantity": 1, "cost_each": None}, (st, d))
-check("...and the parts used on it, with what they cost (not known: said so)", d["lines"][1:] == [{"kind": "part", "description": "Resistor 10k", "quantity": 10, "cost_each": 20000},
-      {"kind": "part", "description": "EL84", "quantity": 2, "cost_each": None}], d["lines"])
+      and d["lines"][0] == {"kind": "work", "description": "Radio repair", "quantity": 1, "unit": "", "cost_each": None}, (st, d))
+check("...and the parts used on it, with what they cost (not known: said so)", d["lines"][1:] == [{"kind": "part", "description": "Resistor 10k", "quantity": 10, "unit": "", "cost_each": 20000},
+      {"kind": "part", "description": "EL84", "quantity": 2, "unit": "", "cost_each": None}], d["lines"])
 check("only a repair has one, and only for those who can write it", [member.api("GET", f"/v1/assets/{amp['id']}/invoice-draft")[0], viewer.api("GET", f"{R}/invoice-draft")[0],
       outsider.api("GET", f"{R}/invoice-draft")[0]] == [400, 403, 403])
 

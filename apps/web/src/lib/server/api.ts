@@ -115,6 +115,8 @@ export type Workshop = {
 	permissions: Permission[];
 	/** members: the currency of its parts' prices; absent until one is chosen */
 	currency?: string;
+	/** visitors see what was taken out and fitted (never the stock, prices or shops) */
+	show_parts: boolean;
 	member_count?: number;
 	/** parts on the shopping list (members) */
 	to_buy_count?: number;
@@ -328,7 +330,28 @@ export type PartPrice = {
 };
 
 /** Parts used on a device (members only). cost: of these pieces, by what had been paid by then. */
-export type PartUsed = { id: number; part_id: number; part_name: string; quantity: number; reason: string; created_at: string; by: string; cost?: Money };
+export type PartUsed = { id: number; part_id: number; part_name: string; quantity: number; unit: string; reason: string; created_at: string; by: string; cost?: Money };
+
+/**
+ * A line of a logbook entry's parts: what went in, where, and what came out.
+ * Visitors get them too when the workshop shows its parts; part_id and stock
+ * are for its members (absent: the part was not from the stock).
+ */
+export type LogPart = {
+	id: number;
+	/** "": nothing was fitted, only taken out */
+	part_name: string;
+	part_number?: string;
+	quantity: number;
+	unit: string;
+	place?: string;
+	removed?: string;
+	origin?: string;
+	part_id?: number;
+	stock?: number;
+};
+/** Such a line on the item's own list, with its entry. */
+export type FittedPart = LogPart & { entry_id: number; worked_at: string };
 
 /** A logbook photo with its entry (the Photos tab lists them all). */
 export type LogPhoto = {
@@ -359,8 +382,8 @@ export type LogEntry = {
 	updated_at: string;
 	by: string;
 	can_edit: boolean;
-	/** parts used in it (members only) */
-	parts?: { part_id: number; part_name: string; quantity: number; stock: number }[];
+	/** what was taken out and fitted in it, a line per place */
+	parts?: LogPart[];
 	/** tools used in it */
 	tools?: { tool_id: number; tool_name: string }[];
 	/** comments (visible ones), likes, whether you liked it, and the comment to show under it */
@@ -369,7 +392,7 @@ export type LogEntry = {
 	liked?: boolean;
 	top_comment?: TopComment;
 	/** parts it found needed (members only); they went onto the item's parts needed */
-	needed?: { part_id: number; part_name: string; quantity: number; note?: string }[];
+	needed?: { part_id: number; part_name: string; quantity: number; unit: string; note?: string }[];
 	/** photos of what was found or done */
 	/** scene: a drawing (Excalidraw), changed again from Edit entry */
 	photos?: { id: number; url: string; thumb_url: string; width: number; height: number; caption: string; scene?: boolean }[];
@@ -417,12 +440,12 @@ export type WorkshopLogbookEntry = LogEntry & {
 };
 
 /** One part of a project's bill of materials (members only). */
-export type BomLine = { id: number; part_id: number; part_name: string; note: string; needed: number; used: number; stock: number; missing: number; /** what the missing ones cost at the last price */ estimate?: Money };
+export type BomLine = { id: number; part_id: number; part_name: string; part_number?: string; note: string; unit: string; needed: number; used: number; stock: number; missing: number; /** what the missing ones cost at the last price */ estimate?: Money };
 
 /** A part the open projects still need beyond the stock. */
 /** A job (an open repair or project) that still needs a part, and how many. */
 export type ShoppingFor = { id: number; kind: 'device' | 'project'; name: string; short: number };
-export type ShoppingItem = { part_id: number; part_name: string; stock: number; needed: number; to_buy: number; for: ShoppingFor[]; /** what those to buy cost at the last price */ estimate?: Money };
+export type ShoppingItem = { part_id: number; part_name: string; part_number?: string; spec?: string; equivalents?: string; unit: string; stock: number; /** how many the workshop keeps on the shelf */ min_stock?: number; needed: number; to_buy: number; for: ShoppingFor[]; /** what those to buy cost at the last price */ estimate?: Money };
 
 /** One purchase of several parts (members only). */
 export type Receipt = {
@@ -432,7 +455,7 @@ export type Receipt = {
 	note: string;
 	currency: string; // '': no price on it
 	shipping?: Money;
-	lines: { part_id: number; part_name: string; quantity: number; /** all of them together */ cost?: Money; stock: number }[];
+	lines: { part_id: number; part_name: string; quantity: number; unit: string; /** all of them together */ cost?: Money; stock: number }[];
 	/** parts deleted since: what they cost still counts */
 	gone_parts: number;
 	gone_cost?: Money;
@@ -444,13 +467,13 @@ export type Receipt = {
 };
 /** thumb_url: a photo; without it: a PDF */
 export type ReceiptFile = { id: number; name: string; url: string; thumb_url?: string; width?: number; height?: number; size: number };
-export type ReceiptSummary = { id: number; shop: string; bought_on: string; parts: number; pieces: number; names: string[]; files: number; total: CostSum };
+export type ReceiptSummary = { id: number; shop: string; bought_on: string; parts: number; names: string[]; files: number; total: CostSum };
 export type ReceiptList = { receipts: ReceiptSummary[]; has_more: boolean; count: number; totals: Money[]; can_edit: boolean };
 
 export type DeviceOwner = { name: string; address: string; contact: string };
 
 /** What a customer pays for a repair (members only). Amounts: hundredths of its currency. */
-export type InvoiceLine = { kind: 'work' | 'part'; description: string; quantity: number; unit_price: number };
+export type InvoiceLine = { kind: 'work' | 'part'; description: string; quantity: number; /** h, L, m...; "": just a number */ unit: string; unit_price: number };
 export type Invoice = {
 	id: number;
 	number: string; // INV-0001
@@ -477,7 +500,7 @@ export type InvoiceDraft = {
 	item: string;
 	customer: DeviceOwner;
 	/** cost_each: what each cost the workshop (null: not known) */
-	lines: { kind: 'work' | 'part'; description: string; quantity: number; cost_each: number | null }[];
+	lines: { kind: 'work' | 'part'; description: string; quantity: number; unit: string; cost_each: number | null }[];
 	invoices: InvoiceSummary[];
 };
 
@@ -497,8 +520,17 @@ export type Asset = {
 	tags?: TagRef[];
 	/** devices only */
 	status?: import('#lib/assets.js').DeviceStatus;
-	/** parts only */
+	/** parts only: how much there is, in which unit, and what it is */
 	quantity?: number;
+	unit?: string;
+	part_number?: string;
+	spec?: string;
+	equivalents?: string;
+	/** where it is kept */
+	location?: string;
+	/** the workshop wants at least so many: below it, it is on the shopping list */
+	min_stock?: number;
+	origin?: string;
 	/** repairs: how it ended (absent: not recorded), why it was not fixed, and the repair in three lines */
 	outcome?: import('#lib/outcomes.js').Outcome;
 	outcome_reason?: string;
@@ -517,7 +549,9 @@ export type Asset = {
 	invoices?: InvoiceSummary[];
 	/** devices and tools: the logbook, newest first */
 	log?: LogEntry[];
-	/** devices, members only: the parts used on it */
+	/** what was taken out and fitted, by its logbook; visitors too when the workshop shows its parts */
+	fitted?: FittedPart[];
+	/** members only: every use of the stock for it */
 	parts_used?: PartUsed[];
 	/** The long lists come a page at a time: the first page above, then these. */
 	log_total?: number;
@@ -528,7 +562,8 @@ export type Asset = {
 	stock_total?: number;
 	stock_has_more?: boolean;
 	parts_used_uses?: number;
-	parts_used_pieces?: number;
+	/** how many different parts */
+	parts_used_parts?: number;
 	parts_used_has_more?: boolean;
 	/** tools: the jobs it was used on */
 	used_in?: ToolUse[];

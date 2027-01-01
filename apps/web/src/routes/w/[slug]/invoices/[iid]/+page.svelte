@@ -13,6 +13,7 @@
 	import { itemHref } from '#lib/assets.js';
 	import { money } from '#lib/money.js';
 	import { boughtOn as dayText, localDay } from '#lib/receipts.js';
+	import { quantityText, timesPrice } from '#lib/units.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -82,8 +83,8 @@
 				<ul class="divide-y">
 					{#each g.lines as l, i (i)}
 						<li class="flex items-start justify-between gap-4 p-3">
-							<span class="min-w-0"><span class="block text-base break-words">{l.description}</span>{#if l.quantity > 1}<span class="text-muted-foreground text-sm tabular-nums">{l.quantity} × {m(l.unit_price)}</span>{/if}</span>
-							<span class="shrink-0 text-base tabular-nums">{m(l.quantity * l.unit_price)}</span>
+							<span class="min-w-0"><span class="block text-base break-words">{l.description}</span>{#if l.quantity !== 1 || l.unit}<span class="text-muted-foreground text-sm tabular-nums">{quantityText(l.quantity, l.unit)} × {m(l.unit_price)}</span>{/if}</span>
+							<span class="shrink-0 text-base tabular-nums">{m(timesPrice(l.unit_price, l.quantity))}</span>
 						</li>
 					{/each}
 				</ul>

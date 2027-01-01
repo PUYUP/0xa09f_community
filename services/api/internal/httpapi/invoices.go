@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 
 	"a09f/api/internal/imaging"
 	"a09f/api/internal/paper"
+	"a09f/api/internal/qty"
 	"a09f/api/internal/store"
 	"a09f/api/internal/workshop"
 )
@@ -34,13 +36,14 @@ const (
 )
 
 type invoiceLine struct {
-	Kind        string `json:"kind"` // work or part
-	Description string `json:"description"`
-	Quantity    int32  `json:"quantity"`
-	UnitPrice   int64  `json:"unit_price"` // hundredths, in the invoice's currency
+	Kind        string  `json:"kind"` // work or part
+	Description string  `json:"description"`
+	Quantity    qty.Qty `json:"quantity"`
+	Unit        string  `json:"unit"`       // h, L, m...; "" just a number
+	UnitPrice   int64   `json:"unit_price"` // hundredths, in the invoice's currency
 }
 
-func (l invoiceLine) amount() int64 { return int64(l.Quantity) * l.UnitPrice }
+func (l invoiceLine) amount() int64 { return l.Quantity.Times(l.UnitPrice) }
 
 type invoiceRepair struct {
 	ID   int64  `json:"id"`
@@ -226,9 +229,10 @@ func (s *Server) getInvoice(c *gin.Context) {
 // ---- a new one, filled in ---------------------------------------------------------------------
 
 type draftLine struct {
-	Kind        string `json:"kind"`
-	Description string `json:"description"`
-	Quantity    int32  `json:"quantity"`
+	Kind        string  `json:"kind"`
+	Description string  `json:"description"`
+	Quantity    qty.Qty `json:"quantity"`
+	Unit        string  `json:"unit"`
 	// What each cost the workshop: a price to start from. null: not known.
 	CostEach *int64 `json:"cost_each"`
 }
@@ -271,7 +275,7 @@ func (s *Server) invoiceDraft(c *gin.Context) {
 			return
 		}
 		if err == nil {
-			lines = append(lines, draftLine{Kind: "work", Description: svc.Name, Quantity: 1})
+			lines = append(lines, draftLine{Kind: "work", Description: svc.Name, Quantity: qty.Of(1)})
 		}
 	}
 	parts, err := s.q.PartsForInvoice(ctx, pgtype.Int8{Int64: ac.a.ID, Valid: true})
@@ -283,12 +287,24 @@ func (s *Server) invoiceDraft(c *gin.Context) {
 		if len(lines) == maxInvoiceLines {
 			break
 		}
-		l := draftLine{Kind: "part", Description: cutText(p.Name, 200), Quantity: min(p.Quantity, maxPartsPerUse)}
+		l := draftLine{Kind: "part", Description: cutText(p.Name, 200), Quantity: min(p.Quantity, maxPerUse), Unit: invoiceUnit(p.Unit)}
 		if p.Currency != "" && p.Currency == ac.w.Currency.String {
-			each := share(p.Cost, 1, p.Quantity)
+			each := qty.Share(p.Cost, qty.Of(1), p.Quantity)
 			l.CostEach = &each
 		}
 		lines = append(lines, l)
+	}
+	// Parts fitted that never were in the stock.
+	fitted, err := s.fittedParts(ctx, ac.a.ID, true)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	slices.Reverse(fitted) // in the order of the work
+	for _, f := range fitted {
+		if f.PartID == 0 && f.PartName != "" && len(lines) < maxInvoiceLines {
+			lines = append(lines, draftLine{Kind: "part", Description: cutText(f.PartName, 200), Quantity: f.Quantity, Unit: invoiceUnit(f.Unit)})
+		}
 	}
 	before, err := s.repairInvoices(ctx, ac.w.ID, ac.a.ID)
 	if err != nil {
@@ -297,6 +313,14 @@ func (s *Server) invoiceDraft(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"repair": invoiceRepair{ID: ac.a.ID, Name: ac.a.Name}, "item": deviceText(ac.a),
 		"customer": deviceOwner{Name: ac.a.OwnerName, Address: ac.a.OwnerAddress, Contact: ac.a.OwnerContact}, "lines": lines, "invoices": before})
+}
+
+// invoiceUnit: pieces are just a number on an invoice.
+func invoiceUnit(u string) string {
+	if u == "pcs" {
+		return ""
+	}
+	return u
 }
 
 func cutText(s string, n int) string {
@@ -362,6 +386,7 @@ func (in *invoiceInput) clean(now time.Time) string {
 	for i := range in.Lines {
 		l := &in.Lines[i]
 		l.Description = strings.Join(strings.Fields(l.Description), " ")
+		l.Unit = invoiceUnit(l.Unit)
 		switch {
 		case l.Kind != "work" && l.Kind != "part":
 			return "Each line is work or a part."
@@ -369,9 +394,11 @@ func (in *invoiceInput) clean(now time.Time) string {
 			return "Describe each line."
 		case long(l.Description, 200):
 			return "A description can be at most 200 characters."
-		case l.Quantity < 1 || l.Quantity > maxPartsPerUse:
-			return l.Description + ": enter how many, from 1 to 10000."
-		case l.UnitPrice < 0 || l.UnitPrice > maxCost/int64(l.Quantity):
+		case l.Quantity <= 0 || l.Quantity > maxPerUse:
+			return l.Description + ": enter how many, above 0 and at most 10000."
+		case l.Unit != "" && l.Unit != "h" && !qty.ValidUnit(l.Unit):
+			return l.Description + ": choose a unit."
+		case l.UnitPrice < 0 || l.UnitPrice > maxCost || l.UnitPrice > maxCost*1000/int64(l.Quantity):
 			return l.Description + ": enter a price of 0 or more."
 		}
 		subtotal += l.amount()
@@ -403,7 +430,7 @@ func readInvoice(c *gin.Context) (in invoiceInput, ok bool) {
 
 func addInvoiceLines(ctx context.Context, q *store.Queries, id int64, lines []invoiceLine) error {
 	for _, l := range lines {
-		if err := q.AddInvoiceLine(ctx, store.AddInvoiceLineParams{InvoiceID: id, Kind: l.Kind, Description: l.Description, Quantity: l.Quantity, UnitPrice: l.UnitPrice}); err != nil {
+		if err := q.AddInvoiceLine(ctx, store.AddInvoiceLineParams{InvoiceID: id, Kind: l.Kind, Description: l.Description, Quantity: l.Quantity, Unit: l.Unit, UnitPrice: l.UnitPrice}); err != nil {
 			return err
 		}
 	}
@@ -591,7 +618,7 @@ func (s *Server) invoicePDF(c *gin.Context) {
 		p.PaidOn = &paid
 	}
 	for _, l := range v.Lines {
-		line := paper.InvoiceLine{Description: l.Description, Quantity: l.Quantity, UnitPrice: l.UnitPrice}
+		line := paper.InvoiceLine{Description: l.Description, Quantity: l.Quantity, Unit: l.Unit, UnitPrice: l.UnitPrice}
 		if l.Kind == "work" {
 			p.Work = append(p.Work, line)
 		} else {

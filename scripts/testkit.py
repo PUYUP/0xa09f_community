@@ -86,6 +86,17 @@ def unique_email(prefix):
     return "%s-%s@example.com" % (prefix, uuid.uuid4().hex[:8])
 
 
+def patiently(*request):
+    """A call to allauth, tried again while it says "too many": it counts per
+    address behind a lock, which tests running side by side all wait for."""
+    for _ in range(24):
+        st, r = call(*request)
+        if st != 429:
+            break
+        time.sleep(5)
+    return st, r
+
+
 class Member:
     """A signed-up member with a password, holding a fresh access token."""
 
@@ -93,7 +104,7 @@ class Member:
         self.email = email or unique_email(prefix)
         self.password = password
         n = len(mails_to(self.email))
-        st, r = call("POST", ALLAUTH + "/auth/signup", {"email": self.email}, internal())
+        st, r = patiently("POST", ALLAUTH + "/auth/signup", {"email": self.email}, internal())
         assert st == 401, (st, r)
         flow = r["meta"]["session_token"]
         code = code_in(wait_for_mail(self.email, n))
@@ -111,7 +122,7 @@ class Member:
         self.name = "@" + self.handle  # how others see them (no display name yet)
 
     def login(self):
-        st, r = call("POST", ALLAUTH + "/auth/login", {"email": self.email, "password": self.password}, internal())
+        st, r = patiently("POST", ALLAUTH + "/auth/login", {"email": self.email, "password": self.password}, internal())
         assert st == 200, (st, r)
         self.access = r["meta"]["access_token"]
 

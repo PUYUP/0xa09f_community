@@ -19,6 +19,7 @@
 	import RequiredNote from '#lib/components/required-note.svelte';
 	import { MAX_INVOICE_LINES } from '#lib/limits.js';
 	import { currencies, money, parseAmount } from '#lib/money.js';
+	import { parseQuantity, perUnit, timesPrice, UNIT_GROUPS } from '#lib/units.js';
 	import { localDay } from '#lib/receipts.js';
 	import type { Invoice, InvoiceDraft } from '#lib/server/api.js';
 	import type { InvoiceValues } from '#lib/server/invoice.js';
@@ -45,10 +46,10 @@
 		cancelHref: string;
 	} = $props();
 
-	type Row = { key: number; kind: 'work' | 'part'; text: string; qty: string | number; price: string; cost: number | null };
+	type Row = { key: number; kind: 'work' | 'part'; text: string; qty: string | number; unit: string; price: string; cost: number | null };
 	let nextKey = 0;
 	const typed = (amount: number | null) => (amount === null ? '' : String(amount / 100));
-	const row = (kind: Row['kind'], text = '', qty: number | string = 1, price = '', cost: number | null = null): Row => ({ key: nextKey++, kind, text, qty, price, cost });
+	const row = (kind: Row['kind'], text = '', qty: number | string = 1, unit = '', price = '', cost: number | null = null): Row => ({ key: nextKey++, kind, text, qty, unit, price, cost });
 
 	const start = untrack(() => {
 		const c = invoice?.customer ?? draft?.customer;
@@ -60,10 +61,10 @@
 	let rows = $state<Row[]>(
 		untrack(() => {
 			const from = values
-				? values.lines.map((l) => row(l.kind, l.text, l.qty, l.price, /^\d+$/.test(l.cost) ? Number(l.cost) : null))
+				? values.lines.map((l) => row(l.kind, l.text, l.qty, l.unit, l.price, /^\d+$/.test(l.cost) ? Number(l.cost) : null))
 				: invoice
-					? invoice.lines.map((l) => row(l.kind, l.description, l.quantity, typed(l.unit_price)))
-					: (draft?.lines ?? []).map((l) => row(l.kind, l.description, l.quantity, typed(l.cost_each), l.cost_each));
+					? invoice.lines.map((l) => row(l.kind, l.description, l.quantity, l.unit, typed(l.unit_price)))
+					: (draft?.lines ?? []).map((l) => row(l.kind, l.description, l.quantity, l.unit, typed(l.cost_each), l.cost_each));
 			// A new one has a line for the work, to fill in.
 			if (!invoice && !from.some((r) => r.kind === 'work')) from.unshift(row('work'));
 			return from;
@@ -80,8 +81,8 @@
 	const code = $derived(own || picked);
 	const amountOf = (r: Row) => {
 		const price = parseAmount(r.price);
-		const n = Number(r.qty);
-		return price === null || Number.isNaN(price) || !Number.isInteger(n) || n < 1 ? null : price * n;
+		const n = parseQuantity(r.qty);
+		return price === null || Number.isNaN(price) || !n ? null : timesPrice(price, n);
 	};
 	const subtotal = $derived(rows.reduce((n, r) => n + (amountOf(r) ?? 0), 0));
 	const off = $derived(parseAmount(discount));
@@ -91,11 +92,21 @@
 		{ kind: 'part', title: 'Parts', hint: 'Your price to the customer. What a part cost you is shown here only, never on the invoice.', add: 'Add a part', label: 'Part', icon: Icon.Part }
 	] as const;
 
+	const unitClass = 'border-input bg-background h-11 w-full rounded-md border px-2 text-base';
 	let removing = $state<Row | null>(null);
 	const drop = (r: Row | null) => (rows = rows.filter((x) => x.key !== r?.key));
 	// A row with nothing in it just goes; anything typed asks first.
 	const remove = (r: Row) => (r.text.trim() || r.price.trim() ? (removing = r) : drop(r));
 </script>
+
+<!-- Work is billed by the hour or as one job; parts in the units of the stock. -->
+{#snippet units(kind: 'work' | 'part', now: string)}
+	<option value="">{kind === 'work' ? 'job' : 'pcs'}</option>
+	{#if kind === 'work' || now === 'h'}<option value="h">hours</option>{/if}
+	{#if kind === 'part' || (now && now !== 'h')}
+		{#each UNIT_GROUPS as g (g.title)}<optgroup label={g.title}>{#each g.units as u (u.value)}{#if u.value !== 'pcs'}<option value={u.value}>{u.label}</option>{/if}{/each}</optgroup>{/each}
+	{/if}
+{/snippet}
 
 {#snippet fields(kind: 'work' | 'part', label: string, id: string, r?: Row)}
 	<input type="hidden" name="line_kind" value={kind} />
@@ -105,14 +116,19 @@
 		{#if r}<Input id={`text-${id}`} name="line_text" bind:value={r.text} required={!!r.price.trim()} maxlength={200} autocomplete="off" class="h-11 text-base" />
 		{:else}<Input id={`text-${id}`} name="line_text" maxlength={200} class="h-11 text-base" />{/if}
 	</div>
-	<div class="grid grid-cols-[6rem_1fr] gap-3 sm:max-w-md">
+	<div class="grid grid-cols-[6rem_6rem_1fr] gap-3 sm:max-w-lg">
 		<div class="space-y-1">
 			<Label for={`qty-${id}`} class="text-sm" required={!!r}>Quantity</Label>
-			{#if r}<Input id={`qty-${id}`} name="line_qty" type="number" required min={1} max={10000} step={1} inputmode="numeric" bind:value={r.qty} class="h-11 text-base tabular-nums" />
-			{:else}<Input id={`qty-${id}`} name="line_qty" type="number" min={1} max={10000} value="1" class="h-11 text-base tabular-nums" />{/if}
+			{#if r}<Input id={`qty-${id}`} name="line_qty" type="number" required min={0.001} max={10000} step={0.001} inputmode="decimal" bind:value={r.qty} class="h-11 text-base tabular-nums" />
+			{:else}<Input id={`qty-${id}`} name="line_qty" type="number" min={0.001} max={10000} step={0.001} value="1" class="h-11 text-base tabular-nums" />{/if}
 		</div>
 		<div class="space-y-1">
-			<Label for={`price-${id}`} class="text-sm" required={!!r}>Price for one{code ? ` (${code})` : ''}</Label>
+			<Label for={`unit-${id}`} class="text-sm">Unit</Label>
+			{#if r}<select id={`unit-${id}`} name="line_unit" bind:value={r.unit} class={unitClass}>{@render units(kind, r.unit)}</select>
+			{:else}<select id={`unit-${id}`} name="line_unit" class={unitClass}>{@render units(kind, '')}</select>{/if}
+		</div>
+		<div class="space-y-1">
+			<Label for={`price-${id}`} class="text-sm" required={!!r}>{r?.unit ? `Price ${perUnit(r.unit)}` : 'Price for one'}{code ? ` (${code})` : ''}</Label>
 			{#if r}<Input id={`price-${id}`} name="line_price" bind:value={r.price} required={!!r.text.trim()} inputmode="decimal" autocomplete="off" maxlength={24} class="h-11 text-base tabular-nums" />
 			{:else}<Input id={`price-${id}`} name="line_price" inputmode="decimal" maxlength={24} class="h-11 text-base tabular-nums" />{/if}
 		</div>
@@ -185,7 +201,7 @@
 								<p class="text-muted-foreground text-sm tabular-nums" aria-live="polite">
 									{#if wrong}<span class="text-destructive">Enter an amount, like 20000 or 2.50.</span>
 									{:else if amount !== null && code}<span class="text-foreground font-medium">{money({ amount, currency: code })}</span>{/if}
-									{#if r.cost !== null && code}{!wrong && amount !== null ? ' · ' : ''}cost you {money({ amount: r.cost, currency: code })} each{/if}
+									{#if r.cost !== null && code}{!wrong && amount !== null ? ' · ' : ''}cost you {money({ amount: r.cost, currency: code })} {perUnit(r.unit)}{/if}
 								</p>
 								<Button type="button" variant="ghost" class="text-destructive -mr-2 h-9 shrink-0 px-2 text-sm" onclick={() => remove(r)}>
 									<Icon.Delete data-icon="inline-start" class="size-4" aria-hidden="true" /> Remove

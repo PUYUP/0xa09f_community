@@ -2,8 +2,9 @@ import { fail, redirect } from '@sveltejs/kit';
 import { api, tryApi, type Asset, type Thread, type LogEntry, type LogPhoto, type PartUsed, type StockMovement, type ToolUse } from '#lib/server/api.js';
 import { loadAsset } from '#lib/server/asset-load.js';
 import { flash } from '#lib/server/flash.js';
-import { dialogStock, moveStock, priceOf } from '#lib/server/stock-form.js';
-import { headingOf, logEntryBody, neededOf } from '#lib/server/log-form.js';
+import { BAD_QUANTITY, dialogStock, moveStock, priceOf } from '#lib/server/stock-form.js';
+import { parseQuantity, quantityText, stepped } from '#lib/units.js';
+import { headingOf, logEntryBody, neededOf, partLinesOf } from '#lib/server/log-form.js';
 import { inSection } from '#lib/server/item-section.js';
 import { commentActions } from '#lib/server/comment-actions.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -145,7 +146,7 @@ export const actions: Actions = {
 	// Repairs and projects: the parts they need (a project's BOM, a repair's parts needed).
 	addBom: async ({ request, locals, params, cookies }) => {
 		const data = await request.formData();
-		const qty = data.getAll('part_qty').map(Number);
+		const qty = data.getAll('part_qty').map((n) => parseQuantity(n) || -1);
 		const lines = data
 			.getAll('part_id')
 			.map((id, i) => ({ part_id: Number(id), quantity: qty[i] }))
@@ -161,7 +162,7 @@ export const actions: Actions = {
 		// Where it goes (its own little form), or how many: the stepper's - / + send step (-1 / 1) without JavaScript.
 		const body = data.has('note')
 			? { note: String(data.get('note') ?? '').trim() }
-			: { quantity: Math.max(1, Math.trunc(Number(data.get('quantity'))) + (Number(data.get('step')) || 0)) };
+			: { quantity: data.has('step') ? stepped(Number(data.get('quantity')), data.get('step') === '-1' ? -1 : 1, String(data.get('unit') ?? ''), 100_000) : parseQuantity(data.get('quantity')) || -1 };
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/bom/${id}`, { method: 'PATCH', body }));
 		if (!r.ok) return fail(r.status, { bomError: r.message, bomLine: id });
 		flash(cookies, 'Saved.');
@@ -171,14 +172,15 @@ export const actions: Actions = {
 	usePart: async ({ request, locals, params, cookies }) => {
 		const data = await request.formData();
 		const part = Number(data.get('part_id'));
-		const amount = Number(data.get('amount'));
+		const amount = parseQuantity(data.get('amount'));
+		const unit = String(data.get('unit') ?? '');
 		if (!Number.isInteger(part) || part <= 0) return fail(400, { bomError: 'Choose a part.' });
-		if (!Number.isInteger(amount) || amount <= 0) return fail(400, { bomError: 'Enter how many, a whole number above 0.' });
+		if (!amount) return fail(400, { bomError: BAD_QUANTITY });
 		const r = await tryApi(() =>
 			api<{ quantity: number }>(locals, `/v1/assets/${part}/stock`, { method: 'POST', body: { delta: -amount, reason: '', device_id: Number(params.id) } })
 		);
 		if (!r.ok) return fail(r.status, { bomError: r.message });
-		flash(cookies, `Used ${amount}. ${r.value.quantity} left in stock.`);
+		flash(cookies, `Used ${quantityText(amount, unit)}. ${quantityText(r.value.quantity, unit)} left in stock.`);
 	},
 
 	// From the BOM: a part's stock, in a dialog (Add, with its price, or Take out).
@@ -272,14 +274,7 @@ export const actions: Actions = {
 					// all the tools the entry used, when the editor showed them
 					...(data.has('tools_edited') ? { tool_ids: data.getAll('tool_id').map(Number).filter((n) => Number.isInteger(n) && n > 0) } : {}),
 					// all the parts the entry used, when the editor showed them
-					...(data.has('parts_edited')
-						? {
-								parts: data
-									.getAll('part_id')
-									.map((id, i) => ({ part_id: Number(id), quantity: Number(data.getAll('part_qty')[i]) }))
-									.filter((p) => Number.isInteger(p.part_id) && p.part_id > 0)
-							}
-						: {}),
+					...(data.has('parts_edited') ? { parts: partLinesOf(data) } : {}),
 					// all the parts it found needed, when the editor showed them
 					...(data.has('needed_edited') ? { needed: neededOf(data) } : {})
 				}

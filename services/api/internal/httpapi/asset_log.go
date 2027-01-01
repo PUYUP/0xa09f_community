@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"a09f/api/internal/imaging"
+	"a09f/api/internal/qty"
 	"a09f/api/internal/store"
 	"a09f/api/internal/workshop"
 )
@@ -40,7 +41,8 @@ type logEntryResponse struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	By        string    `json:"by"`
 	CanEdit   bool      `json:"can_edit"`
-	// Parts used in it (members only: parts are).
+	// What was taken out and fitted (see log_parts.go): members, and visitors
+	// where the workshop shows its parts.
 	Parts []logPart `json:"parts,omitempty"`
 	// Photos of what was found or done.
 	Photos []logPhoto `json:"photos,omitempty"`
@@ -81,17 +83,11 @@ type topComment struct {
 }
 
 type logNeeded struct {
-	PartID   int64  `json:"part_id"`
-	PartName string `json:"part_name"`
-	Quantity int32  `json:"quantity"`
-	Note     string `json:"note,omitempty"` // where it goes ("C12, C13")
-}
-
-type logPart struct {
-	PartID   int64  `json:"part_id"`
-	PartName string `json:"part_name"`
-	Quantity int32  `json:"quantity"`
-	Stock    int32  `json:"stock"` // the part's stock now (to edit the entry)
+	PartID   int64   `json:"part_id"`
+	PartName string  `json:"part_name"`
+	Quantity qty.Qty `json:"quantity"`
+	Unit     string  `json:"unit"`
+	Note     string  `json:"note,omitempty"` // where it goes ("C12, C13")
 }
 
 type logTool struct {
@@ -149,38 +145,38 @@ func (s *Server) setEntryTools(ctx context.Context, c *gin.Context, q *store.Que
 }
 
 type partLine struct {
-	PartID   int64 `json:"part_id"`
-	Quantity int32 `json:"quantity"`
+	PartID   int64   `json:"part_id"`
+	Quantity qty.Qty `json:"quantity"`
 }
 
-// partLines checks the parts of an entry (repeats add up, at most 20) and
+// partLines checks parts of the workshop (repeats add up, at most 20) and
 // returns them in order with how many of each; on a problem it answers.
-func partLines(c *gin.Context, lines []partLine) ([]int64, map[int64]int32, bool) {
+func partLines(c *gin.Context, lines []partLine) ([]int64, map[int64]qty.Qty, bool) {
 	var ids []int64
-	qty := map[int64]int32{}
+	many := map[int64]qty.Qty{}
 	for _, p := range lines {
-		if p.PartID <= 0 || p.Quantity < 1 || p.Quantity > maxPartsPerUse {
-			apiError(c, http.StatusBadRequest, "invalid", "Each part needs a number from 1 to 10000.")
+		if p.PartID <= 0 || p.Quantity <= 0 || p.Quantity > maxPerUse {
+			apiError(c, http.StatusBadRequest, "invalid", "Each part needs a quantity above 0, at most 10000.")
 			return nil, nil, false
 		}
-		if _, seen := qty[p.PartID]; !seen {
+		if _, seen := many[p.PartID]; !seen {
 			ids = append(ids, p.PartID)
 		}
-		qty[p.PartID] += p.Quantity
+		many[p.PartID] += p.Quantity
 	}
 	if len(ids) > maxPartsPerEntry {
-		apiError(c, http.StatusBadRequest, "invalid", "An entry can list at most 20 parts.")
+		apiError(c, http.StatusBadRequest, "invalid", "Add at most 20 parts at a time.")
 		return nil, nil, false
 	}
-	return ids, qty, true
+	return ids, many, true
 }
 
 // neededLine is a part found needed (an entry's, or one added to a list of
 // parts needed): how many, and where it goes.
 type neededLine struct {
-	PartID   int64  `json:"part_id"`
-	Quantity int32  `json:"quantity"`
-	Note     string `json:"note"`
+	PartID   int64   `json:"part_id"`
+	Quantity qty.Qty `json:"quantity"`
+	Note     string  `json:"note"`
 }
 
 // neededLines checks parts needed (each part once, at most 20; notes trimmed,
@@ -191,8 +187,8 @@ func neededLines(c *gin.Context, lines []neededLine) ([]neededLine, bool) {
 	for _, l := range lines {
 		l.Note = strings.TrimSpace(l.Note)
 		switch {
-		case l.PartID <= 0 || l.Quantity < 1 || l.Quantity > 100000:
-			apiError(c, http.StatusBadRequest, "invalid", "Each part needed needs a number from 1.")
+		case l.PartID <= 0 || l.Quantity <= 0 || l.Quantity > maxNeeded:
+			apiError(c, http.StatusBadRequest, "invalid", "Each part needed needs a quantity above 0.")
 			return nil, false
 		case utf8.RuneCountInString(l.Note) > 200 || strings.ContainsRune(l.Note, 0):
 			apiError(c, http.StatusBadRequest, "invalid", "Where it goes: at most 200 characters.")
@@ -229,7 +225,7 @@ func addNeeded(ctx context.Context, c *gin.Context, q *store.Queries, ac assetCt
 		if err := q.AddToBOM(ctx, store.AddToBOMParams{AssetID: ac.a.ID, PartID: l.PartID, Quantity: l.Quantity, Note: l.Note}); err != nil {
 			return nil, err
 		}
-		out = append(out, logNeeded{PartID: l.PartID, PartName: part.Name, Quantity: l.Quantity, Note: l.Note})
+		out = append(out, logNeeded{PartID: l.PartID, PartName: part.Name, Quantity: l.Quantity, Unit: part.Unit, Note: l.Note})
 	}
 	return out, nil
 }
@@ -256,8 +252,11 @@ func takeNeeded(ctx context.Context, q *store.Queries, ac assetCtx, entryID int6
 
 var htmlTagRe = regexp.MustCompile(`<[^>]+>`)
 
-// stockReason: a part's history says where it went, the entry's first line.
-func stockReason(body string) string {
+// stockReason: a part's history says where it went, the entry's title or first line.
+func stockReason(body, title string) string {
+	if title != "" {
+		body = title
+	}
 	plain := htmlTagRe.ReplaceAllString(body, " ")
 	reason := strings.TrimSpace(strings.SplitN(plain, "\n", 2)[0])
 	if reason == "" {
@@ -336,7 +335,7 @@ func (s *Server) logPage(c *gin.Context, ac assetCtx, before, from int64, size i
 }
 
 // decorateLog adds to entries (whose ids are given, in order) their photos,
-// their tools and, for the workshop's people, the parts they used.
+// their tools and the parts they fitted (see log_parts.go for who sees them).
 func (s *Server) decorateLog(c *gin.Context, out []logEntryResponse, ids []int64, members bool) error {
 	if len(ids) == 0 {
 		return nil
@@ -418,23 +417,29 @@ func (s *Server) decorateLog(c *gin.Context, out []logEntryResponse, ids []int64
 			out[i].TopComment = t
 		}
 	}
-	if members { // parts are members only
-		parts, err := s.q.ListLogEntryParts(c.Request.Context(), ids)
-		if err != nil {
-			return err
+	parts, err := s.q.ListLogEntryParts(c.Request.Context(), ids)
+	if err != nil {
+		return err
+	}
+	for _, p := range parts {
+		i, ok := at[p.EntryID]
+		if !ok || (!members && !p.Shown) {
+			continue
 		}
-		for _, p := range parts {
-			if i, ok := at[p.LogEntryID]; ok {
-				out[i].Parts = append(out[i].Parts, logPart{PartID: p.PartID, PartName: p.PartName, Quantity: p.Quantity, Stock: p.Stock})
-			}
+		l := logPart{ID: p.ID, PartName: p.Name, PartNumber: p.PartNumber, Quantity: p.Quantity, Unit: p.Unit, Place: p.Place, Removed: p.Removed, Origin: p.Origin}
+		if members && p.PartID != 0 { // the stock is the workshop's own business
+			l.PartID, l.Stock = p.PartID, &p.Stock
 		}
+		out[i].Parts = append(out[i].Parts, l)
+	}
+	if members { // what is still to buy: members only
 		needed, err := s.q.ListLogEntryNeeded(c.Request.Context(), ids)
 		if err != nil {
 			return err
 		}
 		for _, n := range needed {
 			if i, ok := at[n.EntryID]; ok {
-				out[i].Needed = append(out[i].Needed, logNeeded{PartID: n.PartID, PartName: n.PartName, Quantity: n.Quantity, Note: n.Note})
+				out[i].Needed = append(out[i].Needed, logNeeded{PartID: n.PartID, PartName: n.PartName, Quantity: n.Quantity, Unit: n.Unit, Note: n.Note})
 			}
 		}
 	}
@@ -463,7 +468,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 	var in struct {
 		Body            string     `json:"body"`
 		Status          string     `json:"status"`
-		Parts           []partLine `json:"parts"`            // parts used, taken from stock (even below zero)
+		Parts           []usedLine `json:"parts"`            // parts taken out and fitted (from stock: even below zero)
 		PhotoKeys       []string   `json:"photo_keys"`       // uploaded photos (tmp/log-photo/<id>/...)
 		PhotoCaptions   []string   `json:"photo_captions"`   // their captions, in the same order (optional)
 		AttachmentKeys  []string   `json:"attachment_keys"`  // uploaded attachments (tmp/log-file/<id>/...)
@@ -578,11 +583,11 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 			return
 		}
 	}
-	partIDs, partQty, ok := partLines(c, in.Parts)
+	parts, ok := usedLines(c, in.Parts)
 	if !ok {
 		return
 	}
-	if len(partIDs) > 0 && ac.w == nil {
+	if fromStock(parts) && ac.w == nil {
 		apiError(c, http.StatusBadRequest, "invalid", "This item no longer belongs to a workshop with parts.")
 		return
 	}
@@ -602,7 +607,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", "This item no longer belongs to a workshop with tools.")
 		return
 	}
-	if body == "" && title == "" && in.Outcome == "" && !status.Valid && len(partIDs) == 0 && len(in.PhotoKeys) == 0 && len(in.AttachmentKeys) == 0 && len(toolIDs) == 0 && len(needed) == 0 {
+	if body == "" && title == "" && in.Outcome == "" && !status.Valid && len(parts) == 0 && len(in.PhotoKeys) == 0 && len(in.AttachmentKeys) == 0 && len(toolIDs) == 0 && len(needed) == 0 {
 		apiError(c, http.StatusBadRequest, "empty", "Write what you did or found, change the status, or add parts, photos, or attachments.")
 		return
 	}
@@ -623,7 +628,6 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		}
 		return
 	}
-	reason := stockReason(body)
 	ctx := c.Request.Context()
 	var e store.AssetLogEntry
 	var resp logEntryResponse
@@ -651,30 +655,10 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		if err := syncTags(ctx, q, e.ContentID, "text", extractTags(body)); err != nil {
 			return err
 		}
-		for _, id := range partIDs {
-			part, err := q.GetWorkshopPartForUpdate(ctx, store.GetWorkshopPartForUpdateParams{ID: id, WorkshopID: pgtype.Int8{Int64: ac.w.ID, Valid: true}})
-			if isNotFound(err) {
-				apiError(c, http.StatusBadRequest, "unknown_part", "Choose parts of this workshop.")
-				return errHandled{}
-			}
-			if err != nil {
+		if len(parts) > 0 {
+			if resp.Parts, err = s.saveEntryParts(ctx, c, q, ac, e.ID, stockReason(body, title), worked, parts); err != nil {
 				return err
 			}
-			n := partQty[id]
-			if int64(part.Quantity.Int32)-int64(n) < -maxStockQuantity {
-				apiError(c, http.StatusBadRequest, "invalid", "That is more than the stock can record.")
-				return errHandled{}
-			}
-			if _, err := q.AddStockMovement(ctx, store.AddStockMovementParams{
-				AssetID: id, Delta: -n, Reason: reason, DeviceID: pgtype.Int8{Int64: ac.a.ID, Valid: true},
-				LogEntryID: pgtype.Int8{Int64: e.ID, Valid: true}, CreatedBy: me, CreatedAt: pgtype.Timestamptz{Time: worked, Valid: true},
-			}); err != nil {
-				return err
-			}
-			if _, err := q.ApplyStockDelta(ctx, store.ApplyStockDeltaParams{ID: id, Delta: -n}); err != nil {
-				return err
-			}
-			resp.Parts = append(resp.Parts, logPart{PartID: id, PartName: part.Name, Quantity: n, Stock: part.Quantity.Int32 - n})
 		}
 		if len(toolIDs) > 0 {
 			if resp.Tools, err = s.setEntryTools(ctx, c, q, ac, e.ID, toolIDs); err != nil {
@@ -810,7 +794,7 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		} `json:"captions"` // new captions for photos already in the entry
 		// The parts the entry used, all of them (absent: unchanged). The
 		// stock follows: more taken, or put back.
-		Parts *[]partLine `json:"parts"`
+		Parts *[]usedLine `json:"parts"`
 		// Devices: the repair status the entry records ("" none; absent:
 		// unchanged). The device's status follows the latest entry that has one.
 		Status *string `json:"status"`
@@ -840,23 +824,22 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	current, err := s.q.ListLogEntryMovements(ctx, pgtype.Int8{Int64: e.ID, Valid: true})
+	had, err := s.q.ListLogEntryParts(ctx, []int64{e.ID})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	partsAfter := len(current)
-	var partIDs []int64
-	var partQty map[int64]int32
+	partsAfter := len(had)
+	var parts []usedLine
 	if in.Parts != nil {
-		if partIDs, partQty, ok = partLines(c, *in.Parts); !ok {
+		if parts, ok = usedLines(c, *in.Parts); !ok {
 			return
 		}
-		if len(partIDs) > 0 && ac.w == nil {
+		if fromStock(parts) && ac.w == nil {
 			apiError(c, http.StatusBadRequest, "invalid", "This item no longer belongs to a workshop with parts.")
 			return
 		}
-		partsAfter = len(partIDs)
+		partsAfter = len(parts)
 	}
 	toolsAfter := 0
 	var toolIDs []int64
@@ -971,11 +954,11 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 			return err
 		}
 		if in.Parts != nil {
-			if err := s.setEntryParts(ctx, c, q, ac, e.ID, body, current, partIDs, partQty); err != nil {
+			if _, err := s.saveEntryParts(ctx, c, q, ac, e.ID, stockReason(body, title), worked, parts); err != nil {
 				return err
 			}
 		}
-		if in.Parts != nil || !worked.Equal(e.WorkedAt) { // its parts were used when the work was done
+		if !worked.Equal(e.WorkedAt) { // its parts were used when the work was done
 			if err := q.MoveEntryParts(ctx, store.MoveEntryPartsParams{EntryID: pgInt8(e.ID), WorkedAt: worked}); err != nil {
 				return err
 			}
@@ -1339,84 +1322,6 @@ func (s *Server) deleteLogPhoto(c *gin.Context) {
 	s.deleteQuietly(keys.Key)
 	s.deleteQuietly(keys.ThumbKey)
 	c.Status(http.StatusNoContent)
-}
-
-// setEntryParts makes an entry's parts what was sent: each part's movement
-// is changed in place (so the history stays one line per part) and the
-// stock follows the difference; parts taken off go back to stock.
-func (s *Server) setEntryParts(ctx context.Context, c *gin.Context, q *store.Queries, ac assetCtx, entryID int64, body string,
-	current []store.ListLogEntryMovementsRow, ids []int64, want map[int64]int32) error {
-	had := map[int64][]store.ListLogEntryMovementsRow{}
-	var order []int64
-	for _, m := range current {
-		if _, seen := had[m.AssetID]; !seen {
-			order = append(order, m.AssetID)
-		}
-		had[m.AssetID] = append(had[m.AssetID], m)
-	}
-	for _, id := range ids {
-		if _, seen := had[id]; !seen {
-			order = append(order, id)
-		}
-	}
-	me := pgtype.Int8{Int64: ac.user.UserID, Valid: true}
-	for _, id := range order {
-		var old int32
-		for _, m := range had[id] {
-			old += m.Quantity
-		}
-		n := want[id]
-		if n == old {
-			continue
-		}
-		var workshopID int64
-		if ac.w != nil {
-			workshopID = ac.w.ID
-		}
-		part, err := q.GetWorkshopPartForUpdate(ctx, store.GetWorkshopPartForUpdateParams{ID: id, WorkshopID: pgtype.Int8{Int64: workshopID, Valid: true}})
-		if isNotFound(err) {
-			apiError(c, http.StatusBadRequest, "unknown_part", "Choose parts of this workshop.")
-			return errHandled{}
-		}
-		if err != nil {
-			return err
-		}
-		if int64(part.Quantity.Int32)-int64(n-old) < -maxStockQuantity || int64(part.Quantity.Int32)-int64(n-old) > maxStockQuantity {
-			apiError(c, http.StatusBadRequest, "invalid", "That is more than the stock can record.")
-			return errHandled{}
-		}
-		switch {
-		case n == 0: // taken off the entry
-			for _, m := range had[id] {
-				if err := q.DeleteStockMovement(ctx, m.ID); err != nil {
-					return err
-				}
-			}
-		case len(had[id]) == 0: // newly added
-			if _, err := q.AddStockMovement(ctx, store.AddStockMovementParams{
-				AssetID: id, Delta: -n, Reason: stockReason(body), DeviceID: pgtype.Int8{Int64: ac.a.ID, Valid: true},
-				LogEntryID: pgtype.Int8{Int64: entryID, Valid: true}, CreatedBy: me,
-			}); err != nil {
-				return err
-			}
-		default: // a different number: the first line says it, any others go
-			if err := q.SetStockMovementDelta(ctx, store.SetStockMovementDeltaParams{ID: had[id][0].ID, Delta: -n}); err != nil {
-				return err
-			}
-			for _, m := range had[id][1:] {
-				if err := q.DeleteStockMovement(ctx, m.ID); err != nil {
-					return err
-				}
-			}
-		}
-		if _, err := q.ApplyStockDelta(ctx, store.ApplyStockDeltaParams{ID: id, Delta: old - n}); err != nil {
-			return err
-		}
-		if err := q.TouchAsset(ctx, id); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // ---- the workshop's logbook ---------------------------------------------------------------

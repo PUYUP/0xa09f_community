@@ -198,6 +198,28 @@ Each kind of item has its own section: Repairs, Projects, Parts (members only)
 and Tools. `/w/<slug>/inventory/...`, the old home of parts and tools, moves
 to them for good (it is on printed labels).
 
+**What was taken out and fitted** (`asset_log_parts`, `log_parts.go`, migration
+00062) is a line per place in a logbook entry: the part that went in, how many,
+where ("C12, C13"), and what came out. A line takes a part from the stock, names
+one that never was in it, or only says what was taken out. The name and number
+are kept on the line, so a part deleted or renamed later changes no old entry.
+
+- Visitors read these lines, in the entry and on a list per item, when the
+  workshop shows its parts (`workshops.show_parts`: on for new workshops, off
+  for those older than it until the owner turns it on, since parts were members
+  only). They are found by search then too (`asset_log_entries.parts_text`).
+- The stock never goes out: not how many there are, nor prices, shops, where a
+  part is kept or which part of the stock a line was. Nor does a part's own page.
+- The stock follows an entry's lines: one movement per part and entry. Using
+  more than there is, is allowed from the logbook (someone forgot to add them).
+
+**Quantities** need not be whole: 3.5 L of oil, 1.5 m of cable. They are
+`NUMERIC(12, 3)` in the database and thousandths in Go (`internal/qty`), never
+floats; JSON has plain numbers. A part has one unit (`assets.unit`; the list is
+in `qty.Units`, the CHECK `part_unit` and the web's `lib/units.ts`), which its
+stock, needs, receipts and invoices use. A part with a minimum (`min_stock`) is on the shopping
+list as soon as the stock is below it.
+
 Parts added to the stock can say what was paid for them **all together**, as on
 the receipt, and where (`stock_movements.cost`, `currency`, `shop`). From that:
 

@@ -1,8 +1,10 @@
 -- name: CreateAsset :one
 INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, status, quantity,
-                    owner_name, owner_address, owner_contact, created_by, service_id, field)
+                    owner_name, owner_address, owner_contact, created_by, service_id, field,
+                    unit, part_number, spec, equivalents, location, min_stock, origin)
 VALUES (@workshop_id, @kind, @name, @brand, @model, sqlc.narg(year), @serial, @notes, sqlc.narg(status), sqlc.narg(quantity),
-        @owner_name, @owner_address, @owner_contact, @created_by, sqlc.narg(service_id), @field)
+        @owner_name, @owner_address, @owner_contact, @created_by, sqlc.narg(service_id), @field,
+        @unit, @part_number, @spec, @equivalents, @location, sqlc.narg(min_stock), sqlc.narg(origin))
 RETURNING *;
 
 -- name: GetAsset :one
@@ -17,7 +19,9 @@ UPDATE assets
 SET name = @name, brand = @brand, model = @model, year = sqlc.narg(year), serial = @serial,
     notes = @notes, status = sqlc.narg(status),
     owner_name = @owner_name, owner_address = @owner_address, owner_contact = @owner_contact,
-    service_id = sqlc.narg(service_id), field = @field, updated_at = now()
+    service_id = sqlc.narg(service_id), field = @field,
+    unit = @unit, part_number = @part_number, spec = @spec, equivalents = @equivalents, location = @location,
+    min_stock = sqlc.narg(min_stock), origin = sqlc.narg(origin), updated_at = now()
 WHERE id = @id
 RETURNING *;
 
@@ -29,7 +33,8 @@ DELETE FROM assets WHERE id = $1;
 -- may see; parts are left out unless include_parts (members only).
 -- words: search words (LIKE-escaped), each must appear in the name, brand,
 -- model or serial, or in a tool unit's name or serial. status filters
--- devices, attention keeps tools with a unit needing attention, service_id
+-- devices, attention keeps tools with a unit needing attention, low the
+-- parts that ran out or fell below their minimum, service_id
 -- the repairs done under one service (0: any).
 SELECT a.*,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
@@ -47,7 +52,7 @@ WHERE a.workshop_id = @workshop_id
   AND (a.kind <> 'part' OR @include_parts::boolean)
   AND NOT EXISTS (
       SELECT 1 FROM unnest(@words::text[]) w
-      WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial,
+      WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial, a.part_number, a.spec, a.equivalents, a.location,
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
   AND (@status::text = '' OR a.status = @status::text)
@@ -57,6 +62,7 @@ WHERE a.workshop_id = @workshop_id
   AND (NOT @attention::boolean OR EXISTS (
       SELECT 1 FROM asset_units u WHERE u.asset_id = a.id
         AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair')))
+  AND (NOT @low::boolean OR (a.kind = 'part' AND a.quantity < coalesce(a.min_stock, 0.001)))
 ORDER BY a.updated_at DESC, a.id DESC
 LIMIT @max_rows OFFSET @skip_rows;
 
@@ -66,7 +72,7 @@ SELECT a.kind, count(*)::int AS n FROM assets a
 WHERE a.workshop_id = @workshop_id AND (a.kind <> 'part' OR @include_parts::boolean) AND in_field(a.field, @field::text)
   AND NOT EXISTS (
       SELECT 1 FROM unnest(@words::text[]) w
-      WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial,
+      WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial, a.part_number, a.spec, a.equivalents, a.location,
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
 GROUP BY a.kind;
@@ -140,7 +146,7 @@ WHERE id = @id AND asset_id = @asset_id AND delta > 0 AND receipt_id IS NULL;
 -- its currency. No row: no price recorded.
 SELECT l.cost::bigint AS last_cost, l.delta AS last_quantity, l.shop AS last_shop, l.created_at AS last_at, l.currency::text AS currency,
        (SELECT sum(b.cost) FROM stock_movements b WHERE b.asset_id = l.asset_id AND b.currency = l.currency)::bigint AS total_cost,
-       (SELECT sum(b.delta) FROM stock_movements b WHERE b.asset_id = l.asset_id AND b.currency = l.currency)::bigint AS total_quantity
+       (SELECT sum(b.delta) FROM stock_movements b WHERE b.asset_id = l.asset_id AND b.currency = l.currency)::numeric AS total_quantity
 FROM stock_movements l
 WHERE l.asset_id = $1 AND l.cost IS NOT NULL
 ORDER BY l.created_at DESC, l.id DESC LIMIT 1;
@@ -163,10 +169,10 @@ WHERE m.device_id = $1
 GROUP BY 1 ORDER BY 1;
 
 -- name: ApplyStockDelta :one
--- Fails (CHECK quantity >= 0) rather than going below zero.
-UPDATE assets SET quantity = quantity + @delta::int, updated_at = now()
+-- Below zero is allowed: used before it was counted.
+UPDATE assets SET quantity = quantity + @delta::numeric, updated_at = now()
 WHERE id = @id AND kind = 'part'
-RETURNING quantity::int;
+RETURNING quantity::numeric AS quantity;
 
 
 -- name: ListSitemapAssets :many
@@ -295,15 +301,37 @@ WHERE a.id = $1 AND m.key IS NOT NULL;
 SELECT * FROM assets WHERE id = @id AND workshop_id = @workshop_id AND kind = 'part' FOR UPDATE;
 
 -- name: ListLogEntryParts :many
--- The parts used in these logbook entries (one line per part), with each
--- part's stock now.
-SELECT m.log_entry_id::bigint AS log_entry_id, m.asset_id AS part_id, a.name AS part_name,
-       sum(-m.delta)::int AS quantity, coalesce(a.quantity, 0)::int AS stock
-FROM stock_movements m
-JOIN assets a ON a.id = m.asset_id
-WHERE m.log_entry_id = ANY(@ids::bigint[])
-GROUP BY m.log_entry_id, m.asset_id, a.name, a.quantity
-ORDER BY m.log_entry_id, min(m.id);
+-- What was taken out and fitted in these logbook entries, a line per place.
+-- shown: whether visitors see it (the workshop's setting). stock: of a part
+-- from the stock, now.
+SELECT l.id, l.entry_id, coalesce(l.part_id, 0)::bigint AS part_id, coalesce(a.name, l.name)::text AS name,
+       coalesce(a.part_number, l.part_number)::text AS part_number, l.quantity, l.unit, l.place, l.removed, coalesce(l.origin, '')::text AS origin,
+       coalesce(a.quantity, 0)::numeric AS stock, coalesce(w.show_parts, false)::boolean AS shown
+FROM asset_log_parts l
+JOIN assets i ON i.id = l.asset_id
+LEFT JOIN workshops w ON w.id = i.workshop_id
+LEFT JOIN assets a ON a.id = l.part_id
+WHERE l.entry_id = ANY(@ids::bigint[])
+ORDER BY l.entry_id, l.id;
+
+-- name: AddLogEntryPart :one
+INSERT INTO asset_log_parts (entry_id, asset_id, part_id, name, part_number, quantity, unit, place, removed, origin)
+VALUES (@entry_id, @asset_id, sqlc.narg(part_id), @name, @part_number, @quantity, @unit, @place, @removed, sqlc.narg(origin))
+RETURNING id;
+
+-- name: ClearLogEntryParts :exec
+DELETE FROM asset_log_parts WHERE entry_id = $1;
+
+-- name: ListFittedParts :many
+-- Everything taken out of and fitted to an item, in the order of the work.
+SELECT l.id, l.entry_id, e.worked_at, coalesce(l.part_id, 0)::bigint AS part_id, coalesce(a.name, l.name)::text AS name,
+       coalesce(a.part_number, l.part_number)::text AS part_number, l.quantity, l.unit, l.place, l.removed, coalesce(l.origin, '')::text AS origin
+FROM asset_log_parts l
+JOIN asset_log_entries e ON e.id = l.entry_id
+LEFT JOIN assets a ON a.id = l.part_id
+WHERE l.asset_id = @asset_id
+ORDER BY e.worked_at DESC, e.id DESC, l.id
+LIMIT @max_rows;
 
 -- ---- logbook photos -------------------------------------------------------------------
 
@@ -402,7 +430,7 @@ FROM asset_log_entries e JOIN media m ON m.content_id = e.content_id AND m.role 
 
 -- name: ListLogEntryMovements :many
 -- An entry's stock movements, to change the parts it used.
-SELECT id, asset_id, (-delta)::int AS quantity FROM stock_movements WHERE log_entry_id = $1 ORDER BY id;
+SELECT id, asset_id, (-delta)::numeric AS quantity FROM stock_movements WHERE log_entry_id = $1 ORDER BY id;
 
 -- name: SetStockMovementDelta :exec
 UPDATE stock_movements SET delta = @delta WHERE id = @id;
@@ -471,7 +499,7 @@ SELECT count(*)::int FROM stock_movements WHERE asset_id = $1;
 
 -- name: ListPartsUsedPage :many
 -- Parts that went into a device or tool, newest first.
-SELECT m.id, -m.delta AS quantity, m.reason, m.created_at, m.asset_id AS part_id, a.name AS part_name,
+SELECT m.id, (-m.delta)::numeric AS quantity, a.unit, m.reason, m.created_at, m.asset_id AS part_id, a.name AS part_name,
        coalesce(u.cost, 0)::bigint AS cost, coalesce(u.currency, '')::text AS currency,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM stock_movements m
@@ -484,8 +512,8 @@ ORDER BY m.created_at DESC, m.id DESC
 LIMIT @max_rows;
 
 -- name: PartsUsedTotals :one
--- How many uses and how many pieces went into a device or tool.
-SELECT count(*)::int AS uses, coalesce(sum(-delta), 0)::int AS pieces FROM stock_movements WHERE device_id = $1;
+-- How many uses, and of how many different parts, went into a device or tool.
+SELECT count(*)::int AS uses, count(DISTINCT asset_id)::int AS parts FROM stock_movements WHERE device_id = $1;
 
 -- ---- tools used in logbook entries --------------------------------------------------------
 
@@ -559,9 +587,9 @@ WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
 
 -- name: ListBOM :many
 -- A project's parts: how many it needs, how many went into it so far and the stock.
-SELECT b.id, b.part_id, a.name AS part_name, b.quantity AS needed, b.note,
-       coalesce((SELECT sum(-m.delta) FROM stock_movements m WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0)::int AS used,
-       coalesce(a.quantity, 0)::int AS stock
+SELECT b.id, b.part_id, a.name AS part_name, a.unit, a.part_number, b.quantity AS needed, b.note,
+       coalesce((SELECT sum(-m.delta) FROM stock_movements m WHERE m.device_id = b.asset_id AND m.asset_id = b.part_id), 0)::numeric AS used,
+       coalesce(a.quantity, 0)::numeric AS stock
 FROM asset_bom b JOIN assets a ON a.id = b.part_id
 WHERE b.asset_id = $1
 ORDER BY a.name, b.id;
@@ -600,7 +628,7 @@ DELETE FROM asset_bom WHERE asset_id = @asset_id AND part_id = @part_id AND quan
 
 -- name: ListLogEntryNeeded :many
 -- The parts found needed in logbook entries (members only), with the part's name.
-SELECT n.entry_id, n.part_id, a.name AS part_name, n.quantity, n.note
+SELECT n.entry_id, n.part_id, a.name AS part_name, a.unit, n.quantity, n.note
 FROM asset_log_needed n JOIN assets a ON a.id = n.part_id
 WHERE n.entry_id = ANY(@entry_ids::bigint[])
 ORDER BY n.entry_id, n.id;
@@ -618,10 +646,11 @@ DELETE FROM asset_bom WHERE id = @id AND asset_id = @asset_id;
 SELECT count(*)::int FROM asset_bom WHERE asset_id = $1;
 
 -- name: ShoppingList :many
--- What to buy for the workshop's open jobs (repairs not done, projects not
--- working yet): per part, what they still need (needed minus already used,
--- per job) against the stock; only parts that fall short. for_items: the jobs
--- that still need it, as JSON [{id, kind, name, short}].
+-- What to buy: for the workshop's open jobs (repairs not done, projects not
+-- working yet), per part, what they still need (needed minus already used,
+-- per job) against the stock; and what it takes to keep a part's minimum on
+-- the shelf. Only parts that fall short. for_items: the jobs that still need
+-- it, as JSON [{id, kind, name, short}].
 WITH still AS (
     SELECT b.part_id, b.asset_id,
            greatest(b.quantity - coalesce((SELECT sum(-m.delta) FROM stock_movements m
@@ -630,13 +659,19 @@ WITH still AS (
     WHERE p.workshop_id = @workshop_id
       AND ((p.kind = 'project' AND p.status <> 'working') OR (p.kind = 'device' AND p.status <> 'done'))
 )
-SELECT a.id AS part_id, a.name AS part_name, coalesce(a.quantity, 0)::int AS stock,
-       sum(s.short)::int AS needed, (sum(s.short) - greatest(coalesce(a.quantity, 0), 0))::int AS to_buy,
-       json_agg(json_build_object('id', pr.id, 'kind', pr.kind, 'name', pr.name, 'short', s.short) ORDER BY pr.name)::text AS for_items
-FROM still s JOIN assets a ON a.id = s.part_id JOIN assets pr ON pr.id = s.asset_id
-WHERE s.short > 0
-GROUP BY a.id, a.name, a.quantity
-HAVING sum(s.short) > greatest(coalesce(a.quantity, 0), 0)
+SELECT a.id AS part_id, a.name AS part_name, a.unit, a.part_number, a.spec, a.equivalents, coalesce(a.quantity, 0)::numeric AS stock,
+       coalesce(a.min_stock, 0)::numeric AS min_stock,
+       coalesce(j.needed, 0)::numeric AS needed,
+       (coalesce(j.needed, 0) + coalesce(a.min_stock, 0) - greatest(coalesce(a.quantity, 0), 0))::numeric AS to_buy,
+       coalesce(j.for_items, '[]')::text AS for_items
+FROM assets a
+LEFT JOIN (
+    SELECT s.part_id, sum(s.short) AS needed,
+           json_agg(json_build_object('id', pr.id, 'kind', pr.kind, 'name', pr.name, 'short', s.short) ORDER BY pr.name)::text AS for_items
+    FROM still s JOIN assets pr ON pr.id = s.asset_id WHERE s.short > 0 GROUP BY s.part_id
+) j ON j.part_id = a.id
+WHERE a.workshop_id = @workshop_id AND a.kind = 'part'
+  AND coalesce(j.needed, 0) + coalesce(a.min_stock, 0) > greatest(coalesce(a.quantity, 0), 0)
 ORDER BY a.name;
 
 -- name: ListBeforeAfter :many

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"math/big"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/text/currency"
 
+	"a09f/api/internal/qty"
 	"a09f/api/internal/store"
 )
 
@@ -61,12 +61,12 @@ type partPrice struct {
 	Currency string `json:"currency"`
 	// The last purchase: what was paid for how many.
 	LastCost     int64     `json:"last_cost"`
-	LastQuantity int32     `json:"last_quantity"`
+	LastQuantity qty.Qty   `json:"last_quantity"`
 	LastShop     string    `json:"last_shop"`
 	LastAt       time.Time `json:"last_at"`
 	// Every purchase in that currency together: the average is cost / quantity.
-	TotalCost     int64 `json:"total_cost"`
-	TotalQuantity int64 `json:"total_quantity"`
+	TotalCost     int64   `json:"total_cost"`
+	TotalQuantity qty.Qty `json:"total_quantity"`
 }
 
 func (s *Server) partPrice(ctx context.Context, partID int64) (*partPrice, error) {
@@ -100,7 +100,7 @@ func (s *Server) partsCost(ctx context.Context, assetID int64) (*costSum, error)
 
 // estimates is what buying n of each part would cost at its last price
 // (parts without one are left out).
-func (s *Server) estimates(ctx context.Context, toBuy map[int64]int32) (map[int64]*money, error) {
+func (s *Server) estimates(ctx context.Context, toBuy map[int64]qty.Qty) (map[int64]*money, error) {
 	ids := make([]int64, 0, len(toBuy))
 	for id := range toBuy {
 		ids = append(ids, id)
@@ -114,17 +114,9 @@ func (s *Server) estimates(ctx context.Context, toBuy map[int64]int32) (map[int6
 		return nil, err
 	}
 	for _, r := range rows {
-		out[r.AssetID] = &money{Amount: share(r.Cost, toBuy[r.AssetID], r.Quantity), Currency: r.Currency}
+		out[r.AssetID] = &money{Amount: qty.Share(r.Cost, toBuy[r.AssetID], r.Quantity), Currency: r.Currency}
 	}
 	return out, nil
-}
-
-// share is cost * n / of, rounded to the nearest hundredth (big: the product
-// can pass 64 bits).
-func share(cost int64, n, of int32) int64 {
-	num := new(big.Int).Mul(big.NewInt(cost), big.NewInt(2*int64(n)))
-	num.Add(num, big.NewInt(int64(of)))
-	return num.Quo(num, big.NewInt(2*int64(of))).Int64()
 }
 
 func toMoney(amount pgtype.Int8, cur pgtype.Text) *money {

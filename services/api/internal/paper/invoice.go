@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"codeberg.org/go-pdf/fpdf"
+
+	"a09f/api/internal/qty"
 )
 
 // Invoice is what a customer gets. Amounts are whole hundredths of Currency.
@@ -34,11 +36,12 @@ type Invoice struct {
 
 type InvoiceLine struct {
 	Description string
-	Quantity    int32
+	Quantity    qty.Qty
+	Unit        string
 	UnitPrice   int64
 }
 
-func (l InvoiceLine) amount() int64 { return int64(l.Quantity) * l.UnitPrice }
+func (l InvoiceLine) amount() int64 { return l.Quantity.Times(l.UnitPrice) }
 
 // onWhite is the logo as a JPEG: paper is white, and the PDF needs no
 // transparency. nil when it cannot be read (the invoice goes without).
@@ -129,7 +132,7 @@ func WriteInvoice(v Invoice) ([]byte, error) {
 		}
 		for _, l := range lines {
 			subtotal += l.amount()
-			d.row(l.Description, en.Sprintf("%d", l.Quantity), Amount(l.UnitPrice, v.Currency), Amount(l.amount(), v.Currency))
+			d.row(l.Description, quantity(l.Quantity, l.Unit), Amount(l.UnitPrice, v.Currency), Amount(l.amount(), v.Currency))
 		}
 	}
 	group("Work", v.Work)

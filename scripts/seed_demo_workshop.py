@@ -14,12 +14,16 @@ electronics bench, about a year of activity. Development databases only.
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --parts-needed
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --services
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --outcomes
+    uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --parts
 
 - six services the workshop offers (restoration, repairs, calibration, valve
   testing), with the demo repairs done under them;
 - how each finished repair ended, with its symptom, cause and fix;
 - the parts' uses linked to the devices they went into (and to the logbook
   entry nearest in time, which then lists them);
+- what each part is (unit, type number, equivalents, where it is kept, the
+  least to keep), and what every entry took out and fitted, and where; shown to
+  visitors;
 - document links (search pages for manuals and datasheets, never made-up files);
 - maker parts and six Arduino-style projects (build status, logbooks with
   wiring and serial output as code, parts and tools used, bills of materials
@@ -135,10 +139,10 @@ PARTS = [
     ("Regulator LM317T", 10), ("Regulator 7812", 10), ("Timer NE555", 10), ("Diode 1N4007", 200), ("Diode 1N4148", 200),
     ("Bridge rectifier 4A 600V", 6), ("Zener diode 12V 1W", 20), ("Fuse 1A slow-blow 5x20", 30), ("Fuse 2A slow-blow 5x20", 30),
     ("Fuse 315mA slow-blow 5x20", 20), ("Dial lamp 6.3V 0.3A", 20), ("Dial lamp 8V 50mA (wedge)", 15), ("Neon lamp NE-2", 10),
-    ("Drive belt 2.5mm square, assorted", 1), ("Dial cord, nylon 0.6mm (metres)", 20), ("Potentiometer 1M log", 6),
-    ("Potentiometer 50k log, dual", 4), ("Trimmer 10k", 20), ("Relay 12V DPDT", 6), ("Resistor kit 1/4W (sets)", 2),
+    ("Drive belt 2.5mm square, assorted", 1), ("Dial cord, nylon 0.6mm", 20), ("Potentiometer 1M log", 6),
+    ("Potentiometer 50k log, dual", 4), ("Trimmer 10k", 20), ("Relay 12V DPDT", 6), ("Resistor kit 1/4W", 2),
     ("Resistor 1/2W, carbon film, assorted", 300), ("Wirewound resistor 5W 10Ω", 10), ("Valve socket B9A (noval)", 10),
-    ("Valve socket octal", 6), ("Thermal paste (tubes)", 3), ("Contact cleaner, DeoxIT D5", 2), ("Solder 60/40 0.7mm (reels)", 3),
+    ("Valve socket octal", 6), ("Thermal paste", 3), ("Contact cleaner, DeoxIT D5", 2), ("Solder 60/40 0.7mm", 3),
 ]
 
 # The physical units of some tools (others have one working unit):
@@ -427,6 +431,74 @@ def seed_parts_used(db, asset_ids, rng) -> int:
     return linked
 
 
+# What the demo parts are, by what their name starts with (the first that fits):
+# unit, where they are kept, the least to keep, where they come from.
+PART_KINDS = [
+    ("Dial cord", "m", "Drawer 7", 5, "new"), ("Resistor kit", "set", "Shelf B", None, "new"), ("Thermal paste", "tube", "Shelf A", 1, "new"),
+    ("Solder", "roll", "Shelf A", 1, "new"), ("Contact cleaner", "can", "Shelf A", 1, "new"), ("Valve socket", "pcs", "Drawer 6", 4, "new"),
+    ("Valve ", "pcs", "Valve cabinet", 1, "nos"), ("Germanium", "pcs", "Drawer 3", 2, "nos"), ("Transistor", "pcs", "Drawer 3", 4, "new"),
+    ("Op-amp", "pcs", "Drawer 4", 4, "new"), ("Regulator", "pcs", "Drawer 4", 2, "new"), ("Timer", "pcs", "Drawer 4", 2, "new"),
+    ("Diode", "pcs", "Drawer 4", 20, "new"), ("Zener", "pcs", "Drawer 4", 5, "new"), ("Bridge rectifier", "pcs", "Drawer 4", 2, "new"),
+    ("Fuse", "pcs", "Drawer 5", 10, "new"), ("Dial lamp", "pcs", "Drawer 5", 6, "new"), ("Neon lamp", "pcs", "Drawer 5", None, "new"),
+    ("Potentiometer", "pcs", "Drawer 6", 2, "new"), ("Trimmer", "pcs", "Drawer 6", None, "new"), ("Relay 12V", "pcs", "Drawer 6", None, "new"),
+    ("Drive belt", "pcs", "Drawer 7", 2, "reproduction"), ("Electrolytic", "pcs", "Drawer 1", 6, "new"), ("Can capacitor", "pcs", "Drawer 1", 1, "new"),
+    ("Film capacitor", "pcs", "Drawer 2", 10, "new"), ("X2 capacitor", "pcs", "Drawer 2", 4, "new"), ("Mica", "pcs", "Drawer 2", None, "nos"),
+    ("Ceramic", "pcs", "Drawer 2", None, "new"), ("Resistor", "pcs", "Drawer 8", 50, "new"), ("Wirewound", "pcs", "Drawer 8", None, "new"),
+    ("", "pcs", "Maker box", None, "new"),
+]
+# Type numbers and equivalents as datasheets and valve handbooks give them.
+PART_NUMBERS = {
+    "Op-amp NE5532": ("NE5532P", ""), "Op-amp TL072": ("TL072CP", ""), "Regulator LM317T": ("LM317T", ""), "Regulator 7812": ("L7812CV", ""),
+    "Timer NE555": ("NE555P", ""), "Diode 1N4007": ("1N4007", ""), "Diode 1N4148": ("1N4148", "1N914"), "Transistor 2N3055": ("2N3055", ""),
+    "Transistor MJ15003": ("MJ15003", ""), "Transistor BC547": ("BC547B", "BC550"), "Transistor BC557": ("BC557B", "BC560"),
+    "Transistor 2SC1815": ("2SC1815", "KSC1815"), "Transistor 2SA1015": ("2SA1015", "KSA1015"), "Transistor 2SC5200": ("2SC5200", "FJL4315"),
+    "Transistor 2SA1943": ("2SA1943", "FJL4215"), "Germanium transistor OC44": ("OC44", ""), "Germanium transistor AC128": ("AC128", ""),
+    "Valve ECC83 / 12AX7": ("ECC83", "12AX7, 7025"), "Valve ECC82 / 12AU7": ("ECC82", "12AU7"), "Valve ECC81 / 12AT7": ("ECC81", "12AT7"),
+    "Valve EL84 / 6BQ5": ("EL84", "6BQ5"), "Valve EL34 / 6CA7": ("EL34", "6CA7"), "Valve EZ80": ("EZ80", "6V4"), "Valve EZ81": ("EZ81", "6CA4"),
+    "Valve EF86": ("EF86", "6267"), "Valve ECL82": ("ECL82", "6BM8"), "Valve ECH81": ("ECH81", "6AJ8"), "Valve EABC80": ("EABC80", "6AK8"),
+    "Valve EM84 (magic eye)": ("EM84", "6FG6"), "Valve 6V6GT": ("6V6GT", ""), "Valve 5U4GB": ("5U4GB", "5U4G"),
+}
+# Where such a part goes ({n}: a number) and what came out there.
+PART_SWAPS = [
+    ("Electrolytic", "C{n}", "Original electrolytic, high ESR"), ("Can capacitor", "C{n}", "Original can, leaking"), ("Film capacitor", "C{n}", "Paper capacitor, leaky"),
+    ("X2 capacitor", "C1, across the mains", "Mains filter capacitor, cracked"), ("Mica", "C{n}", ""), ("Ceramic", "C{n}", "Cracked ceramic"),
+    ("Valve socket", "V{v}", "Socket with loose contacts"), ("Valve ", "V{v}", "Weak on the tester"), ("Germanium", "Q{v}", "Noisy"), ("Transistor", "Q{n}", "Shorted"),
+    ("Op-amp", "IC{v}", "Noisy"), ("Regulator", "IC{v}", "No output"), ("Timer", "IC{v}", "Dead"), ("Diode", "D{v}", "Shorted"), ("Zener", "D{v}", "Open"),
+    ("Bridge rectifier", "BR1", "Original selenium rectifier"), ("Fuse", "F1", "Blown"), ("Dial lamp", "Dial", "Burnt out"), ("Neon lamp", "Front panel", "Flickering"),
+    ("Potentiometer", "Volume", "Worn track, scratchy"), ("Trimmer", "VR{v}", "Intermittent"), ("Relay 12V", "RL1", "Burnt contacts"), ("Drive belt", "Capstan", "Belt turned to tar"),
+    ("Dial cord", "Tuning", "Snapped cord"), ("Wirewound", "R{n}", "Open"), ("Resistor 1/2W", "R{n}", "Drifted high"),
+]
+
+
+def seed_parts(db, workshop_id, asset_ids) -> tuple[int, int]:
+    """(Re)set what the demo parts are and the lines of the demo entries' parts (from the stock they used), and show them to visitors."""
+    for old in ("Dial cord, nylon 0.6mm (metres)", "Resistor kit 1/4W (sets)", "Thermal paste (tubes)", "Solder 60/40 0.7mm (reels)"):  # said by the unit now
+        db.execute("UPDATE assets SET name = %s WHERE id = ANY(%s) AND kind = 'part' AND name = %s", [old[: old.rindex(" (")], asset_ids, old])
+    parts = db.execute("SELECT id, name FROM assets WHERE id = ANY(%s) AND kind = 'part'", [asset_ids]).fetchall()
+    for part_id, name in parts:
+        _, unit, location, least, origin = next(k for k in PART_KINDS if name.startswith(k[0]))
+        number, equivalents = PART_NUMBERS.get(name, ("", ""))
+        db.execute("""UPDATE assets SET unit = %s, location = %s, min_stock = %s, origin = %s, part_number = %s, equivalents = %s WHERE id = %s""",
+                   [unit, location, least, origin, number, equivalents, part_id])
+    db.execute("DELETE FROM asset_log_parts WHERE asset_id = ANY(%s)", [asset_ids])
+    used = db.execute("""SELECT m.log_entry_id, m.device_id, p.id, p.name, p.part_number, -sum(m.delta), p.unit, p.origin, min(m.id)
+                         FROM stock_movements m JOIN assets p ON p.id = m.asset_id
+                         WHERE m.device_id = ANY(%s) AND m.log_entry_id IS NOT NULL AND m.delta < 0
+                         GROUP BY 1, 2, 3 ORDER BY min(m.id)""", [asset_ids]).fetchall()
+    maker = {r[0] for r in db.execute("SELECT id FROM assets WHERE id = ANY(%s) AND kind = 'project'", [asset_ids]).fetchall()}
+    for entry, item, part_id, name, number, many, unit, origin, move in used:
+        place, removed = "", ""
+        if item not in maker:  # a project has nothing to take out
+            _, place, removed = next((s for s in PART_SWAPS if name.startswith(s[0])), ("", "", ""))
+            first = 1 + move * 7 % 38
+            n = ", C".join(str(first + i) for i in range(min(int(many), 4))) if place == "C{n}" else str(first)
+            place = place.format(n=n, v=1 + move % 7)
+        db.execute("""INSERT INTO asset_log_parts (entry_id, asset_id, part_id, name, part_number, quantity, unit, place, removed, origin)
+                      VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""", [entry, item, part_id, name, number, many, unit, place, removed, origin])
+    db.execute("UPDATE workshops SET show_parts = true WHERE id = %s", [workshop_id])
+    return len(parts), len(used)
+
+
 # Datasheets for the demo parts that have a type number (EM84, AC128, 1N4148,
 # NE5532): letters and digits mixed, not a value like 100V.
 TYPE_NUMBER = re.compile(r"\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{2,}\b")
@@ -605,7 +677,7 @@ PARTS_NEEDED = {
     "Quad II": [("Valve EL34 / 6CA7", 4), ("Valve EZ80", 1), ("Electrolytic capacitor 22µF 450V", 4), ("X2 capacitor 0.1µF 275V", 1)],
     "Revox A77": [("Drive belt 2.5mm square, assorted", 2), ("Electrolytic capacitor 470µF 63V", 4), ("Transistor 2SC1815", 6)],
     "Sansui AU-717": [("Transistor 2SC5200", 2), ("Transistor 2SA1943", 2), ("Electrolytic capacitor 10µF 50V", 12), ("Fuse 1A slow-blow 5x20", 2)],
-    "Telefunken Opus 7": [("Valve ECH81", 1), ("Valve EZ80", 1), ("Dial cord, nylon 0.6mm (metres)", 2), ("Ceramic capacitor 0.01µF 1kV", 4)],
+    "Telefunken Opus 7": [("Valve ECH81", 1), ("Valve EZ80", 1), ("Dial cord, nylon 0.6mm", 2), ("Ceramic capacitor 0.01µF 1kV", 4)],
     "Tektronix 465": [("Electrolytic capacitor 4.7µF 63V", 8), ("Transistor MJ15003", 1)],
 }
 
@@ -645,6 +717,7 @@ def main():
     ap.add_argument("--parts-needed", action="store_true", help="(re)set the parts needed of the demo repairs only")
     ap.add_argument("--services", action="store_true", help="(re)make the demo services, with the demo repairs under them, only")
     ap.add_argument("--outcomes", action="store_true", help="(re)set how the finished demo repairs ended only")
+    ap.add_argument("--parts", action="store_true", help="(re)set what the demo parts are and what the demo entries took out and fitted, shown to visitors, only")
     args = ap.parse_args()
 
     with psycopg.connect(database_url(), options="-c search_path=app") as db:
@@ -682,6 +755,10 @@ def main():
         if args.outcomes:
             n = seed_outcomes(db, existing)
             print(f"Set how {n} demo repairs of {args.slug} ended.")
+            return
+        if args.parts:
+            n, lines = seed_parts(db, workshop_id, existing)
+            print(f"Described {n} demo parts of {args.slug} and {lines} lines of parts in its logbooks; visitors see them.")
             return
         if args.units:
             n = seed_units(db, existing)
@@ -803,6 +880,7 @@ def main():
         seed_tools_used(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
         seed_projects(db, workshop_id, owner, rng)
         seed_parts_needed(db, workshop_id)
+        seed_parts(db, workshop_id, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
         seed_outcomes(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
         print(f"Seeded {args.slug}: {len(DEVICES)} devices {statuses}, {len(TOOLS)} tools, "
               f"{len(PARTS)} parts ({out_of_stock} out of stock, {movements} stock movements).")

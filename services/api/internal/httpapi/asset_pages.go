@@ -117,7 +117,7 @@ func (s *Server) partsUsedPage(c *gin.Context, ac assetCtx, before int64, size i
 	}
 	out := make([]partUsedResponse, 0, len(rows))
 	for _, u := range rows {
-		p := partUsedResponse{ID: u.ID, PartID: u.PartID, PartName: u.PartName, Quantity: u.Quantity,
+		p := partUsedResponse{ID: u.ID, PartID: u.PartID, PartName: u.PartName, Quantity: u.Quantity, Unit: u.Unit,
 			Reason: u.Reason, CreatedAt: u.CreatedAt, By: byLabel(u.ByName, u.ByHandle)}
 		if u.Currency != "" {
 			p.Cost = &money{Amount: u.Cost, Currency: u.Currency}

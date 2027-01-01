@@ -205,7 +205,7 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 const createWorkshop = `-- name: CreateWorkshop :one
 INSERT INTO workshops (slug, name, description, visibility, created_by, fields)
 VALUES ($1, $2, $3, $4, $5, $6::text[])
-RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields
+RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields, show_parts
 `
 
 type CreateWorkshopParams struct {
@@ -241,6 +241,7 @@ func (q *Queries) CreateWorkshop(ctx context.Context, arg CreateWorkshopParams) 
 		&i.Currency,
 		&i.LastInvoice,
 		&i.Fields,
+		&i.ShowParts,
 	)
 	return i, err
 }
@@ -373,7 +374,7 @@ func (q *Queries) GetPendingInvitation(ctx context.Context, arg GetPendingInvita
 }
 
 const getWorkshopByID = `-- name: GetWorkshopByID :one
-SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields FROM workshops WHERE id = $1
+SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields, show_parts FROM workshops WHERE id = $1
 `
 
 func (q *Queries) GetWorkshopByID(ctx context.Context, id int64) (Workshop, error) {
@@ -393,12 +394,13 @@ func (q *Queries) GetWorkshopByID(ctx context.Context, id int64) (Workshop, erro
 		&i.Currency,
 		&i.LastInvoice,
 		&i.Fields,
+		&i.ShowParts,
 	)
 	return i, err
 }
 
 const getWorkshopBySlug = `-- name: GetWorkshopBySlug :one
-SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields FROM workshops WHERE slug = $1
+SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields, show_parts FROM workshops WHERE slug = $1
 `
 
 func (q *Queries) GetWorkshopBySlug(ctx context.Context, slug string) (Workshop, error) {
@@ -418,6 +420,7 @@ func (q *Queries) GetWorkshopBySlug(ctx context.Context, slug string) (Workshop,
 		&i.Currency,
 		&i.LastInvoice,
 		&i.Fields,
+		&i.ShowParts,
 	)
 	return i, err
 }
@@ -474,7 +477,7 @@ func (q *Queries) IsMemberByEmail(ctx context.Context, arg IsMemberByEmailParams
 
 const listDiscoverWorkshops = `-- name: ListDiscoverWorkshops :many
 
-SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at, w.currency, w.last_invoice, w.fields,
+SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at, w.currency, w.last_invoice, w.fields, w.show_parts,
        (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
        p.display_name AS owner_display_name, p.handle AS owner_handle,
        -- what it offers, each kind once (chips on its card)
@@ -515,6 +518,7 @@ type ListDiscoverWorkshopsRow struct {
 	Currency          pgtype.Text        `json:"currency"`
 	LastInvoice       int32              `json:"last_invoice"`
 	Fields            []string           `json:"fields"`
+	ShowParts         bool               `json:"show_parts"`
 	MemberCount       int32              `json:"member_count"`
 	OwnerDisplayName  string             `json:"owner_display_name"`
 	OwnerHandle       string             `json:"owner_handle"`
@@ -557,6 +561,7 @@ func (q *Queries) ListDiscoverWorkshops(ctx context.Context, arg ListDiscoverWor
 			&i.Currency,
 			&i.LastInvoice,
 			&i.Fields,
+			&i.ShowParts,
 			&i.MemberCount,
 			&i.OwnerDisplayName,
 			&i.OwnerHandle,
@@ -667,7 +672,7 @@ func (q *Queries) ListMyInvitations(ctx context.Context, email string) ([]ListMy
 }
 
 const listMyWorkshops = `-- name: ListMyWorkshops :many
-SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at, w.currency, w.last_invoice, w.fields, m.role,
+SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at, w.currency, w.last_invoice, w.fields, w.show_parts, m.role,
        (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
        coalesce(ow.display_name, '')::text AS owner_display_name,
        coalesce(ow.handle, '')::text AS owner_handle
@@ -702,6 +707,7 @@ type ListMyWorkshopsRow struct {
 	Currency         pgtype.Text        `json:"currency"`
 	LastInvoice      int32              `json:"last_invoice"`
 	Fields           []string           `json:"fields"`
+	ShowParts        bool               `json:"show_parts"`
 	Role             string             `json:"role"`
 	MemberCount      int32              `json:"member_count"`
 	OwnerDisplayName string             `json:"owner_display_name"`
@@ -732,6 +738,7 @@ func (q *Queries) ListMyWorkshops(ctx context.Context, arg ListMyWorkshopsParams
 			&i.Currency,
 			&i.LastInvoice,
 			&i.Fields,
+			&i.ShowParts,
 			&i.Role,
 			&i.MemberCount,
 			&i.OwnerDisplayName,
@@ -1044,7 +1051,7 @@ const setWorkshopSlug = `-- name: SetWorkshopSlug :one
 
 UPDATE workshops SET slug = $1, slug_changed_at = now(), updated_at = now()
 WHERE id = $2
-RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields
+RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields, show_parts
 `
 
 type SetWorkshopSlugParams struct {
@@ -1071,6 +1078,7 @@ func (q *Queries) SetWorkshopSlug(ctx context.Context, arg SetWorkshopSlugParams
 		&i.Currency,
 		&i.LastInvoice,
 		&i.Fields,
+		&i.ShowParts,
 	)
 	return i, err
 }
@@ -1092,9 +1100,9 @@ func (q *Queries) StartWorkshopCurrency(ctx context.Context, arg StartWorkshopCu
 
 const updateWorkshop = `-- name: UpdateWorkshop :one
 UPDATE workshops
-SET name = $1, description = $2, visibility = $3, currency = $4, fields = $5::text[], updated_at = now()
-WHERE id = $6
-RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields
+SET name = $1, description = $2, visibility = $3, currency = $4, fields = $5::text[], show_parts = $6, updated_at = now()
+WHERE id = $7
+RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields, show_parts
 `
 
 type UpdateWorkshopParams struct {
@@ -1103,6 +1111,7 @@ type UpdateWorkshopParams struct {
 	Visibility  string      `json:"visibility"`
 	Currency    pgtype.Text `json:"currency"`
 	Fields      []string    `json:"fields"`
+	ShowParts   bool        `json:"show_parts"`
 	ID          int64       `json:"id"`
 }
 
@@ -1113,6 +1122,7 @@ func (q *Queries) UpdateWorkshop(ctx context.Context, arg UpdateWorkshopParams) 
 		arg.Visibility,
 		arg.Currency,
 		arg.Fields,
+		arg.ShowParts,
 		arg.ID,
 	)
 	var i Workshop
@@ -1130,6 +1140,7 @@ func (q *Queries) UpdateWorkshop(ctx context.Context, arg UpdateWorkshopParams) 
 		&i.Currency,
 		&i.LastInvoice,
 		&i.Fields,
+		&i.ShowParts,
 	)
 	return i, err
 }

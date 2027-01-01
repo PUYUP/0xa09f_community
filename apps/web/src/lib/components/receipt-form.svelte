@@ -16,11 +16,13 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
-	import PartsPicker, { type PickedPart } from '#lib/components/parts-picker.svelte';
+	import PartsPicker from '#lib/components/parts-picker.svelte';
 	import ReceiptFiles, { type ReceiptUpload } from '#lib/components/receipt-files.svelte';
 	import RequiredNote from '#lib/components/required-note.svelte';
 	import { MAX_RECEIPT_LINES } from '#lib/limits.js';
 	import { localDay } from '#lib/receipts.js';
+	import { pickedPart, type PickedPart } from '#lib/picked-parts.js';
+	import { numberBox, perUnit, quantityText, round3, unitLabel } from '#lib/units.js';
 	import { currencies, each, money, parseAmount } from '#lib/money.js';
 	import type { Receipt, ShoppingItem } from '#lib/server/api.js';
 	import type { ReceiptValues } from '#lib/server/receipt-form.js';
@@ -56,7 +58,7 @@
 	let shipping = $state(untrack(() => values?.shipping ?? typed(receipt?.shipping?.amount)));
 	let picked = $state(untrack(() => values?.currency ?? ''));
 	let lines = $state<PickedPart[]>(
-		untrack(() => values?.lines ?? receipt?.lines.map((l) => ({ id: l.part_id, name: l.part_name, stock: l.stock, was: l.quantity, qty: l.quantity, price: typed(l.cost?.amount) })) ?? [])
+		untrack(() => values?.lines ?? receipt?.lines.map((l) => pickedPart({ id: l.part_id, name: l.part_name, stock: l.stock, unit: l.unit, was: l.quantity, qty: l.quantity, price: typed(l.cost?.amount) })) ?? [])
 	);
 	let uploads = $state<ReceiptUpload[]>(untrack(() => values?.files.map((f, i) => ({ id: -1 - i, name: f.name, size: 0, progress: 100, key: f.key })) ?? []));
 	let saving = $state(false);
@@ -75,7 +77,7 @@
 	const total = $derived([...amounts, ship].reduce<number>((n, a) => n + (a || 0), receipt?.gone_cost?.amount ?? 0));
 	const without = $derived(amounts.filter((a) => a === null).length);
 	const uploading = $derived(uploads.some((u) => !u.key && !u.error));
-	const needed = $derived(toBuy.map((i) => ({ part_id: i.part_id, part_name: i.part_name, needed: i.to_buy, used: 0, stock: i.stock })));
+	const needed = $derived(toBuy.map((i) => ({ part_id: i.part_id, part_name: i.part_name, needed: i.to_buy, used: 0, stock: i.stock, unit: i.unit })));
 
 	let removing = $state<PickedPart | null>(null);
 	function remove() {
@@ -129,15 +131,17 @@
 			<ul class="divide-y rounded-lg border" aria-label="Parts on this receipt">
 				{#each lines as l, i (l.id)}
 					{@const amount = amounts[i]}
+					{@const box = numberBox(l.unit)}
 					<li class="space-y-2 p-3">
 						<input type="hidden" name="part_id" value={l.id} />
 						<input type="hidden" name="part_name" value={l.name} />
 						<input type="hidden" name="part_stock" value={l.stock} />
 						<input type="hidden" name="part_was" value={l.was ?? 0} />
+						<input type="hidden" name="part_unit" value={l.unit} />
 						<div class="flex items-start justify-between gap-3">
 							<div class="min-w-0">
 								<p class="text-base font-medium break-words">{l.name}</p>
-								<p class="text-muted-foreground text-sm tabular-nums">{l.stock - (l.was ?? 0) + (Number(l.qty) || 0)} in stock after this</p>
+								<p class="text-muted-foreground text-sm tabular-nums">{quantityText(round3(l.stock - (l.was ?? 0) + (Number(l.qty) || 0)), l.unit)} in stock after this</p>
 							</div>
 							<Button type="button" variant="ghost" class="text-destructive -mr-2 h-9 shrink-0 px-2 text-sm" onclick={() => (removing = l)}>
 								<Icon.Delete data-icon="inline-start" class="size-4" aria-hidden="true" /> Remove
@@ -145,8 +149,8 @@
 						</div>
 						<div class="grid grid-cols-[6rem_1fr] gap-3 sm:max-w-md">
 							<div class="space-y-1">
-								<Label for={`qty-${l.id}`} class="text-sm" required>Quantity</Label>
-								<Input id={`qty-${l.id}`} name="part_qty" type="number" required min={1} max={10000} step={1} inputmode="numeric" bind:value={l.qty} class="h-11 text-base tabular-nums" />
+								<Label for={`qty-${l.id}`} class="text-sm" required>Quantity{l.unit === 'pcs' ? '' : ` (${unitLabel(l.unit)})`}</Label>
+								<Input id={`qty-${l.id}`} name="part_qty" type="number" required min={box.min} max={10000} step={box.step} inputmode={box.inputmode} bind:value={l.qty} class="h-11 text-base tabular-nums" />
 							</div>
 							<div class="space-y-1">
 								<Label for={`price-${l.id}`} class="text-sm" optional>Total paid{code ? ` (${code})` : ''}</Label>
@@ -155,8 +159,8 @@
 						</div>
 						{#if amount !== null && Number.isNaN(amount)}
 							<p class="text-destructive text-sm" aria-live="polite">Enter an amount, like 20000 or 2.50.</p>
-						{:else if amount && code && l.qty > 1}
-							<p class="text-muted-foreground text-sm tabular-nums" aria-live="polite">{each(amount, l.qty, code)} each</p>
+						{:else if amount && code && l.qty > 0 && l.qty !== 1}
+							<p class="text-muted-foreground text-sm tabular-nums" aria-live="polite">{each(amount, l.qty, code)} {perUnit(l.unit)}</p>
 						{/if}
 					</li>
 				{/each}
@@ -204,7 +208,7 @@
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title class="text-xl">Remove {removing?.name}?</AlertDialog.Title>
-			<AlertDialog.Description class="text-base">It is taken off this receipt; {removing?.was ? `when you save, its ${removing.was} leave the stock again.` : 'nothing has been saved yet.'}</AlertDialog.Description>
+			<AlertDialog.Description class="text-base">It is taken off this receipt; {removing?.was ? `when you save, its ${quantityText(removing.was, removing.unit)} leave the stock again.` : 'nothing has been saved yet.'}</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel class="h-11 text-base">Cancel</AlertDialog.Cancel>

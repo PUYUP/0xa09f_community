@@ -2,16 +2,17 @@
  * The receipt form (<ReceiptForm>), from form strings into the API's JSON.
  * `values` is what was typed, for showing it again after a refusal.
  */
-import type { PickedPart } from '#lib/components/parts-picker.svelte';
+import { pickedPart, type PickedPart } from '#lib/picked-parts.js';
+import { parseQuantity } from '#lib/units.js';
 import { parseAmount } from '#lib/money.js';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 const all = (data: FormData, name: string) => data.getAll(name).map(String);
 
 export function receiptOf(data: FormData) {
-	const [names, stocks, was, qtys, prices] = ['part_name', 'part_stock', 'part_was', 'part_qty', 'part_price'].map((n) => all(data, n));
+	const [names, stocks, was, units, qtys, prices] = ['part_name', 'part_stock', 'part_was', 'part_unit', 'part_qty', 'part_price'].map((n) => all(data, n));
 	const lines: PickedPart[] = all(data, 'part_id')
-		.map((id, i) => ({ id: Number(id), name: names[i] ?? '', stock: Number(stocks[i]) || 0, was: Number(was[i]) || 0, qty: Number(qtys[i]), price: prices[i] ?? '' }))
+		.map((id, i) => pickedPart({ id: Number(id), name: names[i] ?? '', stock: Number(stocks[i]) || 0, was: Number(was[i]) || 0, unit: units[i] || 'pcs', qty: Number(qtys[i]), price: prices[i] ?? '' }))
 		.filter((l) => Number.isInteger(l.id) && l.id > 0);
 	const fileNames = all(data, 'file_name');
 	const files = all(data, 'file_key').map((key, i) => ({ key, name: fileNames[i] ?? '' }));
@@ -20,9 +21,9 @@ export function receiptOf(data: FormData) {
 	const shipping = parseAmount(values.shipping);
 	const costs = lines.map((l) => parseAmount(l.price ?? ''));
 	const badPrice = costs.findIndex((c) => Number.isNaN(c));
-	const badQty = lines.find((l) => !Number.isInteger(l.qty) || l.qty < 1 || l.qty > 10000);
+	const badQty = lines.find((l, i) => !(parseQuantity(qtys[i]) <= 10000) || !l.qty);
 	let error = '';
-	if (badQty) error = `${badQty.name}: enter how many, a whole number from 1 to 10000.`;
+	if (badQty) error = `${badQty.name}: enter how many, a number above 0 and at most 10000.`;
 	else if (badPrice >= 0) error = `${lines[badPrice].name}: enter what you paid as an amount, like 20000 or 2.50.`;
 	else if (Number.isNaN(shipping)) error = 'Enter shipping as an amount, like 20000 or 2.50.';
 

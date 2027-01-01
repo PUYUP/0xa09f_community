@@ -101,6 +101,10 @@ TEMPLATES = [
 ]
 
 # PostgreSQL: Django owns the `auth` schema only. The Go API owns `app`.
+# The development server answers each connection in a thread of its own, so a
+# connection kept open is never used again, only held: none are kept there.
+CONN_MAX_AGE = 0 if DEBUG else 60
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
@@ -110,7 +114,7 @@ DATABASES = {
         "USER": env("DB_USER", "a09f_auth"),
         "PASSWORD": env("DB_PASSWORD", "a09f_auth" if DEBUG else None),
         "OPTIONS": {"options": "-c search_path=auth"},
-        "CONN_MAX_AGE": 60,
+        "CONN_MAX_AGE": CONN_MAX_AGE,
         # Each request in one transaction: a sign-up whose code email fails
         # leaves no half-made account behind (see MailFailureMiddleware).
         "ATOMIC_REQUESTS": True,
@@ -126,7 +130,7 @@ DATABASES = {
         "USER": env("ADMIN_DB_USER", "a09f_admin"),
         "PASSWORD": env("ADMIN_DB_PASSWORD", "a09f_admin" if DEBUG else None),
         "OPTIONS": {"options": "-c search_path=app"},
-        "CONN_MAX_AGE": 60,
+        "CONN_MAX_AGE": CONN_MAX_AGE,
     },
 }
 DATABASE_ROUTERS = ["config.routers.AppDataRouter"]

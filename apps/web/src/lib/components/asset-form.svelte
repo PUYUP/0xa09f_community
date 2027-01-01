@@ -18,6 +18,7 @@
 	import PriceFields from '#lib/components/price-fields.svelte';
 	import TzField from '#lib/components/tz-field.svelte';
 	import { dayOf } from '#lib/work-date.js';
+	import { numberBox, ORIGINS, unitLabel, UNIT_GROUPS } from '#lib/units.js';
 	import RequiredNote from '#lib/components/required-note.svelte';
 	import { CONDITIONS, conditionOf, KINDS, statusesFor, statusTitle, type AssetKind } from '#lib/assets.js';
 	import type { Asset } from '#lib/server/api.js';
@@ -110,6 +111,7 @@
 	});
 	// Parts: how many to start with, and what they cost (as typed, after a refusal).
 	let quantity = $state(untrack(() => Number(values?.quantity ?? 0)));
+	let unit = $state(untrack(() => v('unit', 'pcs') || 'pcs'));
 	const typedPrice = $derived((values?.price_typed ?? {}) as { price?: string; shop?: string; currency?: string });
 	const thisYear = new Date().getFullYear();
 	const selectClass =
@@ -258,16 +260,57 @@
 					{/each}
 				</select>
 			</div>
-		{:else if kind === 'part' && !asset}
-			<div class="space-y-2">
-				<Label for="quantity" class="text-base">How many in stock</Label>
-				<Input id="quantity" name="quantity" type="number" min={0} max={1000000} bind:value={quantity} class="h-11 text-base" />
-			</div>
 		{/if}
 	</div>
 
+	{#if kind === 'part'}
+		<!-- What to look for when buying it again, and where it is. -->
+		<div class="grid gap-4 sm:grid-cols-2">
+			<div class="space-y-2">
+				<Label for="part_number" class="text-base" optional>Part number</Label>
+				<Input id="part_number" name="part_number" maxlength={80} value={v('part_number')} placeholder="UVR2W470MHD" autocomplete="off" class="h-11 font-mono text-base" />
+			</div>
+			<div class="space-y-2">
+				<Label for="origin" class="text-base" optional>Where it comes from</Label>
+				<select id="origin" name="origin" class={selectClass}>
+					<option value="" selected={!v('origin')}>Not said</option>
+					{#each ORIGINS as o (o.value)}<option value={o.value} selected={v('origin') === o.value}>{o.label}</option>{/each}
+				</select>
+			</div>
+			<div class="space-y-2">
+				<Label for="spec" class="text-base" optional>Specification</Label>
+				<Input id="spec" name="spec" maxlength={300} value={v('spec')} placeholder="450 V, 105 °C, 10 mm pitch" autocomplete="off" class="h-11 text-base" />
+			</div>
+			<div class="space-y-2">
+				<Label for="equivalents" class="text-base" optional>Equivalents</Label>
+				<Input id="equivalents" name="equivalents" maxlength={300} value={v('equivalents')} placeholder="EEU-EE2W470, 6P1P for 6V6" autocomplete="off" class="h-11 text-base" />
+			</div>
+			<div class="space-y-2">
+				<Label for="location" class="text-base" optional>Kept in</Label>
+				<Input id="location" name="location" maxlength={120} value={v('location')} placeholder="Drawer 2, shelf B" autocomplete="off" class="h-11 text-base" />
+			</div>
+			<div class="space-y-2">
+				<Label for="unit" class="text-base">Counted in</Label>
+				<select id="unit" name="unit" bind:value={unit} class={selectClass}>
+					{#each UNIT_GROUPS as g (g.title)}<optgroup label={g.title}>{#each g.units as u (u.value)}<option value={u.value}>{u.name}{u.name.toLowerCase().startsWith(u.label) ? '' : ` (${u.label})`}</option>{/each}</optgroup>{/each}
+				</select>
+			</div>
+			{#if !asset}
+				<div class="space-y-2">
+					<Label for="quantity" class="text-base">In stock{unit === 'pcs' ? '' : ` (${unitLabel(unit)})`}</Label>
+					<Input id="quantity" name="quantity" type="number" min={0} max={1000000} step={numberBox(unit).step} inputmode={numberBox(unit).inputmode} bind:value={quantity} class="h-11 text-base" />
+				</div>
+			{/if}
+			<div class="space-y-2">
+				<Label for="min_stock" class="text-base" optional>Keep at least{unit === 'pcs' ? '' : ` (${unitLabel(unit)})`}</Label>
+				<Input id="min_stock" name="min_stock" type="number" min={0} max={1000000} step={numberBox(unit).step} inputmode={numberBox(unit).inputmode} value={v('min_stock')} aria-describedby="min-stock-hint" class="h-11 text-base" />
+				<p id="min-stock-hint" class="text-muted-foreground text-sm">Below it, the part goes on the shopping list.</p>
+			</div>
+		</div>
+	{/if}
+
 	{#if kind === 'part' && !asset}
-		<PriceFields id="new" quantity={quantity || 0} price={typedPrice.price ?? ''} shop={typedPrice.shop ?? ''} currency={typedPrice.currency ?? ''} />
+		<PriceFields id="new" quantity={quantity || 0} {unit} price={typedPrice.price ?? ''} shop={typedPrice.shop ?? ''} currency={typedPrice.currency ?? ''} />
 	{/if}
 
 	{#if kind === 'device' && services.length}

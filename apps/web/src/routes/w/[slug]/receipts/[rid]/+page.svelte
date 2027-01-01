@@ -13,6 +13,7 @@
 	import { itemHref } from '#lib/assets.js';
 	import { each, money, sum, unpriced } from '#lib/money.js';
 	import { boughtOn, fileSize } from '#lib/receipts.js';
+	import { perUnit, quantityText } from '#lib/units.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -20,7 +21,7 @@
 	const r = $derived(data.receipt);
 	const base = $derived(`/w/${w.slug}/receipts`);
 	const title = $derived(r.shop || 'Receipt');
-	const pieces = $derived(r.lines.reduce((n, l) => n + l.quantity, 0));
+	const parts = $derived(r.lines.length);
 </script>
 
 <Seo title={`${title}, ${boughtOn(r.bought_on)} · ${w.name}`} description="Parts bought together." noindex />
@@ -41,7 +42,7 @@
 				<form method="POST" action="?/delete" use:enhance>
 					<ConfirmSubmit
 						title="Delete this receipt?"
-						description={`Its ${pieces} ${pieces === 1 ? 'piece leaves' : 'pieces leave'} the stock again, and its photos and PDFs are deleted. Costs of repairs and projects are worked out without it. This cannot be undone.`}
+						description={`Its ${parts === 1 ? 'part leaves' : `${parts} parts leave`} the stock again, and its photos and PDFs are deleted. Costs of repairs and projects are worked out without it. This cannot be undone.`}
 						confirmLabel="Delete receipt"
 						confirmIcon={Icon.Delete}
 						destructive
@@ -55,14 +56,14 @@
 	</header>
 
 	<section class="space-y-2" aria-labelledby="receipt-lines">
-		<h3 id="receipt-lines" class="flex items-baseline gap-2 text-lg font-semibold">Parts <span class="text-muted-foreground text-base font-normal tabular-nums">{pieces} {pieces === 1 ? 'piece' : 'pieces'}</span></h3>
+		<h3 id="receipt-lines" class="flex items-baseline gap-2 text-lg font-semibold">Parts <span class="text-muted-foreground text-base font-normal tabular-nums">{parts}</span></h3>
 		<div class="rounded-lg border">
 			<ul class="divide-y">
 				{#each r.lines as l (l.part_id)}
 					<li class="flex items-start justify-between gap-4 p-3">
 						<span class="min-w-0">
 							<a href={itemHref(w.slug, 'part', l.part_id)} class="block text-base break-words underline">{l.part_name}</a>
-							<span class="text-muted-foreground text-sm tabular-nums">{l.quantity}{#if l.cost && l.quantity > 1}{' × '}{each(l.cost.amount, l.quantity, l.cost.currency)}{/if}</span>
+							<span class="text-muted-foreground text-sm tabular-nums">{quantityText(l.quantity, l.unit)}{#if l.cost && l.quantity !== 1}{' · '}{each(l.cost.amount, l.quantity, l.cost.currency)} {perUnit(l.unit)}{/if}</span>
 						</span>
 						<span class="shrink-0 text-right text-base tabular-nums">{#if l.cost}{money(l.cost)}{:else}<span class="text-muted-foreground text-sm">No price</span>{/if}</span>
 					</li>

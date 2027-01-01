@@ -17,7 +17,9 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
-	import PartsPicker, { type PickedPart } from '#lib/components/parts-picker.svelte';
+	import PartsPicker from '#lib/components/parts-picker.svelte';
+	import type { PickedPart } from '#lib/picked-parts.js';
+	import { countText, quantityText, round3 } from '#lib/units.js';
 	import PickedParts from '#lib/components/picked-parts.svelte';
 	import BomQuantity from '#lib/components/bom-quantity.svelte';
 	import StockDialog, { type StockPart } from '#lib/components/stock-dialog.svelte';
@@ -43,7 +45,7 @@
 	const toBuy = $derived(lines.filter((l) => l.missing > 0));
 	const partHref = (id: number) => `/w/${slug}/parts/${id}?for=${a.id}`; // "Used for" set to this job
 	async function copyList() {
-		const text = [`To buy for ${a.name}:`, ...toBuy.map((l) => `${l.missing}× ${l.part_name}${l.note ? ` (${l.note})` : ''}`)].join('\n');
+		const text = [`To buy for ${a.name}:`, ...toBuy.map((l) => `${countText(l.missing, l.unit)} ${l.part_name}${l.part_number ? ` ${l.part_number}` : ''}${l.note ? ` (${l.note})` : ''}`)].join('\n');
 		try {
 			await navigator.clipboard.writeText(text);
 			toast.success('List copied.');
@@ -55,13 +57,13 @@
 
 {#snippet line(l: BomLine)}
 	{@const done = l.used >= l.needed}
-	{@const go = l.needed - l.used}
+	{@const go = round3(l.needed - l.used)}
 	<!-- Use: what the stock has, up to what is still to go in. -->
 	{@const use = Math.min(go, Math.max(l.stock, 0))}
 	<li class="space-y-2 p-3">
 		<div class="flex items-start justify-between gap-3">
 			<div class="min-w-0 flex-1">
-				<a href={partHref(l.part_id)} class="text-base font-medium break-words underline">{l.part_name}</a>
+				<a href={partHref(l.part_id)} class="text-base font-medium break-words underline">{l.part_name}</a>{#if l.part_number}{' '}<span class="text-muted-foreground font-mono text-sm">{l.part_number}</span>{/if}
 				<!-- Where it goes (C12, C13): saved when it changes (Enter without JavaScript). -->
 				{#if a.can_edit}
 					<form method="POST" action="?tab=parts&/setBom" use:enhance={() => async ({ update }) => update({ reset: false })}>
@@ -90,13 +92,13 @@
 							: 'bg-muted'}"
 				>
 					<p>Used</p>
-					<p class="text-right tabular-nums">{l.used}</p>
+					<p class="text-right tabular-nums">{quantityText(l.used, l.unit)}</p>
 					{#if done}
 						<p>All in</p>
 						<p class="flex justify-end"><Icon.Selected class="size-3" aria-label="yes" /></p>
 					{:else if l.missing > 0}
 						<p>Missing</p>
-						<p class="text-right tabular-nums">{l.missing}</p>
+						<p class="text-right tabular-nums">{quantityText(l.missing, l.unit)}</p>
 					{:else}
 						<p>In stock</p>
 						<p class="flex justify-end"><Icon.Selected class="size-3" aria-label="yes" /></p>
@@ -121,7 +123,7 @@
 				<div>
 					<dt>Needed</dt>
 					<dd class="text-foreground text-base font-semibold tabular-nums">
-						{#if a.can_edit}<BomQuantity lineId={l.id} needed={l.needed} name={l.part_name} />{:else}{l.needed}{/if}
+						{#if a.can_edit}<BomQuantity lineId={l.id} needed={l.needed} unit={l.unit} name={l.part_name} />{:else}{quantityText(l.needed, l.unit)}{/if}
 					</dd>
 				</div>
 				<div>
@@ -131,19 +133,19 @@
 							<!-- Opens the stock dialog (- : Take out, + : Add); without JavaScript, the part's page. -->
 							{@const open = (e: MouseEvent, direction?: 'in' | 'out') => {
 								e.preventDefault();
-								stockPart = { id: l.part_id, name: l.part_name, stock: l.stock, direction };
+								stockPart = { id: l.part_id, name: l.part_name, stock: l.stock, unit: l.unit, direction };
 							}}
 							{@const stockHref = partHref(l.part_id)}
 							<div class="border-input flex h-10 w-fit items-center rounded-full border px-1">
 								<a href={stockHref} class="hover:bg-muted grid size-7 shrink-0 place-items-center rounded-full sm:size-8" aria-label={`Take out ${l.part_name} from the stock`} onclick={(e) => open(e, 'out')}>
 									<Icon.StockOut class="size-4" aria-hidden="true" />
 								</a>
-								<a href={stockHref} class="hover:bg-muted grid h-8 min-w-9 place-items-center rounded-full px-1 sm:min-w-12" aria-label={`Update the stock of ${l.part_name}: ${l.stock}`} onclick={(e) => open(e)}>{l.stock}</a>
+								<a href={stockHref} class="hover:bg-muted grid h-8 min-w-9 place-items-center rounded-full px-1 sm:min-w-12" aria-label={`Update the stock of ${l.part_name}: ${quantityText(l.stock, l.unit)}`} onclick={(e) => open(e)}>{quantityText(l.stock, l.unit)}</a>
 								<a href={stockHref} class="hover:bg-muted grid size-7 shrink-0 place-items-center rounded-full sm:size-8" aria-label={`Add ${l.part_name} to the stock`} onclick={(e) => open(e, 'in')}>
 									<Icon.Create class="size-4" aria-hidden="true" />
 								</a>
 							</div>
-						{:else}{l.stock}{/if}
+						{:else}{quantityText(l.stock, l.unit)}{/if}
 					</dd>
 				</div>
 			</dl>
@@ -153,19 +155,20 @@
 					<form method="POST" action="?tab=parts&/usePart" use:enhance={() => async ({ update }) => update({ reset: false })} class="ml-auto">
 						<input type="hidden" name="part_id" value={l.part_id} />
 						<input type="hidden" name="amount" value={use} />
+						<input type="hidden" name="unit" value={l.unit} />
 						<ConfirmSubmit
-							title={`Use ${use} ${l.part_name}?`}
-							description={`${use} ${use === 1 ? 'is' : 'are'} taken from the stock (${l.stock} now) and counted for ${a.name}, under Parts used.${use < go ? ` ${go - use} more still to buy.` : ''} To tell what you did with them, write a logbook entry instead.`}
-							confirmLabel={`Use ${use}`}
+							title={`Use ${countText(use, l.unit)} ${l.part_name}?`}
+							description={`${quantityText(use, l.unit)} ${use === 1 && l.unit === 'pcs' ? 'is' : 'are'} taken from the stock (${quantityText(l.stock, l.unit)} now) and counted for ${a.name}.${use < go ? ` ${quantityText(round3(go - use), l.unit)} more still to buy.` : ''} To tell where they went and what came out, write a logbook entry instead.`}
+							confirmLabel={`Use ${quantityText(use, l.unit)}`}
 							confirmIcon={Icon.Accept}
 							variant="default"
 							class="h-10 w-24 justify-center px-2 text-sm sm:w-32 sm:px-3 sm:text-base"
 						>
-							<Icon.Accept data-icon="inline-start" class="size-4" aria-hidden="true" /> Use {use}
+							<Icon.Accept data-icon="inline-start" class="size-4" aria-hidden="true" /> Use {quantityText(use, l.unit)}
 						</ConfirmSubmit>
 					</form>
 				{:else}
-					<Button type="button" variant="outline" class="ml-auto h-10 w-24 justify-center px-2 text-sm sm:w-32 sm:px-3 sm:text-base" onclick={() => (stockPart = { id: l.part_id, name: l.part_name, stock: l.stock, direction: 'in', amount: Math.max(l.missing, 1) })}>
+					<Button type="button" variant="outline" class="ml-auto h-10 w-24 justify-center px-2 text-sm sm:w-32 sm:px-3 sm:text-base" onclick={() => (stockPart = { id: l.part_id, name: l.part_name, stock: l.stock, unit: l.unit, direction: 'in', amount: l.missing || 1 })}>
 						<Icon.Shopping data-icon="inline-start" class="size-4" aria-hidden="true" /> Bought
 					</Button>
 				{/if}
@@ -200,9 +203,9 @@
 				<ul class="divide-y divide-amber-500/20">
 					{#each toBuy as l (l.id)}
 						<li class="flex items-center justify-between gap-3 py-1.5">
-							<span class="min-w-0 text-base break-words"><span class="font-semibold tabular-nums">{l.missing}×</span> {l.part_name}{#if l.note}<span class="text-muted-foreground text-sm">{' · '}{l.note}</span>{/if}{#if l.estimate}<span class="text-muted-foreground text-sm tabular-nums">{' · '}about {money(l.estimate)}</span>{/if}</span>
+							<span class="min-w-0 text-base break-words"><span class="font-semibold tabular-nums">{countText(l.missing, l.unit)}</span> {l.part_name}{#if l.part_number}{' '}<span class="text-muted-foreground font-mono text-sm">{l.part_number}</span>{/if}{#if l.note}<span class="text-muted-foreground text-sm">{' · '}{l.note}</span>{/if}{#if l.estimate}<span class="text-muted-foreground text-sm tabular-nums">{' · '}about {money(l.estimate)}</span>{/if}</span>
 							{#if a.can_edit}
-								<Button type="button" variant="outline" class="h-9 shrink-0 bg-background px-2.5 text-sm" onclick={() => (stockPart = { id: l.part_id, name: l.part_name, stock: l.stock, direction: 'in', amount: l.missing })}>
+								<Button type="button" variant="outline" class="h-9 shrink-0 bg-background px-2.5 text-sm" onclick={() => (stockPart = { id: l.part_id, name: l.part_name, stock: l.stock, unit: l.unit, direction: 'in', amount: l.missing })}>
 									<Icon.Restock data-icon="inline-start" class="size-4" aria-hidden="true" /> Bought
 								</Button>
 							{/if}
@@ -276,7 +279,7 @@
 		>
 			<p class="text-base font-medium">Add parts it needs</p>
 			<PartsPicker {slug} bind:picked buttonId="bom-parts-select" />
-			<PickedParts bind:picked using={false} />
+			<PickedParts bind:picked />
 			{#if picked.length}
 				<Button type="submit" class="h-11 w-full text-base sm:w-auto" disabled={adding}>
 					<Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> {adding ? 'Saving…' : 'Add to the list'}

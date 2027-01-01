@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"a09f/api/internal/qty"
 	"a09f/api/internal/store"
 )
 
@@ -23,15 +24,17 @@ import (
 const maxBOMLines = 200
 
 type bomLine struct {
-	ID       int64  `json:"id"`
-	PartID   int64  `json:"part_id"`
-	PartName string `json:"part_name"`
-	Note     string `json:"note"` // where it goes ("C12, C13")
-	Needed   int32  `json:"needed"`
-	Used     int32  `json:"used"`  // already went into the project
-	Stock    int32  `json:"stock"` // the part's stock now
-	Missing  int32  `json:"missing"`
-	Estimate *money `json:"estimate,omitempty"` // what the missing ones cost at the part's last price
+	ID         int64   `json:"id"`
+	PartID     int64   `json:"part_id"`
+	PartName   string  `json:"part_name"`
+	PartNumber string  `json:"part_number,omitempty"`
+	Note       string  `json:"note"` // where it goes ("C12, C13")
+	Unit       string  `json:"unit"`
+	Needed     qty.Qty `json:"needed"`
+	Used       qty.Qty `json:"used"`  // already went into the project
+	Stock      qty.Qty `json:"stock"` // the part's stock now
+	Missing    qty.Qty `json:"missing"`
+	Estimate   *money  `json:"estimate,omitempty"` // what the missing ones cost at the part's last price
 }
 
 func (s *Server) bom(c *gin.Context, projectID int64) ([]bomLine, error) {
@@ -42,10 +45,10 @@ func (s *Server) bom(c *gin.Context, projectID int64) ([]bomLine, error) {
 	out := make([]bomLine, 0, len(rows))
 	for _, r := range rows {
 		still := max(r.Needed-r.Used, 0)
-		out = append(out, bomLine{ID: r.ID, PartID: r.PartID, PartName: r.PartName, Note: r.Note, Needed: r.Needed, Used: r.Used, Stock: r.Stock,
+		out = append(out, bomLine{ID: r.ID, PartID: r.PartID, PartName: r.PartName, PartNumber: r.PartNumber, Unit: r.Unit, Note: r.Note, Needed: r.Needed, Used: r.Used, Stock: r.Stock,
 			Missing: max(still-max(r.Stock, 0), 0)})
 	}
-	toBuy := map[int64]int32{}
+	toBuy := map[int64]qty.Qty{}
 	for _, l := range out {
 		if l.Missing > 0 {
 			toBuy[l.PartID] = l.Missing
@@ -115,7 +118,7 @@ func (s *Server) addBOMLines(c *gin.Context) {
 			notes[l.PartID] = note
 		}
 	}
-	ids, qty, ok := partLines(c, plain)
+	ids, many, ok := partLines(c, plain)
 	if !ok {
 		return
 	}
@@ -136,7 +139,7 @@ func (s *Server) addBOMLines(c *gin.Context) {
 			} else if err != nil {
 				return err
 			}
-			if _, err := q.SetBOMLine(ctx, store.SetBOMLineParams{AssetID: ac.a.ID, PartID: id, Quantity: qty[id], Note: notes[id]}); err != nil {
+			if _, err := q.SetBOMLine(ctx, store.SetBOMLineParams{AssetID: ac.a.ID, PartID: id, Quantity: many[id], Note: notes[id]}); err != nil {
 				return err
 			}
 		}
@@ -178,11 +181,11 @@ func (s *Server) setBOMQuantity(c *gin.Context) {
 		return
 	}
 	var in struct {
-		Quantity *int32  `json:"quantity"`
-		Note     *string `json:"note"`
+		Quantity *qty.Qty `json:"quantity"`
+		Note     *string  `json:"note"`
 	}
-	if c.ShouldBindJSON(&in) != nil || (in.Quantity == nil && in.Note == nil) || (in.Quantity != nil && (*in.Quantity < 1 || *in.Quantity > 100000)) {
-		apiError(c, http.StatusBadRequest, "invalid", "Enter how many it needs, from 1.")
+	if c.ShouldBindJSON(&in) != nil || (in.Quantity == nil && in.Note == nil) || (in.Quantity != nil && (*in.Quantity <= 0 || *in.Quantity > maxNeeded)) {
+		apiError(c, http.StatusBadRequest, "invalid", "Enter how many it needs, above 0.")
 		return
 	}
 	var note string
@@ -241,24 +244,29 @@ func (s *Server) deleteBOMLine(c *gin.Context) {
 }
 
 type shoppingItem struct {
-	PartID   int64         `json:"part_id"`
-	PartName string        `json:"part_name"`
-	Stock    int32         `json:"stock"`
-	Needed   int32         `json:"needed"` // what the open jobs still need
-	ToBuy    int32         `json:"to_buy"`
-	For      []shoppingFor `json:"for"`                // the jobs that still need it
-	Estimate *money        `json:"estimate,omitempty"` // what those to buy cost at the part's last price
+	PartID      int64         `json:"part_id"`
+	PartName    string        `json:"part_name"`
+	PartNumber  string        `json:"part_number,omitempty"`
+	Spec        string        `json:"spec,omitempty"`
+	Equivalents string        `json:"equivalents,omitempty"`
+	Unit        string        `json:"unit"`
+	Stock       qty.Qty       `json:"stock"`
+	MinStock    *qty.Qty      `json:"min_stock,omitempty"` // how many it keeps on the shelf
+	Needed      qty.Qty       `json:"needed"`              // what the open jobs still need
+	ToBuy       qty.Qty       `json:"to_buy"`
+	For         []shoppingFor `json:"for"`                // the jobs that still need it
+	Estimate    *money        `json:"estimate,omitempty"` // what those to buy cost at the part's last price
 }
 
 type shoppingFor struct {
-	ID    int64  `json:"id"`
-	Kind  string `json:"kind"` // device or project
-	Name  string `json:"name"`
-	Short int32  `json:"short"` // how many it still needs
+	ID    int64   `json:"id"`
+	Kind  string  `json:"kind"` // device or project
+	Name  string  `json:"name"`
+	Short qty.Qty `json:"short"` // how many it still needs
 }
 
 // GET /v1/workshops/:slug/shopping: the parts the open repairs and projects still need
-// beyond the stock (members only, like parts).
+// beyond the stock, and those below their minimum (members only, like parts).
 func (s *Server) shoppingList(c *gin.Context) {
 	wc, ok := s.loadWorkshop(c)
 	if !ok {
@@ -275,14 +283,18 @@ func (s *Server) shoppingList(c *gin.Context) {
 	}
 	out := make([]shoppingItem, 0, len(rows))
 	for _, r := range rows {
-		it := shoppingItem{PartID: r.PartID, PartName: r.PartName, Stock: r.Stock, Needed: r.Needed, ToBuy: r.ToBuy}
+		it := shoppingItem{PartID: r.PartID, PartName: r.PartName, PartNumber: r.PartNumber, Spec: r.Spec, Equivalents: r.Equivalents, Unit: r.Unit,
+			Stock: r.Stock, Needed: r.Needed, ToBuy: r.ToBuy}
+		if r.MinStock > 0 {
+			it.MinStock = &r.MinStock
+		}
 		if err := json.Unmarshal([]byte(r.ForItems), &it.For); err != nil {
 			internalError(c, err)
 			return
 		}
 		out = append(out, it)
 	}
-	toBuy := map[int64]int32{}
+	toBuy := map[int64]qty.Qty{}
 	for _, it := range out {
 		toBuy[it.PartID] = it.ToBuy
 	}

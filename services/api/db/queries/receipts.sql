@@ -23,11 +23,11 @@ DELETE FROM receipts WHERE id = $1;
 -- name: ListReceipts :many
 -- A workshop's receipts, the last bought first; `before`: the last id already shown.
 SELECT r.id, r.shop, r.bought_on, r.currency, r.shipping, r.gone_parts, r.gone_cost,
-       l.parts, l.pieces, l.cost, l.unpriced, l.names,
+       l.parts, l.cost, l.unpriced, l.names,
        (SELECT count(*) FROM media f WHERE f.receipt_id = r.id)::int AS files
 FROM receipts r
 CROSS JOIN LATERAL (
-    SELECT count(*)::int AS parts, coalesce(sum(m.delta), 0)::bigint AS pieces, coalesce(sum(m.cost), 0)::bigint AS cost,
+    SELECT count(*)::int AS parts, coalesce(sum(m.cost), 0)::bigint AS cost,
            (count(*) FILTER (WHERE m.cost IS NULL))::int AS unpriced,
            coalesce((array_agg(a.name ORDER BY m.id))[1:4], '{}')::text[] AS names
     FROM stock_movements m JOIN assets a ON a.id = m.asset_id WHERE m.receipt_id = r.id
@@ -46,7 +46,7 @@ FROM receipts r WHERE r.workshop_id = $1
 GROUP BY 1 ORDER BY 1;
 
 -- name: ListReceiptLines :many
-SELECT m.id, m.asset_id AS part_id, a.name AS part_name, m.delta AS quantity, m.cost, coalesce(a.quantity, 0)::int AS stock
+SELECT m.id, m.asset_id AS part_id, a.name AS part_name, m.delta AS quantity, a.unit, m.cost, coalesce(a.quantity, 0)::numeric AS stock
 FROM stock_movements m JOIN assets a ON a.id = m.asset_id
 WHERE m.receipt_id = $1 ORDER BY m.id;
 

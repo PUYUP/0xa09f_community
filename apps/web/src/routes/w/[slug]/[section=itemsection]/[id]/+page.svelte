@@ -34,6 +34,9 @@
 	import { each, money, sum, unpriced } from '#lib/money.js';
 	import InvoiceStatus from '#lib/components/invoice-status.svelte';
 	import PriceFields from '#lib/components/price-fields.svelte';
+	import PartLines from '#lib/components/part-lines.svelte';
+	import StockBadge from '#lib/components/stock-badge.svelte';
+	import { countText, numberBox, originLabel, perUnit, quantityText, stepped, unitLabel } from '#lib/units.js';
 	import type { PageProps } from './$types';
 	import type { LogPhoto, PartUsed, StockMovement, ToolUse } from '#lib/server/api.js';
 
@@ -118,12 +121,16 @@
 	);
 	const photoCount = $derived(photos.length + (a.log_photo_total ?? 0));
 	// The page's tabs: the logbook (devices, tools) or the stock (parts) first,
-	// then Photos, for everyone; Parts used and Details (owner, documents,
+	// then Photos, for everyone; Parts for the workshop's people, and for
+	// visitors when it shows what it fitted; Details (owner, documents,
 	// removing) for the workshop's people, who get those from the API.
 	const member = $derived(a.documents !== undefined);
-	const partsTotal = $derived(a.parts_used_pieces ?? 0);
+	const fitted = $derived(a.fitted ?? []);
+	const partsTotal = $derived(Math.max(a.parts_used_parts ?? 0, fitted.length));
+	const unit = $derived(a.unit ?? 'pcs'); // a part's
+	const box = $derived(numberBox(unit));
 	// Parts: with a list of parts needed (repairs, projects), how many of them
-	// are all in ("3/5"), a dot when some must be bought; else the pieces used.
+	// are all in ("3/5"), a dot when some must be bought; else how many went in.
 	const bomIn = $derived((a.bom ?? []).filter((l) => l.used >= l.needed).length);
 	const partsBadge = $derived(a.bom?.length ? `${bomIn}/${a.bom.length}` : undefined);
 	type Tab = { value: string; label: string; icon: typeof Icon.Part; count: number; badge?: string; dot?: boolean; done?: boolean };
@@ -132,8 +139,8 @@
 			? [{ value: 'stock', label: 'Stock', icon: Icon.Part, count: 0 }]
 			: [{ value: 'logbook', label: 'Logbook', icon: Icon.Logbook, count: a.log_total ?? 0 }]),
 		...(a.kind === 'tool' ? [{ value: 'used', label: 'Used in', icon: Icon.History, count: a.used_in_total ?? 0 }] : []),
-		// Parts (members only): what the job needs (a repair's parts needed, a project's BOM) and what went in.
-		...(member && a.kind !== 'part'
+		// Parts: what was taken out and fitted; for members also what the job needs, the stock used and its cost.
+		...(a.kind !== 'part' && (member || fitted.length)
 			? [{ value: 'parts', label: 'Parts', icon: Icon.Part, count: partsTotal, badge: partsBadge, dot: (a.bom ?? []).some((l) => l.missing > 0), done: !!a.bom?.length && bomIn === a.bom.length }]
 			: []),
 		{ value: 'photos', label: 'Photos', icon: Icon.Gallery, count: photoCount },
@@ -179,7 +186,14 @@
 			['Brand', a.brand],
 			['Model', a.model],
 			['Year', a.year ? String(a.year) : ''],
-			['Serial', a.serial]
+			['Serial', a.serial],
+			// a part: what to look for, and where it is
+			['Part number', a.part_number],
+			['Specification', a.spec],
+			['Equivalents', a.equivalents],
+			['Kept in', a.location],
+			['Keep at least', a.min_stock === undefined ? '' : quantityText(a.min_stock, a.unit)],
+			['Comes from', originLabel(a.origin)]
 		].filter(([, v]) => v)
 	);
 	const UNITS_SHOWN = 3; // the rest behind "Show more units"
@@ -187,7 +201,7 @@
 	const modelHref = $derived(a.model_page ? `/models/${a.model_page.brand_key}/${a.model_page.model_key}` : '');
 </script>
 
-<!-- Devices and tools of public workshops are indexed; parts never are (members only). -->
+<!-- Devices and tools of public workshops are indexed; a part's own page never is (members only). -->
 <Seo
 	title={`${a.name} · ${w.name}`}
 	description={described ? summarize(described) : `${a.name}${assetSubtitle(a) ? ` (${assetSubtitle(a)})` : ''}, at ${w.name} on a09f.`}
@@ -298,13 +312,13 @@
 			{#if failed}<Alert variant="destructive"><AlertDescription>{failed}</AlertDescription></Alert>{/if}
 			<form id={`price-${m.id}`} method="POST" action="?/setPrice" use:enhance={savePrice}>
 				<input type="hidden" name="movement_id" value={m.id} />
-				<PriceFields id={`price-${m.id}`} quantity={m.delta} price={m.cost ? String(m.cost.amount / 100) : ''} shop={m.shop ?? ''} required />
+				<PriceFields id={`price-${m.id}`} quantity={m.delta} {unit} price={m.cost ? String(m.cost.amount / 100) : ''} shop={m.shop ?? ''} required />
 			</form>
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				{#if m.cost}
 					<form method="POST" action="?/removePrice" use:enhance={savePrice}>
 						<input type="hidden" name="movement_id" value={m.id} />
-						<ConfirmSubmit title="Remove this price?" description={`What was paid for these ${m.delta} is forgotten. The stock stays as it is; costs of repairs and projects are worked out without it.`} confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-10 text-base">
+						<ConfirmSubmit title="Remove this price?" description={`What was paid for these ${quantityText(m.delta, unit)} is forgotten. The stock stays as it is; costs of repairs and projects are worked out without it.`} confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-10 text-base">
 							<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Remove
 						</ConfirmSubmit>
 					</form>
@@ -355,7 +369,7 @@
 					</a>
 				{/if}
 				{#if a.kind === 'tool' && a.unit_count}<Badge variant="secondary">{a.unit_count} {a.unit_count === 1 ? 'unit' : 'units'}</Badge>{/if}
-				{#if a.kind === 'part' && a.quantity !== undefined}<Badge variant={a.quantity <= 0 ? 'destructive' : 'secondary'}>{a.quantity === 0 ? 'Out of stock' : a.quantity < 0 ? `${a.quantity} in stock: recount` : `${a.quantity} in stock`}</Badge>{/if}
+				{#if a.kind === 'part' && a.quantity !== undefined}<StockBadge part={a} />{/if}
 			</div>
 		{#if a.can_edit}
 			<!-- With a cover, wider screens show these under it (the name keeps the room). -->
@@ -548,7 +562,7 @@
 				{:else}
 					{#if a.kind === 'part'}
 						<section class="space-y-3 rounded-lg border p-4" aria-labelledby="stock-title">
-						<h3 id="stock-title" class="text-lg font-semibold {(a.quantity ?? 0) < 0 ? 'text-destructive' : ''}">Stock: {a.quantity}</h3>
+						<h3 id="stock-title" class="text-lg font-semibold {(a.quantity ?? 0) < 0 ? 'text-destructive' : ''}">Stock: {quantityText(a.quantity ?? 0, unit)}</h3>
 						{#if (a.quantity ?? 0) < 0}
 							<!-- Parts were used from the logbook beyond what the stock said. -->
 							<p class="rounded-md border border-amber-500/40 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
@@ -561,13 +575,13 @@
 							<dl class="grid grid-cols-2 gap-3 text-base">
 								<div>
 									<dt class="text-muted-foreground text-sm">Last price</dt>
-									<dd class="font-semibold tabular-nums">{each(p.last_cost, p.last_quantity, p.currency)} <span class="text-muted-foreground text-sm font-normal">each</span></dd>
+									<dd class="font-semibold tabular-nums">{each(p.last_cost, p.last_quantity, p.currency)} <span class="text-muted-foreground text-sm font-normal">{perUnit(unit)}</span></dd>
 									<dd class="text-muted-foreground text-sm break-words">{fmt(p.last_at)}{p.last_shop ? ` · ${p.last_shop}` : ''}</dd>
 								</div>
 								<div>
 									<dt class="text-muted-foreground text-sm">Average price</dt>
-									<dd class="font-semibold tabular-nums">{each(p.total_cost, p.total_quantity, p.currency)} <span class="text-muted-foreground text-sm font-normal">each</span></dd>
-									<dd class="text-muted-foreground text-sm">Over {p.total_quantity} bought</dd>
+									<dd class="font-semibold tabular-nums">{each(p.total_cost, p.total_quantity, p.currency)} <span class="text-muted-foreground text-sm font-normal">{perUnit(unit)}</span></dd>
+									<dd class="text-muted-foreground text-sm">Over {quantityText(p.total_quantity, unit)} bought</dd>
 								</div>
 							</dl>
 						{/if}
@@ -577,14 +591,15 @@
 							     Add or Use. -->
 							<form method="POST" action="?/stock" use:enhance={stockSubmit} class="space-y-3">
 								{#if form?.stockError}<Alert variant="destructive"><AlertDescription>{form.stockError}</AlertDescription></Alert>{/if}
+								<input type="hidden" name="unit" value={unit} />
 								<div class="space-y-1.5">
-									<Label for="amount" class="text-sm">How many</Label>
+									<Label for="amount" class="text-sm">{unit === 'pcs' ? 'How many' : `How much (${unitLabel(unit)})`}</Label>
 									<div class="border-input focus-within:ring-ring/50 flex h-14 items-center gap-2 rounded-full border px-2 focus-within:ring-3">
 										<button
 											type="button"
 											aria-label="Decrease"
-											onclick={() => (amount = Math.max(1, amount - 1))}
-											disabled={amount <= 1}
+											onclick={() => (amount = stepped(amount, -1, unit, 1_000_000))}
+											disabled={amount <= box.min}
 											class="bg-badge flex size-10 shrink-0 items-center justify-center rounded-full text-white transition-opacity hover:opacity-90 disabled:opacity-40"
 										>
 											<Icon.StockOut class="size-5" aria-hidden="true" />
@@ -593,8 +608,9 @@
 											id="amount"
 											name="amount"
 											type="number"
-											inputmode="numeric"
-											min="1"
+											inputmode={box.inputmode}
+											min={box.min}
+											step={box.step}
 											max="1000000"
 											required
 											bind:value={amount}
@@ -603,14 +619,14 @@
 										<button
 											type="button"
 											aria-label="Increase"
-											onclick={() => (amount = Math.min(1_000_000, (Number(amount) || 0) + 1))}
+											onclick={() => (amount = stepped(amount, 1, unit, 1_000_000))}
 											class="flex size-10 shrink-0 items-center justify-center rounded-full bg-green-700 text-white transition-opacity hover:opacity-90"
 										>
 											<Icon.Create class="size-5" aria-hidden="true" />
 										</button>
 									</div>
 								</div>
-								<PriceFields id="add" quantity={Number(amount) || 0} bind:price bind:shop note="Only when you add parts." />
+								<PriceFields id="add" quantity={Number(amount) || 0} {unit} bind:price bind:shop note="Only when you add parts." />
 								<div class="space-y-1.5">
 									<Label for="reason" class="text-sm" optional>Why</Label>
 									<textarea
@@ -650,7 +666,7 @@
 												>{/if}<span class="text-muted-foreground text-xs">{fmt(m.created_at)}{m.by ? ` · ${m.by}` : ''}{m.shop ? ` · ${m.shop}` : ''}</span></span
 										>
 										<span class="shrink-0 text-right">
-											<span class="block font-semibold tabular-nums {m.delta > 0 ? 'text-green-700 dark:text-green-400' : ''}">{m.delta > 0 ? `+${m.delta}` : m.delta}</span>
+											<span class="block font-semibold tabular-nums {m.delta > 0 ? 'text-green-700 dark:text-green-400' : ''}">{m.delta > 0 ? '+' : ''}{quantityText(m.delta, unit)}</span>
 											{#if m.cost}<span class="block tabular-nums">{money(m.cost)}</span>{/if}
 										</span>
 									</div>
@@ -672,12 +688,26 @@
 
 		</div>
 	{:else if tab === 'parts'}
-		<!-- Parts (members only: parts are): what the job needs, with what to buy on
-		     top (repairs, projects), then the parts that went in. Wide, so the reasons show in full. -->
+		<!-- Parts: what the job needs, with what to buy on top (members; repairs,
+		     projects), then what was taken out and fitted (visitors too, when the
+		     workshop shows it), then the stock it used and its cost (members). -->
 		<div class="space-y-8">
 		{#if a.bom}<AssetBom asset={a} {form} />{/if}
+		{#if fitted.length}
+			<section class="space-y-3" aria-labelledby="fitted-title">
+				<h3 id="fitted-title" class="flex items-baseline gap-2 text-lg font-semibold">Taken out and fitted <span class="text-muted-foreground text-base font-normal">{fitted.length}</span></h3>
+				{#if member}
+					<p class="text-muted-foreground flex items-start gap-1.5 text-sm">
+						{#if w.show_parts}<Icon.Show class="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>Anyone who can see this {jobLabel(a.kind).toLowerCase()} sees this list. The stock, prices and shops stay in the workshop.</span>
+						{:else}<Icon.Private class="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>Only people in this workshop see this list.{#if w.permissions.includes('edit_settings')}{' '}<a href={`/w/${w.slug}/settings#show-parts`} class="underline">Show it to visitors</a>{/if}</span>{/if}
+					</p>
+				{/if}
+				<PartLines parts={fitted} partHref={(id) => itemHref(w.slug, 'part', id)} entryHref={(id) => `${self}/log/${id}`} />
+			</section>
+		{/if}
+		{#if member}
 		<section class="space-y-3" aria-labelledby="parts-used-title">
-			<h3 id="parts-used-title" class="flex items-baseline gap-2 text-lg font-semibold">Parts used <span class="text-muted-foreground text-base font-normal">{partsTotal} {partsTotal === 1 ? 'piece' : 'pieces'}</span></h3>
+			<h3 id="parts-used-title" class="flex items-baseline gap-2 text-lg font-semibold">Used from the stock <span class="text-muted-foreground text-base font-normal">{a.parts_used_parts ?? 0} {a.parts_used_parts === 1 ? 'part' : 'parts'}</span></h3>
 			{#if a.parts_cost?.totals.length}
 				<!-- What they cost: the average paid for each part by the time it was used. -->
 				<p class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-lg border px-3 py-2.5">
@@ -699,7 +729,7 @@
 								<span class="text-muted-foreground block text-sm">{fmt(u.created_at)}{u.by ? ` · ${u.by}` : ''}</span>
 							</span>
 							<span class="shrink-0 text-right">
-								<span class="block text-lg font-semibold tabular-nums">{u.quantity}×</span>
+								<span class="block text-lg font-semibold tabular-nums">{countText(u.quantity, u.unit)}</span>
 								{#if u.cost}<span class="text-muted-foreground block text-sm tabular-nums">{money(u.cost)}</span>{/if}
 							</span>
 						</li>
@@ -712,6 +742,7 @@
 				<EmptyState compact icon={Icon.Part} title="No parts used yet" text={`Add them to a logbook entry under “Parts used”${a.kind !== 'tool' ? `, or choose this ${jobLabel(a.kind).toLowerCase()} under “Used for” on a part's page` : ''}: they come off the stock and stay on record here.`} />
 			{/if}
 		</section>
+		{/if}
 		</div>
 	{:else if tab === 'discussion'}
 		{#if data.thread}

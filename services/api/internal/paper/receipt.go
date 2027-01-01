@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"codeberg.org/go-pdf/fpdf"
+
+	"a09f/api/internal/qty"
 )
 
 // Receipt is what goes on paper. Amounts are whole hundredths of Currency.
@@ -33,7 +35,8 @@ type Receipt struct {
 
 type Line struct {
 	Name     string
-	Quantity int32
+	Quantity qty.Qty
+	Unit     string
 	Cost     *int64 // for all of them together
 }
 
@@ -77,7 +80,7 @@ func WriteReceipt(r Receipt) ([]byte, error) {
 			paid = Amount(*l.Cost, r.Currency)
 			one = each(*l.Cost, l.Quantity, r.Currency)
 		}
-		d.row(l.Name, en.Sprintf("%d", l.Quantity), one, paid)
+		d.row(l.Name, quantity(l.Quantity, l.Unit), one, paid)
 	}
 	if r.GoneParts > 0 {
 		paid := ""
