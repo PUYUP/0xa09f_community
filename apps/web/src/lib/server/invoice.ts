@@ -1,9 +1,10 @@
 /**
- * Invoices: loading one, and its form (<InvoiceForm>) from form strings into
- * the API's JSON. `values` is what was typed, to show again after a refusal.
+ * Invoices and estimates: loading one, and their form (<InvoiceForm>) from
+ * form strings into the API's JSON. `values` is what was typed, to show again
+ * after a refusal.
  */
 import { error } from '@sveltejs/kit';
-import { api, tryApi, workshopApi, type Invoice } from '#lib/server/api.js';
+import { api, tryApi, workshopApi, type Estimate, type Invoice } from '#lib/server/api.js';
 import { parseAmount } from '#lib/money.js';
 import { parseQuantity } from '#lib/units.js';
 
@@ -14,6 +15,20 @@ export async function loadInvoice(locals: App.Locals, slug: string, iid: string)
 	if (!r.ok) error(r.status === 401 || r.status === 403 ? 404 : r.status, 'Not found');
 	return r.value;
 }
+
+/** An estimate, for the workshop's people; anyone else: not found. */
+export async function loadEstimate(locals: App.Locals, slug: string, eid: string): Promise<Estimate> {
+	if (!/^\d{1,18}$/.test(eid)) error(404, 'Not found');
+	const r = await tryApi(() => api<Estimate>(locals, `${workshopApi(slug)}/estimates/${eid}`));
+	if (!r.ok) error(r.status === 401 || r.status === 403 ? 404 : r.status, 'Not found');
+	return r.value;
+}
+
+/** An id in the page's address (?repair=12); '': none. */
+export const idIn = (url: URL, name: string) => {
+	const id = url.searchParams.get(name) ?? '';
+	return /^\d{1,18}$/.test(id) ? id : '';
+};
 
 export type TypedLine = { kind: 'work' | 'part'; text: string; qty: string; unit: string; price: string; /** what each cost the workshop, hundredths */ cost: string };
 
@@ -33,6 +48,9 @@ export function invoiceOf(data: FormData) {
 		currency: text('currency'),
 		discount: text('discount'),
 		note: text('note'),
+		valid_until: text('valid_until'), // estimates
+		warranty_until: text('warranty_until'), // invoices
+		warranty_note: text('warranty_note'),
 		lines
 	};
 	let bad = '';
@@ -56,6 +74,9 @@ export function invoiceOf(data: FormData) {
 		currency: values.currency,
 		discount: discount ?? 0,
 		note: values.note,
+		valid_until: values.valid_until,
+		warranty_until: values.warranty_until,
+		warranty_note: values.warranty_note,
 		lines: parsed
 	};
 	return { error: bad, values, body };

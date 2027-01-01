@@ -39,6 +39,8 @@
 			{ href: `${base}/shopping`, label: 'Shopping', icon: Icon.Shopping, count: w.to_buy_count, show: !!w.my_role },
 			// What was bought, shop by shop (members: prices are).
 			{ href: `${base}/receipts`, label: 'Receipts', icon: Icon.Receipt, show: !!w.my_role },
+			// What repairs are going to cost (made from a repair): there once there is one; the count: not answered yet.
+			{ href: `${base}/estimates`, label: 'Estimates', icon: Icon.Estimate, count: w.open_estimate_count, show: !!w.estimate_count },
 			// What customers were billed (made from a repair): there once there is one; the count: not paid yet.
 			{ href: `${base}/invoices`, label: 'Invoices', icon: Icon.Invoice, count: w.unpaid_count, show: !!w.invoice_count },
 			{ href: `${base}/members`, label: 'People', icon: Icon.People, count: w.member_count, show: !!w.my_role },

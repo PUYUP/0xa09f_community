@@ -138,6 +138,33 @@ type AssetUnit struct {
 	Field         string    `json:"field"`
 }
 
+type Checklist struct {
+	ID         int64              `json:"id"`
+	AssetID    int64              `json:"asset_id"`
+	Field      string             `json:"field"`
+	JobID      pgtype.Int8        `json:"job_id"`
+	Name       string             `json:"name"`
+	Note       string             `json:"note"`
+	Version    int32              `json:"version"`
+	FinishedAt pgtype.Timestamptz `json:"finished_at"`
+	FinishedBy pgtype.Int8        `json:"finished_by"`
+	LogEntryID pgtype.Int8        `json:"log_entry_id"`
+	CreatedBy  pgtype.Int8        `json:"created_by"`
+	CreatedAt  time.Time          `json:"created_at"`
+	UpdatedAt  time.Time          `json:"updated_at"`
+}
+
+type ChecklistItem struct {
+	ID          int64  `json:"id"`
+	ChecklistID int64  `json:"checklist_id"`
+	Position    int32  `json:"position"`
+	Section     string `json:"section"`
+	Text        string `json:"text"`
+	Result      string `json:"result"`
+	Value       string `json:"value"`
+	Note        string `json:"note"`
+}
+
 type Comment struct {
 	ID          int64              `json:"id"`
 	ParentID    pgtype.Int8        `json:"parent_id"`
@@ -198,6 +225,39 @@ type EmailThrottle struct {
 	Pending     int32     `json:"pending"`
 }
 
+type Estimate struct {
+	ID              int64       `json:"id"`
+	WorkshopID      int64       `json:"workshop_id"`
+	AssetID         pgtype.Int8 `json:"asset_id"`
+	Field           string      `json:"field"`
+	Number          int32       `json:"number"`
+	Status          string      `json:"status"`
+	IssuedOn        pgtype.Date `json:"issued_on"`
+	ValidUntil      pgtype.Date `json:"valid_until"`
+	SentOn          pgtype.Date `json:"sent_on"`
+	AnsweredOn      pgtype.Date `json:"answered_on"`
+	CustomerName    string      `json:"customer_name"`
+	CustomerAddress string      `json:"customer_address"`
+	CustomerContact string      `json:"customer_contact"`
+	Item            string      `json:"item"`
+	Currency        string      `json:"currency"`
+	Discount        int64       `json:"discount"`
+	Note            string      `json:"note"`
+	CreatedBy       pgtype.Int8 `json:"created_by"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+}
+
+type EstimateLine struct {
+	ID          int64   `json:"id"`
+	EstimateID  int64   `json:"estimate_id"`
+	Kind        string  `json:"kind"`
+	Description string  `json:"description"`
+	Quantity    qty.Qty `json:"quantity"`
+	Unit        string  `json:"unit"`
+	UnitPrice   int64   `json:"unit_price"`
+}
+
 type HelpRequest struct {
 	ID              int64              `json:"id"`
 	AssetID         int64              `json:"asset_id"`
@@ -230,6 +290,9 @@ type Invoice struct {
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
 	Field           string      `json:"field"`
+	EstimateID      pgtype.Int8 `json:"estimate_id"`
+	WarrantyUntil   pgtype.Date `json:"warranty_until"`
+	WarrantyNote    string      `json:"warranty_note"`
 }
 
 type InvoiceLine struct {
@@ -406,6 +469,40 @@ type ProfileHandleHistory struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type ReadingRow struct {
+	ID          int64         `json:"id"`
+	SheetID     int64         `json:"sheet_id"`
+	Position    int32         `json:"position"`
+	Place       string        `json:"place"`
+	Label       string        `json:"label"`
+	Unit        string        `json:"unit"`
+	Min         pgtype.Float8 `json:"min"`
+	Max         pgtype.Float8 `json:"max"`
+	Expected    string        `json:"expected"`
+	Before      string        `json:"before"`
+	After       string        `json:"after"`
+	BeforeValue pgtype.Float8 `json:"before_value"`
+	AfterValue  pgtype.Float8 `json:"after_value"`
+	Reference   string        `json:"reference"`
+	Note        string        `json:"note"`
+}
+
+type ReadingSheet struct {
+	ID        int64       `json:"id"`
+	AssetID   int64       `json:"asset_id"`
+	Field     string      `json:"field"`
+	JobID     pgtype.Int8 `json:"job_id"`
+	ToolID    pgtype.Int8 `json:"tool_id"`
+	Name      string      `json:"name"`
+	Note      string      `json:"note"`
+	BeforeOn  pgtype.Date `json:"before_on"`
+	AfterOn   pgtype.Date `json:"after_on"`
+	Version   int32       `json:"version"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
+}
+
 type Receipt struct {
 	ID         int64       `json:"id"`
 	WorkshopID int64       `json:"workshop_id"`
@@ -488,6 +585,7 @@ type Workshop struct {
 	Fields        []string           `json:"fields"`
 	ShowParts     bool               `json:"show_parts"`
 	ShowHours     bool               `json:"show_hours"`
+	LastEstimate  int32              `json:"last_estimate"`
 }
 
 type WorkshopInvitation struct {

@@ -98,4 +98,14 @@ func TestWriteInvoice(t *testing.T) {
 			t.Errorf("%v, %d bytes", err, len(out))
 		}
 	}
+	until := paid.AddDate(1, 0, 0)
+	v.WarrantyUntil, v.WarrantyNote = &until, strings.Repeat("The parts that were fitted. ", 15)
+	e := Invoice{Estimate: true, Number: "EST-0001", Workshop: "Bench", IssuedOn: paid, ValidUntil: &until, Customer: "Budi", Item: "Radio", Currency: "IDR", Work: v.Work[:2], Parts: v.Parts[:1]}
+	yes, no, short := e, e, e
+	yes.ApprovedOn, no.RefusedOn, short.ValidUntil = &paid, &paid, nil
+	for name, i := range map[string]Invoice{"warranty": v, "estimate": e, "approved": yes, "refused": no, "no last day": short} {
+		if out, err := WriteInvoice(i); err != nil || !bytes.HasPrefix(out, []byte("%PDF-")) {
+			t.Errorf("%s: %v, %d bytes", name, err, len(out))
+		}
+	}
 }

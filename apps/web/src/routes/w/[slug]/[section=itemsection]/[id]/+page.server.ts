@@ -1,11 +1,12 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { api, tryApi, type Asset, type JobTemplate, type Thread, type LogEntry, type LogPhoto, type PartUsed, type StockMovement, type ToolUse } from '#lib/server/api.js';
+import { api, tryApi, type Asset, type Checklist, type ChecklistStarts, type JobTemplate, type ReadingSheet, type ReadingStarts, type Thread, type LogEntry, type LogPhoto, type PartUsed, type StockMovement, type ToolUse } from '#lib/server/api.js';
 import { loadAsset } from '#lib/server/asset-load.js';
 import { flash } from '#lib/server/flash.js';
 import { BAD_QUANTITY, dialogStock, moveStock, priceOf } from '#lib/server/stock-form.js';
 import { parseQuantity, quantityText, stepped } from '#lib/units.js';
 import { headingOf, logEntryBody, neededOf, partLinesOf, workOf } from '#lib/server/log-form.js';
 import { jobActions } from '#lib/server/job-actions.js';
+import { sheetActions } from '#lib/server/sheet-actions.js';
 import { inSection } from '#lib/server/item-section.js';
 import { commentActions } from '#lib/server/comment-actions.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -68,13 +69,35 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		const r = await tryApi(() => api<Thread>(locals, `/v1/assets/${asset.id}/comments?entry=0${sort}`));
 		if (r.ok) thread = r.value;
 	}
-	// The Jobs tab: the ready-made lists to start from.
+	const more = async <T>(path: string) => {
+		const r = await tryApi(() => api<T>(locals, path));
+		return r.ok ? r.value : null;
+	};
+	const mine = `/v1/assets/${asset.id}`;
+	// The Jobs tab: its checklists, and what jobs and checklists can start from.
 	let templates: JobTemplate[] = [];
-	if (url.searchParams.get('tab') === 'jobs' && asset.jobs && asset.can_edit) {
-		const r = await tryApi(() => api<{ templates: JobTemplate[] }>(locals, `/v1/job-templates?${new URLSearchParams({ kind: asset.kind, field: asset.field })}`));
-		if (r.ok) templates = r.value.templates;
+	let checklists: Checklist[] = [], checklistStarts: ChecklistStarts | null = null;
+	if (url.searchParams.get('tab') === 'jobs' && asset.jobs) {
+		const [ready, lists, starts] = await Promise.all([
+			asset.can_edit ? more<{ templates: JobTemplate[] }>(`/v1/job-templates?${new URLSearchParams({ kind: asset.kind, field: asset.field })}`) : null,
+			asset.checklists_total ? more<{ checklists: Checklist[] }>(`${mine}/checklists`) : null,
+			asset.can_edit ? more<ChecklistStarts>(`${mine}/checklists/start`) : null
+		]);
+		templates = ready?.templates ?? [];
+		checklists = lists?.checklists ?? [];
+		checklistStarts = starts;
 	}
-	return { asset, older, usedFor, thread, job, templates };
+	// The Readings tab: its sheets, and what a new one can start from.
+	let sheets: ReadingSheet[] = [], sheetStarts: ReadingStarts | null = null;
+	if (url.searchParams.get('tab') === 'readings') {
+		const [all, starts] = await Promise.all([
+			asset.readings_total ? more<{ sheets: ReadingSheet[] }>(`${mine}/readings`) : null,
+			asset.can_edit && asset.kind !== 'part' ? more<ReadingStarts>(`${mine}/readings/start`) : null
+		]);
+		sheets = all?.sheets ?? [];
+		sheetStarts = starts;
+	}
+	return { asset, older, usedFor, thread, job, templates, checklists, checklistStarts, sheets, sheetStarts };
 };
 
 export const actions: Actions = {
@@ -82,6 +105,8 @@ export const actions: Actions = {
 	...commentActions,
 	// Jobs and costs (their tabs).
 	...jobActions,
+	// Readings and checklists.
+	...sheetActions,
 	// Help wanted: ask about one problem (a thread in the discussion; up to 3
 	// open), change what is asked, close one (solved or no longer needed).
 	askHelp: async ({ request, locals, params, cookies }) => {

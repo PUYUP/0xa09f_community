@@ -427,9 +427,10 @@ type assetResponse struct {
 	// Devices, and only for the workshop's own people: whose it is.
 	Owner *deviceOwner `json:"owner,omitempty"`
 	// Repairs, the workshop's people only: what was billed for it.
-	Invoices  *[]invoiceSummary `json:"invoices,omitempty"`
-	CanEdit   bool              `json:"can_edit"`
-	CanDelete bool              `json:"can_delete"`
+	Invoices  *[]invoiceSummary  `json:"invoices,omitempty"`
+	Estimates *[]estimateSummary `json:"estimates,omitempty"`
+	CanEdit   bool               `json:"can_edit"`
+	CanDelete bool               `json:"can_delete"`
 	// Repairs and projects: comments in its discussion (visible ones).
 	Discussion *int32 `json:"discussion,omitempty"`
 	// Repairs and projects asking for help: how many problems (lists), and
@@ -454,6 +455,11 @@ type assetResponse struct {
 	Jobs      []itemJob  `json:"jobs,omitempty"`
 	Minutes   *int64     `json:"minutes,omitempty"`
 	Costs     *itemCosts `json:"costs,omitempty"`
+	// Items with a logbook (detail): sheets of readings, checklists, and the
+	// checklists not finished yet.
+	ReadingsTotal   int32 `json:"readings_total,omitempty"`
+	ChecklistsTotal int32 `json:"checklists_total,omitempty"`
+	ChecklistsOpen  int32 `json:"checklists_open,omitempty"`
 }
 
 type assetService struct {
@@ -948,6 +954,12 @@ func (s *Server) getAsset(c *gin.Context) {
 			internalError(c, err)
 			return
 		}
+		n, err := s.q.ItemSheetCounts(ctx, ac.a.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.ReadingsTotal, resp.ChecklistsTotal, resp.ChecklistsOpen = n.Readings, n.Checklists, n.OpenChecklists
 	}
 	if hasBOM(ac.a.Kind) && ac.role.Valid() { // the BOM lists parts: members only
 		lines, err := s.bom(c, ac.a.ID)
@@ -989,7 +1001,12 @@ func (s *Server) getAsset(c *gin.Context) {
 			internalError(c, err)
 			return
 		}
-		resp.Invoices = &invoices
+		estimates, err := s.repairEstimates(ctx, ac.w.ID, ac.a.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.Invoices, resp.Estimates = &invoices, &estimates
 	}
 	if ac.canSeeDocuments() {
 		docs, err := s.assetDocuments(c, ac)

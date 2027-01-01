@@ -35,6 +35,9 @@ type workshopResponse struct {
 	InvoiceCount *int32  `json:"invoice_count,omitempty"`
 	UnpaidCount  *int32  `json:"unpaid_count,omitempty"`
 	LogoURL      *string `json:"logo_url"` // null: show the initials badge
+	// ...estimates, and those not answered yet.
+	EstimateCount     *int32 `json:"estimate_count,omitempty"`
+	OpenEstimateCount *int32 `json:"open_estimate_count,omitempty"`
 	// Only for people who manage members (admins and the owner).
 	PendingInvitations *int32 `json:"pending_invitations,omitempty"`
 	// Who owns it, shown as "by ..." so workshops with the same name can be
@@ -355,7 +358,12 @@ func (s *Server) getWorkshop(c *gin.Context) {
 			internalError(c, err)
 			return
 		}
-		resp.InvoiceCount, resp.UnpaidCount = &invoices.Invoices, &invoices.Unpaid
+		estimates, err := s.q.CountEstimates(c.Request.Context(), wc.w.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.InvoiceCount, resp.UnpaidCount, resp.EstimateCount, resp.OpenEstimateCount = &invoices.Invoices, &invoices.Unpaid, &estimates.Estimates, &estimates.Open
 	}
 	if wc.role.Can(workshop.ManageMembers) {
 		n, err := s.q.CountPendingInvitations(c.Request.Context(), wc.w.ID)

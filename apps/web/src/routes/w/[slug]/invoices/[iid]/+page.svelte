@@ -11,22 +11,14 @@
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { itemHref } from '#lib/assets.js';
-	import { money } from '#lib/money.js';
-	import { boughtOn as dayText, localDay } from '#lib/receipts.js';
-	import { quantityText, timesPrice } from '#lib/units.js';
+	import BillLines from '#lib/components/bill-lines.svelte';
+	import { boughtOn as dayText, localDay, warrantyText } from '#lib/receipts.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const w = $derived(data.workshop);
 	const v = $derived(data.invoice);
 	const base = $derived(`/w/${w.slug}/invoices`);
-	const m = (amount: number) => money({ amount, currency: v.currency });
-	const groups = $derived(
-		[
-			{ title: 'Work', lines: v.lines.filter((l) => l.kind === 'work') },
-			{ title: 'Parts', lines: v.lines.filter((l) => l.kind === 'part') }
-		].filter((g) => g.lines.length)
-	);
 </script>
 
 <Seo title={`Invoice ${v.number} · ${w.name}`} description="What the customer pays for a repair." noindex />
@@ -67,6 +59,12 @@
 			{#if v.customer.address}<dd class="text-base break-words whitespace-pre-line">{v.customer.address}</dd>{/if}
 			{#if v.customer.contact}<dd class="text-base break-words">{v.customer.contact}</dd>{/if}
 		</div>
+		{#if v.estimate}
+			<div class="space-y-0.5 sm:order-last">
+				<dt class="text-muted-foreground text-sm">Made from</dt>
+				<dd><a href={`/w/${w.slug}/estimates/${v.estimate.id}`} class="inline-flex items-center gap-1.5 text-base underline"><Icon.Estimate class="size-4" aria-hidden="true" />Estimate {v.estimate.number}</a></dd>
+			</div>
+		{/if}
 		{#if v.item || v.repair}
 			<div class="space-y-0.5">
 				<dt class="text-muted-foreground text-sm">Device</dt>
@@ -76,23 +74,13 @@
 		{/if}
 	</dl>
 
-	<div class="rounded-lg border">
-		{#each groups as g (g.title)}
-			<section aria-label={g.title} class="border-b">
-				<h3 class="text-muted-foreground bg-muted/40 border-b px-3 py-2 text-sm font-medium">{g.title}</h3>
-				<ul class="divide-y">
-					{#each g.lines as l, i (i)}
-						<li class="flex items-start justify-between gap-4 p-3">
-							<span class="min-w-0"><span class="block text-base break-words">{l.description}</span>{#if l.quantity !== 1 || l.unit}<span class="text-muted-foreground text-sm tabular-nums">{quantityText(l.quantity, l.unit)} × {m(l.unit_price)}</span>{/if}</span>
-							<span class="shrink-0 text-base tabular-nums">{m(timesPrice(l.unit_price, l.quantity))}</span>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/each}
-		{#if v.discount}<p class="flex justify-between gap-4 border-b p-3 text-base"><span>Discount</span><span class="shrink-0 tabular-nums">−{m(v.discount)}</span></p>{/if}
-		<p class="flex items-baseline justify-between gap-4 px-3 py-2.5"><span class="text-base font-medium">Total</span><span class="text-lg font-semibold tabular-nums">{m(v.total)}</span></p>
-	</div>
+	<BillLines bill={v} />
 
+	{#if v.warranty_until || v.warranty_note}
+		<section class="space-y-1">
+			<h3 class="flex items-center gap-2 text-lg font-semibold"><Icon.Warranty class="text-muted-foreground size-5" aria-hidden="true" />Warranty{v.warranty_until ? ` ${warrantyText(v.warranty_until)}` : ''}</h3>
+			{#if v.warranty_note}<p class="text-base break-words whitespace-pre-line">{v.warranty_note}</p>{/if}
+		</section>
+	{/if}
 	{#if v.note}<section class="space-y-1"><h3 class="text-lg font-semibold">Note</h3><p class="text-base break-words whitespace-pre-line">{v.note}</p></section>{/if}
 </article>

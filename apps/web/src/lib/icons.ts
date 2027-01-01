@@ -93,6 +93,9 @@ export { default as BOM } from '@lucide/svelte/icons/list-checks';
 export { default as Shopping } from '@lucide/svelte/icons/shopping-cart';
 export { default as Receipt } from '@lucide/svelte/icons/receipt-text';
 export { default as Invoice } from '@lucide/svelte/icons/banknote';
+// What a repair is going to cost, and the promise after it.
+export { default as Estimate } from '@lucide/svelte/icons/calculator';
+export { default as Warranty } from '@lucide/svelte/icons/shield-check';
 export { default as Code } from '@lucide/svelte/icons/code';
 export { default as Selected } from '@lucide/svelte/icons/check';
 export { default as StockOut } from '@lucide/svelte/icons/minus';
@@ -129,6 +132,12 @@ export { default as Draw } from '@lucide/svelte/icons/pen-line';
 export { default as Annotate } from '@lucide/svelte/icons/highlighter';
 // Jobs inside a repair or project, and what it costs.
 export { default as Jobs } from '@lucide/svelte/icons/list-todo';
+// What was measured, and what was gone through and checked.
+export { default as Readings } from '@lucide/svelte/icons/gauge';
+export { default as Checklist } from '@lucide/svelte/icons/clipboard-check';
+export { default as Failed } from '@lucide/svelte/icons/x';
+export { default as NotNeeded } from '@lucide/svelte/icons/minus';
+export { default as Note } from '@lucide/svelte/icons/message-square-text';
 export { default as Costs } from '@lucide/svelte/icons/wallet';
 export { default as Material } from '@lucide/svelte/icons/paint-bucket';
 export { default as Shipping } from '@lucide/svelte/icons/truck';

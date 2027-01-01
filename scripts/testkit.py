@@ -201,8 +201,13 @@ def fetch(url):
 
 
 def gone(url):
-    """True when the file no longer exists at the origin (asks past a CDN cache)."""
-    return fetch(url + "?origin-check=" + os.urandom(6).hex())[0] == 404
+    """True when the file no longer exists at the origin (asks past a CDN cache).
+    Files are deleted by a background job: give it up to ten seconds."""
+    for _ in range(20):
+        if fetch(url + "?origin-check=" + os.urandom(6).hex())[0] == 404:
+            return True
+        time.sleep(0.5)
+    return False
 
 
 def sitemap_locs(browser):

@@ -8,6 +8,7 @@ import (
 	"image/draw"
 	"image/jpeg"
 	"image/png"
+	"strings"
 	"time"
 
 	"codeberg.org/go-pdf/fpdf"
@@ -15,9 +16,11 @@ import (
 	"a09f/api/internal/qty"
 )
 
-// Invoice is what a customer gets. Amounts are whole hundredths of Currency.
+// Invoice is what a customer gets: an invoice, or (Estimate) what it is going
+// to cost. Amounts are whole hundredths of Currency.
 type Invoice struct {
-	Number   string // INV-0001
+	Estimate bool
+	Number   string // INV-0001, EST-0001
 	Workshop string
 	LogoPNG  []byte // nil: none
 	IssuedOn time.Time
@@ -30,6 +33,12 @@ type Invoice struct {
 	Work, Parts []InvoiceLine
 	Discount    int64
 	Note        string
+
+	// Invoices: until when the work is under warranty, and what that covers.
+	WarrantyUntil *time.Time
+	WarrantyNote  string
+	// Estimates: until when it stands, and what the customer said.
+	ValidUntil, ApprovedOn, RefusedOn *time.Time
 
 	ExportedAt time.Time
 }
@@ -84,7 +93,11 @@ func (d *doc) block(x, y, w float64, title string, first string, rest ...string)
 // parts, and what is to be paid.
 func WriteInvoice(v Invoice) ([]byte, error) {
 	const half = width / 2
-	d := newDoc(fmt.Sprintf("Invoice %s, %s", v.Number, printable(v.Workshop)), v.Number, v.ExportedAt)
+	title := "Invoice"
+	if v.Estimate {
+		title = "Estimate"
+	}
+	d := newDoc(fmt.Sprintf("%s %s, %s", title, v.Number, printable(v.Workshop)), v.Number, v.ExportedAt)
 	d.columns = [4]string{"Description", "Quantity", "Price", "Amount"}
 
 	// The workshop on the left, the number and the day on the right.
@@ -101,7 +114,7 @@ func WriteInvoice(v Invoice) ([]byte, error) {
 	left := max(d.GetY(), margin+16)
 	d.SetXY(margin+half+20, margin+1)
 	d.font("B", 14)
-	d.CellFormat(half-20, 7, "Invoice", "", 2, "R", false, 0, "")
+	d.CellFormat(half-20, 7, title, "", 2, "R", false, 0, "")
 	d.font("", 10)
 	d.grey()
 	d.CellFormat(half-20, 5.2, v.Number, "", 2, "R", false, 0, "")
@@ -142,13 +155,60 @@ func WriteInvoice(v Invoice) ([]byte, error) {
 	}
 	d.total("Total", Amount(subtotal-v.Discount, v.Currency))
 	d.font("B", 10)
-	if v.PaidOn != nil {
-		d.SetTextColor(21, 111, 60)
-		d.CellFormat(width, 6, "Paid on "+v.PaidOn.Format("Jan 2, 2006"), "", 1, "R", false, 0, "")
-	} else {
-		d.grey()
-		d.CellFormat(width, 6, "Not paid yet", "", 1, "R", false, 0, "")
+	on := func(s string, t *time.Time, green bool) {
+		if d.grey(); green {
+			d.SetTextColor(21, 111, 60)
+		}
+		if t != nil {
+			s += " " + t.Format("Jan 2, 2006")
+		}
+		d.CellFormat(width, 6, s, "", 1, "R", false, 0, "")
+	}
+	switch {
+	case v.ApprovedOn != nil:
+		on("Approved on", v.ApprovedOn, true)
+	case v.RefusedOn != nil:
+		on("Refused on", v.RefusedOn, false)
+	case v.ValidUntil != nil:
+		on("Valid until", v.ValidUntil, false)
+	case v.Estimate:
+	case v.PaidOn != nil:
+		on("Paid on", v.PaidOn, true)
+	default:
+		on("Not paid yet", nil, false)
+	}
+	d.ink()
+	if v.WarrantyUntil != nil || v.WarrantyNote != "" {
+		text := v.WarrantyNote
+		if v.WarrantyUntil != nil {
+			text = strings.TrimSpace("Until " + v.WarrantyUntil.Format("January 2, 2006") + ".\n" + text)
+		}
+		d.heading("Warranty")
+		d.MultiCell(width, 5.4, printable(text), "", "L", false)
 	}
 	d.note(v.Note)
+	if v.Estimate && v.ApprovedOn == nil && v.RefusedOn == nil {
+		d.sign()
+	}
 	return d.bytes()
+}
+
+// sign is where the customer says yes on paper.
+func (d *doc) sign() {
+	if d.left() < 34 {
+		d.AddPage()
+	}
+	d.Ln(8)
+	d.font("", 10)
+	d.ink()
+	d.MultiCell(width, 5.4, "I agree to the work and the prices above.", "", "L", false)
+	y := d.GetY() + 15
+	d.SetDrawColor(95, 103, 112)
+	d.Line(margin, y, margin+width*0.55, y)
+	d.Line(margin+width*0.65, y, margin+width, y)
+	d.font("", 9)
+	d.grey()
+	d.SetXY(margin, y+1)
+	d.CellFormat(width*0.65, 5, "Name and signature", "", 0, "L", false, 0, "")
+	d.CellFormat(width*0.35, 5, "Date", "", 1, "L", false, 0, "")
 }

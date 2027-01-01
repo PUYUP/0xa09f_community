@@ -51,21 +51,25 @@ type invoiceRepair struct {
 }
 
 type invoiceResponse struct {
-	ID        int64          `json:"id"`
-	Number    string         `json:"number"`    // INV-0001
-	IssuedOn  string         `json:"issued_on"` // 2026-12-31
-	PaidOn    string         `json:"paid_on"`   // "": not paid yet
-	Customer  deviceOwner    `json:"customer"`
-	Item      string         `json:"item"`
-	Repair    *invoiceRepair `json:"repair,omitempty"` // while it is still there
-	Currency  string         `json:"currency"`
-	Lines     []invoiceLine  `json:"lines"`
-	Subtotal  int64          `json:"subtotal"`
-	Discount  int64          `json:"discount"`
-	Total     int64          `json:"total"`
-	Note      string         `json:"note"`
-	CreatedAt time.Time      `json:"created_at"`
-	CanEdit   bool           `json:"can_edit"`
+	ID       int64          `json:"id"`
+	Number   string         `json:"number"`    // INV-0001
+	IssuedOn string         `json:"issued_on"` // 2026-12-31
+	PaidOn   string         `json:"paid_on"`   // "": not paid yet
+	Customer deviceOwner    `json:"customer"`
+	Item     string         `json:"item"`
+	Repair   *invoiceRepair `json:"repair,omitempty"` // while it is still there
+	Currency string         `json:"currency"`
+	Lines    []invoiceLine  `json:"lines"`
+	Subtotal int64          `json:"subtotal"`
+	Discount int64          `json:"discount"`
+	Total    int64          `json:"total"`
+	Note     string         `json:"note"`
+	// The work is under warranty until then ("": not said), and what it covers.
+	WarrantyUntil string       `json:"warranty_until,omitempty"`
+	WarrantyNote  string       `json:"warranty_note,omitempty"`
+	Estimate      *estimateRef `json:"estimate,omitempty"` // made from it
+	CreatedAt     time.Time    `json:"created_at"`
+	CanEdit       bool         `json:"can_edit"`
 }
 
 type invoiceSummary struct {
@@ -76,6 +80,7 @@ type invoiceSummary struct {
 	Customer string `json:"customer"`
 	Item     string `json:"item"`
 	Total    money  `json:"total"`
+	Warranty string `json:"warranty_until,omitempty"`
 }
 
 func invoiceNumber(n int32) string { return fmt.Sprintf("INV-%04d", n) }
@@ -130,7 +135,7 @@ func (s *Server) invoiceRows(ctx context.Context, p store.ListInvoicesParams) ([
 	out := make([]invoiceSummary, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, invoiceSummary{ID: r.ID, Number: invoiceNumber(r.Number), IssuedOn: dayText(r.IssuedOn), PaidOn: dayText(r.PaidOn),
-			Customer: r.CustomerName, Item: r.Item, Total: money{Amount: r.Total, Currency: r.Currency}})
+			Customer: r.CustomerName, Item: r.Item, Total: money{Amount: r.Total, Currency: r.Currency}, Warranty: dayText(r.WarrantyUntil)})
 	}
 	return out, more, nil
 }
@@ -198,9 +203,12 @@ func (s *Server) invoiceDetail(c *gin.Context, wc workshopCtx, id int64) (invoic
 	}
 	out := invoiceResponse{ID: v.ID, Number: invoiceNumber(v.Number), IssuedOn: dayText(v.IssuedOn), PaidOn: dayText(v.PaidOn),
 		Customer: deviceOwner{Name: v.CustomerName, Address: v.CustomerAddress, Contact: v.CustomerContact}, Item: v.Item, Currency: v.Currency,
-		Lines: make([]invoiceLine, 0, len(lines)), Discount: v.Discount, Note: v.Note, CreatedAt: v.CreatedAt, CanEdit: wc.role.Can(workshop.EditContent)}
+		Lines: make([]invoiceLine, 0, len(lines)), Discount: v.Discount, Note: v.Note, WarrantyUntil: dayText(v.WarrantyUntil), WarrantyNote: v.WarrantyNote, CreatedAt: v.CreatedAt, CanEdit: wc.role.Can(workshop.EditContent)}
 	if v.AssetID.Valid {
 		out.Repair = &invoiceRepair{ID: v.AssetID.Int64, Name: v.AssetName}
+	}
+	if v.EstimateID.Valid {
+		out.Estimate = &estimateRef{ID: v.EstimateID.Int64, Number: estimateNumber(v.EstimateNumber)}
 	}
 	for _, l := range lines {
 		line := invoiceLine(l)
@@ -235,6 +243,14 @@ type draftLine struct {
 	Unit        string  `json:"unit"`
 	// What each cost the workshop: a price to start from. null: not known.
 	CostEach *int64 `json:"cost_each"`
+	// The price agreed in the estimate it is made from.
+	UnitPrice *int64 `json:"unit_price,omitempty"`
+}
+
+// workedHours is time from the logbook that can go on the invoice, by job.
+type workedHours struct {
+	Job   string  `json:"job"` // "": in none
+	Hours qty.Qty `json:"hours"`
 }
 
 // deviceText is a device in words, for the invoice: "Philips B5X42A, serial 123".
@@ -255,18 +271,47 @@ func deviceText(a store.Asset) string {
 	return out
 }
 
-// GET /v1/assets/:id/invoice-draft: an invoice for this repair as it could
-// start: its owner, the device, its service and the parts that went in.
-func (s *Server) invoiceDraft(c *gin.Context) {
+// billedRepair is the repair an invoice or an estimate is for.
+func (s *Server) billedRepair(c *gin.Context) (assetCtx, bool) {
 	ac, ok := s.loadAsset(c)
 	if !ok || !requireAssetEdit(c, ac) {
-		return
+		return ac, false
 	}
 	if ac.a.Kind != "device" || ac.w == nil || !ac.role.Valid() {
-		apiError(c, http.StatusBadRequest, "not_a_repair", "Invoices are for a workshop's repairs.")
+		apiError(c, http.StatusBadRequest, "not_a_repair", "Estimates and invoices are for a workshop's repairs.")
+		return ac, false
+	}
+	return ac, true
+}
+
+func ownerOf(a store.Asset) deviceOwner {
+	return deviceOwner{Name: a.OwnerName, Address: a.OwnerAddress, Contact: a.OwnerContact}
+}
+
+// GET /v1/assets/:id/invoice-draft: an invoice for this repair as it could
+// start: its owner, the device, its service and the parts that went in; or,
+// with ?estimate=<id>, all of an approved estimate. The hours of its logbook
+// come beside it, to add.
+func (s *Server) invoiceDraft(c *gin.Context) {
+	ac, ok := s.billedRepair(c)
+	if !ok {
 		return
 	}
 	ctx := c.Request.Context()
+	before, err := s.repairInvoices(ctx, ac.w.ID, ac.a.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	if c.Query("estimate") != "" {
+		s.draftFromEstimate(c, ac, before)
+		return
+	}
+	hours, err := s.workedHours(ctx, ac.a.ID)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	lines := []draftLine{}
 	if ac.a.ServiceID.Valid {
 		svc, err := s.q.GetWorkshopService(ctx, ac.a.ServiceID.Int64)
@@ -306,13 +351,20 @@ func (s *Server) invoiceDraft(c *gin.Context) {
 			lines = append(lines, draftLine{Kind: "part", Description: cutText(f.PartName, 200), Quantity: f.Quantity, Unit: invoiceUnit(f.Unit)})
 		}
 	}
-	before, err := s.repairInvoices(ctx, ac.w.ID, ac.a.ID)
-	if err != nil {
-		internalError(c, err)
-		return
-	}
 	c.JSON(http.StatusOK, gin.H{"repair": invoiceRepair{ID: ac.a.ID, Name: ac.a.Name}, "item": deviceText(ac.a),
-		"customer": deviceOwner{Name: ac.a.OwnerName, Address: ac.a.OwnerAddress, Contact: ac.a.OwnerContact}, "lines": lines, "invoices": before})
+		"customer": ownerOf(ac.a), "lines": lines, "hours": hours, "invoices": before})
+}
+
+func (s *Server) workedHours(ctx context.Context, item int64) ([]workedHours, error) {
+	rows, err := s.q.WorkedHours(ctx, item)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]workedHours, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, workedHours{Job: r.Job, Hours: qty.Hours(r.Minutes)})
+	}
+	return out, nil
 }
 
 // invoiceUnit: pieces are just a number on an invoice.
@@ -332,7 +384,8 @@ func cutText(s string, n int) string {
 
 // ---- writing ------------------------------------------------------------------------------
 
-type invoiceInput struct {
+// billInput is what an invoice and an estimate have in common.
+type billInput struct {
 	Repair   int64         `json:"repair"` // when added: the repair's id
 	IssuedOn string        `json:"issued_on"`
 	Customer deviceOwner   `json:"customer"`
@@ -345,6 +398,40 @@ type invoiceInput struct {
 	issuedOn time.Time
 }
 
+type invoiceInput struct {
+	billInput
+	Estimate      int64  `json:"estimate"`       // when added: the approved estimate it is made from (0: none)
+	WarrantyUntil string `json:"warranty_until"` // "": not said
+	WarrantyNote  string `json:"warranty_note"`
+
+	warranty pgtype.Date
+}
+
+func (in *invoiceInput) clean(now time.Time) string {
+	if msg := in.billInput.clean(now); msg != "" {
+		return msg
+	}
+	in.WarrantyNote = strings.TrimSpace(in.WarrantyNote)
+	if utf8.RuneCountInString(in.WarrantyNote) > 500 || strings.ContainsRune(in.WarrantyNote, 0) {
+		return "What the warranty covers can be at most 500 characters."
+	}
+	var ok bool
+	if in.warranty, ok = dayAfter(in.WarrantyUntil, in.issuedOn); !ok {
+		return "The warranty ends on the day of the invoice or later."
+	}
+	return ""
+}
+
+// dayAfter reads an optional day that is not before another, and at most
+// fifty years after it.
+func dayAfter(s string, from time.Time) (pgtype.Date, bool) {
+	if s == "" {
+		return pgtype.Date{}, true
+	}
+	t, err := time.Parse(day, s)
+	return pgtype.Date{Time: t, Valid: true}, err == nil && !t.Before(from) && t.Before(from.AddDate(50, 0, 0))
+}
+
 // cleanDay reads a day: not before 1950, at most a day ahead (it is already
 // tomorrow in some time zones).
 func cleanDay(s string, now time.Time) (time.Time, bool) {
@@ -352,7 +439,7 @@ func cleanDay(s string, now time.Time) (time.Time, bool) {
 	return t, err == nil && !t.Before(oldestReceipt) && !t.After(now.UTC().Add(24*time.Hour))
 }
 
-func (in *invoiceInput) clean(now time.Time) string {
+func (in *billInput) clean(now time.Time) string {
 	for _, s := range []*string{&in.Customer.Name, &in.Customer.Address, &in.Customer.Contact, &in.Item, &in.Note} {
 		*s = strings.TrimSpace(*s)
 		if strings.ContainsRune(*s, 0) {
@@ -376,11 +463,11 @@ func (in *invoiceInput) clean(now time.Time) string {
 	case long(in.Note, 2000):
 		return "The note can be at most 2000 characters."
 	case !ok:
-		return "Enter the date of the invoice, not in the future."
+		return "Enter the date, not in the future."
 	case len(in.Lines) == 0:
 		return "Add the work or the parts to charge for."
 	case len(in.Lines) > maxInvoiceLines:
-		return fmt.Sprintf("An invoice can have at most %d lines.", maxInvoiceLines)
+		return fmt.Sprintf("At most %d lines fit on one.", maxInvoiceLines)
 	}
 	var subtotal int64
 	for i := range in.Lines {
@@ -464,13 +551,26 @@ func (s *Server) addInvoice(c *gin.Context) {
 		if err != nil {
 			return err
 		}
+		from := pgtype.Int8{}
+		if in.Estimate != 0 {
+			e, err := q.GetEstimateForUpdate(ctx, store.GetEstimateForUpdateParams{ID: in.Estimate, WorkshopID: wc.w.ID})
+			if err != nil && !isNotFound(err) {
+				return err
+			}
+			if err != nil || e.AssetID.Int64 != repair.ID || e.Status != "approved" {
+				apiError(c, http.StatusBadRequest, "unknown_estimate", "Choose an approved estimate of this repair.")
+				return errHandled{}
+			}
+			from = pgInt8(e.ID)
+		}
 		n, err := q.NextInvoiceNumber(ctx, wc.w.ID)
 		if err != nil {
 			return err
 		}
 		id, err = q.AddInvoice(ctx, store.AddInvoiceParams{WorkshopID: wc.w.ID, AssetID: pgInt8(repair.ID), Number: n, IssuedOn: pgtype.Date{Time: in.issuedOn, Valid: true},
 			CustomerName: in.Customer.Name, CustomerAddress: in.Customer.Address, CustomerContact: in.Customer.Contact, Item: in.Item,
-			Currency: cur.String, Discount: in.Discount, Note: in.Note, CreatedBy: pgInt8(wc.user.UserID)})
+			Currency: cur.String, Discount: in.Discount, Note: in.Note, CreatedBy: pgInt8(wc.user.UserID),
+			EstimateID: from, WarrantyUntil: in.warranty, WarrantyNote: in.WarrantyNote})
 		if err != nil {
 			return err
 		}
@@ -503,7 +603,8 @@ func (s *Server) updateInvoice(c *gin.Context) {
 			return err
 		}
 		if err := q.SetInvoice(ctx, store.SetInvoiceParams{ID: id, IssuedOn: pgtype.Date{Time: in.issuedOn, Valid: true}, CustomerName: in.Customer.Name,
-			CustomerAddress: in.Customer.Address, CustomerContact: in.Customer.Contact, Item: in.Item, Discount: in.Discount, Note: in.Note}); err != nil {
+			CustomerAddress: in.Customer.Address, CustomerContact: in.Customer.Contact, Item: in.Item, Discount: in.Discount, Note: in.Note,
+			WarrantyUntil: in.warranty, WarrantyNote: in.WarrantyNote}); err != nil {
 			return err
 		}
 		if err := q.DeleteInvoiceLines(ctx, id); err != nil {
@@ -608,28 +709,9 @@ func (s *Server) invoicePDF(c *gin.Context) {
 		return
 	}
 	p := paper.Invoice{Number: v.Number, Workshop: wc.w.Name, IssuedOn: issued, Customer: v.Customer.Name, Address: v.Customer.Address, Contact: v.Customer.Contact,
-		Item: v.Item, Currency: v.Currency, Discount: v.Discount, Note: v.Note, ExportedAt: time.Now()}
-	if v.PaidOn != "" {
-		paid, err := time.Parse(day, v.PaidOn)
-		if err != nil {
-			internalError(c, err)
-			return
-		}
-		p.PaidOn = &paid
-	}
-	for _, l := range v.Lines {
-		line := paper.InvoiceLine{Description: l.Description, Quantity: l.Quantity, Unit: l.Unit, UnitPrice: l.UnitPrice}
-		if l.Kind == "work" {
-			p.Work = append(p.Work, line)
-		} else {
-			p.Parts = append(p.Parts, line)
-		}
-	}
-	if wc.w.LogoKey.Valid {
-		if p.LogoPNG, err = s.store.Get(c.Request.Context(), wc.w.LogoKey.String, imaging.MaxLogoBytes); err != nil { // the invoice does without
-			slog.Warn("logo not on the invoice", "key", wc.w.LogoKey.String, "err", err)
-		}
-	}
+		Item: v.Item, Currency: v.Currency, Discount: v.Discount, Note: v.Note, WarrantyNote: v.WarrantyNote, LogoPNG: s.paperLogo(c.Request.Context(), wc), ExportedAt: time.Now()}
+	p.PaidOn, p.WarrantyUntil = dayOf(v.PaidOn), dayOf(v.WarrantyUntil)
+	p.Work, p.Parts = paperLines(v.Lines)
 	out, err := paper.WriteInvoice(p)
 	if err != nil {
 		internalError(c, err)
@@ -643,4 +725,38 @@ func pdfFile(c *gin.Context, name string, data []byte) {
 	c.Header("Content-Disposition", `attachment; filename="`+name+`.pdf"`)
 	c.Header("Cache-Control", "private, no-store")
 	c.Data(http.StatusOK, "application/pdf", data)
+}
+
+// dayOf reads a day written by dayText (nil: none).
+func dayOf(s string) *time.Time {
+	t, err := time.Parse(day, s)
+	if err != nil {
+		return nil
+	}
+	return &t
+}
+
+// paperLines are the work and the parts, apart.
+func paperLines(lines []invoiceLine) (work, parts []paper.InvoiceLine) {
+	for _, l := range lines {
+		line := paper.InvoiceLine{Description: l.Description, Quantity: l.Quantity, Unit: l.Unit, UnitPrice: l.UnitPrice}
+		if l.Kind == "work" {
+			work = append(work, line)
+		} else {
+			parts = append(parts, line)
+		}
+	}
+	return work, parts
+}
+
+// paperLogo is the workshop's logo for a PDF (nil: none; the PDF does without).
+func (s *Server) paperLogo(ctx context.Context, wc workshopCtx) []byte {
+	if !wc.w.LogoKey.Valid {
+		return nil
+	}
+	logo, err := s.store.Get(ctx, wc.w.LogoKey.String, imaging.MaxLogoBytes)
+	if err != nil {
+		slog.Warn("logo not on the PDF", "key", wc.w.LogoKey.String, "err", err)
+	}
+	return logo
 }

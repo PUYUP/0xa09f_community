@@ -268,9 +268,28 @@ deleting the repair does not change it.
   payment;
 - the workshop's people see invoices, those who can edit write them. Visitors
   get nothing, not even on a public repair;
-- it exports to PDF with the workshop's logo and name. How to pay, an address or
-  a warranty goes in its note;
+- it exports to PDF with the workshop's logo and name. How to pay or an address
+  goes in its note;
+- it can say until when the work is **under warranty** and what that covers
+  (`warranty_until`, `warranty_note`, migration 00065). The repair's page shows it
+  to the workshop's people;
+- the hours of the logbook can be added to it, a line for each job;
 - like receipts, invoices are deleted with the workshop.
+
+An **estimate** (`/w/<slug>/estimates`, `estimates.go`, migration 00065) is what a
+repair is going to cost, before it starts. It is written with the same form as an
+invoice (`billInput`), filled in from the repair: its jobs (or its service) and
+the parts it needs (`/v1/assets/:id/estimate-draft`).
+
+- It is a draft, sent, approved or refused, with the day of each; the workshop
+  writes down what the customer said. Not answered by its last day: expired;
+- what the customer answered cannot be changed. The answer is taken back first,
+  which an invoice made from it prevents;
+- an approved one becomes an invoice as it is (`/invoices/new?estimate=`), which
+  names it (`invoices.estimate_id`);
+- it has its own numbers (`EST-0001`, `workshops.last_estimate`), and its PDF has
+  a place to sign until it is answered;
+- who sees it, and what happens to it with the workshop, is as for invoices.
 
 ## Jobs, hours and costs
 
@@ -299,6 +318,30 @@ work, shipping, tool hire, the item itself) less money back, plus the shipping
 of receipts bought for it (`receipts.asset_id`). A part on such a receipt counts
 once it is used, so nothing is counted twice. Totals are per currency and per
 job, beside an optional budget for the item and for each job.
+
+## Readings and checklists
+
+**Readings** (`reading_sheets`, `reading_rows`, `readings.go`, migration 00064;
+the Readings tab of repairs, projects and tools) keep what was measured in
+sheets: a line per thing, at a place (V1, Left, Cylinder 1), with its limits and
+two values, before the work and after.
+
+- A value is kept as it was written ("OL", "12,4"). One that is a plain number is
+  also a number in the database, and is held against the limits.
+- A sheet is saved as a whole with the `version` it was read at; a second person
+  gets 409 `changed` instead of losing the other's values. The page saves while
+  it is being filled in (`readings/[sheet]/+server.ts`).
+- Ready sheets are in Go (`reading_templates.go`); a sheet of the workshop can be
+  used again without its values.
+
+**Checklists** (`checklists`, `checklist_items`, `checklists.go`; in the Jobs tab
+of repairs and projects) are gone through once. Finishing one writes what it
+found into the logbook, what failed first, and closes it; "Run again" starts a
+new one. Removing either never touches the other. Ready lists:
+`checklist_templates.go`.
+
+Ready sheets and lists each belong to one field and are offered only there.
+Whoever sees the item reads both.
 
 ## Notifications
 

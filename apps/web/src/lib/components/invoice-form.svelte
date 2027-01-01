@@ -1,9 +1,11 @@
 <!--
-  An invoice for a repair, added or changed: the customer and the device, the
-  work, the parts (each with how many and the price for one), a discount and
-  a note. A new one starts from the repair: its owner, its service and the
-  parts that went in, at what they cost the workshop, which only this form
-  shows. Without JavaScript there are a few empty rows to fill in.
+  An invoice for a repair, or an estimate of what it is going to cost, added
+  or changed: the customer and the device, the work, the parts (each with how
+  many and the price for one), a discount and a note; an estimate's last day,
+  an invoice's warranty. A new one starts from the repair: its owner, its
+  service or jobs and its parts, at what they cost the workshop, which only
+  this form shows; or an invoice from the approved estimate, as it says.
+  Without JavaScript there are a few empty rows to fill in.
 -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
@@ -16,15 +18,17 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import DayPicks from '#lib/components/day-picks.svelte';
 	import RequiredNote from '#lib/components/required-note.svelte';
 	import { MAX_INVOICE_LINES } from '#lib/limits.js';
 	import { currencies, money, parseAmount } from '#lib/money.js';
-	import { parseQuantity, perUnit, timesPrice, UNIT_GROUPS } from '#lib/units.js';
-	import { localDay } from '#lib/receipts.js';
-	import type { Invoice, InvoiceDraft } from '#lib/server/api.js';
+	import { parseQuantity, perUnit, quantityText, timesPrice, UNIT_GROUPS } from '#lib/units.js';
+	import { dayAfter, localDay } from '#lib/receipts.js';
+	import type { Estimate, EstimateDraft, Invoice, InvoiceDraft } from '#lib/server/api.js';
 	import type { InvoiceValues } from '#lib/server/invoice.js';
 
 	let {
+		kind: what = 'invoice',
 		invoice,
 		draft,
 		today = '',
@@ -33,10 +37,11 @@
 		submitLabel,
 		cancelHref
 	}: {
+		kind?: 'invoice' | 'estimate';
 		/** changing this one; absent when adding */
-		invoice?: Invoice;
+		invoice?: Invoice | Estimate;
 		/** adding: what the repair fills in */
-		draft?: InvoiceDraft;
+		draft?: InvoiceDraft | EstimateDraft;
 		/** adding: the day to start with */
 		today?: string;
 		/** what was typed, after a refusal */
@@ -46,6 +51,8 @@
 		cancelHref: string;
 	} = $props();
 
+	/** How long a new estimate stands, unless another day is chosen. */
+	const VALID_DAYS = 30;
 	type Row = { key: number; kind: 'work' | 'part'; text: string; qty: string | number; unit: string; price: string; cost: number | null };
 	let nextKey = 0;
 	const typed = (amount: number | null) => (amount === null ? '' : String(amount / 100));
@@ -53,9 +60,27 @@
 
 	const start = untrack(() => {
 		const c = invoice?.customer ?? draft?.customer;
-		return values ?? { name: c?.name ?? '', contact: c?.contact ?? '', address: c?.address ?? '', item: invoice?.item ?? draft?.item ?? '', issued_on: invoice?.issued_on ?? today, currency: '', discount: invoice?.discount ? typed(invoice.discount) : '', note: invoice?.note ?? '' };
+		const agreed: Partial<InvoiceDraft> = draft && 'estimate' in draft ? draft : {}; // the estimate an invoice is made from
+		const discount = invoice?.discount ?? agreed.discount;
+		return (
+			values ?? {
+				name: c?.name ?? '',
+				contact: c?.contact ?? '',
+				address: c?.address ?? '',
+				item: invoice?.item ?? draft?.item ?? '',
+				issued_on: invoice?.issued_on ?? today,
+				currency: '',
+				discount: discount ? typed(discount) : '',
+				note: invoice?.note ?? agreed.note ?? '',
+				valid_until: invoice && 'valid_until' in invoice ? invoice.valid_until : invoice ? '' : dayAfter(today, { days: VALID_DAYS }),
+				warranty_until: (invoice && 'warranty_until' in invoice && invoice.warranty_until) || '',
+				warranty_note: (invoice && 'warranty_note' in invoice && invoice.warranty_note) || ''
+			}
+		);
 	});
 	let issuedOn = $state(start.issued_on);
+	let validUntil = $state(start.valid_until);
+	let warrantyUntil = $state(start.warranty_until);
 	let picked = $state(start.currency);
 	let discount = $state(start.discount);
 	let rows = $state<Row[]>(
@@ -64,7 +89,7 @@
 				? values.lines.map((l) => row(l.kind, l.text, l.qty, l.unit, l.price, /^\d+$/.test(l.cost) ? Number(l.cost) : null))
 				: invoice
 					? invoice.lines.map((l) => row(l.kind, l.description, l.quantity, l.unit, typed(l.unit_price)))
-					: (draft?.lines ?? []).map((l) => row(l.kind, l.description, l.quantity, l.unit, typed(l.cost_each), l.cost_each));
+					: (draft?.lines ?? []).map((l) => row(l.kind, l.description, l.quantity, l.unit, typed(l.unit_price ?? l.cost_each), l.cost_each));
 			// A new one has a line for the work, to fill in.
 			if (!invoice && !from.some((r) => r.kind === 'work')) from.unshift(row('work'));
 			return from;
@@ -74,8 +99,24 @@
 
 	// The day where the reader is (the server only knows its own).
 	onMount(() => {
-		if (!invoice && !values) issuedOn = localDay();
+		if (invoice || values) return;
+		issuedOn = localDay();
+		validUntil = dayAfter(issuedOn, { days: VALID_DAYS });
 	});
+
+	// The hours in the logbook, to bill by the hour: a line for each job.
+	const hours = $derived((draft && 'hours' in draft && draft.hours) || []);
+	const worked = $derived(Math.round(hours.reduce((n, h) => n + h.hours, 0) * 100) / 100);
+	let hoursAdded = $state(false);
+	// Agreed beforehand: the hours are only said, or the same work is charged twice.
+	const agreedOn = $derived(!!draft && 'estimate' in draft && !!draft.estimate);
+	const offerHours = $derived(worked > 0 && !hoursAdded && !agreedOn);
+	function addHours() {
+		hoursAdded = true;
+		const room = MAX_INVOICE_LINES - rows.length;
+		// A line for the work left empty makes place for them.
+		rows = [...rows.filter((r) => r.kind !== 'work' || r.text.trim() || r.price.trim()), ...hours.slice(0, room).map((h) => row('work', h.job || 'Work', h.hours, 'h'))];
+	}
 
 	const own = $derived<string>(invoice?.currency || page.data.workshop?.currency || '');
 	const code = $derived(own || picked);
@@ -87,10 +128,10 @@
 	const subtotal = $derived(rows.reduce((n, r) => n + (amountOf(r) ?? 0), 0));
 	const off = $derived(parseAmount(discount));
 	const total = $derived(subtotal - (off || 0));
-	const GROUPS = [
-		{ kind: 'work', title: 'Work', hint: 'What you did, for example recapping or calibration.', add: 'Add work', label: 'What was done', icon: Icon.Service },
-		{ kind: 'part', title: 'Parts', hint: 'Your price to the customer. What a part cost you is shown here only, never on the invoice.', add: 'Add a part', label: 'Part', icon: Icon.Part }
-	] as const;
+	const GROUPS = $derived([
+		{ kind: 'work', title: 'Work', hint: what === 'estimate' ? 'What you are going to do, for example recapping or calibration.' : 'What you did, for example recapping or calibration.', add: 'Add work', label: what === 'estimate' ? 'What will be done' : 'What was done', icon: Icon.Service },
+		{ kind: 'part', title: 'Parts', hint: `Your price to the customer. What a part cost you is shown here only, never on the ${what}.`, add: 'Add a part', label: 'Part', icon: Icon.Part }
+	] as const);
 
 	const unitClass = 'border-input bg-background h-11 w-full rounded-md border px-2 text-base';
 	let removing = $state<Row | null>(null);
@@ -116,7 +157,8 @@
 		{#if r}<Input id={`text-${id}`} name="line_text" bind:value={r.text} required={!!r.price.trim()} maxlength={200} autocomplete="off" class="h-11 text-base" />
 		{:else}<Input id={`text-${id}`} name="line_text" maxlength={200} class="h-11 text-base" />{/if}
 	</div>
-	<div class="grid grid-cols-[6rem_6rem_1fr] gap-3 sm:max-w-lg">
+	<!-- Phones: the price on a row of its own, with room for millions. -->
+	<div class="grid grid-cols-2 gap-3 sm:max-w-lg sm:grid-cols-[6rem_6rem_1fr]">
 		<div class="space-y-1">
 			<Label for={`qty-${id}`} class="text-sm" required={!!r}>Quantity</Label>
 			{#if r}<Input id={`qty-${id}`} name="line_qty" type="number" required min={0.001} max={10000} step={0.001} inputmode="decimal" bind:value={r.qty} class="h-11 text-base tabular-nums" />
@@ -127,7 +169,7 @@
 			{#if r}<select id={`unit-${id}`} name="line_unit" bind:value={r.unit} class={unitClass}>{@render units(kind, r.unit)}</select>
 			{:else}<select id={`unit-${id}`} name="line_unit" class={unitClass}>{@render units(kind, '')}</select>{/if}
 		</div>
-		<div class="space-y-1">
+		<div class="col-span-2 space-y-1 sm:col-span-1">
 			<Label for={`price-${id}`} class="text-sm" required={!!r}>{r?.unit ? `Price ${perUnit(r.unit)}` : 'Price for one'}{code ? ` (${code})` : ''}</Label>
 			{#if r}<Input id={`price-${id}`} name="line_price" bind:value={r.price} required={!!r.text.trim()} inputmode="decimal" autocomplete="off" maxlength={24} class="h-11 text-base tabular-nums" />
 			{:else}<Input id={`price-${id}`} name="line_price" inputmode="decimal" maxlength={24} class="h-11 text-base tabular-nums" />{/if}
@@ -211,9 +253,17 @@
 					{/each}
 				</ul>
 			{/if}
-			<Button type="button" variant="outline" class="h-11 w-full text-base" disabled={rows.length >= MAX_INVOICE_LINES} onclick={() => rows.push(row(g.kind))}>
-				<g.icon data-icon="inline-start" class="size-4" aria-hidden="true" /> {g.add}
-			</Button>
+			{#if g.kind === 'work' && worked && agreedOn}<p class="text-muted-foreground flex items-center gap-1.5 text-sm"><Icon.Clock class="size-4 shrink-0" aria-hidden="true" />The logbook has {quantityText(worked, 'h')} on this repair.</p>{/if}
+			<div class="grid gap-2 {g.kind === 'work' && offerHours ? 'sm:grid-cols-2' : ''}">
+				<Button type="button" variant="outline" class="h-11 w-full text-base" disabled={rows.length >= MAX_INVOICE_LINES} onclick={() => rows.push(row(g.kind))}>
+					<g.icon data-icon="inline-start" class="size-4" aria-hidden="true" /> {g.add}
+				</Button>
+				{#if g.kind === 'work' && offerHours}
+					<Button type="button" variant="outline" class="h-11 w-full text-base" disabled={rows.length >= MAX_INVOICE_LINES} onclick={addHours}>
+						<Icon.Clock data-icon="inline-start" class="size-4" aria-hidden="true" /> Add {quantityText(worked, 'h')} from the logbook
+					</Button>
+				{/if}
+			</div>
 			<noscript>
 				<div class="space-y-3 rounded-lg border p-3">
 					{#each [1, 2, 3] as n (n)}{@render fields(g.kind, `${g.label} (more, optional)`, `${g.kind}-more-${n}`)}{/each}
@@ -229,9 +279,22 @@
 		{:else if total < 0}<p class="text-destructive text-sm">That is more than the lines come to.</p>{/if}
 	</div>
 
+	{#if what === 'estimate'}
+		<DayPicks id="valid-until" name="valid_until" label="Valid until" from={issuedOn} bind:value={validUntil} lengths={[{ label: '14 days', days: 14 }, { label: '30 days', days: 30 }, { label: '3 months', months: 3 }]} />
+	{:else}
+		<fieldset class="space-y-3 rounded-lg border p-3">
+			<legend class="flex items-center gap-1.5 px-1 text-base font-medium"><Icon.Warranty class="text-muted-foreground size-5" aria-hidden="true" />Warranty</legend>
+			<DayPicks id="warranty-until" name="warranty_until" label="Until" from={issuedOn} bind:value={warrantyUntil} lengths={[{ label: '30 days', days: 30 }, { label: '3 months', months: 3 }, { label: '6 months', months: 6 }, { label: '1 year', months: 12 }]} />
+			<div class="space-y-1.5">
+				<Label for="warranty-note" class="text-base" optional>What it covers</Label>
+				<Textarea id="warranty-note" name="warranty_note" rows={2} maxlength={500} value={start.warranty_note} placeholder="The work done and the parts fitted, not the tubes…" class="text-base" />
+			</div>
+		</fieldset>
+	{/if}
+
 	<div class="space-y-1.5">
 		<Label for="invoice-note" class="text-base" optional>Note</Label>
-		<Textarea id="invoice-note" name="note" rows={2} maxlength={2000} value={start.note} placeholder="How to pay, warranty, when to pick it up…" class="text-base" />
+		<Textarea id="invoice-note" name="note" rows={2} maxlength={2000} value={start.note} placeholder={what === 'estimate' ? 'How long it takes, what could still change…' : 'How to pay, when to pick it up…'} class="text-base" />
 	</div>
 
 	{#if code}
@@ -251,7 +314,7 @@
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title class="text-xl">Remove {removing?.text || 'this line'}?</AlertDialog.Title>
-			<AlertDialog.Description class="text-base">It is taken off this invoice; nothing has been saved yet.</AlertDialog.Description>
+			<AlertDialog.Description class="text-base">It is taken off this {what}; nothing has been saved yet.</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel class="h-11 text-base">Cancel</AlertDialog.Cancel>

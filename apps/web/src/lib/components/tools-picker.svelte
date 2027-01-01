@@ -18,7 +18,10 @@
 		picked = $bindable([]),
 		buttonId = 'tools-select',
 		buttonClass = 'h-11 w-full text-base',
-		buttonLabel = ''
+		buttonLabel = '',
+		max = 20,
+		title = 'Select tools',
+		description = 'Which tools did you use? Each tool keeps a list of the jobs it was used on.'
 	}: {
 		slug: string;
 		/** the item the entry is about */
@@ -29,6 +32,10 @@
 		buttonClass?: string;
 		/** the button's text (default: Select tools / Select more) */
 		buttonLabel?: string;
+		/** 1: choosing one takes the place of the other and closes the dialog */
+		max?: number;
+		title?: string;
+		description?: string;
 	} = $props();
 
 	let open = $state(false);
@@ -63,7 +70,10 @@
 	}
 	const isPicked = (id: number) => picked.some((t) => t.id === id);
 	function add(t: PickedTool) {
-		if (!isPicked(t.id) && picked.length < 20) picked.push({ id: t.id, name: t.name });
+		if (max === 1) {
+			picked = [{ id: t.id, name: t.name }];
+			open = false;
+		} else if (!isPicked(t.id) && picked.length < max) picked.push({ id: t.id, name: t.name });
 	}
 </script>
 
@@ -72,7 +82,7 @@
 	type="button"
 	variant="outline"
 	class={buttonClass}
-	disabled={picked.length >= 20}
+	disabled={max > 1 && picked.length >= max}
 	onclick={() => {
 		open = true;
 		search();
@@ -84,8 +94,8 @@
 <Dialog.Root bind:open>
 	<Dialog.Content showCloseButton={false} class="flex max-h-[85svh] flex-col gap-3 p-4 sm:max-w-lg">
 		<Dialog.Header>
-			<Dialog.Title class="text-xl">Select tools</Dialog.Title>
-			<Dialog.Description class="text-base">Which tools did you use? Each tool keeps a list of the jobs it was used on.</Dialog.Description>
+			<Dialog.Title class="text-xl">{title}</Dialog.Title>
+			<Dialog.Description class="text-base">{description}</Dialog.Description>
 		</Dialog.Header>
 		<div class="relative">
 			<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
@@ -103,8 +113,8 @@
 						{@const on = isPicked(t.id)}
 						<li class="flex items-center justify-between gap-3 p-3">
 							<span class="min-w-0 text-base break-words">{t.name}</span>
-							<Button type="button" variant={on ? 'secondary' : 'outline'} class="h-10 shrink-0 text-base" disabled={on || picked.length >= 20} onclick={() => add(t)}>
-								{#if on}<Icon.Selected data-icon="inline-start" class="size-4" aria-hidden="true" /> Added{:else}<Icon.Create data-icon="inline-start" class="size-4" aria-hidden="true" /> Add{/if}
+							<Button type="button" variant={on ? 'secondary' : 'outline'} class="h-10 shrink-0 text-base" disabled={on || (max > 1 && picked.length >= max)} onclick={() => add(t)}>
+								{#if on}<Icon.Selected data-icon="inline-start" class="size-4" aria-hidden="true" /> {max === 1 ? 'Chosen' : 'Added'}{:else if max === 1}<Icon.Accept data-icon="inline-start" class="size-4" aria-hidden="true" /> Choose{:else}<Icon.Create data-icon="inline-start" class="size-4" aria-hidden="true" /> Add{/if}
 							</Button>
 						</li>
 					{/each}

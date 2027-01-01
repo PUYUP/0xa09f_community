@@ -21,6 +21,7 @@ var mayCascadeWithWorkshop = map[string]bool{
 	"workshop_services":       true, // what it offers (its own listing)
 	"receipts":                true, // what it bought (the parts stay, and keep what they cost)
 	"invoices":                true, // what it billed its customers
+	"estimates":               true, // what it told them it was going to cost
 	"workshop_message_blocks": true, // who it takes no questions from, or who refuses its messages
 }
 

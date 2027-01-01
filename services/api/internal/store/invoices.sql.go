@@ -14,8 +14,8 @@ import (
 )
 
 const addInvoice = `-- name: AddInvoice :one
-INSERT INTO invoices (workshop_id, asset_id, number, issued_on, customer_name, customer_address, customer_contact, item, currency, discount, note, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO invoices (workshop_id, asset_id, number, issued_on, customer_name, customer_address, customer_contact, item, currency, discount, note, created_by, estimate_id, warranty_until, warranty_note)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 RETURNING id
 `
 
@@ -32,6 +32,9 @@ type AddInvoiceParams struct {
 	Discount        int64       `json:"discount"`
 	Note            string      `json:"note"`
 	CreatedBy       pgtype.Int8 `json:"created_by"`
+	EstimateID      pgtype.Int8 `json:"estimate_id"`
+	WarrantyUntil   pgtype.Date `json:"warranty_until"`
+	WarrantyNote    string      `json:"warranty_note"`
 }
 
 func (q *Queries) AddInvoice(ctx context.Context, arg AddInvoiceParams) (int64, error) {
@@ -48,6 +51,9 @@ func (q *Queries) AddInvoice(ctx context.Context, arg AddInvoiceParams) (int64, 
 		arg.Discount,
 		arg.Note,
 		arg.CreatedBy,
+		arg.EstimateID,
+		arg.WarrantyUntil,
+		arg.WarrantyNote,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -122,8 +128,8 @@ func (q *Queries) DeleteInvoiceLines(ctx context.Context, invoiceID int64) error
 }
 
 const getInvoice = `-- name: GetInvoice :one
-SELECT i.id, i.workshop_id, i.asset_id, i.number, i.issued_on, i.paid_on, i.customer_name, i.customer_address, i.customer_contact, i.item, i.currency, i.discount, i.note, i.created_by, i.created_at, i.updated_at, i.field, coalesce(a.name, '')::text AS asset_name
-FROM invoices i LEFT JOIN assets a ON a.id = i.asset_id
+SELECT i.id, i.workshop_id, i.asset_id, i.number, i.issued_on, i.paid_on, i.customer_name, i.customer_address, i.customer_contact, i.item, i.currency, i.discount, i.note, i.created_by, i.created_at, i.updated_at, i.field, i.estimate_id, i.warranty_until, i.warranty_note, coalesce(a.name, '')::text AS asset_name, coalesce(e.number, 0)::int AS estimate_number
+FROM invoices i LEFT JOIN assets a ON a.id = i.asset_id LEFT JOIN estimates e ON e.id = i.estimate_id
 WHERE i.id = $1 AND i.workshop_id = $2
 `
 
@@ -150,7 +156,11 @@ type GetInvoiceRow struct {
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
 	Field           string      `json:"field"`
+	EstimateID      pgtype.Int8 `json:"estimate_id"`
+	WarrantyUntil   pgtype.Date `json:"warranty_until"`
+	WarrantyNote    string      `json:"warranty_note"`
 	AssetName       string      `json:"asset_name"`
+	EstimateNumber  int32       `json:"estimate_number"`
 }
 
 func (q *Queries) GetInvoice(ctx context.Context, arg GetInvoiceParams) (GetInvoiceRow, error) {
@@ -174,13 +184,17 @@ func (q *Queries) GetInvoice(ctx context.Context, arg GetInvoiceParams) (GetInvo
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Field,
+		&i.EstimateID,
+		&i.WarrantyUntil,
+		&i.WarrantyNote,
 		&i.AssetName,
+		&i.EstimateNumber,
 	)
 	return i, err
 }
 
 const getInvoiceForUpdate = `-- name: GetInvoiceForUpdate :one
-SELECT id, workshop_id, asset_id, number, issued_on, paid_on, customer_name, customer_address, customer_contact, item, currency, discount, note, created_by, created_at, updated_at, field FROM invoices WHERE id = $1 AND workshop_id = $2 FOR UPDATE
+SELECT id, workshop_id, asset_id, number, issued_on, paid_on, customer_name, customer_address, customer_contact, item, currency, discount, note, created_by, created_at, updated_at, field, estimate_id, warranty_until, warranty_note FROM invoices WHERE id = $1 AND workshop_id = $2 FOR UPDATE
 `
 
 type GetInvoiceForUpdateParams struct {
@@ -209,6 +223,9 @@ func (q *Queries) GetInvoiceForUpdate(ctx context.Context, arg GetInvoiceForUpda
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Field,
+		&i.EstimateID,
+		&i.WarrantyUntil,
+		&i.WarrantyNote,
 	)
 	return i, err
 }
@@ -294,7 +311,7 @@ func (q *Queries) ListInvoiceLines(ctx context.Context, invoiceID int64) ([]List
 }
 
 const listInvoices = `-- name: ListInvoices :many
-SELECT i.id, i.number, i.issued_on, i.paid_on, i.customer_name, i.item, i.currency,
+SELECT i.id, i.number, i.issued_on, i.paid_on, i.warranty_until, i.customer_name, i.item, i.currency,
        (coalesce((SELECT sum(round(l.quantity * l.unit_price)) FROM invoice_lines l WHERE l.invoice_id = i.id), 0) - i.discount)::bigint AS total
 FROM invoices i
 WHERE i.workshop_id = $1 AND ($2::int = 0 OR i.number < $2) AND (NOT $3::boolean OR i.paid_on IS NULL)
@@ -312,14 +329,15 @@ type ListInvoicesParams struct {
 }
 
 type ListInvoicesRow struct {
-	ID           int64       `json:"id"`
-	Number       int32       `json:"number"`
-	IssuedOn     pgtype.Date `json:"issued_on"`
-	PaidOn       pgtype.Date `json:"paid_on"`
-	CustomerName string      `json:"customer_name"`
-	Item         string      `json:"item"`
-	Currency     string      `json:"currency"`
-	Total        int64       `json:"total"`
+	ID            int64       `json:"id"`
+	Number        int32       `json:"number"`
+	IssuedOn      pgtype.Date `json:"issued_on"`
+	PaidOn        pgtype.Date `json:"paid_on"`
+	WarrantyUntil pgtype.Date `json:"warranty_until"`
+	CustomerName  string      `json:"customer_name"`
+	Item          string      `json:"item"`
+	Currency      string      `json:"currency"`
+	Total         int64       `json:"total"`
 }
 
 // A workshop's invoices, the newest number first; `before`: the last number
@@ -344,6 +362,7 @@ func (q *Queries) ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]L
 			&i.Number,
 			&i.IssuedOn,
 			&i.PaidOn,
+			&i.WarrantyUntil,
 			&i.CustomerName,
 			&i.Item,
 			&i.Currency,
@@ -422,8 +441,9 @@ func (q *Queries) PartsForInvoice(ctx context.Context, deviceID pgtype.Int8) ([]
 
 const setInvoice = `-- name: SetInvoice :exec
 UPDATE invoices SET issued_on = $1, customer_name = $2, customer_address = $3,
-    customer_contact = $4, item = $5, discount = $6, note = $7, updated_at = now()
-WHERE id = $8
+    customer_contact = $4, item = $5, discount = $6, note = $7,
+    warranty_until = $8, warranty_note = $9, updated_at = now()
+WHERE id = $10
 `
 
 type SetInvoiceParams struct {
@@ -434,6 +454,8 @@ type SetInvoiceParams struct {
 	Item            string      `json:"item"`
 	Discount        int64       `json:"discount"`
 	Note            string      `json:"note"`
+	WarrantyUntil   pgtype.Date `json:"warranty_until"`
+	WarrantyNote    string      `json:"warranty_note"`
 	ID              int64       `json:"id"`
 }
 
@@ -446,6 +468,8 @@ func (q *Queries) SetInvoice(ctx context.Context, arg SetInvoiceParams) error {
 		arg.Item,
 		arg.Discount,
 		arg.Note,
+		arg.WarrantyUntil,
+		arg.WarrantyNote,
 		arg.ID,
 	)
 	return err

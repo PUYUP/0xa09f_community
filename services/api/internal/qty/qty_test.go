@@ -44,6 +44,14 @@ func TestStringAndJSON(t *testing.T) {
 	}
 }
 
+func TestHours(t *testing.T) {
+	for minutes, want := range map[int64]string{60: "1", 90: "1.5", 135: "2.25", 1: "0.02", 20: "0.33", 40: "0.67", 0: "0"} {
+		if got := Hours(minutes).String(); got != want {
+			t.Errorf("%d minutes = %s h; want %s", minutes, got, want)
+		}
+	}
+}
+
 func TestMoney(t *testing.T) {
 	if got := Qty(3500).Times(1299); got != 4547 { // 45.465 rounds up
 		t.Errorf("3.5 x 12.99 = %d", got)

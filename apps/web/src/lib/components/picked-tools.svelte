@@ -8,7 +8,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PickedTool } from '#lib/components/tools-picker.svelte';
 
-	let { picked = $bindable([]) }: { picked: PickedTool[] } = $props();
+	let { picked = $bindable([]), label = 'Tools used', removal = 'It is taken off this entry; nothing has been saved yet.' }: { picked: PickedTool[]; label?: string; /** what removing one does */ removal?: string } = $props();
 
 	// Removing a picked tool asks first, like every removal.
 	let removing = $state<PickedTool | null>(null);
@@ -19,7 +19,7 @@
 </script>
 
 {#if picked.length}
-	<ul class="divide-y rounded-lg border" aria-label="Tools used">
+	<ul class="divide-y rounded-lg border" aria-label={label}>
 		{#each picked as t (t.id)}
 			<li class="flex items-center justify-between gap-3 px-3 py-2">
 				<input type="hidden" name="tool_id" value={t.id} />
@@ -36,7 +36,7 @@
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title class="text-xl">Remove {removing?.name}?</AlertDialog.Title>
-			<AlertDialog.Description class="text-base">It is taken off this entry; nothing has been saved yet.</AlertDialog.Description>
+			<AlertDialog.Description class="text-base">{removal}</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel class="h-11 text-base">Cancel</AlertDialog.Cancel>

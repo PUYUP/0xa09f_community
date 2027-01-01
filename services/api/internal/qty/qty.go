@@ -18,6 +18,9 @@ type Qty int64
 // Of is n whole ones.
 func Of(n int64) Qty { return Qty(n * 1000) }
 
+// Hours is a time in hours, to the nearest hundredth: 100 minutes is 1.67.
+func Hours(minutes int64) Qty { return Qty((minutes*100 + 30) / 60 * 10) }
+
 // MaxOf bounds what Parse accepts (far above any limit checked elsewhere).
 const maxWhole = 1_000_000_000
 

@@ -16,6 +16,7 @@ electronics bench, about a year of activity. Development databases only.
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --outcomes
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --parts
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --jobs
+    uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --readings
 
 - six services the workshop offers (restoration, repairs, calibration, valve
   testing), with the demo repairs done under them;
@@ -27,6 +28,7 @@ electronics bench, about a year of activity. Development databases only.
   visitors;
 - jobs with tasks on four bigger repairs, their entries with the time they
   took, and what was paid for them besides parts (a budget on two);
+- what was measured on them before and after, and their checklists, finished and open;
 - document links (search pages for manuals and datasheets, never made-up files);
 - maker parts and six Arduino-style projects (build status, logbooks with
   wiring and serial output as code, parts and tools used, bills of materials
@@ -402,6 +404,85 @@ def seed_jobs(db, workshop_id, asset_ids, owner, rng) -> tuple[int, int]:
                           VALUES (%s,%s,%s,%s,%s, least(%s, current_date),%s,%s,%s)""", [asset_id, ids.get(name), kind, what, vendor, day, amount, currency, owner])
             paid += 1
     return made, paid
+
+
+# What was measured: (name, job, note, [(place, label, unit, min, max, before, after, note)]).
+REPAIR_READINGS = {
+    "Marantz 2270": [
+        ("Amplifier, per channel", "Bias, offset and soak test", "Warmed up for 30 minutes, volume at zero.", [
+            ("Left", "DC offset at the output", "mV", -50, 50, "112", "6", ""), ("Left", "Idle current", "mA", 20, 30, "9", "25", "Both driver transistors replaced first"),
+            ("Left", "Output power into 8 Ω", "W", 70, None, "58", "78", ""),
+            ("Right", "DC offset at the output", "mV", -50, 50, "18", "4", ""), ("Right", "Idle current", "mA", 20, 30, "31", "25", ""),
+            ("Right", "Output power into 8 Ω", "W", 70, None, "76", "79", "")]),
+        ("Supply rails", "As found", "", [
+            ("+35 V", "Voltage", "V", 33, 37, "34.6", "34.8", ""), ("+35 V", "Ripple, peak to peak", "mV", None, 50, "180", "22", "Filter capacitors replaced"),
+            ("-35 V", "Voltage", "V", -37, -33, "-34.1", "-34.7", ""), ("-35 V", "Ripple, peak to peak", "mV", None, 50, "210", "24", "")]),
+    ],
+    "Sansui AU-717": [
+        ("Protection circuit", "Protection circuit and relay", "", [
+            ("", "DC offset, left", "mV", -50, 50, "23", "", ""), ("", "DC offset, right", "mV", -50, 50, "-14", "", ""),
+            ("", "Trip voltage", "V", 1, 3, "0.4", "", "Trips far too early"), ("", "Relay contact resistance", "Ω", None, 0.1, "2.8", "", "")]),
+    ],
+    "Collins R-390A": [
+        ("Mechanical filters", "IF deck", "Loss at 455 kHz, through the whole deck.", [
+            ("2 kHz", "Loss", "dB", None, 12, "9", "9", ""), ("4 kHz", "Loss", "dB", None, 12, "10", "8", ""),
+            ("8 kHz", "Loss", "dB", None, 12, "31", "11", "Blocking capacitor had killed the input coil; filter replaced"), ("16 kHz", "Loss", "dB", None, 12, "8", "8", "")]),
+    ],
+}
+# Checklists: (name, job, finished, [(section, [(text, result, value, note)])]).
+REPAIR_CHECKLISTS = {
+    "Marantz 2270": [("Final test, audio", "Bias, offset and soak test", True, [
+        ("Sound", [("Both channels, same level", "pass", "", ""), ("No hum or hiss at normal volume", "pass", "", ""), ("No crackle from the volume, balance and tone controls", "pass", "", ""), ("Headphone output", "pass", "", "")]),
+        ("Inputs", [("Phono", "pass", "", ""), ("Tuner FM", "pass", "", ""), ("Tuner AM", "fail", "", "Weak: the ferrite rod is cracked. Customer does not use AM"), ("Tape and monitor", "pass", "", "")]),
+        ("Protection and heat", [("Protection relay clicks in", "pass", "4 s", ""), ("DC offset within limits", "pass", "6 mV", ""), ("Two hours at normal volume without getting too hot", "pass", "41 °C", "")]),
+    ])],
+    "Sansui AU-717": [("Safe to power up", "As found", False, [
+        ("Power off", [("Cord and plug undamaged", "pass", "", ""), ("Fuse present, with the right rating", "fail", "10 A", "Should be 5 A"), ("Nothing loose, burnt or leaking inside", "pass", "", ""), ("No short on the supply rails", "pass", "", "")]),
+        ("First power", [("Current limited: dim bulb tester, variac or bench supply", "", "", ""), ("Speakers and expensive loads disconnected", "", "", ""), ("No smoke, smell or noise", "", "", ""), ("Rails come up and stay", "", "", "")]),
+    ])],
+}
+
+
+def seed_readings(db, asset_ids, owner) -> tuple[int, int]:
+    """(Re)set what was measured on the bigger demo repairs, and their checklists: (sheets, checklists). Jobs first (seed_jobs)."""
+    meter = db.execute("SELECT id FROM assets WHERE id = ANY(%s) AND kind = 'tool' AND brand = 'Fluke' ORDER BY id LIMIT 1", [asset_ids]).fetchone()
+    sheets = checklists = 0
+    for model in {**REPAIR_READINGS, **REPAIR_CHECKLISTS}:
+        row = db.execute("SELECT id, created_at, updated_at FROM assets WHERE id = ANY(%s) AND kind = 'device' AND brand || ' ' || model = %s", [asset_ids, model]).fetchone()
+        if not row:
+            continue
+        asset_id, created, updated = row
+        jobs = dict(db.execute("SELECT name, id FROM item_jobs WHERE asset_id = %s", [asset_id]).fetchall())
+        db.execute("DELETE FROM reading_sheets WHERE asset_id = %s", [asset_id])
+        db.execute("DELETE FROM asset_log_entries WHERE id IN (SELECT log_entry_id FROM checklists WHERE asset_id = %s)", [asset_id])
+        db.execute("DELETE FROM checklists WHERE asset_id = %s", [asset_id])
+        for name, job, note, rows in REPAIR_READINGS.get(model, []):
+            after = any(r[6] for r in rows)
+            sheet = db.execute("""INSERT INTO reading_sheets (asset_id, job_id, tool_id, name, note, before_on, after_on, created_by)
+                                  VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                               [asset_id, jobs.get(job), meter and meter[0], name, note, (created + timedelta(days=1)).date(), updated.date() if after else None, owner]).fetchone()[0]
+            for at, r in enumerate(rows):
+                db.execute("INSERT INTO reading_rows (sheet_id, position, place, label, unit, min, max, before, after, note) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", [sheet, at, *r])
+            sheets += 1
+        for name, job, finished, sections in REPAIR_CHECKLISTS.get(model, []):
+            listed = db.execute("INSERT INTO checklists (asset_id, job_id, name, created_by) VALUES (%s,%s,%s,%s) RETURNING id", [asset_id, jobs.get(job), name, owner]).fetchone()[0]
+            items = [(section, *i) for section, its in sections for i in its]
+            for at, i in enumerate(items):
+                db.execute("INSERT INTO checklist_items (checklist_id, position, section, text, result, value, note) VALUES (%s,%s,%s,%s,%s,%s,%s)", [listed, at, *i])
+            checklists += 1
+            if not finished:
+                continue
+            # As the API writes it (checklistEntry): what failed first, then everything.
+            line = lambda i, where: f"- {'✓' if i[2] == 'pass' else '✗'} {i[0] + ': ' if where else ''}{i[1]}{f' ({i[3]})' if i[3] else ''}{'. ' + i[4] if i[4] else ''}"
+            failed = [i for i in items if i[2] == "fail"]
+            blocks = ["**Failed**\n" + "\n".join(line(i, True) for i in failed)] if failed else []
+            blocks += [f"**{section}**\n" + "\n".join(line((section, *i), False) for i in its if i[1] != "fail") for section, its in sections]
+            counts = f"{len(items) - len(failed)} passed" + (f", {len(failed)} failed" if failed else "")
+            entry = db.execute("""INSERT INTO asset_log_entries (asset_id, title, body, created_by, created_at, updated_at, worked_at, job_id, minutes)
+                                  VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                               [asset_id, f"{name}: {counts}", "\n\n".join(blocks), owner, updated.replace(microsecond=MARK_US), updated, updated, jobs.get(job), 150]).fetchone()[0]
+            db.execute("UPDATE checklists SET finished_at = %s, finished_by = %s, log_entry_id = %s WHERE id = %s", [updated, owner, entry, listed])
+    return sheets, checklists
 
 
 def seed_owners(db, asset_ids) -> int:
@@ -792,6 +873,7 @@ def main():
     ap.add_argument("--outcomes", action="store_true", help="(re)set how the finished demo repairs ended only")
     ap.add_argument("--parts", action="store_true", help="(re)set what the demo parts are and what the demo entries took out and fitted, shown to visitors, only")
     ap.add_argument("--jobs", action="store_true", help="(re)split the bigger demo repairs into jobs, with hours and costs, only")
+    ap.add_argument("--readings", action="store_true", help="(re)set what was measured on the bigger demo repairs, and their checklists, only (after --jobs)")
     args = ap.parse_args()
 
     with psycopg.connect(database_url(), options="-c search_path=app") as db:
@@ -837,6 +919,10 @@ def main():
         if args.jobs:
             n, costs = seed_jobs(db, workshop_id, existing, owner, random.Random(f"a09f-jobs-{args.slug}"))
             print(f"Made {n} jobs and {costs} costs on the demo repairs of {args.slug}.")
+            return
+        if args.readings:
+            n, lists = seed_readings(db, existing, owner)
+            print(f"Made {n} sheets of readings and {lists} checklists on the demo repairs of {args.slug}.")
             return
         if args.units:
             n = seed_units(db, existing)
@@ -961,6 +1047,7 @@ def main():
         seed_parts(db, workshop_id, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
         seed_outcomes(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
         seed_jobs(db, workshop_id, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()], owner, rng)
+        seed_readings(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()], owner)
         print(f"Seeded {args.slug}: {len(DEVICES)} devices {statuses}, {len(TOOLS)} tools, "
               f"{len(PARTS)} parts ({out_of_stock} out of stock, {movements} stock movements).")
 

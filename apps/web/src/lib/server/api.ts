@@ -125,6 +125,9 @@ export type Workshop = {
 	/** members: its invoices, and those not paid yet */
 	invoice_count?: number;
 	unpaid_count?: number;
+	/** ...its estimates, and those not answered yet */
+	estimate_count?: number;
+	open_estimate_count?: number;
 	/** members: quick logs not assigned yet (anyone's) and one's own drafts on its items */
 	unfinished_count?: number;
 	/** null: show the initials badge */
@@ -497,20 +500,49 @@ export type Invoice = {
 	discount: number;
 	total: number;
 	note: string;
+	/** the work is under warranty until then (absent: not said), and what that covers */
+	warranty_until?: string;
+	warranty_note?: string;
+	/** the estimate it was made from */
+	estimate?: { id: number; number: string };
 	created_at: string;
 	can_edit: boolean;
 };
-export type InvoiceSummary = { id: number; number: string; issued_on: string; paid_on: string; customer: string; item: string; total: Money };
+export type InvoiceSummary = { id: number; number: string; issued_on: string; paid_on: string; customer: string; item: string; total: Money; warranty_until?: string };
 export type InvoiceList = { invoices: InvoiceSummary[]; has_more: boolean; count: number; unpaid: number; to_pay: Money[]; can_edit: boolean };
 /** A new invoice as it could start: the repair's owner, device, service and parts. */
 export type InvoiceDraft = {
 	repair: { id: number; name: string };
 	item: string;
 	customer: DeviceOwner;
-	/** cost_each: what each cost the workshop (null: not known) */
-	lines: { kind: 'work' | 'part'; description: string; quantity: number; unit: string; cost_each: number | null }[];
-	invoices: InvoiceSummary[];
+	/** cost_each: what each cost the workshop (null: not known); unit_price: the price in the estimate it is made from */
+	lines: { kind: 'work' | 'part'; description: string; quantity: number; unit: string; cost_each: number | null; unit_price?: number }[];
+	/** how long the logbook says the work took, by job ('': in none) */
+	hours?: { job: string; hours: number }[];
+	invoices?: InvoiceSummary[];
+	/** made from this estimate: with its discount, note and currency */
+	estimate?: { id: number; number: string };
+	discount?: number;
+	note?: string;
+	currency?: string;
 };
+
+/** What a repair is going to cost (members only): written like an invoice, then approved or refused by the customer. */
+export type EstimateStatus = 'draft' | 'sent' | 'approved' | 'refused';
+export type Estimate = Omit<Invoice, 'paid_on' | 'warranty_until' | 'warranty_note' | 'estimate'> & {
+	status: EstimateStatus;
+	/** not answered, and no longer valid */
+	expired: boolean;
+	valid_until: string; // '': not said
+	sent_on: string;
+	answered_on: string;
+	/** made from it */
+	invoices: { id: number; number: string }[];
+};
+export type EstimateSummary = { id: number; number: string; status: EstimateStatus; expired: boolean; issued_on: string; valid_until: string; customer: string; item: string; total: Money; invoiced: boolean };
+export type EstimateList = { estimates: EstimateSummary[]; has_more: boolean; count: number; open: number; can_edit: boolean };
+/** A new estimate as it could start: the repair's owner, device, jobs (or service) and the parts it needs. */
+export type EstimateDraft = Pick<InvoiceDraft, 'repair' | 'item' | 'customer' | 'lines'> & { estimates: EstimateSummary[] };
 
 /** A workshop's item: a device, a project, a tool or a part. */
 export type Asset = {
@@ -557,6 +589,8 @@ export type Asset = {
 	owner?: DeviceOwner;
 	/** repairs, the workshop's people only: what was billed for it */
 	invoices?: InvoiceSummary[];
+	/** ...and what it was going to cost */
+	estimates?: EstimateSummary[];
 	/** devices and tools: the logbook, newest first */
 	log?: LogEntry[];
 	/** what was taken out and fitted, by its logbook; visitors too when the workshop shows its parts */
@@ -612,6 +646,10 @@ export type Asset = {
 	/** items with a logbook: working notes still open (detail), whether there are any (lists) */
 	drafts?: LogDraft[];
 	notes_open?: boolean;
+	/** items with a logbook (detail): sheets of readings, checklists, and those not finished yet; absent: none */
+	readings_total?: number;
+	checklists_total?: number;
+	checklists_open?: number;
 };
 
 /** A job inside a repair or project, with its tasks. */
@@ -634,6 +672,66 @@ export type Job = {
 };
 /** A list of jobs to start from. */
 export type JobTemplate = { id: string; field: string; kind: string; name: string; description: string; jobs: { name: string; tasks: string[] }[] };
+
+/** What was measured: a line with its limits and two values, before the work and after. */
+export type ReadingState = 'ok' | 'low' | 'high';
+export type ReadingRow = {
+	/** V1, Left, Cylinder 1 */
+	place?: string;
+	label: string;
+	unit?: string;
+	min?: number;
+	max?: number;
+	expected?: string;
+	before?: string;
+	after?: string;
+	/** where the limits come from */
+	reference?: string;
+	note?: string;
+	/** against the limits; absent: nothing to compare */
+	before_state?: ReadingState;
+	after_state?: ReadingState;
+};
+export type ReadingSheet = {
+	id: number;
+	name: string;
+	note?: string;
+	job?: { id: number; name: string };
+	tool?: { tool_id: number; tool_name: string };
+	/** 2026-12-31 */
+	before_on?: string;
+	after_on?: string;
+	version: number;
+	/** lines whose latest value is out of its limits */
+	out: number;
+	rows: ReadingRow[];
+	updated_at: string;
+};
+/** What a new sheet or checklist can start from: ready ones, and the workshop's own. */
+export type OwnStart = { id: number; name: string; rows: number; item: string };
+export type ReadingStarts = {
+	templates: { id: string; name: string; description: string; /** its lines once for each of these ("Tube": V1, V2) */ per?: string; places?: string[]; rows: ReadingRow[] }[];
+	own: OwnStart[];
+};
+export type CheckResult = '' | 'pass' | 'fail' | 'na';
+export type CheckItem = { id: number; section?: string; text: string; result: CheckResult; value?: string; note?: string };
+export type Checklist = {
+	id: number;
+	name: string;
+	note?: string;
+	job?: { id: number; name: string };
+	version: number;
+	items: CheckItem[];
+	checked: number;
+	failed: number;
+	finished_at?: string;
+	finished_by?: string;
+	finished_by_handle?: string;
+	/** what it found, in the logbook */
+	entry_id?: number;
+	updated_at: string;
+};
+export type ChecklistStarts = { templates: { id: string; name: string; description: string; sections: { section: string; items: string[] }[] }[]; own: OwnStart[] };
 
 export type CostKind = 'stock' | 'part' | 'material' | 'outside_work' | 'shipping' | 'tool_hire' | 'other' | 'item' | 'money_back';
 export type CostLine = { id: number; kind: CostKind; description: string; vendor: string; /** 2026-12-31 */ paid_on: string; cost: Money; job_id?: number; by: string; created_at: string };

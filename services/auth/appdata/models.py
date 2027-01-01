@@ -62,6 +62,7 @@ class Workshop(models.Model):
     slug_changed_at = models.DateTimeField(null=True, blank=True)  # its handle: once in 30 days
     currency = models.TextField(null=True, blank=True)  # of its parts' prices (IDR); null until chosen
     last_invoice = models.IntegerField(default=0)  # the last invoice number given out
+    last_estimate = models.IntegerField(default=0)  # ...and the last estimate number
     fields = ArrayField(models.TextField())  # what it works on: electronics, vehicle
     show_parts = models.BooleanField(default=True)  # visitors see the parts it fits (never its stock or prices)
     show_hours = models.BooleanField(default=True)  # visitors see how long the work took (never what it cost)

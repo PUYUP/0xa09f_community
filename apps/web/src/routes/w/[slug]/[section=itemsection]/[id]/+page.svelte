@@ -25,6 +25,8 @@
 	import ShowOlder from '#lib/components/show-older.svelte';
 	import AssetBom from '#lib/components/asset-bom.svelte';
 	import AssetJobs from '#lib/components/asset-jobs.svelte';
+	import AssetChecklists from '#lib/components/asset-checklists.svelte';
+	import AssetReadings from '#lib/components/asset-readings.svelte';
 	import AssetCosts from '#lib/components/asset-costs.svelte';
 	import RepairSummary from '#lib/components/repair-summary.svelte';
 	import { Paged } from '#lib/paged.svelte.js';
@@ -34,6 +36,8 @@
 	import { inventoryListAddress } from '#lib/inventory-back.js';
 	import { compactCount } from '#lib/format.js';
 	import { each, money, sum, unpriced } from '#lib/money.js';
+	import { warrantyText } from '#lib/receipts.js';
+	import EstimateStatus from '#lib/components/estimate-status.svelte';
 	import InvoiceStatus from '#lib/components/invoice-status.svelte';
 	import PriceFields from '#lib/components/price-fields.svelte';
 	import PartLines from '#lib/components/part-lines.svelte';
@@ -51,6 +55,8 @@
 	// own address.
 	const home = $derived(`/w/${w.slug}/${sectionOf(a.kind)}`);
 	const self = $derived(`${home}/${a.id}`);
+	/** approved by the customer, and not billed yet: the next invoice starts from it */
+	const approved = $derived(a.estimates?.find((e) => e.status === 'approved' && !e.invoiced));
 	// Back to the list as it was left (kind, page); its first page without JavaScript.
 	let backHref = $state('');
 	$effect(() => {
@@ -142,9 +148,11 @@
 			: [{ value: 'logbook', label: 'Logbook', icon: Icon.Logbook, count: a.log_total ?? 0 }]),
 		...(a.kind === 'tool' ? [{ value: 'used', label: 'Used in', icon: Icon.History, count: a.used_in_total ?? 0 }] : []),
 		// Repairs and projects: the jobs they are split into, for who can add them and, once there are some, everyone.
-		...(a.jobs && (a.can_edit || a.jobs.length)
+		...(a.jobs && (a.can_edit || a.jobs.length || a.checklists_total)
 			? [{ value: 'jobs', label: 'Jobs', icon: Icon.Jobs, count: 0, badge: a.jobs_total ? `${a.jobs_done}/${a.jobs_total}` : undefined, done: !!a.jobs_total && a.jobs_done === a.jobs_total, says: 'jobs done' }]
 			: []),
+		// What was measured on it: for who can add it and, once there is some, everyone.
+		...(a.kind !== 'part' && (a.can_edit || a.readings_total) ? [{ value: 'readings', label: 'Readings', icon: Icon.Readings, count: a.readings_total ?? 0 }] : []),
 		// Parts: what was taken out and fitted; for members also what the job needs, the stock used and its cost.
 		...(a.kind !== 'part' && (member || fitted.length)
 			? [{ value: 'parts', label: 'Parts', icon: Icon.Part, count: partsTotal, badge: partsBadge, dot: (a.bom ?? []).some((l) => l.missing > 0), done: !!a.bom?.length && bomIn === a.bom.length, says: 'parts all in' }]
@@ -337,7 +345,8 @@
 {/snippet}
 
 {#snippet itemActions()}
-	{#if a.invoices && !a.invoices.length}<Button href={`/w/${w.slug}/invoices/new?repair=${a.id}`} variant="outline" class="col-span-2 h-10 justify-center px-3 text-sm sm:h-11 sm:px-4 sm:text-base"><Icon.Invoice data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Create invoice</Button>{/if}
+	{#if a.estimates && !a.estimates.length && !a.invoices?.length}<Button href={`/w/${w.slug}/estimates/new?repair=${a.id}`} variant="outline" class="h-10 justify-center px-3 text-sm sm:h-11 sm:px-4 sm:text-base"><Icon.Estimate data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Create estimate</Button>{/if}
+	{#if a.invoices && !a.invoices.length}<Button href={`/w/${w.slug}/invoices/new?repair=${a.id}${approved ? `&estimate=${approved.id}` : ''}`} variant="outline" class="{a.estimates?.length ? 'col-span-2' : ''} h-10 justify-center px-3 text-sm sm:h-11 sm:px-4 sm:text-base"><Icon.Invoice data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Create invoice</Button>{/if}
 	<Button href={`${self}/edit`} variant="outline" class="h-10 justify-center px-3 text-sm sm:order-last sm:justify-start sm:h-11 sm:px-4 sm:text-base"><Icon.Edit data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Edit</Button>
 	<Button href={`${self}/label`} variant="outline" class="h-10 justify-center px-3 text-sm sm:justify-start sm:h-11 sm:px-4 sm:text-base"><Icon.Label data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Print label</Button>
 {/snippet}
@@ -460,20 +469,34 @@
 		<HelpWantedBox open={a.help_open} canEdit={a.can_edit} kind={a.kind} discussionHref={`${self}?tab=discussion`} {form} />
 	{/if}
 
-	<!-- What its owner was billed (the workshop's people). -->
-	{#if a.invoices?.length}
-		<section class="rounded-lg border" aria-label="Invoices">
+	<!-- What its owner was told and billed (the workshop's people). -->
+	{#if a.invoices?.length || a.estimates?.length}
+		<section class="rounded-lg border" aria-label="Estimates and invoices">
 			<ul class="divide-y">
-				{#each a.invoices as v (v.id)}
+				{#each a.estimates ?? [] as e (e.id)}
+					<li><a href={`/w/${w.slug}/estimates/${e.id}`} class="hover:bg-muted flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-base no-underline">
+						<Icon.Estimate class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
+						<span class="font-medium">Estimate {e.number}</span>
+						<EstimateStatus status={e.status} expired={e.expired} />
+						<span class="ml-auto font-semibold tabular-nums">{money(e.total)}</span>
+					</a></li>
+				{/each}
+				{#each a.invoices ?? [] as v (v.id)}
 					<li><a href={`/w/${w.slug}/invoices/${v.id}`} class="hover:bg-muted flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-base no-underline">
 						<Icon.Invoice class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
 						<span class="font-medium">Invoice {v.number}</span>
 						<InvoiceStatus paidOn={v.paid_on} />
+						{#if v.warranty_until}<span class="text-muted-foreground inline-flex items-center gap-1 text-sm"><Icon.Warranty class="size-4" aria-hidden="true" />Warranty {warrantyText(v.warranty_until)}</span>{/if}
 						<span class="ml-auto font-semibold tabular-nums">{money(v.total)}</span>
 					</a></li>
 				{/each}
 			</ul>
-			{#if a.can_edit}<a href={`/w/${w.slug}/invoices/new?repair=${a.id}`} class="text-muted-foreground hover:text-foreground flex h-10 items-center gap-1.5 border-t px-3 text-sm underline"><Icon.Create class="size-4" aria-hidden="true" />Another invoice</a>{/if}
+			{#if a.can_edit}
+				<div class="flex flex-wrap gap-x-4 border-t px-3">
+					<a href={`/w/${w.slug}/estimates/new?repair=${a.id}`} class="text-muted-foreground hover:text-foreground flex h-10 items-center gap-1.5 text-sm underline"><Icon.Create class="size-4" aria-hidden="true" />{a.estimates?.length ? 'Another estimate' : 'New estimate'}</a>
+					{#if a.invoices?.length}<a href={`/w/${w.slug}/invoices/new?repair=${a.id}${approved ? `&estimate=${approved.id}` : ''}`} class="text-muted-foreground hover:text-foreground flex h-10 items-center gap-1.5 text-sm underline"><Icon.Create class="size-4" aria-hidden="true" />Another invoice</a>{/if}
+				</div>
+			{/if}
 		</section>
 	{/if}
 
@@ -752,7 +775,12 @@
 		{/if}
 		</div>
 	{:else if tab === 'jobs'}
-		<AssetJobs asset={a} templates={data.templates} {self} {form} />
+		<div class="space-y-8">
+			{#if a.can_edit || a.jobs?.length}<AssetJobs asset={a} templates={data.templates} {self} {form} />{/if}
+			{#if a.can_edit || data.checklists.length}<AssetChecklists asset={a} lists={data.checklists} starts={data.checklistStarts} {self} {form} />{/if}
+		</div>
+	{:else if tab === 'readings'}
+		<AssetReadings asset={a} sheets={data.sheets} starts={data.sheetStarts} slug={w.slug} {self} {form} />
 	{:else if tab === 'costs' && a.costs}
 		<AssetCosts asset={a} slug={w.slug} {self} {form} />
 	{:else if tab === 'discussion'}
