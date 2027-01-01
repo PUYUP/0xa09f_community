@@ -124,6 +124,15 @@ func (s *Store) Get(ctx context.Context, key string, maxBytes int64) ([]byte, er
 	return data, nil
 }
 
+// Open reads an object as a stream, to pass it on. The caller closes it.
+func (s *Store) Open(ctx context.Context, key string) (io.ReadCloser, error) {
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: &s.cfg.Bucket, Key: &key})
+	if err != nil {
+		return nil, err
+	}
+	return out.Body, nil
+}
+
 // Put writes a final, publicly readable file. Keys are never reused, so the
 // file can be cached forever.
 func (s *Store) Put(ctx context.Context, key, contentType string, data []byte) error {
@@ -190,6 +199,11 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 // URL is the public address of a stored file.
 func (s *Store) URL(key string) string {
 	return fmt.Sprintf("%s/%s", s.cfg.PublicURL, key)
+}
+
+// Key is the key of a file by its public address.
+func (s *Store) Key(address string) string {
+	return strings.TrimPrefix(address, s.cfg.PublicURL+"/")
 }
 
 // DeleteOlderThan removes the objects under prefix last modified before

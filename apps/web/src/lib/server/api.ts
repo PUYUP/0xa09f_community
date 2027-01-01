@@ -707,6 +707,8 @@ export type ReadingSheet = {
 	rows: ReadingRow[];
 	updated_at: string;
 };
+/** A part of an item's logbook from its first entry on; the last part also has its readings. */
+export type Story = { entries: LogEntry[]; part: number; parts: number; /** entries in all */ total: number; sheets: ReadingSheet[] };
 /** What a new sheet or checklist can start from: ready ones, and the workshop's own. */
 export type OwnStart = { id: number; name: string; rows: number; item: string };
 export type ReadingStarts = {

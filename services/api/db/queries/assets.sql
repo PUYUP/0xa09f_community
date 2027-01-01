@@ -472,6 +472,16 @@ WHERE e.asset_id = @asset_id
 ORDER BY e.worked_at DESC, e.id DESC
 LIMIT @max_rows;
 
+-- name: ListAssetLogFromStart :many
+-- The same entries, the oldest first: to read from the start.
+SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
+       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
+FROM asset_log_entries e
+LEFT JOIN profiles p ON p.user_id = e.created_by
+WHERE e.asset_id = @asset_id
+ORDER BY e.worked_at, e.id
+LIMIT @max_rows OFFSET @skip;
+
 -- name: CountAssetLog :one
 -- job_id 0: all of them.
 SELECT count(*)::int FROM asset_log_entries WHERE asset_id = @asset_id AND (@job_id::bigint = 0 OR job_id = @job_id);

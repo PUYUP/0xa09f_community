@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"a09f/api/internal/qty"
+	"a09f/api/internal/richtext"
 )
 
 func TestAmounts(t *testing.T) {
@@ -18,6 +19,7 @@ func TestAmounts(t *testing.T) {
 		{Amount(250, "USD"), "USD 2.50"},
 		{Amount(123456705, "USD"), "USD 1,234,567.05"},
 		{Amount(0, "EUR"), "EUR 0"},
+		{Amount(-1550, "USD"), "USD -15.50"},
 		{each(12500000, qty.Of(12), "IDR"), "IDR 10,416.67"},
 		{each(12500000, qty.Of(10), "IDR"), "IDR 12,500"},
 		{each(250, qty.Of(100), "USD"), "USD 0.025"},
@@ -34,6 +36,9 @@ func TestPrintable(t *testing.T) {
 		if got := printable(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
+	}
+	if got := printable("✓ ok\t✗ not ☐"); got != "√ ok × not ○" {
+		t.Errorf("%q", got)
 	}
 }
 
@@ -105,6 +110,40 @@ func TestWriteInvoice(t *testing.T) {
 	yes.ApprovedOn, no.RefusedOn, short.ValidUntil = &paid, &paid, nil
 	for name, i := range map[string]Invoice{"warranty": v, "estimate": e, "approved": yes, "refused": no, "no last day": short} {
 		if out, err := WriteInvoice(i); err != nil || !bytes.HasPrefix(out, []byte("%PDF-")) {
+			t.Errorf("%s: %v, %d bytes", name, err, len(out))
+		}
+	}
+}
+
+func TestWriteHistory(t *testing.T) {
+	var photo bytes.Buffer
+	if err := jpeg.Encode(&photo, image.NewNRGBA(image.Rect(0, 0, 640, 480)), nil); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 31, 20, 0, 0, 0, time.UTC)
+	long := strings.Repeat("The speaker cone was torn and the previous repair used the wrong glue. ", 60)
+	h := History{Private: true, Workshop: strings.Repeat("Bench ", 30), Name: strings.Repeat("Marantz 2270 ", 8), Make: "Marantz · 2270", Link: "a09f.com/w/bench/repairs/1", Cover: &Photo{JPEG: photo.Bytes()},
+		Facts: []Fact{{"Status", "Done, fixed"}}, About: richtext.Parse(long), Summary: []Fact{{"Symptom", long}, {"Cause", ""}}, Only: []Fact{{"Owner", "Budi\nJalan Mawar 1"}},
+		Jobs:  []HistoryJob{{Name: "Power supply", About: "Done", Tasks: []HistoryTask{{"Recap", true}, {"Measure", false}}}},
+		Costs: []Fact{{"Materials", "USD 5"}, {"Total", "USD 5"}}, Spent: []HistoryCost{{"Jun 3, 2019", "Solder", "Shop X", "USD 5"}}, Bills: []Fact{{"INV-0001", "USD 90"}}, Documents: []string{"Service manual"}, Missing: "Photos that could not be read: 1.", ExportedAt: now}
+	body := "## Found\n" + long + "\n- **C12** dry, see [this](https://example.com)\n1. one\n> quoted\n```\n00 01\n\t02\n```"
+	for i := range 30 {
+		e := HistoryEntry{Day: now, Title: "Step", About: "Budi · 2 h", Body: richtext.Parse(body), Lines: []Fact{{"Fitted", long[:300]}}}
+		for range i % 4 {
+			e.Photos = append(e.Photos, Photo{Name: long[:200], JPEG: photo.Bytes()}, Photo{Name: "broken", JPEG: []byte("not a photo")})
+		}
+		h.Entries = append(h.Entries, e)
+		h.Parts = append(h.Parts, HistoryPart{"Dec 31, 2026", "EL84", "2", long[:120], ""})
+	}
+	sheet := HistorySheet{Name: "Rails", About: "Dec 31, 2026"}
+	checks := HistoryChecks{Name: "Safe to power up"}
+	for range 60 {
+		sheet.Rows = append(sheet.Rows, HistoryReading{What: "+5 V", Limits: "4.75 to 5.25 V", Before: "4.2 V", After: "5.02 V", BeforeOut: true})
+		checks.Items = append(checks.Items, HistoryCheck{"Power off", long[:150], "Pass", long}) // a cell longer than a page is cut
+	}
+	h.Sheets, h.Checks = []HistorySheet{sheet}, []HistoryChecks{checks}
+	for name, h := range map[string]History{"all of it": h, "nothing yet": {Name: "Amp", ExportedAt: now}} {
+		if out, err := WriteHistory(h); err != nil || !bytes.HasPrefix(out, []byte("%PDF-")) {
 			t.Errorf("%s: %v, %d bytes", name, err, len(out))
 		}
 	}

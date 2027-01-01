@@ -325,6 +325,13 @@ func (s *Server) logPage(c *gin.Context, ac assetCtx, before, from, job int64, s
 	if more {
 		rows = rows[:size]
 	}
+	out, err := s.logEntries(c, ac, rows)
+	return out, more, err
+}
+
+// logEntries are entries as the viewer sees them, with all that belongs to
+// them.
+func (s *Server) logEntries(c *gin.Context, ac assetCtx, rows []store.ListAssetLogPageRow) ([]logEntryResponse, error) {
 	out := make([]logEntryResponse, 0, len(rows))
 	ids := make([]int64, 0, len(rows))
 	for _, r := range rows {
@@ -337,9 +344,9 @@ func (s *Server) logPage(c *gin.Context, ac assetCtx, before, from, job int64, s
 		ids = append(ids, r.ID)
 	}
 	if err := s.decorateLog(c, out, ids, ac.role.Valid()); err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	return out, more, nil
+	return out, nil
 }
 
 // decorateLog adds to entries (whose ids are given, in order) their photos,

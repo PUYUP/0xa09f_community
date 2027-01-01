@@ -28,13 +28,15 @@ type Server struct {
 	store       *storage.Store
 	frontendURL string
 	profiles    profileCache
+	exports     chan struct{} // the PDFs and ZIPs of items being made, a few at a time (export.go)
 }
 
 func New(pool *pgxpool.Pool, verifier *authn.Verifier, jobsClient *jobs.Client, media *storage.Store, frontendURL string) *Server {
 	q := store.New(pool)
 	return &Server{
 		pool: pool, q: q, verifier: verifier, jobs: jobsClient, store: media, frontendURL: frontendURL,
-		notify: notify.New(q, jobsClient, frontendURL),
+		exports: make(chan struct{}, exportsAtOnce),
+		notify:  notify.New(q, jobsClient, frontendURL),
 	}
 }
 
@@ -68,6 +70,7 @@ func (s *Server) Router() *gin.Engine {
 	v1.GET("/tags/:name", s.getTag)
 	v1.GET("/workshops/:slug/logbook", s.listWorkshopLogbook)
 	v1.GET("/assets/:id/log", s.listAssetLog)
+	v1.GET("/assets/:id/story", s.itemStory)
 	// Comments: an entry with its thread, or a thread (?entry=, 0: the item's discussion).
 	v1.GET("/assets/:id/log/:entry_id", s.getLogEntryThread)
 	v1.GET("/assets/:id/comments", s.listComments)
@@ -220,6 +223,8 @@ func (s *Server) Router() *gin.Engine {
 	authed.PUT("/workshops/:slug/invoices/:iid/paid", s.setInvoicePaid)
 	authed.DELETE("/workshops/:slug/invoices/:iid", s.deleteInvoice)
 	authed.GET("/assets/:id/estimate-draft", s.estimateDraft)
+	// Its whole history as a PDF or a ZIP (its people).
+	authed.GET("/assets/:id/export", s.exportItem)
 	authed.GET("/workshops/:slug/estimates", s.listEstimates)
 	authed.POST("/workshops/:slug/estimates", s.addEstimate)
 	authed.GET("/workshops/:slug/estimates/:eid", s.getEstimate)

@@ -464,6 +464,8 @@
 		<LogEntryForm asset={a} {form} draft={a.drafts?.find((d) => d.mine)} {job} />
 	{/if}
 
+	{#if jobs.length && (a.log_total || job) || (a.log_total ?? 0) > 1 || a.documents !== undefined && a.log_total}
+	<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 	{#if jobs.length && (a.log_total || job)}
 		<!-- One job's entries, or all of them (without JavaScript: Show). -->
 		<form method="GET" action={self} class="flex flex-wrap items-center gap-2">
@@ -475,6 +477,13 @@
 			<noscript><Button type="submit" variant="outline" class="h-10 px-3 text-base"><Icon.Filter data-icon="inline-start" class="size-4" aria-hidden="true" /> Show</Button></noscript>
 			{#if job && a.minutes !== undefined}{@const j = jobs.find((x) => x.id === job)}{#if j?.minutes}<span class="text-muted-foreground text-sm tabular-nums">{hoursText(j.minutes)}</span>{/if}{/if}
 		</form>
+	{/if}
+		<!-- All of it, from the first entry on: to read, and (its people) as a file. -->
+		<p class="flex flex-wrap items-center gap-x-4">
+			{#if (a.log_total ?? 0) > 1}<a href={`${self}/story`} class="text-muted-foreground hover:text-foreground inline-flex h-10 items-center gap-1.5 text-sm font-medium underline"><Icon.Read class="size-4" aria-hidden="true" />Read from the start</a>{/if}
+			{#if a.documents !== undefined}<a href={`${self}/export`} class="text-muted-foreground hover:text-foreground inline-flex h-10 items-center gap-1.5 text-sm font-medium underline"><Icon.Export class="size-4" aria-hidden="true" />Export</a>{/if}
+		</p>
+	</div>
 	{/if}
 	{#if older}
 		<!-- A link to an older page (or "Show older" without JavaScript) shows it on its own. -->

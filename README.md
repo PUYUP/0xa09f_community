@@ -343,6 +343,29 @@ new one. Removing either never touches the other. Ready lists:
 Ready sheets and lists each belong to one field and are offered only there.
 Whoever sees the item reads both.
 
+## Reading it from the start, and taking it along
+
+The logbook shows the newest entry first. **Read from the start**
+(`/w/<slug>/<section>/<id>/story`, `GET /v1/assets/:id/story?part=`) is the same
+logbook as one story: the oldest entry first, its photos large, 20 entries a
+part, ending with the readings and how it stands. Anyone who can see the item
+can read it. It is `noindex`: the item's own page is the one to find.
+
+**Export** (`.../export`, `GET /v1/assets/:id/export?as=pdf|zip&private=1`,
+`export.go`) is for the workshop's people:
+
+- a PDF (`paper.WriteHistory`, at most 400 photos), or a ZIP with that PDF, every
+  photo in full size, the attached files, `data.json` and CSV tables;
+- **what visitors see**, made by loading the item *as a visitor* (`asVisitor`), so
+  that nothing has to be taken out afterwards; or **everything**, with the owner,
+  costs, estimates, invoices and documents, `-private` in its name, and a line on
+  every page that says so. Something new that only the workshop's people see must
+  depend on `assetCtx` in the same way: `scripts/smoke_export.py` looks for it;
+- made while it is sent: nothing is stored. Two at a time (`exportsAtOnce`), and a
+  ZIP that goes wrong half-way is cut off, not finished.
+
+What the editor saved (HTML or Markdown) is read for paper by `internal/richtext`.
+
 ## Notifications
 
 Modelled on BuddyPress (`bp-notifications`), built in Go

@@ -64,16 +64,22 @@ func (s *Server) listChecklists(c *gin.Context) {
 	if !ok {
 		return
 	}
-	ctx := c.Request.Context()
-	lists, err := s.q.ListChecklists(ctx, ac.a.ID)
+	out, err := s.itemChecklists(c.Request.Context(), ac.a.ID)
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	rows, err := s.q.ListChecklistItems(ctx, ac.a.ID)
+	c.JSON(http.StatusOK, gin.H{"checklists": out})
+}
+
+func (s *Server) itemChecklists(ctx context.Context, item int64) ([]checklist, error) {
+	lists, err := s.q.ListChecklists(ctx, item)
 	if err != nil {
-		internalError(c, err)
-		return
+		return nil, err
+	}
+	rows, err := s.q.ListChecklistItems(ctx, item)
+	if err != nil {
+		return nil, err
 	}
 	byList := map[int64][]checkItem{}
 	for _, r := range rows {
@@ -101,7 +107,7 @@ func (s *Server) listChecklists(c *gin.Context) {
 		}
 		out = append(out, k)
 	}
-	c.JSON(http.StatusOK, gin.H{"checklists": out})
+	return out, nil
 }
 
 // GET /v1/assets/:id/checklists/start: what a new one can start from, for

@@ -1514,6 +1514,63 @@ func (q *Queries) ListAssetDocuments(ctx context.Context, id int64) ([]ListAsset
 	return items, nil
 }
 
+const listAssetLogFromStart = `-- name: ListAssetLogFromStart :many
+SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
+       coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
+FROM asset_log_entries e
+LEFT JOIN profiles p ON p.user_id = e.created_by
+WHERE e.asset_id = $1
+ORDER BY e.worked_at, e.id
+LIMIT $3 OFFSET $2
+`
+
+type ListAssetLogFromStartParams struct {
+	AssetID int64 `json:"asset_id"`
+	Skip    int32 `json:"skip"`
+	MaxRows int32 `json:"max_rows"`
+}
+
+type ListAssetLogFromStartRow struct {
+	ID        int64       `json:"id"`
+	Body      string      `json:"body"`
+	Status    pgtype.Text `json:"status"`
+	CreatedBy pgtype.Int8 `json:"created_by"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
+	ByName    string      `json:"by_name"`
+	ByHandle  string      `json:"by_handle"`
+}
+
+// The same entries, the oldest first: to read from the start.
+func (q *Queries) ListAssetLogFromStart(ctx context.Context, arg ListAssetLogFromStartParams) ([]ListAssetLogFromStartRow, error) {
+	rows, err := q.db.Query(ctx, listAssetLogFromStart, arg.AssetID, arg.Skip, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAssetLogFromStartRow{}
+	for rows.Next() {
+		var i ListAssetLogFromStartRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Body,
+			&i.Status,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ByName,
+			&i.ByHandle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAssetLogPage = `-- name: ListAssetLogPage :many
 
 SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,

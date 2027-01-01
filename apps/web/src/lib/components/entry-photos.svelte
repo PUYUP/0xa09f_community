@@ -6,16 +6,17 @@
   all in the lightbox); "Show all" lists them.
 -->
 <script lang="ts">
-	import { cropSrcset } from '#lib/photo-sizes.js';
+	import { cropSrcset, photoSrcset } from '#lib/photo-sizes.js';
 	import { onMount } from 'svelte';
 	import * as Icon from '#lib/icons.js';
 
 	type Photo = { id: number; url: string; thumb_url: string; width: number; height: number; caption: string; link?: { href: string; label: string } };
 	// wide: a bigger grid (all of an item's logbook photos), each with a link to its entry.
-	let { photos, label, wide = false }: { photos: Photo[]; label: string; wide?: boolean } = $props();
+	// large: as big as the page lets them be (reading an item's story): two in a row, an odd one first and whole.
+	let { photos, label, wide = false, large = false }: { photos: Photo[]; label: string; wide?: boolean; large?: boolean } = $props();
 	let list: HTMLElement | undefined = $state();
 	// Up to this many thumbnails until "Show all" (wide grids show more).
-	const SHOWN = $derived(wide ? 24 : 8);
+	const SHOWN = $derived(wide ? 24 : large ? 13 : 8);
 	let all = $state(false);
 	const cut = $derived(!all && photos.length > SHOWN ? SHOWN : photos.length);
 
@@ -60,9 +61,10 @@
 	});
 </script>
 
-<ul bind:this={list} class="mt-2 grid gap-2 {wide ? 'grid-cols-3 gap-3 sm:grid-cols-4' : 'max-w-md grid-cols-4'}" aria-label={`Photos: ${label}`}>
+<ul bind:this={list} class="mt-2 grid {large ? 'grid-cols-2 gap-3' : wide ? 'grid-cols-3 gap-3 sm:grid-cols-4' : 'max-w-md grid-cols-4 gap-2'}" aria-label={`Photos: ${label}`}>
 	{#each photos as p, i (p.id)}
-		<li class={i >= cut ? 'hidden' : ''}>
+		{@const whole = large && i === 0 && cut % 2 === 1}
+		<li class="{i >= cut ? 'hidden' : ''} {whole ? 'col-span-2' : ''}">
 			<figure class="space-y-1">
 				<a
 					href={p.url}
@@ -71,16 +73,20 @@
 					data-pswp-width={p.width}
 					data-pswp-height={p.height}
 					aria-label={`Open photo ${i + 1} of ${photos.length} large${p.caption ? `: ${p.caption}` : ''}`}
-					class="group bg-muted relative block aspect-square cursor-zoom-in overflow-hidden rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2"
+					class="group bg-muted relative block {whole ? '' : large ? 'aspect-[4/3]' : 'aspect-square'} cursor-zoom-in overflow-hidden rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2"
 				>
-					<img src={p.thumb_url} srcset={cropSrcset(p)} sizes={wide ? 'auto, (min-width: 640px) 12rem, 33vw' : 'auto, 7rem'} alt={p.caption} loading="lazy" class="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+					{#if whole}
+						<img src={p.thumb_url} srcset={photoSrcset(p)} sizes="auto, (min-width: 800px) 768px, 100vw" width={p.width} height={p.height} alt={p.caption} loading="lazy" class="max-h-[75vh] w-full object-contain" />
+					{:else}
+						<img src={p.thumb_url} srcset={cropSrcset(p)} sizes={large ? 'auto, (min-width: 800px) 380px, 50vw' : wide ? 'auto, (min-width: 640px) 12rem, 33vw' : 'auto, 7rem'} alt={p.caption} loading="lazy" class="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+					{/if}
 					{#if i === cut - 1 && cut < photos.length}
 						<span class="absolute inset-0 grid place-items-center bg-black/55 text-lg font-semibold text-white" aria-hidden="true">+{photos.length - cut}</span>
 					{:else}
 						<span class="absolute right-1 bottom-1 grid size-5 place-items-center rounded bg-black/60 text-white" aria-hidden="true"><Icon.Enlarge class="size-3" /></span>
 					{/if}
 				</a>
-				{#if p.caption}<figcaption class="text-muted-foreground line-clamp-2 text-xs break-words whitespace-pre-line">{p.caption}</figcaption>{/if}
+				{#if p.caption}<figcaption class="text-muted-foreground {large ? 'text-sm' : 'line-clamp-2 text-xs'} break-words whitespace-pre-line">{p.caption}</figcaption>{/if}
 				{#if p.link}<a href={p.link.href} class="text-xs underline">{p.link.label}</a>{/if}
 			</figure>
 		</li>

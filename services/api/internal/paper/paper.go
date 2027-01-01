@@ -1,5 +1,6 @@
-// Package paper writes the workshop's bookkeeping as PDFs (A4): a purchase
-// receipt, and an invoice for a customer.
+// Package paper writes PDFs (A4): the workshop's bookkeeping (a purchase
+// receipt, an estimate or an invoice for a customer), and the history of an
+// item.
 package paper
 
 import (
@@ -50,10 +51,14 @@ var en = message.NewPrinter(language.AmericanEnglish)
 // Amount is "IDR 20,000" or "USD 2.50": the code, which is never mistaken for
 // another country's sign on paper.
 func Amount(hundredths int64, currency string) string {
-	if hundredths%100 == 0 {
-		return en.Sprintf("%s %d", currency, hundredths/100)
+	minus := ""
+	if hundredths < 0 {
+		minus, hundredths = "-", -hundredths
 	}
-	return en.Sprintf("%s %d.%02d", currency, hundredths/100, hundredths%100)
+	if hundredths%100 == 0 {
+		return en.Sprintf("%s %s%d", currency, minus, hundredths/100)
+	}
+	return en.Sprintf("%s %s%d.%02d", currency, minus, hundredths/100, hundredths%100)
 }
 
 // each is what one cost; a small part keeps the digits it needs (0.025).
@@ -82,19 +87,22 @@ func quantity(n qty.Qty, unit string) string {
 	return s
 }
 
+// alike are signs the font does not have, and what it has for them.
+var alike = map[rune]rune{'✓': '√', '✔': '√', '☑': '√', '✗': '×', '✘': '×', '☐': '○', '│': '|', '\t': ' '}
+
 // printable swaps what the font cannot draw (emoji, Chinese...) for "?", so a
 // gap is seen rather than silently left out.
 func printable(s string) string {
 	var buf sfnt.Buffer
 	return strings.Map(func(r rune) rune {
+		if same, ok := alike[r]; ok {
+			return same
+		}
 		if r == '\n' {
 			return r
 		}
 		if r == '\r' || r == 0x200d || r == 0xfe0f { // joins emoji: nothing to see
 			return -1
-		}
-		if r == '\t' {
-			return ' '
 		}
 		if i, err := glyphs.GlyphIndex(&buf, r); err != nil || i == 0 {
 			return '?'
@@ -113,7 +121,8 @@ func plural(n int32, one, many string) string {
 // doc is a page being written: one table whose rows never split.
 type doc struct {
 	*fpdf.Fpdf
-	columns [4]string // the table's: what, how many, each, together
+	columns  [4]string // the table's: what, how many, each, together
+	pictures int       // put in so far
 }
 
 // newDoc starts an A4 document. foot: at the left of every page's foot, where
