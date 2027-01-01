@@ -48,6 +48,9 @@ type logDraft struct {
 	// The entry being written (saved as it is typed) and the status chosen.
 	Body      string      `json:"body,omitempty"`
 	Status    string      `json:"status,omitempty"`
+	Title     string      `json:"title,omitempty"`
+	WorkedOn  string      `json:"worked_on,omitempty"` // "2019-04-27"; absent: the day it is posted
+	Milestone bool        `json:"milestone,omitempty"`
 	StartedAt time.Time   `json:"started_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
 	Notes     []draftNote `json:"notes"`
@@ -74,7 +77,7 @@ func (s *Server) withDrafts(ctx context.Context, r *assetResponse, ac assetCtx) 
 		at[d.ID] = i
 		r.Drafts = append(r.Drafts, logDraft{
 			ID: d.ID, Author: &commentAuthor{Handle: d.AuthorHandle, Name: d.AuthorName}, Mine: d.AuthorID == ac.user.UserID,
-			Body: d.Body, Status: d.Status,
+			Body: d.Body, Status: d.Status, Title: d.Title, WorkedOn: dayText(d.WorkedOn), Milestone: d.Milestone,
 			StartedAt: d.StartedAt, UpdatedAt: d.UpdatedAt, Notes: []draftNote{},
 		})
 	}
@@ -216,14 +219,29 @@ func (s *Server) saveDraftEntry(c *gin.Context) {
 		return
 	}
 	var in struct {
-		Body   string `json:"body"`
-		Status string `json:"status"`
+		Body      string `json:"body"`
+		Status    string `json:"status"`
+		Title     string `json:"title"`
+		WorkedOn  string `json:"worked_on"`
+		Milestone bool   `json:"milestone"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
 		return
 	}
 	body, msg := cleanLogBody(in.Body)
+	title := ""
+	if msg == "" {
+		title, msg = cleanEntryTitle(in.Title)
+	}
+	var workedOn pgtype.Date
+	if in.WorkedOn != "" && msg == "" {
+		if d, err := time.Parse(time.DateOnly, in.WorkedOn); err != nil {
+			msg = "Choose the date of the work."
+		} else {
+			workedOn = pgtype.Date{Time: d, Valid: true}
+		}
+	}
 	if msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
@@ -233,12 +251,12 @@ func (s *Server) saveDraftEntry(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	d, err := s.q.SetDraftEntry(ctx, store.SetDraftEntryParams{AssetID: pgInt8(ac.a.ID), AuthorID: ac.user.UserID, Body: body, Status: in.Status})
+	d, err := s.q.SetDraftEntry(ctx, store.SetDraftEntryParams{AssetID: pgInt8(ac.a.ID), AuthorID: ac.user.UserID, Body: body, Status: in.Status, Title: title, WorkedOn: workedOn, Milestone: in.Milestone})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	if body == "" && in.Status == "" {
+	if body == "" && in.Status == "" && title == "" {
 		if err := s.q.DeleteEmptyDraft(ctx, d.ID); err != nil {
 			internalError(c, err)
 			return

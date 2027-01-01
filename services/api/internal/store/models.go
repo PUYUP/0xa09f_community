@@ -21,28 +21,33 @@ type Activity struct {
 }
 
 type Asset struct {
-	ID           int64       `json:"id"`
-	WorkshopID   pgtype.Int8 `json:"workshop_id"`
-	Kind         string      `json:"kind"`
-	Name         string      `json:"name"`
-	Brand        string      `json:"brand"`
-	Model        string      `json:"model"`
-	Year         pgtype.Int4 `json:"year"`
-	Serial       string      `json:"serial"`
-	Notes        string      `json:"notes"`
-	Status       pgtype.Text `json:"status"`
-	Quantity     pgtype.Int4 `json:"quantity"`
-	CreatedBy    pgtype.Int8 `json:"created_by"`
-	CreatedAt    time.Time   `json:"created_at"`
-	UpdatedAt    time.Time   `json:"updated_at"`
-	OwnerName    string      `json:"owner_name"`
-	OwnerAddress string      `json:"owner_address"`
-	OwnerContact string      `json:"owner_contact"`
-	BrandKey     pgtype.Text `json:"brand_key"`
-	ModelKey     pgtype.Text `json:"model_key"`
-	ContentID    int64       `json:"content_id"`
-	ServiceID    pgtype.Int8 `json:"service_id"`
-	Field        string      `json:"field"`
+	ID            int64       `json:"id"`
+	WorkshopID    pgtype.Int8 `json:"workshop_id"`
+	Kind          string      `json:"kind"`
+	Name          string      `json:"name"`
+	Brand         string      `json:"brand"`
+	Model         string      `json:"model"`
+	Year          pgtype.Int4 `json:"year"`
+	Serial        string      `json:"serial"`
+	Notes         string      `json:"notes"`
+	Status        pgtype.Text `json:"status"`
+	Quantity      pgtype.Int4 `json:"quantity"`
+	CreatedBy     pgtype.Int8 `json:"created_by"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+	OwnerName     string      `json:"owner_name"`
+	OwnerAddress  string      `json:"owner_address"`
+	OwnerContact  string      `json:"owner_contact"`
+	BrandKey      pgtype.Text `json:"brand_key"`
+	ModelKey      pgtype.Text `json:"model_key"`
+	ContentID     int64       `json:"content_id"`
+	ServiceID     pgtype.Int8 `json:"service_id"`
+	Field         string      `json:"field"`
+	Outcome       pgtype.Text `json:"outcome"`
+	OutcomeReason string      `json:"outcome_reason"`
+	Symptom       string      `json:"symptom"`
+	Cause         string      `json:"cause"`
+	Fix           string      `json:"fix"`
 }
 
 type AssetBom struct {
@@ -65,6 +70,9 @@ type AssetLogEntry struct {
 	UpdatedAt time.Time   `json:"updated_at"`
 	ContentID int64       `json:"content_id"`
 	Field     string      `json:"field"`
+	WorkedAt  time.Time   `json:"worked_at"`
+	Title     string      `json:"title"`
+	Milestone bool        `json:"milestone"`
 }
 
 type AssetLogNeeded struct {
@@ -219,6 +227,9 @@ type LogDraft struct {
 	Status     string      `json:"status"`
 	WorkshopID pgtype.Int8 `json:"workshop_id"`
 	Field      pgtype.Text `json:"field"`
+	Title      string      `json:"title"`
+	WorkedOn   pgtype.Date `json:"worked_on"`
+	Milestone  bool        `json:"milestone"`
 }
 
 type LogDraftNote struct {

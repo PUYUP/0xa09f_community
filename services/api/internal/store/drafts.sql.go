@@ -62,7 +62,7 @@ VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1), $3)
 ON CONFLICT (asset_id, author_id) DO UPDATE
 SET body = left(CASE WHEN log_drafts.body = '' THEN EXCLUDED.body ELSE log_drafts.body || E'\n' || EXCLUDED.body END, 5000),
     updated_at = now()
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone
 `
 
 type AppendDraftLineParams struct {
@@ -85,6 +85,9 @@ func (q *Queries) AppendDraftLine(ctx context.Context, arg AppendDraftLineParams
 		&i.Status,
 		&i.WorkshopID,
 		&i.Field,
+		&i.Title,
+		&i.WorkedOn,
+		&i.Milestone,
 	)
 	return i, err
 }
@@ -142,7 +145,7 @@ func (q *Queries) CountUnfinished(ctx context.Context, arg CountUnfinishedParams
 const createQuickLog = `-- name: CreateQuickLog :one
 
 INSERT INTO log_drafts (workshop_id, author_id, body) VALUES ($1, $2, $3)
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone
 `
 
 type CreateQuickLogParams struct {
@@ -165,6 +168,9 @@ func (q *Queries) CreateQuickLog(ctx context.Context, arg CreateQuickLogParams) 
 		&i.Status,
 		&i.WorkshopID,
 		&i.Field,
+		&i.Title,
+		&i.WorkedOn,
+		&i.Milestone,
 	)
 	return i, err
 }
@@ -179,7 +185,7 @@ func (q *Queries) DeleteDraftNote(ctx context.Context, id int64) error {
 }
 
 const deleteEmptyDraft = `-- name: DeleteEmptyDraft :exec
-DELETE FROM log_drafts d WHERE d.id = $1 AND d.asset_id IS NOT NULL AND d.body = '' AND d.status = ''
+DELETE FROM log_drafts d WHERE d.id = $1 AND d.asset_id IS NOT NULL AND d.body = '' AND d.status = '' AND d.title = ''
   AND NOT EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.draft_id = d.id)
 `
 
@@ -242,7 +248,7 @@ func (q *Queries) GetDraftNote(ctx context.Context, id int64) (GetDraftNoteRow, 
 }
 
 const getLogDraft = `-- name: GetLogDraft :one
-SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field FROM log_drafts WHERE id = $1
+SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone FROM log_drafts WHERE id = $1
 `
 
 func (q *Queries) GetLogDraft(ctx context.Context, id int64) (LogDraft, error) {
@@ -258,12 +264,15 @@ func (q *Queries) GetLogDraft(ctx context.Context, id int64) (LogDraft, error) {
 		&i.Status,
 		&i.WorkshopID,
 		&i.Field,
+		&i.Title,
+		&i.WorkedOn,
+		&i.Milestone,
 	)
 	return i, err
 }
 
 const getMyDraft = `-- name: GetMyDraft :one
-SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field FROM log_drafts WHERE asset_id = $1 AND author_id = $2
+SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone FROM log_drafts WHERE asset_id = $1 AND author_id = $2
 `
 
 type GetMyDraftParams struct {
@@ -285,12 +294,15 @@ func (q *Queries) GetMyDraft(ctx context.Context, arg GetMyDraftParams) (LogDraf
 		&i.Status,
 		&i.WorkshopID,
 		&i.Field,
+		&i.Title,
+		&i.WorkedOn,
+		&i.Milestone,
 	)
 	return i, err
 }
 
 const listAssetDrafts = `-- name: ListAssetDrafts :many
-SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body, d.status,
+SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body, d.status, d.title, d.worked_on, d.milestone,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
 FROM log_drafts d JOIN profiles p ON p.user_id = d.author_id
 WHERE d.asset_id = $1
@@ -298,14 +310,17 @@ ORDER BY d.started_at, d.id
 `
 
 type ListAssetDraftsRow struct {
-	ID           int64     `json:"id"`
-	AuthorID     int64     `json:"author_id"`
-	StartedAt    time.Time `json:"started_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
-	Body         string    `json:"body"`
-	Status       string    `json:"status"`
-	AuthorHandle string    `json:"author_handle"`
-	AuthorName   string    `json:"author_name"`
+	ID           int64       `json:"id"`
+	AuthorID     int64       `json:"author_id"`
+	StartedAt    time.Time   `json:"started_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+	Body         string      `json:"body"`
+	Status       string      `json:"status"`
+	Title        string      `json:"title"`
+	WorkedOn     pgtype.Date `json:"worked_on"`
+	Milestone    bool        `json:"milestone"`
+	AuthorHandle string      `json:"author_handle"`
+	AuthorName   string      `json:"author_name"`
 }
 
 // An item's open notes, by who wrote them (the oldest started first).
@@ -325,6 +340,9 @@ func (q *Queries) ListAssetDrafts(ctx context.Context, assetID pgtype.Int8) ([]L
 			&i.UpdatedAt,
 			&i.Body,
 			&i.Status,
+			&i.Title,
+			&i.WorkedOn,
+			&i.Milestone,
 			&i.AuthorHandle,
 			&i.AuthorName,
 		); err != nil {
@@ -567,7 +585,7 @@ WITH moved AS (
     RETURNING n.id
 )
 UPDATE log_drafts t SET
-    body = left(CASE WHEN f.body = '' THEN t.body WHEN t.body = '' THEN f.body ELSE t.body || f.body END, 5000),
+    body = left(CASE WHEN f.body = '' THEN t.body WHEN t.body = '' THEN f.body ELSE t.body || f.body END, 20000),
     updated_at = now()
 FROM log_drafts f
 WHERE t.id = $1 AND f.id = $2 AND (SELECT count(*) FROM moved) >= 0
@@ -590,7 +608,7 @@ const openLogDraft = `-- name: OpenLogDraft :one
 INSERT INTO log_drafts (asset_id, author_id, workshop_id)
 VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1))
 ON CONFLICT (asset_id, author_id) DO UPDATE SET updated_at = now()
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone
 `
 
 type OpenLogDraftParams struct {
@@ -613,22 +631,29 @@ func (q *Queries) OpenLogDraft(ctx context.Context, arg OpenLogDraftParams) (Log
 		&i.Status,
 		&i.WorkshopID,
 		&i.Field,
+		&i.Title,
+		&i.WorkedOn,
+		&i.Milestone,
 	)
 	return i, err
 }
 
 const setDraftEntry = `-- name: SetDraftEntry :one
-INSERT INTO log_drafts (asset_id, author_id, workshop_id, body, status)
-VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1), $3, $4)
-ON CONFLICT (asset_id, author_id) DO UPDATE SET body = EXCLUDED.body, status = EXCLUDED.status, updated_at = now()
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field
+INSERT INTO log_drafts (asset_id, author_id, workshop_id, body, status, title, worked_on, milestone)
+VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1), $3, $4, $5, $6, $7)
+ON CONFLICT (asset_id, author_id) DO UPDATE SET body = EXCLUDED.body, status = EXCLUDED.status, title = EXCLUDED.title,
+    worked_on = EXCLUDED.worked_on, milestone = EXCLUDED.milestone, updated_at = now()
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone
 `
 
 type SetDraftEntryParams struct {
-	AssetID  pgtype.Int8 `json:"asset_id"`
-	AuthorID int64       `json:"author_id"`
-	Body     string      `json:"body"`
-	Status   string      `json:"status"`
+	AssetID   pgtype.Int8 `json:"asset_id"`
+	AuthorID  int64       `json:"author_id"`
+	Body      string      `json:"body"`
+	Status    string      `json:"status"`
+	Title     string      `json:"title"`
+	WorkedOn  pgtype.Date `json:"worked_on"`
+	Milestone bool        `json:"milestone"`
 }
 
 // One's draft on an item: the entry being written (started if none).
@@ -638,6 +663,9 @@ func (q *Queries) SetDraftEntry(ctx context.Context, arg SetDraftEntryParams) (L
 		arg.AuthorID,
 		arg.Body,
 		arg.Status,
+		arg.Title,
+		arg.WorkedOn,
+		arg.Milestone,
 	)
 	var i LogDraft
 	err := row.Scan(
@@ -650,6 +678,9 @@ func (q *Queries) SetDraftEntry(ctx context.Context, arg SetDraftEntryParams) (L
 		&i.Status,
 		&i.WorkshopID,
 		&i.Field,
+		&i.Title,
+		&i.WorkedOn,
+		&i.Milestone,
 	)
 	return i, err
 }
@@ -688,7 +719,7 @@ func (q *Queries) SetDraftNoteOrder(ctx context.Context, arg SetDraftNoteOrderPa
 
 const setQuickLogBody = `-- name: SetQuickLogBody :one
 UPDATE log_drafts SET body = $1, updated_at = now() WHERE id = $2 AND asset_id IS NULL
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone
 `
 
 type SetQuickLogBodyParams struct {
@@ -709,6 +740,9 @@ func (q *Queries) SetQuickLogBody(ctx context.Context, arg SetQuickLogBodyParams
 		&i.Status,
 		&i.WorkshopID,
 		&i.Field,
+		&i.Title,
+		&i.WorkedOn,
+		&i.Milestone,
 	)
 	return i, err
 }

@@ -85,7 +85,7 @@ JOIN assets a ON a.id = e.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind IN ('device', 'tool')
   AND w.id IN (SELECT id FROM visible_workshops($4::bigint))
-ORDER BY e.created_at DESC, e.id DESC
+ORDER BY e.worked_at DESC, e.id DESC
 LIMIT 10
 `
 
@@ -241,9 +241,9 @@ func (q *Queries) ModelHelp(ctx context.Context, arg ModelHelpParams) ([]ModelHe
 }
 
 const modelItems = `-- name: ModelItems :many
-SELECT a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, a.updated_at, w.slug AS workshop_slug, w.name AS workshop_name,
+SELECT a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome, a.updated_at, w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
-       coalesce((SELECT e.body FROM asset_log_entries e WHERE e.asset_id = a.id AND e.body <> '' ORDER BY e.created_at DESC, e.id DESC LIMIT 1), '')::text AS last_entry,
+       coalesce((SELECT e.body FROM asset_log_entries e WHERE e.asset_id = a.id AND e.body <> '' ORDER BY e.worked_at DESC, e.id DESC LIMIT 1), '')::text AS last_entry,
        (SELECT count(*) FROM asset_log_entries e WHERE e.asset_id = a.id)::int AS entries
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind IN ('device', 'tool')
@@ -265,6 +265,7 @@ type ModelItemsRow struct {
 	Field         string    `json:"field"`
 	Name          string    `json:"name"`
 	Status        string    `json:"status"`
+	Outcome       string    `json:"outcome"`
 	UpdatedAt     time.Time `json:"updated_at"`
 	WorkshopSlug  string    `json:"workshop_slug"`
 	WorkshopName  string    `json:"workshop_name"`
@@ -295,6 +296,7 @@ func (q *Queries) ModelItems(ctx context.Context, arg ModelItemsParams) ([]Model
 			&i.Field,
 			&i.Name,
 			&i.Status,
+			&i.Outcome,
 			&i.UpdatedAt,
 			&i.WorkshopSlug,
 			&i.WorkshopName,
@@ -343,13 +345,14 @@ func (q *Queries) ModelOthers(ctx context.Context, arg ModelOthersParams) (int32
 const modelSummary = `-- name: ModelSummary :one
 
 WITH m AS (
-    SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id, a.service_id, a.field FROM assets a JOIN workshops w ON w.id = a.workshop_id
+    SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id, a.service_id, a.field, a.outcome, a.outcome_reason, a.symptom, a.cause, a.fix FROM assets a JOIN workshops w ON w.id = a.workshop_id
     WHERE a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind IN ('device', 'tool')
       AND w.id IN (SELECT id FROM visible_workshops($4::bigint))
 )
 SELECT (SELECT count(*) FROM m)::int AS items,
        (SELECT count(*) FROM m WHERE kind = 'device')::int AS repairs,
-       (SELECT count(*) FROM m WHERE kind = 'device' AND status = 'done')::int AS fixed,
+       (SELECT count(*) FROM m WHERE kind = 'device' AND outcome = 'fixed')::int AS fixed,
+       (SELECT count(*) FROM m WHERE kind = 'device' AND outcome IN ('not_repairable', 'returned_unrepaired'))::int AS not_fixed,
        (SELECT count(*) FROM m WHERE kind = 'tool')::int AS tools,
        (SELECT count(DISTINCT workshop_id) FROM m)::int AS workshops,
        coalesce((SELECT brand FROM m GROUP BY brand ORDER BY count(*) DESC, (brand <> upper(brand) AND brand <> lower(brand)) DESC, brand LIMIT 1), '')::text AS brand,
@@ -368,6 +371,7 @@ type ModelSummaryRow struct {
 	Items     int32     `json:"items"`
 	Repairs   int32     `json:"repairs"`
 	Fixed     int32     `json:"fixed"`
+	NotFixed  int32     `json:"not_fixed"`
 	Tools     int32     `json:"tools"`
 	Workshops int32     `json:"workshops"`
 	Brand     string    `json:"brand"`
@@ -395,6 +399,7 @@ func (q *Queries) ModelSummary(ctx context.Context, arg ModelSummaryParams) (Mod
 		&i.Items,
 		&i.Repairs,
 		&i.Fixed,
+		&i.NotFixed,
 		&i.Tools,
 		&i.Workshops,
 		&i.Brand,

@@ -6,7 +6,8 @@
 	import { thumbSrcset } from '#lib/photo-sizes.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Icon from '#lib/icons.js';
-	import { assetSubtitle, isFinished, kindOf, statusLabel } from '#lib/assets.js';
+	import StatusBadge from '#lib/components/status-badge.svelte';
+	import { assetSubtitle, kindOf } from '#lib/assets.js';
 	import type { Asset } from '#lib/server/api.js';
 
 	let { asset: a, href, id }: { asset: Asset; href: string; /** anchor for coming back to this card */ id?: string } = $props();
@@ -35,7 +36,7 @@
 		<div class="mt-auto flex flex-wrap items-center gap-2 text-sm">
 			<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
 			{#if (a.kind === 'device' || a.kind === 'project') && a.status}
-				<Badge variant={isFinished(a.status) ? 'default' : 'secondary'}>{statusLabel(a.status)}</Badge>
+				<StatusBadge kind={a.kind} status={a.status} outcome={a.outcome} />
 				{#if a.help_count}<Badge variant="outline" class="border-amber-500/60 text-amber-900 dark:text-amber-200"><Icon.HelpWanted class="size-3.5" aria-hidden="true" />Help wanted{a.help_count > 1 ? ` (${a.help_count})` : ''}</Badge>{/if}
 			{:else if a.kind === 'tool' && a.unit_count}
 				<Badge variant="secondary">{a.unit_count} {a.unit_count === 1 ? 'unit' : 'units'}</Badge>

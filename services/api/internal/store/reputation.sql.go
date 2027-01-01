@@ -59,7 +59,7 @@ WITH vis AS (
 )
 SELECT
     (SELECT count(DISTINCT e.asset_id) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
-     WHERE e.created_by = $1 AND a.kind = 'device' AND e.status = 'done' AND a.workshop_id IN (SELECT id FROM vis))::int AS repairs_done,
+     WHERE e.created_by = $1 AND a.kind = 'device' AND e.status = 'done' AND a.outcome = 'fixed' AND a.workshop_id IN (SELECT id FROM vis))::int AS repairs_done,
     (SELECT count(DISTINCT e.asset_id) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
      WHERE e.created_by = $1 AND a.kind = 'project' AND e.status = 'working' AND a.workshop_id IN (SELECT id FROM vis))::int AS projects_working,
     (SELECT count(*) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
@@ -95,7 +95,8 @@ type ProfileStatsRow struct {
 // ---- reputation: what a person did, counted where the viewer may look ---------------
 // Only content in workshops the viewer may see counts (public ones, "a09f
 // members" ones when signed in, and their own), so a private workshop's
-// work never shows through someone's numbers.
+// work never shows through someone's numbers. A repair counts once it is
+// recorded as fixed: "done" alone does not say that it worked.
 func (q *Queries) ProfileStats(ctx context.Context, arg ProfileStatsParams) (ProfileStatsRow, error) {
 	row := q.db.QueryRow(ctx, profileStats, arg.UserID, arg.Viewer)
 	var i ProfileStatsRow

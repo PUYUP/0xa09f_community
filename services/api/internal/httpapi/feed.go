@@ -38,6 +38,7 @@ type feedAsset struct {
 	Field         string  `json:"field,omitempty"`
 	Name          string  `json:"name"`
 	Status        string  `json:"status,omitempty"`
+	Outcome       string  `json:"outcome,omitempty"` // repairs that are done
 	CoverThumbURL *string `json:"cover_thumb_url"`
 }
 
@@ -219,7 +220,7 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 		}
 		it := feedItem{
 			Type: r.Type, At: r.CreatedAt, Actor: actor, First: r.First,
-			Asset:    feedAsset{ID: r.AssetID, Kind: r.AssetKind, Field: r.AssetField, Name: r.AssetName, Status: r.AssetStatus},
+			Asset:    feedAsset{ID: r.AssetID, Kind: r.AssetKind, Field: r.AssetField, Name: r.AssetName, Status: r.AssetStatus, Outcome: r.AssetOutcome},
 			Workshop: feedWorkshop{Slug: r.WorkshopSlug, Name: r.WorkshopName},
 		}
 		if it.Actor == nil {

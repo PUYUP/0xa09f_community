@@ -15,13 +15,14 @@ SELECT workshop_id FROM workshop_members WHERE user_id = $1;
 -- name: DigestCounts :one
 SELECT count(*) FILTER (WHERE act.verb = 'created' AND (ct.kind = 'item' OR (ct.kind = 'entry' AND act.first)))::int AS started,
        count(*) FILTER (WHERE act.verb = 'created' AND ct.kind = 'entry' AND NOT act.first)::int AS entries,
-       count(*) FILTER (WHERE act.verb = 'created' AND ct.kind = 'entry' AND e.status IN ('done', 'working'))::int AS finished,
+       count(*) FILTER (WHERE act.verb = 'created' AND ct.kind = 'entry' AND (e.status = 'working' OR (e.status = 'done' AND a.outcome = 'fixed')))::int AS finished,
        count(*) FILTER (WHERE act.verb = 'created' AND ct.kind = 'comment')::int AS comments,
        count(*) FILTER (WHERE act.verb = 'solved')::int AS solved
 FROM activities act
 JOIN contents ct ON ct.id = act.content_id
 JOIN workshops w ON w.id = ct.workshop_id
 LEFT JOIN asset_log_entries e ON e.content_id = ct.id AND ct.kind = 'entry'
+LEFT JOIN assets a ON a.id = e.asset_id
 WHERE act.created_at >= @since AND ct.live
   AND (CASE WHEN @public::boolean THEN w.visibility = 'public' ELSE w.id = ANY(@workshop_ids::bigint[]) END);
 

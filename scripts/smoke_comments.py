@@ -264,9 +264,11 @@ check("a profile counts answers that helped, and the problems they solved", po["
 check("...and earns badges from it", any(b["track"] == "helper" and b["name"] == "Helpful" for b in po["badges"]), po["badges"])
 check("...the next badge only on one's own profile", "next" not in po and prof(outsider, outsider).get("next"), po.get("next"))
 owner.api("POST", f"{D}/log", {"body": "Works again, all bands.", "status": "done"})
+check("a repair done counts once it is recorded as fixed", prof(owner)["stats"]["repairs_done"] == 0, prof(owner)["stats"])
+owner.api("PUT", f"{D}/outcome", {"outcome": "fixed", "symptom": "Dead on two bands", "fix": "Band switch cleaned"})
 pw_owner = prof(owner)
 check("repairs fixed count, with the First fix badge", pw_owner["stats"]["repairs_done"] >= 1 and any(b["name"] == "First fix" for b in pw_owner["badges"]), pw_owner["stats"])
-owner.api("POST", f"/v1/assets/{pdev2['id']}/log", {"body": "Fixed it.", "status": "done"})
+owner.api("POST", f"/v1/assets/{pdev2['id']}/log", {"body": "Fixed it.", "status": "done", "outcome": "fixed"})
 check("private workshops' work counts only for their people", prof(owner)["stats"]["repairs_done"] == pw_owner["stats"]["repairs_done"]
       and prof(owner, owner)["stats"]["repairs_done"] == pw_owner["stats"]["repairs_done"] + 1, (prof(owner)["stats"], prof(owner, owner)["stats"]))
 th = call("GET", API + C)[1]

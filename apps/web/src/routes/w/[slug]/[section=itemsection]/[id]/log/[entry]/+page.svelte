@@ -9,6 +9,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { itemHref, jobLabel, kindOf, statusLabel, statusTitle } from '#lib/assets.js';
 	import { summarize } from '#lib/seo.js';
+	import { entryWhen, isBackDated } from '#lib/work-date.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -17,12 +18,12 @@
 	const e = $derived(data.entry);
 	const item = $derived(itemHref(w.slug, a.kind, a.id));
 	const kind = $derived(kindOf(a.kind));
-	const when = (iso: string) => new Date(iso).toLocaleString('en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+	const words = $derived(e.title || (e.body ? summarize(e.body) : ''));
 </script>
 
 <Seo
-	title={`${e.body ? summarize(e.body).slice(0, 60) : statusLabel(e.status)} · ${a.name} · ${w.name}`}
-	description={e.body ? summarize(e.body) : `A logbook entry on ${a.name}, in ${w.name} on a09f.`}
+	title={`${words ? words.slice(0, 60) : statusLabel(e.status)} · ${a.name} · ${w.name}`}
+	description={e.body ? summarize(e.body) : e.title ? `${e.title}: a logbook entry on ${a.name}, in ${w.name} on a09f.` : `A logbook entry on ${a.name}, in ${w.name} on a09f.`}
 	path={`${item}/log/${e.id}`}
 	noindex={w.visibility !== 'public'}
 	type="article"
@@ -37,9 +38,14 @@
 			<span class="bg-muted text-muted-foreground grid size-11 shrink-0 place-items-center rounded-md border"><kind.icon class="size-5" aria-hidden="true" /></span>
 			<div class="min-w-0">
 				<a href={item} class="block truncate text-base font-semibold no-underline hover:underline">{a.name}</a>
-				<p class="text-muted-foreground text-sm">{jobLabel(a.kind)} · <time datetime={e.created_at}>{when(e.created_at)}</time>{e.by ? ` · ${e.by}` : ''}</p>
+				<p class="text-muted-foreground text-sm">{jobLabel(a.kind)} · <time datetime={e.worked_at ?? e.created_at}>{entryWhen(e)}</time>{e.by ? ` · ${e.by}` : ''}{isBackDated(e) ? ` · written ${new Date(e.created_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</p>
 			</div>
 		</header>
+		{#if e.title || e.milestone}
+			<h1 class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xl font-semibold break-words sm:text-2xl">
+				{#if e.milestone}<Badge class="gap-1"><Icon.Milestone class="size-3.5" aria-hidden="true" />Milestone</Badge>{/if}{e.title ?? ''}
+			</h1>
+		{/if}
 		{#if e.status}<Badge variant="secondary">{statusTitle(a.kind)}: {statusLabel(e.status)}</Badge>{/if}
 		{#if e.body}<div class="text-base break-words"><RichText text={e.body} embeds /></div>{/if}
 		{#if e.parts?.length || e.tools?.length || e.needed?.length}
@@ -49,7 +55,7 @@
 				{#each e.tools ?? [] as t (t.tool_id)}<li><Icon.Tool class="mr-1 inline size-3.5" aria-hidden="true" />{t.tool_name}</li>{/each}
 			</ul>
 		{/if}
-		{#if e.photos?.length}<EntryPhotos photos={e.photos} label={e.body.slice(0, 60) || 'logbook entry'} />{/if}
+		{#if e.photos?.length}<EntryPhotos photos={e.photos} label={e.title || e.body.slice(0, 60) || 'logbook entry'} />{/if}
 		{#if e.attachments?.length}<EntryAttachments attachments={e.attachments} />{/if}
 		<EntryLike entry={e} assetId={a.id} canLike={data.thread.can_comment} />
 	</article>

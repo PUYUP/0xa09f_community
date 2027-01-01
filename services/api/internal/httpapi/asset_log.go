@@ -27,13 +27,16 @@ import (
 // the item, written by the workshop's members; an entry is changed or
 // removed by its author or a workshop admin.
 
-const maxLogBody = 5000
+const maxLogBody = 20000
 
 type logEntryResponse struct {
 	ID        int64     `json:"id"`
+	Title     string    `json:"title,omitempty"`
 	Body      string    `json:"body"`
 	Status    *string   `json:"status,omitempty"` // the new repair status, when the entry changed it
-	CreatedAt time.Time `json:"created_at"`
+	Milestone bool      `json:"milestone,omitempty"`
+	WorkedAt  time.Time `json:"worked_at"`  // when the work was done (the logbook's order)
+	CreatedAt time.Time `json:"created_at"` // when it was written
 	UpdatedAt time.Time `json:"updated_at"`
 	By        string    `json:"by"`
 	CanEdit   bool      `json:"can_edit"`
@@ -296,7 +299,7 @@ func cleanLogBody(s string) (string, string) {
 		return "", "The text contains characters that cannot be stored."
 	}
 	if len([]rune(s)) > maxLogBody {
-		return "", "A logbook entry can be at most 5000 characters."
+		return "", "A logbook entry can be at most 20000 characters."
 	}
 	return s, ""
 }
@@ -341,6 +344,15 @@ func (s *Server) decorateLog(c *gin.Context, out []logEntryResponse, ids []int64
 	at := make(map[int64]int, len(out))
 	for i, e := range out {
 		at[e.ID] = i
+	}
+	details, err := s.q.EntryDetails(c.Request.Context(), ids)
+	if err != nil {
+		return err
+	}
+	for _, d := range details {
+		if i, ok := at[d.ID]; ok {
+			out[i].Title, out[i].Milestone, out[i].WorkedAt = d.Title, d.Milestone, d.WorkedAt
+		}
 	}
 	photos, err := s.q.ListLogEntryPhotos(c.Request.Context(), ids)
 	if err != nil {
@@ -463,6 +475,13 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		// with its time, in tz), their photos join the entry, and they end.
 		DraftID int64  `json:"draft_id"`
 		TZ      string `json:"tz"`
+		Title   string `json:"title"`
+		// The day the work was done ("2019-04-27", in tz); "" today.
+		WorkedOn  string `json:"worked_on"`
+		Milestone bool   `json:"milestone"`
+		// Ending a repair (status done): how it ended.
+		Outcome string `json:"outcome"`
+		Reason  string `json:"outcome_reason"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -477,10 +496,20 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		return
 	}
 	body, msg := cleanLogBody(in.Body)
+	title := ""
+	if msg == "" {
+		title, msg = cleanEntryTitle(in.Title)
+	}
+	now := time.Now()
+	worked := now
+	if msg == "" {
+		worked, msg = workedAt(in.WorkedOn, in.TZ, now)
+	}
 	if msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
+	backDated := worked.Before(now)
 	var draftNotes []draftNoteRow
 	var draftID int64
 	if in.DraftID != 0 {
@@ -512,7 +541,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 				text += "\n\n" + body
 			}
 			if len([]rune(text)) > maxLogBody {
-				apiError(c, http.StatusBadRequest, "invalid", "These notes are longer than one entry can be (5000 characters). Post part of them as an entry first.")
+				apiError(c, http.StatusBadRequest, "invalid", "These notes are longer than one entry can be (20000 characters). Post part of them as an entry first.")
 				return
 			}
 			body = text
@@ -524,14 +553,30 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 			notePhotos++
 		}
 	}
-	// A status that is not a change is no change.
+	// A status that is not a change is no change (back then it may have been one).
 	var status pgtype.Text
 	if in.Status != "" && !statusesFor(ac.a.Kind)[in.Status] {
 		apiError(c, http.StatusBadRequest, "invalid", "Choose a status.")
 		return
 	}
-	if in.Status != "" && (!ac.a.Status.Valid || ac.a.Status.String != in.Status) {
+	if in.Status != "" && (backDated || !ac.a.Status.Valid || ac.a.Status.String != in.Status) {
 		status = pgtype.Text{String: in.Status, Valid: true}
+	}
+	ending := summaryOf(ac.a)
+	if in.Outcome != "" {
+		if ac.a.Kind != "device" {
+			apiError(c, http.StatusBadRequest, "invalid", "Only repairs have an outcome.")
+			return
+		}
+		ending.Outcome, ending.Reason = in.Outcome, in.Reason
+		after := ac.a.Status.String
+		if in.Status != "" {
+			after = in.Status
+		}
+		if msg := ending.clean(after); msg != "" {
+			apiError(c, http.StatusBadRequest, "invalid", msg)
+			return
+		}
 	}
 	partIDs, partQty, ok := partLines(c, in.Parts)
 	if !ok {
@@ -557,7 +602,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", "This item no longer belongs to a workshop with tools.")
 		return
 	}
-	if body == "" && !status.Valid && len(partIDs) == 0 && len(in.PhotoKeys) == 0 && len(in.AttachmentKeys) == 0 && len(toolIDs) == 0 && len(needed) == 0 {
+	if body == "" && title == "" && in.Outcome == "" && !status.Valid && len(partIDs) == 0 && len(in.PhotoKeys) == 0 && len(in.AttachmentKeys) == 0 && len(toolIDs) == 0 && len(needed) == 0 {
 		apiError(c, http.StatusBadRequest, "empty", "Write what you did or found, change the status, or add parts, photos, or attachments.")
 		return
 	}
@@ -584,17 +629,24 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 	var resp logEntryResponse
 	err := s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
 		var err error
-		if status.Valid {
-			if err = q.SetAssetStatus(ctx, store.SetAssetStatusParams{ID: ac.a.ID, Status: status}); err != nil {
-				return err
-			}
-		} else if err = q.TouchAsset(ctx, ac.a.ID); err != nil {
+		if err = q.TouchAsset(ctx, ac.a.ID); err != nil {
 			return err
 		}
 		me := pgtype.Int8{Int64: ac.user.UserID, Valid: true}
-		e, err = q.AddAssetLogEntry(ctx, store.AddAssetLogEntryParams{AssetID: ac.a.ID, Body: body, Status: status, CreatedBy: me})
+		e, err = q.AddAssetLogEntry(ctx, store.AddAssetLogEntryParams{AssetID: ac.a.ID, Body: body, Status: status, CreatedBy: me,
+			Title: title, Milestone: in.Milestone, WorkedAt: pgtype.Timestamptz{Time: worked, Valid: true}})
 		if err != nil {
 			return err
+		}
+		if status.Valid {
+			if err = followLog(ctx, q, ac.a); err != nil {
+				return err
+			}
+		}
+		if in.Outcome != "" {
+			if _, err = q.SetOutcome(ctx, ending.params(ac.a.ID)); err != nil {
+				return err
+			}
 		}
 		if err := syncTags(ctx, q, e.ContentID, "text", extractTags(body)); err != nil {
 			return err
@@ -615,7 +667,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 			}
 			if _, err := q.AddStockMovement(ctx, store.AddStockMovementParams{
 				AssetID: id, Delta: -n, Reason: reason, DeviceID: pgtype.Int8{Int64: ac.a.ID, Valid: true},
-				LogEntryID: pgtype.Int8{Int64: e.ID, Valid: true}, CreatedBy: me,
+				LogEntryID: pgtype.Int8{Int64: e.ID, Valid: true}, CreatedBy: me, CreatedAt: pgtype.Timestamptz{Time: worked, Valid: true},
 			}); err != nil {
 				return err
 			}
@@ -693,10 +745,25 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		return
 	}
 	resp.ID, resp.Body, resp.CreatedAt, resp.UpdatedAt, resp.CanEdit = e.ID, e.Body, e.CreatedAt, e.UpdatedAt, true
+	resp.Title, resp.Milestone, resp.WorkedAt = e.Title, e.Milestone, e.WorkedAt
 	if e.Status.Valid {
 		resp.Status = &e.Status.String
 	}
 	s.peopleJSON(c, http.StatusCreated, resp)
+}
+
+// followLog puts a repair or project at the status of its latest entry that
+// has one, by when the work was done: an entry written down later about
+// earlier work does not take it back.
+func followLog(ctx context.Context, q *store.Queries, a store.Asset) error {
+	latest, err := q.LatestLogStatus(ctx, a.ID)
+	if isNotFound(err) || (err == nil && a.Status.Valid && a.Status.String == latest) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return q.SetAssetStatus(ctx, store.SetAssetStatusParams{ID: a.ID, Status: pgtype.Text{String: latest, Valid: true}})
 }
 
 // loadLogEntry is loadAsset plus :entry_id, for its author or an admin.
@@ -752,6 +819,11 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		// The parts it found needed, all of them (absent: unchanged); the
 		// item's parts needed follow the difference.
 		Needed *[]neededLine `json:"needed"`
+		// Absent: unchanged. The day of the work is in tz.
+		Title     *string `json:"title"`
+		WorkedOn  *string `json:"worked_on"`
+		TZ        string  `json:"tz"`
+		Milestone *bool   `json:"milestone"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -837,13 +909,30 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		}
 	}
 	body, msg := cleanLogBody(in.Body)
+	title, milestone, worked := e.Title, e.Milestone, e.WorkedAt
+	if in.Title != nil && msg == "" {
+		title, msg = cleanEntryTitle(*in.Title)
+	}
+	if in.Milestone != nil {
+		milestone = *in.Milestone
+	}
+	if in.WorkedOn != nil && *in.WorkedOn != "" && msg == "" {
+		// The same day keeps its time (and its place among that day's entries).
+		loc, err := time.LoadLocation(in.TZ)
+		if err != nil {
+			loc = time.UTC
+		}
+		if *in.WorkedOn != e.WorkedAt.In(loc).Format(time.DateOnly) {
+			worked, msg = workedAt(*in.WorkedOn, in.TZ, time.Now())
+		}
+	}
 	switch {
 	case msg != "":
 	case int(have)+len(in.PhotoKeys) > maxPhotosPerEntry:
 		msg = fmt.Sprintf("An entry can have at most %d photos.", maxPhotosPerEntry)
 	case int(haveAttachments)+len(in.AttachmentKeys) > maxAttachmentsPerEntry:
 		msg = fmt.Sprintf("An entry can have at most %d attachments.", maxAttachmentsPerEntry)
-	case body == "" && !status.Valid && have == 0 && len(in.PhotoKeys) == 0 && haveAttachments == 0 && len(in.AttachmentKeys) == 0 && partsAfter == 0 && toolsAfter == 0 && neededAfter == 0:
+	case body == "" && title == "" && !status.Valid && have == 0 && len(in.PhotoKeys) == 0 && haveAttachments == 0 && len(in.AttachmentKeys) == 0 && partsAfter == 0 && toolsAfter == 0 && neededAfter == 0:
 		msg = "Write what you did or found."
 	}
 	if msg != "" {
@@ -875,7 +964,7 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 	var u store.AssetLogEntry
 	err = s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
 		var err error
-		if u, err = q.UpdateAssetLogEntry(ctx, store.UpdateAssetLogEntryParams{ID: e.ID, AssetID: ac.a.ID, Body: body}); err != nil {
+		if u, err = q.UpdateAssetLogEntry(ctx, store.UpdateAssetLogEntryParams{ID: e.ID, AssetID: ac.a.ID, Body: body, Title: title, Milestone: milestone, WorkedAt: worked}); err != nil {
 			return err
 		}
 		if err := syncTags(ctx, q, e.ContentID, "text", extractTags(body)); err != nil {
@@ -883,6 +972,11 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		}
 		if in.Parts != nil {
 			if err := s.setEntryParts(ctx, c, q, ac, e.ID, body, current, partIDs, partQty); err != nil {
+				return err
+			}
+		}
+		if in.Parts != nil || !worked.Equal(e.WorkedAt) { // its parts were used when the work was done
+			if err := q.MoveEntryParts(ctx, store.MoveEntryPartsParams{EntryID: pgInt8(e.ID), WorkedAt: worked}); err != nil {
 				return err
 			}
 		}
@@ -903,17 +997,12 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 			if err := q.SetLogEntryStatus(ctx, store.SetLogEntryStatusParams{ID: e.ID, AssetID: ac.a.ID, Status: status}); err != nil {
 				return err
 			}
-			// The device is at the status of the latest entry that has one.
-			latest, err := q.LatestLogStatus(ctx, ac.a.ID)
-			if err != nil && !isNotFound(err) {
+			u.Status = status
+		}
+		if status != e.Status || !worked.Equal(e.WorkedAt) {
+			if err := followLog(ctx, q, ac.a); err != nil {
 				return err
 			}
-			if err == nil && (!ac.a.Status.Valid || ac.a.Status.String != latest) {
-				if err := q.SetAssetStatus(ctx, store.SetAssetStatusParams{ID: ac.a.ID, Status: pgtype.Text{String: latest, Valid: true}}); err != nil {
-					return err
-				}
-			}
-			u.Status = status
 		}
 		for _, cp := range in.Captions { // photos of other entries are simply not matched
 			if _, err := q.SetLogPhotoCaption(ctx, store.SetLogPhotoCaptionParams{ID: cp.ID, EntryID: e.ID, Caption: cp.Caption}); err != nil {
@@ -951,7 +1040,7 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	resp := logEntryResponse{ID: u.ID, Body: u.Body, CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt, CanEdit: true}
+	resp := logEntryResponse{ID: u.ID, Title: u.Title, Body: u.Body, Milestone: u.Milestone, WorkedAt: u.WorkedAt, CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt, CanEdit: true}
 	if u.Status.Valid {
 		resp.Status = &u.Status.String
 	}

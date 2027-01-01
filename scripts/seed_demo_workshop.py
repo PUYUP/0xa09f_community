@@ -13,9 +13,11 @@ electronics bench, about a year of activity. Development databases only.
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --projects
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --parts-needed
     uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --services
+    uv run --with "psycopg[binary]" scripts/seed_demo_workshop.py 0xa09f-lab-hsyx --outcomes
 
 - six services the workshop offers (restoration, repairs, calibration, valve
   testing), with the demo repairs done under them;
+- how each finished repair ended, with its symptom, cause and fix;
 - the parts' uses linked to the devices they went into (and to the logbook
   entry nearest in time, which then lists them);
 - document links (search pages for manuals and datasheets, never made-up files);
@@ -295,6 +297,34 @@ def seed_units(db, asset_ids) -> int:
             )
             total += 1
     return total
+
+
+# How the finished demo repairs ended: outcome, what is left, symptom, cause, fix (by "brand model").
+REPAIR_OUTCOMES = {
+    "Grundig 5040 W/3D": ("fixed", "", "Hum on all bands, FM weak.", "C12 and C13 in the supply dried out; EZ80 and ECC85 worn.", "Recapped the supply, new EZ80 and ECC85, IF aligned at 10.7 MHz."),
+    "Philips BX998A": ("fixed", "", "The pointer does not move, scale dark.", "Dial cord snapped, both lamps open.", "New cord, two 6.3 V lamps, band switch cleaned."),
+    "Marantz 2270": ("fixed", "", "Left channel distorted.", "A bad 2SC1000 in the driver stage.", "Matched pair of 2SC1000 fitted, bias and offset set."),
+    "Technics SU-V8": ("fixed", "", "Crackling volume, one channel drops out.", "Worn volume pot, oxidised switches.", "New pot, switches cleaned, four output coupling caps replaced."),
+    "Akai GX-635D": ("fixed", "", "Auto-reverse does not switch.", "The sensing lamp was open.", "New sensing lamp, heads and guides cleaned."),
+    "Sony TC-K777ES": ("fixed", "", "Wow, and playback too slow.", "Belts gone soft.", "New belts, heads demagnetised, speed set with a 3150 Hz tape."),
+    "Technics SL-1200 MK2": ("partly_fixed", "The pitch still jumps a little at -6 %: a new slider is the real cure.", "Pitch unstable.", "Dirt and wear in the pitch slider.", "Slider cleaned and recalibrated, new tonearm cable."),
+    "Hameg HM 203-6": ("fixed", "", "No trace.", "The 12 V regulator on the supply board.", "Regulator replaced, recalibrated."),
+    "Fluke 8840A": ("fixed", "", "Display segments missing.", "Oxidised display connector.", "Connector re-seated, backup battery replaced."),
+    "Grundig Satellit 2000": ("fixed", "", "No shortwave reception.", "Oxidised band switch contacts.", "Contacts cleaned and lubricated."),
+    "Klipsch Heresy": ("fixed", "", "One cabinet sounds dull.", "Open tweeter.", "Tweeter re-coned, new crossover caps in both cabinets."),
+    "Roland TR-606": ("fixed", "", "Accent does nothing.", "A bad electrolytic in the accent circuit.", "Capacitor replaced."),
+    "Hewlett-Packard HP-35": ("fixed", "", "Dead, green crust on the contacts.", "The battery pack had leaked.", "Contacts cleaned, new pack built."),
+}
+
+
+def seed_outcomes(db, asset_ids) -> int:
+    """(Re)set how the finished demo repairs ended."""
+    made = 0
+    for model, (outcome, reason, symptom, cause, fix) in REPAIR_OUTCOMES.items():
+        made += db.execute("""UPDATE assets SET outcome = %s, outcome_reason = %s, symptom = %s, cause = %s, fix = %s
+                              WHERE id = ANY(%s) AND kind = 'device' AND status = 'done' AND brand || ' ' || model = %s""",
+                           [outcome, reason, symptom, cause, fix, asset_ids, model]).rowcount
+    return made
 
 
 def seed_owners(db, asset_ids) -> int:
@@ -614,6 +644,7 @@ def main():
     ap.add_argument("--projects", action="store_true", help="add the demo maker parts and projects only (once)")
     ap.add_argument("--parts-needed", action="store_true", help="(re)set the parts needed of the demo repairs only")
     ap.add_argument("--services", action="store_true", help="(re)make the demo services, with the demo repairs under them, only")
+    ap.add_argument("--outcomes", action="store_true", help="(re)set how the finished demo repairs ended only")
     args = ap.parse_args()
 
     with psycopg.connect(database_url(), options="-c search_path=app") as db:
@@ -647,6 +678,10 @@ def main():
         if args.services:
             n, linked = seed_services(db, workshop_id)
             print(f"Made {n} demo services in {args.slug}, with {linked} demo repairs under them.")
+            return
+        if args.outcomes:
+            n = seed_outcomes(db, existing)
+            print(f"Set how {n} demo repairs of {args.slug} ended.")
             return
         if args.units:
             n = seed_units(db, existing)
@@ -768,6 +803,7 @@ def main():
         seed_tools_used(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
         seed_projects(db, workshop_id, owner, rng)
         seed_parts_needed(db, workshop_id)
+        seed_outcomes(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
         print(f"Seeded {args.slug}: {len(DEVICES)} devices {statuses}, {len(TOOLS)} tools, "
               f"{len(PARTS)} parts ({out_of_stock} out of stock, {movements} stock movements).")
 

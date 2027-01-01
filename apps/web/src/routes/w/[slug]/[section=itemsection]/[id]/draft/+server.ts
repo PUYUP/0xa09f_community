@@ -13,7 +13,7 @@ export const PUT: RequestHandler = async ({ request, locals, params }) => {
 	if (!/^\d{1,18}$/.test(params.id)) error(404, 'Not found');
 	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
 	const r = await tryApi(() =>
-		api(locals, `/v1/assets/${params.id}/draft`, { method: 'PUT', body: { body: String(body.body ?? ''), status: String(body.status ?? '') } })
+		api(locals, `/v1/assets/${params.id}/draft`, { method: 'PUT', body: { body: String(body.body ?? ''), status: String(body.status ?? ''), title: String(body.title ?? ''), worked_on: String(body.worked_on ?? ''), milestone: body.milestone === true } })
 	);
 	return r.ok ? json(r.value) : json({ message: r.message }, { status: r.status });
 };

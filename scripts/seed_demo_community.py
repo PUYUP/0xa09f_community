@@ -102,6 +102,13 @@ BENCHES = [
     ]),
 ]
 
+# How their finished repairs ended: symptom, cause, fix (by model).
+FIXED = {
+    "465": ("No trace, the fan runs.", "C1442 shorted and took the -15 V regulator transistor with it.", "Both replaced, calibrated against the reference."),
+    "5040 W/3D": ("Hum on all bands, dim magic eye.", "Dried out supply capacitors, tired EM34.", "Supply recapped, new EM34, IF aligned."),
+    "Dragon": ("Auto-reverse azimuth does not track.", "The motor driver pair on the servo board.", "Driver pair and two electrolytics replaced."),
+}
+
 # Comments on the demo workshop's items: on their latest logbook entry, or
 # in their discussion. (item model, where, author, days ago, text, replies,
 # helped: the first answer marked as the one that helped by the owner)
@@ -338,6 +345,8 @@ def main():
                 for days, st, body in log:
                     db.execute("INSERT INTO asset_log_entries (asset_id, body, status, created_by, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s)",
                                (a, body, st, uid, at(days=days), at(days=days)))
+                if status == "done":
+                    db.execute("UPDATE assets SET outcome = 'fixed', symptom = %s, cause = %s, fix = %s WHERE id = %s", (*FIXED[model], a))
                 bench_items[(handle, model)] = (bw, a)
 
         # Comments, replies, likes on them, what helped.

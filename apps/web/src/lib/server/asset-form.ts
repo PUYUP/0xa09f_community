@@ -37,6 +37,8 @@ export function assetBody(data: FormData) {
 		status: text('status') || undefined,
 		// adding a repair or project: the text of its first logbook entry
 		first_entry: text('first_entry') || undefined,
+		started_on: text('started_on') || undefined,
+		tz: text('tz') || undefined,
 		quantity: quantity ? Number(quantity) : undefined,
 		units: units ? Number(units) : undefined,
 		unit_list: unitList.length ? unitList : undefined,

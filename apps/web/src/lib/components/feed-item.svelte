@@ -2,7 +2,7 @@
   One row of a Feed, the way social networks show it: who (photo or initial), what
   they did and when, then the thing itself. A logbook entry in full (with ❤
   and comments in place), a comment (or several on one conversation: "Budi
-  and 2 others"), or an item added. A repair done or a project working is
+  and 2 others"), or an item added. A repair fixed or a project working is
   celebrated. On everyone's feed the workshop is named too.
 -->
 <script lang="ts">
@@ -15,6 +15,7 @@
 	import PostCard from '#lib/components/post-card.svelte';
 	import { itemHref, jobLabel, kindOf } from '#lib/assets.js';
 	import { timeAgo } from '#lib/format.js';
+	import { outcomeOf } from '#lib/outcomes.js';
 	import type { FeedItem } from '#lib/server/api.js';
 
 	let { item: it, showWorkshop = false }: { item: FeedItem; showWorkshop?: boolean } = $props();
@@ -25,6 +26,9 @@
 	const who = $derived(it.actor?.name || (it.actor?.handle ? `@${it.actor.handle}` : 'Someone'));
 	const status = $derived(it.entry?.status ?? '');
 	const finished = $derived(status === 'done' || status === 'working');
+	// A repair done is celebrated when it was recorded as fixed; any other ending is only said.
+	const outcome = $derived(status === 'done' ? outcomeOf(it.asset.outcome) : undefined);
+	const celebrate = $derived(status === 'working' || outcome?.value === 'fixed');
 	const c = $derived(it.comment);
 	const conversation = $derived(
 		c ? (c.entry_id ? `${href}/log/${c.entry_id}#comment-${c.id}` : `${href}?tab=discussion#comment-${c.id}`) : href
@@ -69,10 +73,12 @@
 			<span class="text-muted-foreground">{' · '}<time datetime={it.at}>{timeAgo(it.at)}</time></span>
 		</p>
 
-		{#if finished}
+		{#if celebrate}
 			<p class="inline-flex items-center gap-1.5 rounded-full bg-green-600/10 px-3 py-1 text-sm font-medium text-green-800 dark:text-green-300">
 				<Icon.Selected class="size-4" aria-hidden="true" />{it.asset.kind === 'project' ? 'It works!' : 'Fixed!'}
 			</p>
+		{:else if outcome}
+			<p class="bg-muted inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium"><span class="size-2.5 rounded-full {outcome.dot}" aria-hidden="true"></span>{outcome.label}</p>
 		{/if}
 
 		{#if it.type === 'post' && it.post}

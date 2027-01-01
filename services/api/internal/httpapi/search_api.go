@@ -38,6 +38,7 @@ type searchItem struct {
 	Brand         string            `json:"brand,omitempty"`
 	Model         string            `json:"model,omitempty"`
 	Status        string            `json:"status,omitempty"`
+	Outcome       string            `json:"outcome,omitempty"`
 	Workshop      searchWorkshopRef `json:"workshop"`
 	CoverThumbURL *string           `json:"cover_thumb_url"`
 	Snippet       string            `json:"snippet,omitempty"` // from its notes, when they match
@@ -52,6 +53,7 @@ type searchAssetRef struct {
 
 type searchEntry struct {
 	ID        int64             `json:"id"`
+	Title     string            `json:"title,omitempty"`
 	CreatedAt time.Time         `json:"created_at"`
 	Asset     searchAssetRef    `json:"asset"`
 	Workshop  searchWorkshopRef `json:"workshop"`
@@ -174,7 +176,7 @@ func (s *Server) search(c *gin.Context) {
 			return
 		}
 		for _, r := range rows {
-			out.Items = append(out.Items, searchItem{ID: r.ID, Kind: r.Kind, Field: r.Field, Name: r.Name, Brand: r.Brand, Model: r.Model, Status: r.Status,
+			out.Items = append(out.Items, searchItem{ID: r.ID, Kind: r.Kind, Field: r.Field, Name: r.Name, Brand: r.Brand, Model: r.Model, Status: r.Status, Outcome: r.Outcome,
 				Workshop: searchWorkshopRef{Slug: r.WorkshopSlug, Name: r.WorkshopName}, CoverThumbURL: url(r.CoverThumbKey), Snippet: r.Snippet})
 		}
 		n = len(rows)
@@ -186,7 +188,7 @@ func (s *Server) search(c *gin.Context) {
 			return
 		}
 		for _, r := range rows {
-			out.Entries = append(out.Entries, searchEntry{ID: r.ID, CreatedAt: r.CreatedAt,
+			out.Entries = append(out.Entries, searchEntry{ID: r.ID, Title: r.Title, CreatedAt: r.CreatedAt,
 				Asset: searchAssetRef{ID: r.AssetID, Kind: r.AssetKind, Field: r.AssetField, Name: r.AssetName}, Workshop: searchWorkshopRef{Slug: r.WorkshopSlug, Name: r.WorkshopName},
 				Author: authorOf(r.AuthorHandle, r.AuthorName), Snippet: r.Snippet})
 		}

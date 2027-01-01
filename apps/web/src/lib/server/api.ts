@@ -348,6 +348,10 @@ export type LogEntry = {
 	id: number;
 	/** finished a repair or project with a photo: the item's first photo and this one */
 	before_after?: { before: LogPhoto; after: LogPhoto };
+	title?: string;
+	milestone?: boolean;
+	/** when the work was done (the logbook's order); created_at: when it was written */
+	worked_at?: string;
 	body: string;
 	/** the new repair status, when the entry changed it */
 	status?: string;
@@ -495,6 +499,12 @@ export type Asset = {
 	status?: import('#lib/assets.js').DeviceStatus;
 	/** parts only */
 	quantity?: number;
+	/** repairs: how it ended (absent: not recorded), why it was not fixed, and the repair in three lines */
+	outcome?: import('#lib/outcomes.js').Outcome;
+	outcome_reason?: string;
+	symptom?: string;
+	cause?: string;
+	fix?: string;
 	cover_thumb_url: string | null;
 	photo_count: number;
 	/** tools only */
@@ -622,7 +632,7 @@ export type FeedItem = {
 	at: string;
 	actor?: { handle: string; name: string; avatar_url?: string };
 	first?: boolean;
-	asset: { id: number; kind: string; name: string; status?: string; cover_thumb_url: string | null };
+	asset: { id: number; kind: string; name: string; status?: string; outcome?: string; cover_thumb_url: string | null };
 	workshop: { slug: string; name: string; logo_url: string | null };
 	entry?: WorkshopLogbookEntry;
 	comment?: {
@@ -650,6 +660,8 @@ export type DeviceModel = {
 	model_key: string;
 	repairs: number;
 	fixed: number;
+	/** done, and recorded as ending otherwise */
+	not_fixed: number;
 	tools: number;
 	workshops: number;
 	updated_at: string;
@@ -667,6 +679,7 @@ export type DeviceModel = {
 		kind: string;
 		name: string;
 		status?: string;
+		outcome?: string;
 		updated_at: string;
 		cover_thumb_url: string | null;
 		workshop: { slug: string; name: string };
@@ -684,6 +697,10 @@ export type LogDraft = {
 	/** the entry being written, saved as typed, and the status chosen */
 	body?: string;
 	status?: string;
+	title?: string;
+	/** "2019-06-01"; absent: the day it is posted */
+	worked_on?: string;
+	milestone?: boolean;
 	started_at: string;
 	updated_at: string;
 	notes: DraftNote[];
@@ -790,8 +807,8 @@ export type SearchResults = {
 	type: SearchType;
 	page: number;
 	counts: Record<Exclude<SearchType, 'all'>, number>;
-	items: { id: number; kind: string; name: string; brand?: string; model?: string; status?: string; workshop: SearchWorkshopRef; cover_thumb_url: string | null; snippet?: string }[];
-	entries: { id: number; created_at: string; asset: { id: number; kind: string; name: string }; workshop: SearchWorkshopRef; author?: CommentAuthor; snippet: string }[];
+	items: { id: number; kind: string; name: string; brand?: string; model?: string; status?: string; outcome?: string; workshop: SearchWorkshopRef; cover_thumb_url: string | null; snippet?: string }[];
+	entries: { id: number; title?: string; created_at: string; asset: { id: number; kind: string; name: string }; workshop: SearchWorkshopRef; author?: CommentAuthor; snippet: string }[];
 	comments: { id: number; created_at: string; is_reply: boolean; author?: CommentAuthor; asset?: { id: number; kind: string; name: string }; entry_id?: number; post_id?: number; workshop?: SearchWorkshopRef; snippet: string }[];
 	posts: { id: number; created_at: string; author: CommentAuthor; workshop?: SearchWorkshopRef; cover_thumb_url: string | null; snippet: string }[];
 	workshops: { slug: string; name: string; description: string; visibility: Visibility; logo_url: string | null; owner_handle?: string; owner_name?: string }[];

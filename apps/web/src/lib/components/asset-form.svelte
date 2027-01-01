@@ -16,6 +16,8 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import PriceFields from '#lib/components/price-fields.svelte';
+	import TzField from '#lib/components/tz-field.svelte';
+	import { dayOf } from '#lib/work-date.js';
 	import RequiredNote from '#lib/components/required-note.svelte';
 	import { CONDITIONS, conditionOf, KINDS, statusesFor, statusTitle, type AssetKind } from '#lib/assets.js';
 	import type { Asset } from '#lib/server/api.js';
@@ -84,7 +86,11 @@
 	let units = $state<UnitRow[]>(typedUnits.length ? typedUnits.map((u) => ({ ...blankUnit(), ...u })) : [blankUnit()]);
 	let unitsList: HTMLOListElement | undefined = $state();
 	let hydrated = $state(false); // "Add another unit" needs JavaScript
-	onMount(() => (hydrated = true));
+	let today = $state('');
+	onMount(() => {
+		hydrated = true;
+		today = dayOf(new Date());
+	});
 
 	async function addUnit() {
 		units.push(blankUnit());
@@ -316,6 +322,13 @@
 	</div>
 
 	{#if !asset && (kind === 'device' || kind === 'project')}
+		<!-- Work begun before it was written down here: its first entry gets that day. -->
+		<div class="space-y-2">
+			<TzField />
+			<Label for="started_on" class="text-base" optional>Started on</Label>
+			<Input id="started_on" name="started_on" type="date" max={today || undefined} value={v('started_on')} class="h-11 text-base sm:max-w-60" />
+			<p class="text-muted-foreground text-sm">For work begun earlier, even years ago. Empty means today.</p>
+		</div>
 		<!-- Adding a repair or project starts its logbook (with the status above); this is its text. -->
 		<div class="space-y-2">
 			<Label for="first_entry" class="text-base" optional>First logbook entry</Label>
@@ -323,12 +336,12 @@
 				id="first_entry"
 				name="first_entry"
 				rows={3}
-				maxlength={5000}
+				maxlength={20000}
 				value={v('first_entry')}
 				placeholder={kind === 'device' ? 'How it came in: no sound, dial lamp out. The owner says it worked last year.' : 'Where it starts: ESP32 and a BME280, readings on an OLED.'}
 				class="text-base"
 			/>
-			<p class="text-muted-foreground text-sm">The logbook starts today with the status chosen above, and this text with it. Anyone who can see this {kind === 'device' ? 'device' : 'project'} can read it, so leave out the owner's details.</p>
+			<p class="text-muted-foreground text-sm">The logbook starts with the status chosen above, and this text with it. Anyone who can see this {kind === 'device' ? 'device' : 'project'} can read it, so leave out the owner's details.</p>
 		</div>
 	{/if}
 

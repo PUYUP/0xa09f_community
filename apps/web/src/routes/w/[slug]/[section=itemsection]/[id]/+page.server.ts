@@ -3,7 +3,7 @@ import { api, tryApi, type Asset, type Thread, type LogEntry, type LogPhoto, typ
 import { loadAsset } from '#lib/server/asset-load.js';
 import { flash } from '#lib/server/flash.js';
 import { dialogStock, moveStock, priceOf } from '#lib/server/stock-form.js';
-import { logEntryBody, neededOf } from '#lib/server/log-form.js';
+import { headingOf, logEntryBody, neededOf } from '#lib/server/log-form.js';
 import { inSection } from '#lib/server/item-section.js';
 import { commentActions } from '#lib/server/comment-actions.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -218,6 +218,15 @@ export const actions: Actions = {
 		flash(cookies, 'Saved to the logbook.');
 	},
 
+	// How a repair ended, and its symptom, cause and fix.
+	setOutcome: async ({ request, locals, params, cookies }) => {
+		const data = await request.formData();
+		const body = Object.fromEntries(['outcome', 'reason', 'symptom', 'cause', 'fix'].filter((k) => data.has(k)).map((k) => [k, String(data.get(k))]));
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/outcome`, { method: 'PUT', body }));
+		if (!r.ok) return fail(r.status, { outcomeError: r.message });
+		flash(cookies, 'Repair summary saved.');
+	},
+
 	// Working notes: one more line (and photo), take one back, discard them.
 	addNote: async ({ request, locals, params }) => {
 		const data = await request.formData();
@@ -249,6 +258,7 @@ export const actions: Actions = {
 				method: 'PATCH',
 				body: {
 					body: String(data.get('body') ?? '').trim(),
+					...(data.has('heading_edited') ? headingOf(data) : {}),
 					photo_keys: data.getAll('photo_key').map(String),
 					photo_captions: data.getAll('photo_caption').map(String),
 					attachment_keys: data.getAll('attachment_key').map(String),

@@ -41,6 +41,8 @@
 	import { imageStart, sceneStart, uploadTo } from '#lib/drawing/upload.js';
 	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
 	import StatusPicker from '#lib/components/status-picker.svelte';
+	import EntryHeadingFields from '#lib/components/entry-heading-fields.svelte';
+	import { OUTCOMES } from '#lib/outcomes.js';
 	import { kindOf, statusesFor, statusLabel, statusTitle } from '#lib/assets.js';
 	import type { BomLine, LogDraft, LogPhoto } from '#lib/server/api.js';
 
@@ -79,7 +81,10 @@
 	// ---- the draft ----------------------------------------------------------------
 	let bodyText = $state('');
 	let statusValue = $state('');
-	let tz = $state('');
+	let title = $state('');
+	let workedOn = $state(''); // the day of the work; '' today
+	let milestone = $state(false);
+	let outcome = $state(''); // with the status Done: how the repair ended
 	let draftId = $state(0);
 	let savedAt = $state('');
 	let savingDraft = $state(false);
@@ -105,10 +110,12 @@
 		bodyText = draft?.body || localStorage.getItem(storeKey) || '';
 		statusValue = draft?.status ?? '';
 		photos = (draft?.notes ?? []).filter((n) => n.photo).map((n) => ({ id: n.id, photo: n.photo!, caption: n.body }));
-		lastSaved = JSON.stringify([draft?.body ?? '', draft?.status ?? '']);
+		title = draft?.title ?? '';
+		workedOn = draft?.worked_on ?? '';
+		milestone = !!draft?.milestone;
+		lastSaved = JSON.stringify([draft?.body ?? '', draft?.status ?? '', title, workedOn, milestone]);
 		if (draft) savedAt = draft.updated_at;
-		moreOpen = !!draft?.status;
-		tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+		moreOpen = !!(draft?.status || title || workedOn || milestone);
 		// From New entry (?write=1): the form in view, the cursor at the end of the text.
 		if (page.url.searchParams.get('write') === '1' && !assetIdField) focusNotes();
 	});
@@ -131,14 +138,14 @@
 		else localStorage.removeItem(storeKey);
 	});
 	async function saveDraft() {
-		const now = JSON.stringify([bodyText.trim(), statusValue]);
+		const now = JSON.stringify([bodyText.trim(), statusValue, title.trim(), workedOn, milestone]);
 		if (now === lastSaved) return;
 		savingDraft = true;
 		try {
 			const res = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/draft`, {
 				method: 'PUT',
 				headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
-				body: JSON.stringify({ body: bodyText, status: statusValue })
+				body: JSON.stringify({ body: bodyText, status: statusValue, title, worked_on: workedOn, milestone })
 			});
 			const d = (await res.json().catch(() => ({}))) as { id?: number; updated_at?: string; message?: string };
 			if (!res.ok) throw new Error(d.message ?? 'The draft was not saved.');
@@ -155,6 +162,9 @@
 	$effect(() => {
 		void bodyText;
 		void statusValue;
+		void title;
+		void workedOn;
+		void milestone;
 		if (!mounted || !a.workshop) return;
 		clearTimeout(autosave);
 		autosave = setTimeout(() => saveDraft(), 1500);
@@ -312,10 +322,11 @@
 		bodyText = '';
 		bodyEl?.reset('');
 		if (mounted) localStorage.removeItem(storeKey);
-		statusValue = '';
+		statusValue = title = workedOn = outcome = '';
+		milestone = false;
 		draftId = 0;
 		savedAt = '';
-		lastSaved = JSON.stringify(['', '']);
+		lastSaved = JSON.stringify(['', '', '', '', false]);
 		photos = [];
 		uploadingPhotos = [];
 		picked = [];
@@ -329,6 +340,9 @@
 	// What More holds, in a few words.
 	const moreSummary = $derived(
 		[
+			title.trim() ? `“${title.trim()}”` : '',
+			workedOn ? `done on ${new Date(`${workedOn}T12:00`).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}` : '',
+			milestone ? 'milestone' : '',
 			statusValue ? `status → ${statusLabel(statusValue)}` : '',
 			picked.length ? `${picked.length} ${picked.length === 1 ? 'part' : 'parts'} used` : '',
 			pickedNeeded.length ? `${pickedNeeded.length} needed` : '',
@@ -338,7 +352,7 @@
 			.join(' · ')
 	);
 	const moreLabel = $derived(
-		[statuses.length ? statusTitle(a.kind).toLowerCase() : '', a.workshop ? 'parts used' : '', withNeeded ? 'parts needed' : '', a.workshop ? 'tools' : '']
+		['title, date', statuses.length ? statusTitle(a.kind).toLowerCase() : '', a.workshop ? 'parts used' : '', withNeeded ? 'parts needed' : '', a.workshop ? 'tools' : '']
 			.filter(Boolean)
 			.join(', ')
 	);
@@ -368,7 +382,7 @@
 >
 	{#if assetIdField}<input type="hidden" name="asset_id" value={a.id} />{/if}
 	<!-- The draft this entry ends (its photos join it). -->
-	{#if draftId}<input type="hidden" name="draft_id" value={draftId} /><input type="hidden" name="tz" value={tz} />{/if}
+	{#if draftId}<input type="hidden" name="draft_id" value={draftId} />{/if}
 	{#if form?.logError && !form?.logId}<Alert variant="destructive"><AlertDescription>{form.logError}</AlertDescription></Alert>{/if}
 
 	<div class="space-y-1.5">
@@ -381,8 +395,8 @@
 			name="body"
 			bind:this={bodyEl}
 			bind:value={bodyText}
-			maxlength={5000}
-			required={!photos.length && !newUploads.some((u) => u.key) && !attachmentUploads.some((u) => u.key)}
+			maxlength={20000}
+			required={!title.trim() && !photos.length && !newUploads.some((u) => u.key) && !attachmentUploads.some((u) => u.key)}
 			placeholder={{ device: 'What did you do or find? Replaced C12 and C13. Hum gone, FM still weak.', project: 'What did you do or find? Wired the DHT22 to D2: reads 23.5 °C.', tool: 'What did you do or find? Calibrated against the reference.' }[a.kind] ?? 'What did you do or find?'}
 		/>
 		<p class="text-muted-foreground text-xs">
@@ -476,8 +490,22 @@
 				<span class="text-muted-foreground min-w-0 truncate">{moreSummary || moreLabel}</span>
 			</summary>
 			<div class="space-y-3 border-t px-3 pt-2 pb-3">
+				<EntryHeadingFields id="new" bind:title bind:workedOn bind:milestone />
 				{#if statuses.length}
 					<StatusPicker {statuses} title={statusTitle(a.kind)} current={a.status ?? ''} value={draft?.status ?? ''} buttonClass={rowButton} onchange={(v) => (statusValue = v)} />
+				{/if}
+				{#if a.kind === 'device' && statusValue === 'done'}
+					<div class="space-y-1.5">
+						<Label for="log-outcome" class="text-base" optional>How did it end?</Label>
+						<select id="log-outcome" name="outcome" bind:value={outcome} class="border-input bg-background h-11 w-full rounded-md border px-3 text-base">
+							<option value="">Not recorded yet</option>
+							{#each OUTCOMES as o (o.value)}<option value={o.value}>{o.label}: {o.hint.toLowerCase()}</option>{/each}
+						</select>
+						{#if outcome && outcome !== 'fixed'}
+							<Label for="log-outcome-reason" class="text-base" optional>{outcome === 'partly_fixed' ? 'What is left' : 'Why not'}</Label>
+							<Textarea id="log-outcome-reason" name="outcome_reason" maxlength={1000} rows={1} class="min-h-10 resize-none py-2 text-base" />
+						{/if}
+					</div>
 				{/if}
 				{#if a.workshop}
 					<div class="space-y-2">

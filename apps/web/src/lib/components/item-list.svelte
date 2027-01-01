@@ -17,6 +17,7 @@
 	import AssetCard from '#lib/components/asset-card.svelte';
 	import { itemHref, SECTION_LABEL, statusesFor, statusLabel, statusTitle, type Section } from '#lib/assets.js';
 	import { compactCount } from '#lib/format.js';
+	import { NOT_RECORDED, OUTCOMES, outcomeOf } from '#lib/outcomes.js';
 	import { rememberInventoryList } from '#lib/inventory-back.js';
 	import type { AssetList } from '#lib/server/api.js';
 
@@ -26,6 +27,8 @@
 		kind: string;
 		q: string;
 		status: string;
+		/** repairs that ended so, or 'unrecorded' */
+		outcome: string;
 		attention: boolean;
 		/** repairs done under this service only */
 		service?: { id: number; name: string } | null;
@@ -37,6 +40,7 @@
 	const base = $derived(`/w/${slug}/${section}`);
 	const counts = $derived(data.list.counts);
 	const statuses = $derived(statusesFor(data.kind));
+	const outcomes = [...OUTCOMES, { value: 'unrecorded', label: NOT_RECORDED }];
 	// Per section: its icon, one of it (and several), what the empty list says.
 	const SECTIONS: Record<Section, { icon: typeof Icon.Device; one: string; many: string; empty: string; emptyHint: string }> = {
 		repairs: { icon: Icon.Device, one: 'repair', many: 'repairs', empty: 'No repairs yet', emptyHint: 'Add a device you are repairing or restoring: its logbook keeps every step, and others can help when you are stuck.' },
@@ -48,21 +52,22 @@
 	const addHref = $derived(`${base}/new`);
 
 	// A list address, with the search kept unless said otherwise.
-	const href = (pageNo = 1, o: { status?: string; attention?: boolean; q?: string; service?: number } = {}) => {
+	const href = (pageNo = 1, o: { status?: string; outcome?: string; attention?: boolean; q?: string; service?: number } = {}) => {
 		const p = new URLSearchParams();
 		const q = o.q ?? data.q;
 		if (q) p.set('q', q);
 		if (o.service) p.set('service', String(o.service));
 		if (o.status) p.set('status', o.status);
+		if (o.outcome) p.set('outcome', o.outcome);
 		if (o.attention) p.set('attention', '1');
 		if (pageNo > 1) p.set('page', String(pageNo));
 		const s = p.toString();
 		return s ? `${base}?${s}` : base;
 	};
-	const current = $derived({ status: data.status, attention: data.attention, service: data.service?.id });
-	const filtered = $derived(!!(data.q || data.status || data.attention || data.service));
+	const current = $derived({ status: data.status, outcome: data.outcome, attention: data.attention, service: data.service?.id });
+	const filtered = $derived(!!(data.q || data.status || data.outcome || data.attention || data.service));
 	const filterLabel = $derived(
-		[data.service ? `Service: ${data.service.name}` : '', data.status ? statusLabel(data.status) : data.attention ? 'Needs attention' : '']
+		[data.service ? `Service: ${data.service.name}` : '', data.status ? statusLabel(data.status) : data.outcome ? (outcomeOf(data.outcome)?.label ?? NOT_RECORDED) : data.attention ? 'Needs attention' : '']
 			.filter(Boolean)
 			.join(' · ')
 	);
@@ -103,6 +108,7 @@
 	<div class="flex gap-2">
 		<form method="GET" action={base} role="search" class="flex min-w-0 flex-1 gap-2" data-sveltekit-reset="false">
 			{#if data.status}<input type="hidden" name="status" value={data.status} />{/if}
+			{#if data.outcome}<input type="hidden" name="outcome" value={data.outcome} />{/if}
 			{#if data.service}<input type="hidden" name="service" value={data.service.id} />{/if}
 			{#if data.attention}<input type="hidden" name="attention" value="1" />{/if}
 			<label for="items-search" class="sr-only">Search {SECTION_LABEL[section].toLowerCase()}</label>
@@ -135,6 +141,15 @@
 							<Icon.Selected class="size-5 {data.status === st.value ? '' : 'invisible'}" aria-hidden="true" />{st.label}
 						</DropdownMenu.Item>
 					{/each}
+					{#if data.kind === 'device'}
+						<DropdownMenu.Separator />
+						<DropdownMenu.Label class="text-muted-foreground text-sm font-normal">Outcome</DropdownMenu.Label>
+						{#each outcomes as o (o.value)}
+							<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(1, { outcome: o.value, service: data.service?.id }), { reset: false })}>
+								<Icon.Selected class="size-5 {data.outcome === o.value ? '' : 'invisible'}" aria-hidden="true" />{o.label}
+							</DropdownMenu.Item>
+						{/each}
+					{/if}
 				{/if}
 				{#if filterLabel}
 					<DropdownMenu.Separator />
@@ -155,6 +170,7 @@
 				<a href={href(1, { attention: true })} class={chip(data.attention)}>Needs attention</a>
 			{:else}
 				{#each statuses as st (st.value)}<a href={href(1, { status: st.value, service: data.service?.id })} class={chip(data.status === st.value)}>{st.label}</a>{/each}
+				{#if data.kind === 'device'}{#each outcomes as o (o.value)}<a href={href(1, { outcome: o.value, service: data.service?.id })} class={chip(data.outcome === o.value)}>{o.label}</a>{/each}{/if}
 			{/if}
 		</nav>
 	</noscript>
@@ -180,7 +196,7 @@
 				<Button href={href(1, current)} variant="outline" class="h-11 text-base"><Icon.Back data-icon="inline-start" class="size-5" aria-hidden="true" /> First page</Button>
 			</EmptyState>
 		{:else if filtered}
-			<EmptyState icon={Icon.Search} title="Nothing matches" text={`Try other words${data.status || data.attention ? ' or another filter' : ''}.`}>
+			<EmptyState icon={Icon.Search} title="Nothing matches" text={`Try other words${data.status || data.outcome || data.attention ? ' or another filter' : ''}.`}>
 				{#if data.q}<Button href={href(1, { ...current, q: '' })} variant="outline" class="h-11 text-base"><Icon.ClearSearch data-icon="inline-start" class="size-5" aria-hidden="true" /> Clear search</Button>{/if}
 			</EmptyState>
 		{:else}

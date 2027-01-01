@@ -13,6 +13,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { itemHref, kindOf, statusLabel } from '#lib/assets.js';
+	import { outcomeOf } from '#lib/outcomes.js';
 	import { timeAgo } from '#lib/format.js';
 	import { smallUrl } from '#lib/photo-sizes.js';
 	import { personName } from '#lib/people.js';
@@ -125,7 +126,7 @@
 										<div class="min-w-0 flex-1 space-y-1">
 											<p class="text-foreground text-lg font-semibold">{it.name}</p>
 											<p class="text-muted-foreground text-sm">
-												{kind.label}{#if it.brand || it.model}{' · '}{[it.brand, it.model].filter(Boolean).join(' ')}{/if}{#if it.status}{' · '}{statusLabel(it.status)}{/if}{' · '}{it.workshop.name}
+												{kind.label}{#if it.brand || it.model}{' · '}{[it.brand, it.model].filter(Boolean).join(' ')}{/if}{#if it.status}{' · '}{outcomeOf(it.outcome)?.label ?? statusLabel(it.status)}{/if}{' · '}{it.workshop.name}
 											</p>
 											{#if it.snippet}<SearchSnippet text={it.snippet} />{/if}
 										</div>
@@ -147,6 +148,7 @@
 											<span class="text-foreground font-semibold">{e.asset.name}</span>
 											<span class="text-muted-foreground">{' · '}{e.workshop.name}{' · '}{who(e.author)}{' · '}<time datetime={e.created_at}>{timeAgo(e.created_at)}</time></span>
 										</p>
+										{#if e.title}<p class="text-foreground text-base font-medium">{e.title}</p>{/if}
 										<SearchSnippet text={e.snippet} />
 									</a>
 								</li>

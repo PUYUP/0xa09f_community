@@ -24,6 +24,7 @@
 		[
 			{ label: m.repairs === 1 ? 'repair' : 'repairs', n: m.repairs },
 			{ label: 'fixed', n: m.fixed },
+			{ label: 'not fixed', n: m.not_fixed },
 			{ label: m.tools === 1 ? 'in a workshop as a tool' : 'in workshops as tools', n: m.tools },
 			{ label: m.workshops === 1 ? 'workshop' : 'workshops', n: m.workshops }
 		].filter((s) => s.n > 0)

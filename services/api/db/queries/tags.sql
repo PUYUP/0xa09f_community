@@ -77,7 +77,7 @@ LIMIT @max_rows;
 -- name: ListEntriesByContent :many
 -- Logbook entries by their content ids (for lists across items: a tag's page).
 SELECT e.content_id, e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
-       coalesce(a.status, '')::text AS asset_status, w.slug AS workshop_slug,
+       coalesce(a.status, '')::text AS asset_status, coalesce(a.outcome, '')::text AS asset_outcome, w.slug AS workshop_slug,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id JOIN workshops w ON w.id = a.workshop_id
@@ -85,7 +85,7 @@ LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE e.content_id = ANY(@ids::bigint[]);
 
 -- name: ListAssetsByContent :many
-SELECT a.content_id, a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, a.brand, a.model, w.slug AS workshop_slug, w.name AS workshop_name,
+SELECT a.content_id, a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome, a.brand, a.model, w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.content_id = ANY(@ids::bigint[]);

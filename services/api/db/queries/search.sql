@@ -8,10 +8,10 @@
 WITH q AS (SELECT to_tsquery('english', @query::text) AS q)
 SELECT
   (SELECT count(*) FROM assets a, q
-   WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes) @@ q.q
+   WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
      AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS items,
   (SELECT count(*) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id, q
-   WHERE a.kind <> 'part' AND html_search_doc(e.body) @@ q.q
+   WHERE a.kind <> 'part' AND html_search_doc(e.title || E'\n' || e.body) @@ q.q
      AND e.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS entries,
   (SELECT count(*) FROM comments c, q
    WHERE c.deleted_at IS NULL AND c.hidden_at IS NULL AND text_search_doc(c.body) @@ q.q
@@ -27,21 +27,21 @@ SELECT
 
 -- name: SearchItems :many
 WITH q AS (SELECT to_tsquery('english', @query::text) AS q)
-SELECT a.id, a.kind, a.field, a.name, a.brand, a.model, coalesce(a.status, '')::text AS status,
+SELECT a.id, a.kind, a.field, a.name, a.brand, a.model, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT m.thumb_key FROM media m WHERE m.content_id = a.content_id AND m.role = 'photo' ORDER BY m.position, m.id LIMIT 1), '')::text AS cover_thumb_key,
-       CASE WHEN text_search_doc(a.notes) @@ q.q
-            THEN search_snippet(a.notes, to_tsquery('english', @marks::text), 30, 12)
+       CASE WHEN text_search_doc(a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
+            THEN search_snippet(concat_ws(E'\n', nullif(a.notes, ''), nullif(a.symptom, ''), nullif(a.cause, ''), nullif(a.fix, '')), to_tsquery('english', @marks::text), 30, 12)
             ELSE '' END::text AS snippet
 FROM assets a JOIN workshops w ON w.id = a.workshop_id, q
-WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes) @@ q.q
+WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
   AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
-ORDER BY ts_rank_cd(asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes), q.q) DESC, a.updated_at DESC, a.id DESC
+ORDER BY ts_rank_cd(asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix), q.q) DESC, a.updated_at DESC, a.id DESC
 LIMIT @lim OFFSET @off;
 
 -- name: SearchEntries :many
 WITH q AS (SELECT to_tsquery('english', @query::text) AS q)
-SELECT e.id, e.created_at, a.id AS asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
+SELECT e.id, e.worked_at AS created_at, e.title, a.id AS asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name,
        search_snippet(e.body, to_tsquery('english', @marks::text), 35, 15)::text AS snippet
@@ -49,9 +49,9 @@ FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = e.created_by, q
-WHERE a.kind <> 'part' AND html_search_doc(e.body) @@ q.q
+WHERE a.kind <> 'part' AND html_search_doc(e.title || E'\n' || e.body) @@ q.q
   AND e.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
-ORDER BY ts_rank_cd(html_search_doc(e.body), q.q) DESC, e.created_at DESC, e.id DESC
+ORDER BY ts_rank_cd(html_search_doc(e.title || E'\n' || e.body), q.q) DESC, e.created_at DESC, e.id DESC
 LIMIT @lim OFFSET @off;
 
 -- name: SearchComments :many

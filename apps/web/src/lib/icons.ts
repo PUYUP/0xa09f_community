@@ -108,6 +108,7 @@ export { default as Heart } from '@lucide/svelte/icons/heart';
 export { default as Send } from '@lucide/svelte/icons/send';
 export { default as Pin } from '@lucide/svelte/icons/pin';
 export { default as Flag } from '@lucide/svelte/icons/flag';
+export { default as Milestone } from '@lucide/svelte/icons/milestone';
 export { default as HelpWanted } from '@lucide/svelte/icons/life-buoy';
 export { default as Badge } from '@lucide/svelte/icons/award';
 export { default as Helped } from '@lucide/svelte/icons/heart-handshake';

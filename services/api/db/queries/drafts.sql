@@ -40,7 +40,7 @@ DELETE FROM log_drafts WHERE id = $1;
 
 -- name: ListAssetDrafts :many
 -- An item's open notes, by who wrote them (the oldest started first).
-SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body, d.status,
+SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body, d.status, d.title, d.worked_on, d.milestone,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
 FROM log_drafts d JOIN profiles p ON p.user_id = d.author_id
 WHERE d.asset_id = $1
@@ -54,15 +54,16 @@ WHERE n.draft_id = ANY(@draft_ids::bigint[]) ORDER BY n.draft_id, n.position, n.
 
 -- name: SetDraftEntry :one
 -- One's draft on an item: the entry being written (started if none).
-INSERT INTO log_drafts (asset_id, author_id, workshop_id, body, status)
-VALUES (@asset_id, @author_id, (SELECT a.workshop_id FROM assets a WHERE a.id = @asset_id), @body, @status)
-ON CONFLICT (asset_id, author_id) DO UPDATE SET body = EXCLUDED.body, status = EXCLUDED.status, updated_at = now()
+INSERT INTO log_drafts (asset_id, author_id, workshop_id, body, status, title, worked_on, milestone)
+VALUES (@asset_id, @author_id, (SELECT a.workshop_id FROM assets a WHERE a.id = @asset_id), @body, @status, @title, sqlc.narg(worked_on), @milestone)
+ON CONFLICT (asset_id, author_id) DO UPDATE SET body = EXCLUDED.body, status = EXCLUDED.status, title = EXCLUDED.title,
+    worked_on = EXCLUDED.worked_on, milestone = EXCLUDED.milestone, updated_at = now()
 RETURNING *;
 
 -- name: DeleteEmptyDraft :exec
 -- A draft with no text, no status and no notes left is no draft. Not a
 -- quick log, which may be open on its page (an empty one is not listed).
-DELETE FROM log_drafts d WHERE d.id = $1 AND d.asset_id IS NOT NULL AND d.body = '' AND d.status = ''
+DELETE FROM log_drafts d WHERE d.id = $1 AND d.asset_id IS NOT NULL AND d.body = '' AND d.status = '' AND d.title = ''
   AND NOT EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.draft_id = d.id);
 
 -- name: ListMyDrafts :many
@@ -157,7 +158,7 @@ WITH moved AS (
     RETURNING n.id
 )
 UPDATE log_drafts t SET
-    body = left(CASE WHEN f.body = '' THEN t.body WHEN t.body = '' THEN f.body ELSE t.body || f.body END, 5000),
+    body = left(CASE WHEN f.body = '' THEN t.body WHEN t.body = '' THEN f.body ELSE t.body || f.body END, 20000),
     updated_at = now()
 FROM log_drafts f
 WHERE t.id = @into_id AND f.id = @from_id AND (SELECT count(*) FROM moved) >= 0;

@@ -121,6 +121,21 @@ and the database keeps the two apart (`00060_fields.sql`):
 
 A car radio is an electronics item, also when it came out of a car.
 
+### Done is not the same as fixed
+
+- **A repair that is done says how it ended** (`assets.outcome`: fixed,
+  partly fixed, not repairable, returned unrepaired) and why when it was not
+  fixed. Nobody said: it shows "Outcome not recorded" and can be listed
+  (`?outcome=unrecorded`). Only `fixed` counts as fixed, on profiles, badges,
+  model pages and in the digest.
+- **Symptom, cause and fix** in a few words sit on top of the repair, are
+  searched, and are what search engines show of it.
+- **The day of the work is not the day it was written.** An entry has
+  `worked_at` beside `created_at`: a restoration of years ago is written down
+  in its order, and the item's status follows its latest work, not its latest
+  writing. The Feed goes by when it was written.
+- An entry may have a title and be marked a milestone.
+
 ### Community content rule
 
 **Deleting a workshop never deletes the content made in it.** Assets, log

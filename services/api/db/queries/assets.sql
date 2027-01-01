@@ -51,6 +51,7 @@ WHERE a.workshop_id = @workshop_id
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
   AND (@status::text = '' OR a.status = @status::text)
+  AND (@outcome::text = '' OR a.outcome = @outcome::text OR (@outcome::text = 'unrecorded' AND a.kind = 'device' AND a.status = 'done' AND a.outcome IS NULL))
   AND (@service_id::bigint = 0 OR a.service_id = @service_id::bigint)
   AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT @attention::boolean OR EXISTS (
@@ -123,8 +124,9 @@ UPDATE assets SET updated_at = now() WHERE id = $1;
 -- ---- stock ---------------------------------------------------------------------
 
 -- name: AddStockMovement :one
-INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, created_by, cost, currency, shop)
-VALUES (@asset_id, @delta, @reason, sqlc.narg(device_id), sqlc.narg(log_entry_id), @created_by, sqlc.narg(cost), sqlc.narg(currency), @shop)
+-- created_at NULL: now; else when the parts were used (a back-dated entry).
+INSERT INTO stock_movements (asset_id, delta, reason, device_id, log_entry_id, created_by, cost, currency, shop, created_at)
+VALUES (@asset_id, @delta, @reason, sqlc.narg(device_id), sqlc.narg(log_entry_id), @created_by, sqlc.narg(cost), sqlc.narg(currency), @shop, coalesce(sqlc.narg(created_at), now()))
 RETURNING *;
 
 -- name: SetStockPrice :execrows
@@ -206,15 +208,30 @@ SELECT count(*)::int FROM asset_units WHERE asset_id = $1;
 
 
 -- name: AddAssetLogEntry :one
-INSERT INTO asset_log_entries (asset_id, body, status, created_by)
-VALUES (@asset_id, @body, sqlc.narg(status), @created_by)
+-- worked_at NULL: now.
+INSERT INTO asset_log_entries (asset_id, body, status, created_by, title, milestone, worked_at)
+VALUES (@asset_id, @body, sqlc.narg(status), @created_by, @title, @milestone, sqlc.narg(worked_at))
+RETURNING *;
+
+-- name: MoveEntryParts :exec
+-- The parts an entry used were used when its work was done.
+UPDATE stock_movements SET created_at = @worked_at WHERE log_entry_id = @entry_id;
+
+-- name: EntryDetails :many
+-- What every list of entries shows beside the text.
+SELECT id, title, milestone, worked_at FROM asset_log_entries WHERE id = ANY(@ids::bigint[]);
+
+-- name: SetOutcome :one
+-- How a repair ended and its three lines. outcome NULL: not recorded.
+UPDATE assets SET outcome = sqlc.narg(outcome), outcome_reason = @outcome_reason, symptom = @symptom, cause = @cause, fix = @fix, updated_at = now()
+WHERE id = @id AND kind = 'device'
 RETURNING *;
 
 -- name: GetAssetLogEntry :one
 SELECT * FROM asset_log_entries WHERE id = @id AND asset_id = @asset_id;
 
 -- name: UpdateAssetLogEntry :one
-UPDATE asset_log_entries SET body = @body, updated_at = now()
+UPDATE asset_log_entries SET body = @body, title = @title, milestone = @milestone, worked_at = @worked_at, updated_at = now()
 WHERE id = @id AND asset_id = @asset_id
 RETURNING *;
 
@@ -400,7 +417,7 @@ UPDATE asset_log_entries SET status = sqlc.narg(status), updated_at = now() WHER
 -- The repair status the logbook last recorded for a device.
 SELECT status::text FROM asset_log_entries
 WHERE asset_id = $1 AND status IS NOT NULL
-ORDER BY created_at DESC, id DESC LIMIT 1;
+ORDER BY worked_at DESC, id DESC LIMIT 1;
 
 -- ---- pages of an item's lists (newest first; `before` = the last id already shown) ----------
 -- A cursor rather than an offset: entries added meanwhile do not shift the
@@ -413,9 +430,9 @@ SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
 FROM asset_log_entries e
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE e.asset_id = @asset_id
-  AND (@before::bigint = 0 OR (e.created_at, e.id) < (SELECT b.created_at, b.id FROM asset_log_entries b WHERE b.id = @before AND b.asset_id = @asset_id))
-  AND (@from_id::bigint = 0 OR (e.created_at, e.id) <= (SELECT f.created_at, f.id FROM asset_log_entries f WHERE f.id = @from_id AND f.asset_id = @asset_id))
-ORDER BY e.created_at DESC, e.id DESC
+  AND (@before::bigint = 0 OR (e.worked_at, e.id) < (SELECT b.worked_at, b.id FROM asset_log_entries b WHERE b.id = @before AND b.asset_id = @asset_id))
+  AND (@from_id::bigint = 0 OR (e.worked_at, e.id) <= (SELECT f.worked_at, f.id FROM asset_log_entries f WHERE f.id = @from_id AND f.asset_id = @asset_id))
+ORDER BY e.worked_at DESC, e.id DESC
 LIMIT @max_rows;
 
 -- name: CountAssetLog :one
@@ -424,14 +441,14 @@ SELECT count(*)::int FROM asset_log_entries WHERE asset_id = $1;
 -- name: ListAssetLogPhotosPage :many
 -- Every photo of an item's logbook, newest first, with its entry.
 SELECT p.id, e.id AS entry_id, e.asset_id, p.key::text AS key, p.thumb_key::text AS thumb_key, coalesce(p.width, 0)::int AS width,
-       coalesce(p.height, 0)::int AS height, p.created_by, p.created_at, p.caption, e.created_at AS entry_created_at
+       coalesce(p.height, 0)::int AS height, p.created_by, p.created_at, p.caption, e.worked_at AS entry_created_at
 FROM media p
 JOIN asset_log_entries e ON e.content_id = p.content_id
 WHERE e.asset_id = @asset_id AND p.role = 'photo'
-  AND (@before::bigint = 0 OR (e.created_at, p.id) < (
-      SELECT be.created_at, b.id FROM media b JOIN asset_log_entries be ON be.content_id = b.content_id
+  AND (@before::bigint = 0 OR (e.worked_at, p.id) < (
+      SELECT be.worked_at, b.id FROM media b JOIN asset_log_entries be ON be.content_id = b.content_id
       WHERE b.id = @before AND be.asset_id = @asset_id))
-ORDER BY e.created_at DESC, p.id DESC
+ORDER BY e.worked_at DESC, p.id DESC
 LIMIT @max_rows;
 
 -- name: CountAssetLogPhotos :one
@@ -493,16 +510,16 @@ SELECT count(*)::int FROM asset_log_tools WHERE entry_id = $1;
 
 -- name: ListToolUsesPage :many
 -- The jobs a tool was used on (logbook entries of other items), newest first.
-SELECT t.id, e.id AS entry_id, e.created_at AS entry_created_at, e.body AS entry_body,
+SELECT t.id, e.id AS entry_id, e.worked_at AS entry_created_at, e.body AS entry_body,
        a.id AS asset_id, a.name AS asset_name, a.kind AS asset_kind
 FROM asset_log_tools t
 JOIN asset_log_entries e ON e.id = t.entry_id
 JOIN assets a ON a.id = t.asset_id
 WHERE t.tool_id = @tool_id
-  AND (@before::bigint = 0 OR (e.created_at, t.id) < (
-      SELECT be.created_at, b.id FROM asset_log_tools b JOIN asset_log_entries be ON be.id = b.entry_id
+  AND (@before::bigint = 0 OR (e.worked_at, t.id) < (
+      SELECT be.worked_at, b.id FROM asset_log_tools b JOIN asset_log_entries be ON be.id = b.entry_id
       WHERE b.id = @before AND b.tool_id = @tool_id))
-ORDER BY e.created_at DESC, t.id DESC
+ORDER BY e.worked_at DESC, t.id DESC
 LIMIT @max_rows;
 
 -- name: CountToolUses :one
@@ -525,10 +542,10 @@ WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
   AND (@kind::text = '' OR a.kind = @kind::text) AND in_field(e.field, @field::text)
   AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM media lp WHERE lp.content_id = e.content_id AND lp.role = 'photo'))
-  AND (@before::bigint = 0 OR (e.created_at, e.id) < (
-      SELECT b.created_at, b.id FROM asset_log_entries b JOIN assets ba ON ba.id = b.asset_id
+  AND (@before::bigint = 0 OR (e.worked_at, e.id) < (
+      SELECT b.worked_at, b.id FROM asset_log_entries b JOIN assets ba ON ba.id = b.asset_id
       WHERE b.id = @before AND ba.workshop_id = @workshop_id))
-ORDER BY e.created_at DESC, e.id DESC
+ORDER BY e.worked_at DESC, e.id DESC
 LIMIT @max_rows;
 
 -- name: CountWorkshopLog :one

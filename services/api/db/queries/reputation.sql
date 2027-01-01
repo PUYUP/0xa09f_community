@@ -1,7 +1,8 @@
 -- ---- reputation: what a person did, counted where the viewer may look ---------------
 -- Only content in workshops the viewer may see counts (public ones, "a09f
 -- members" ones when signed in, and their own), so a private workshop's
--- work never shows through someone's numbers.
+-- work never shows through someone's numbers. A repair counts once it is
+-- recorded as fixed: "done" alone does not say that it worked.
 
 -- name: ProfileStats :one
 WITH vis AS (
@@ -9,7 +10,7 @@ WITH vis AS (
 )
 SELECT
     (SELECT count(DISTINCT e.asset_id) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
-     WHERE e.created_by = @user_id AND a.kind = 'device' AND e.status = 'done' AND a.workshop_id IN (SELECT id FROM vis))::int AS repairs_done,
+     WHERE e.created_by = @user_id AND a.kind = 'device' AND e.status = 'done' AND a.outcome = 'fixed' AND a.workshop_id IN (SELECT id FROM vis))::int AS repairs_done,
     (SELECT count(DISTINCT e.asset_id) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
      WHERE e.created_by = @user_id AND a.kind = 'project' AND e.status = 'working' AND a.workshop_id IN (SELECT id FROM vis))::int AS projects_working,
     (SELECT count(*) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id

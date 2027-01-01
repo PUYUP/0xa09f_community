@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { smallUrl } from '#lib/photo-sizes.js';
 	import * as Icon from '#lib/icons.js';
+	import { entryWhen } from '#lib/work-date.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import RichText from '#lib/components/rich-text.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
@@ -20,8 +21,6 @@
 	let { entry: e, slug }: { entry: WorkshopLogbookEntry; slug: string } = $props();
 	const kind = $derived(kindOf(e.asset_kind));
 	const item = $derived(itemHref(slug, e.asset_kind, e.asset_id));
-	const when = (iso: string) =>
-		new Date(iso).toLocaleString('en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 </script>
 
 <article class="space-y-2 rounded-lg border p-3 sm:p-4">
@@ -31,13 +30,18 @@
 		</a>
 		<div class="min-w-0 flex-1">
 			<a href={item} class="block truncate text-base font-semibold hover:underline">{e.asset_name}</a>
-			<p class="text-muted-foreground truncate text-sm"><span class="inline-flex items-center gap-1 align-[-2px]"><kind.icon class="size-3.5" aria-hidden="true" />{jobLabel(e.asset_kind)}</span> · <time datetime={e.created_at}>{when(e.created_at)}</time>{#if e.by}{' '}· {e.by}{/if}</p>
+			<p class="text-muted-foreground truncate text-sm"><span class="inline-flex items-center gap-1 align-[-2px]"><kind.icon class="size-3.5" aria-hidden="true" />{jobLabel(e.asset_kind)}</span> · <time datetime={e.worked_at ?? e.created_at}>{entryWhen(e)}</time>{#if e.by}{' '}· {e.by}{/if}</p>
 		</div>
 		<a href={`${item}?log_from=${e.id}#log-entry-${e.id}`} class="text-muted-foreground hover:text-foreground inline-flex h-9 shrink-0 items-center gap-1 rounded-md px-2 text-sm font-medium hover:bg-muted">
 			<Icon.Next class="size-4" aria-hidden="true" />Open
 		</a>
 	</header>
 	{#if e.status}<Badge variant="secondary">{statusTitle(e.asset_kind)}: {statusLabel(e.status)}</Badge>{/if}
+	{#if e.title || e.milestone}
+		<h3 class="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold break-words">
+			{#if e.milestone}<Badge class="gap-1"><Icon.Milestone class="size-3.5" aria-hidden="true" />Milestone</Badge>{/if}{e.title ?? ''}
+		</h3>
+	{/if}
 	{#if e.body}<div class="text-base break-words"><RichText text={e.body} embeds /></div>{/if}
 	{#if e.parts?.length || e.tools?.length || e.needed?.length}
 		<div class="grid gap-2 sm:grid-cols-2">

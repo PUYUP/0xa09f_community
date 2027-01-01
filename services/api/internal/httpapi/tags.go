@@ -202,7 +202,7 @@ func (s *Server) getTag(c *gin.Context) {
 			return
 		}
 		for _, a := range as {
-			mi := &modelItem{ID: a.ID, Kind: a.Kind, Field: a.Field, Name: a.Name, Status: a.Status, Workshop: feedWorkshop{Slug: a.WorkshopSlug, Name: a.WorkshopName}}
+			mi := &modelItem{ID: a.ID, Kind: a.Kind, Field: a.Field, Name: a.Name, Status: a.Status, Outcome: a.Outcome, Workshop: feedWorkshop{Slug: a.WorkshopSlug, Name: a.WorkshopName}}
 			if a.CoverThumbKey != "" {
 				u := s.store.URL(a.CoverThumbKey)
 				mi.CoverThumbURL = &u

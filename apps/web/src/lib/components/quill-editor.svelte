@@ -17,7 +17,7 @@
 		name = 'body',
 		value = $bindable(''),
 		placeholder = '',
-		maxlength = 5000,
+		maxlength = 20000,
 		required = false,
 		minHeight = '6.5rem'
 	}: {

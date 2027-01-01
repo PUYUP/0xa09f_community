@@ -24,6 +24,9 @@
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import LogAttachmentUploader, { type LogAttachmentUpload } from '#lib/components/log-attachment-uploader.svelte';
 	import QuillEditor from '#lib/components/quill-editor.svelte';
+	import EntryHeadingFields from '#lib/components/entry-heading-fields.svelte';
+	import { dayOf, entryWhen, isBackDated } from '#lib/work-date.js';
+	import { outcomeOf } from '#lib/outcomes.js';
 	import StatusPicker from '#lib/components/status-picker.svelte';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
 	import EntryAttachments from '#lib/components/entry-attachments.svelte';
@@ -120,6 +123,10 @@
 
 	// Photos and attachments being added to entries that are being edited, per entry.
 	let editBody = $state<Record<number, string>>({});
+	// Its title, its day (empty when it was written the day of the work) and the milestone mark.
+	type Heading = { title: string; workedOn: string; milestone: boolean };
+	let editHeading = $state<Record<number, Heading>>({});
+	const headingOf = (e: LogEntry): Heading => ({ title: e.title ?? '', workedOn: isBackDated(e) ? dayOf(e.worked_at!) : '', milestone: !!e.milestone });
 	let editUploads = $state<Record<number, LogUpload[]>>({});
 	let editAttachmentUploads = $state<Record<number, LogAttachmentUpload[]>>({});
 	// Parts of entries being edited, per entry: start from what the entry
@@ -136,6 +143,7 @@
 	$effect.pre(() => {
 		for (const e of entries) {
 			if (!(e.id in editBody)) editBody[e.id] = e.body;
+			if (!(e.id in editHeading)) editHeading[e.id] = headingOf(e);
 			if (!(e.id in editUploads)) editUploads[e.id] = [];
 			if (!(e.id in editAttachmentUploads)) editAttachmentUploads[e.id] = [];
 			if (!(e.id in editPicked)) editPicked[e.id] = partsOf(e);
@@ -148,8 +156,6 @@
 	let adding = $state(false);
 	let savingEntry = $state<number | null>(null);
 	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
-	const when = (iso: string) =>
-		new Date(iso).toLocaleString('en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 	const edited = (e: LogEntry) => new Date(e.updated_at).getTime() - new Date(e.created_at).getTime() > 60_000;
 
 	const textareaClass =
@@ -184,6 +190,7 @@
 		const entry = entries.find((x) => x.id === id);
 		if (entry) {
 			editBody[id] = entry.body;
+			editHeading[id] = headingOf(entry);
 			editPicked[id] = partsOf(entry);
 			editTools[id] = toolsOf(entry);
 			editNeeded[id] = neededOf(entry);
@@ -192,7 +199,7 @@
 	// The entry's lamp, in the status chip's colours: green when finished, amber
 	// while waiting for parts, teal for the other steps, grey without a status.
 	const lamp = (status?: string) =>
-		!status ? 'bg-neutral-400 dark:bg-neutral-500' : status === 'done' || status === 'working' ? 'bg-green-600' : status === 'waiting_parts' ? 'bg-amber-500' : 'bg-primary';
+		!status ? 'bg-neutral-400 dark:bg-neutral-500' : status === 'done' && a.kind === 'device' ? (outcomeOf(a.outcome)?.dot ?? 'bg-zinc-400') : status === 'done' || status === 'working' ? 'bg-green-600' : status === 'waiting_parts' ? 'bg-amber-500' : 'bg-primary';
 	const rowButton = 'h-9 w-24 shrink-0 justify-center px-2 text-sm'; // the button at the end of each row: Change, Add, Select (one width)
 </script>
 
@@ -202,12 +209,17 @@
 		<span class="look-lamp absolute top-1.5 -left-[1.6rem] size-3 rounded-full ring-4 ring-background {lamp(e.status)}" aria-hidden="true"></span>
 		<div class="look-when">
 		<p class="text-muted-foreground text-sm">
-			<time datetime={e.created_at}>{when(e.created_at)}</time>{#if e.by}{' '}<span class="look-dot">·</span> {e.by}{/if}{#if edited(e)}{' '}· edited{/if}
+			<time datetime={e.worked_at ?? e.created_at} title={isBackDated(e) ? `Written ${new Date(e.created_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}` : undefined}>{entryWhen(e)}</time>{#if e.by}{' '}<span class="look-dot">·</span> {e.by}{/if}{#if edited(e)}{' '}· edited{/if}
 		</p>
 		{#if e.status}
 			<Badge variant="secondary" class="mt-1 group-has-[details[open]]/entry:hidden">Status: {statusLabel(e.status)}</Badge>
 		{/if}
 		</div>
+		{#if e.title || e.milestone}
+			<h4 class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold break-words group-has-[details[open]]/entry:hidden">
+				{#if e.milestone}<Badge class="gap-1"><Icon.Milestone class="size-3.5" aria-hidden="true" />Milestone</Badge>{/if}{e.title ?? ''}
+			</h4>
+		{/if}
 		{#if e.body}<div class="mt-1 text-base break-words group-has-[details[open]]/entry:hidden"><RichText text={e.body} embeds /></div>{/if}
 		{#if e.parts?.length}
 			<!-- Parts used: one per line, how many in a column of its own. -->
@@ -296,6 +308,7 @@
 							if (result.type === 'success') {
 								// Saved: back to reading the entry (its parts again from the server).
 								delete editBody[e.id];
+								delete editHeading[e.id];
 								editUploads[e.id] = [];
 								editAttachmentUploads[e.id] = [];
 								delete editPicked[e.id];
@@ -308,8 +321,10 @@
 					class="mt-2 space-y-2"
 				>
 					<input type="hidden" name="entry_id" value={e.id} />
+					<input type="hidden" name="heading_edited" value="1" />
+					{#if editHeading[e.id]}<EntryHeadingFields id={String(e.id)} bind:title={editHeading[e.id].title} bind:workedOn={editHeading[e.id].workedOn} bind:milestone={editHeading[e.id].milestone} />{/if}
 					<label for={`log-body-${e.id}`} class="sr-only">Entry text</label>
-					<QuillEditor id={`log-body-${e.id}`} name="body" bind:value={editBody[e.id]} maxlength={5000} minHeight="4.5rem" />
+					<QuillEditor id={`log-body-${e.id}`} name="body" bind:value={editBody[e.id]} maxlength={20000} minHeight="4.5rem" />
 					<!-- As when writing: one row each, [label]   [button]. The device's
 					     status follows the latest entry that has one. -->
 					{#if statusesFor(a.kind).length}

@@ -24,6 +24,7 @@
 	import DevicePicker from '#lib/components/device-picker.svelte';
 	import ShowOlder from '#lib/components/show-older.svelte';
 	import AssetBom from '#lib/components/asset-bom.svelte';
+	import RepairSummary from '#lib/components/repair-summary.svelte';
 	import { Paged } from '#lib/paged.svelte.js';
 	import { loadMore, type ListName } from '#lib/load-more.js';
 	import { assetSubtitle, jobLabel, CONDITIONS, conditionOf, itemHref, kindOf, SECTION_LABEL, sectionOf, statusesFor, statusTitle } from '#lib/assets.js';
@@ -153,7 +154,11 @@
 		requestAnimationFrame(() => document.getElementById('item-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
 	}
 	// Since when the item has its status (the logbook's last change to it), for the status chip.
-	const statusSince = $derived(a.log?.find((e) => e.status === a.status)?.created_at);
+	const statusSince = $derived(((e) => e?.worked_at ?? e?.created_at)(a.log?.find((e) => e.status === a.status)));
+	// For search engines and previews: a finished repair says what was wrong and what fixed it.
+	const described = $derived(
+		[a.symptom && `Symptom: ${a.symptom}`, a.cause && `Cause: ${a.cause}`, a.fix && `Fix: ${a.fix}`, a.notes].filter(Boolean).join(' ')
+	);
 	// Header grid columns (see the header): the cover only on phones; the
 	// actions (editors) beside the name from sm up, in a row of their own on
 	// phones, so the name keeps the width next to the cover.
@@ -185,7 +190,7 @@
 <!-- Devices and tools of public workshops are indexed; parts never are (members only). -->
 <Seo
 	title={`${a.name} · ${w.name}`}
-	description={a.notes ? summarize(a.notes) : `${a.name}${assetSubtitle(a) ? ` (${assetSubtitle(a)})` : ''}, at ${w.name} on a09f.`}
+	description={described ? summarize(described) : `${a.name}${assetSubtitle(a) ? ` (${assetSubtitle(a)})` : ''}, at ${w.name} on a09f.`}
 	path={`${self}`}
 	noindex={w.visibility !== 'public' || a.kind === 'part'}
 	image={photos[0]?.url}
@@ -201,7 +206,7 @@
 			...(a.model ? { model: a.model } : {}),
 			...(a.year ? { productionDate: String(a.year) } : {}),
 			...(a.serial ? { serialNumber: a.serial } : {}),
-			...(a.notes ? { description: a.notes } : {}),
+			...(described ? { description: described } : {}),
 			...(photos.length ? { image: photos.map((p) => p.url) } : {})
 		},
 		breadcrumbs(origin, [
@@ -343,7 +348,7 @@
 		{/if}
 		<div class="row-start-3 flex flex-wrap items-center gap-x-3 gap-y-2 {textSpan}">
 				<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
-				{#if STEPS.length && a.status}<StatusChip steps={STEPS} status={a.status} since={statusSince} title={statusTitle(a.kind)} />{/if}
+				{#if STEPS.length && a.status}<StatusChip steps={STEPS} status={a.status} since={statusSince} title={statusTitle(a.kind)} outcome={a.outcome} repair={a.kind === 'device'} />{/if}
 				{#if a.service}
 					<a href={`/w/${page.params.slug}/services`} class="hover:underline" title="The service this repair is done under">
 						<Badge variant="secondary" class="gap-1"><Icon.Service class="size-3.5" aria-hidden="true" />{a.service.name}</Badge>
@@ -414,6 +419,8 @@
 	{/if}
 	</div>
 
+
+	{#if a.kind === 'device'}<RepairSummary asset={a} error={form?.outcomeError ?? ''} />{/if}
 
 	<!-- Others with the same brand and model: their repairs, problems and fixes. -->
 	{#if a.model_page && a.model_page.others > 0}

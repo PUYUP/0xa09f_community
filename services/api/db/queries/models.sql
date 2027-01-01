@@ -15,7 +15,8 @@ WITH m AS (
 )
 SELECT (SELECT count(*) FROM m)::int AS items,
        (SELECT count(*) FROM m WHERE kind = 'device')::int AS repairs,
-       (SELECT count(*) FROM m WHERE kind = 'device' AND status = 'done')::int AS fixed,
+       (SELECT count(*) FROM m WHERE kind = 'device' AND outcome = 'fixed')::int AS fixed,
+       (SELECT count(*) FROM m WHERE kind = 'device' AND outcome IN ('not_repairable', 'returned_unrepaired'))::int AS not_fixed,
        (SELECT count(*) FROM m WHERE kind = 'tool')::int AS tools,
        (SELECT count(DISTINCT workshop_id) FROM m)::int AS workshops,
        coalesce((SELECT brand FROM m GROUP BY brand ORDER BY count(*) DESC, (brand <> upper(brand) AND brand <> lower(brand)) DESC, brand LIMIT 1), '')::text AS brand,
@@ -25,9 +26,9 @@ SELECT (SELECT count(*) FROM m)::int AS items,
 -- name: ModelItems :many
 -- The repairs and tools of a model, the latest changed first, with their
 -- latest logbook entry.
-SELECT a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, a.updated_at, w.slug AS workshop_slug, w.name AS workshop_name,
+SELECT a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome, a.updated_at, w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
-       coalesce((SELECT e.body FROM asset_log_entries e WHERE e.asset_id = a.id AND e.body <> '' ORDER BY e.created_at DESC, e.id DESC LIMIT 1), '')::text AS last_entry,
+       coalesce((SELECT e.body FROM asset_log_entries e WHERE e.asset_id = a.id AND e.body <> '' ORDER BY e.worked_at DESC, e.id DESC LIMIT 1), '')::text AS last_entry,
        (SELECT count(*) FROM asset_log_entries e WHERE e.asset_id = a.id)::int AS entries
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND in_field(a.field, @field::text) AND a.kind IN ('device', 'tool')
@@ -65,7 +66,7 @@ JOIN assets a ON a.id = e.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND in_field(a.field, @field::text) AND a.kind IN ('device', 'tool')
   AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
-ORDER BY e.created_at DESC, e.id DESC
+ORDER BY e.worked_at DESC, e.id DESC
 LIMIT 10;
 
 -- name: ModelOthers :one

@@ -4,8 +4,8 @@
 -->
 <script lang="ts">
 	import { smallUrl } from '#lib/photo-sizes.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { itemHref, jobLabel, kindOf, statusLabel, isFinished } from '#lib/assets.js';
+	import StatusBadge from '#lib/components/status-badge.svelte';
+	import { itemHref, jobLabel, kindOf } from '#lib/assets.js';
 	import type { DeviceModel } from '#lib/server/api.js';
 
 	let { item: it }: { item: DeviceModel['items'][number] } = $props();
@@ -19,7 +19,7 @@
 	<span class="min-w-0 flex-1 space-y-1">
 		<span class="text-foreground block truncate font-semibold">{it.name}</span>
 		<span class="text-muted-foreground block truncate text-sm">{jobLabel(it.kind)} · {it.workshop.name}</span>
-		{#if it.status}<Badge variant={isFinished(it.status) ? 'default' : 'secondary'}>{statusLabel(it.status)}</Badge>{/if}
+		{#if it.status}<StatusBadge kind={it.kind} status={it.status} outcome={it.outcome} />{/if}
 		{#if it.last_entry}<span class="text-muted-foreground line-clamp-2 block text-sm">{it.last_entry}</span>{/if}
 	</span>
 </a>

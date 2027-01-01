@@ -249,7 +249,7 @@
 				<label id="ql-text" for="quick-log-body" class="text-base font-medium">What did you find, measure or do? <span class="text-muted-foreground text-sm font-normal">(optional)</span></label>
 				<span class="text-muted-foreground text-sm" aria-live="polite">{saving ? 'Saving…' : saveError ? '' : savedAt ? 'Saved' : ''}</span>
 			</div>
-			<QuillEditor id="quick-log-body" name="body" bind:value={body} maxlength={5000} minHeight="8rem" placeholder="22:31 C12 bulging, ripple 2 V p-p on the B+ rail…" />
+			<QuillEditor id="quick-log-body" name="body" bind:value={body} maxlength={20000} minHeight="8rem" placeholder="22:31 C12 bulging, ripple 2 V p-p on the B+ rail…" />
 			{#if saveError}<p class="text-destructive text-sm" role="alert">{saveError}</p>{/if}
 		</section>
 	{:else if q.body}

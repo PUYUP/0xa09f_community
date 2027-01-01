@@ -89,6 +89,9 @@ type assetInput struct {
 	// Repairs and projects, when adding: the text of the first logbook entry
 	// (optional; the entry, with the starting status, is made either way).
 	FirstEntry string `json:"first_entry"`
+	// The day it began ("2019-04-27", in tz): its first entry's date; "" today.
+	StartedOn string `json:"started_on"`
+	TZ        string `json:"tz"`
 	// Tags chosen on it ("tube", "amplifier"); absent when editing: unchanged.
 	Tags *[]string `json:"tags"`
 	// Repairs: the workshop's service it is done under (0: none; absent when
@@ -326,6 +329,13 @@ type assetResponse struct {
 	Status        *string `json:"status,omitempty"`
 	Quantity      *int32  `json:"quantity,omitempty"`
 	CoverThumbURL *string `json:"cover_thumb_url"`
+	// Repairs: how it ended (absent: not recorded), why it was not fixed, and
+	// the repair in three lines (see outcome.go).
+	Outcome       string `json:"outcome,omitempty"`
+	OutcomeReason string `json:"outcome_reason,omitempty"`
+	Symptom       string `json:"symptom,omitempty"`
+	Cause         string `json:"cause,omitempty"`
+	Fix           string `json:"fix,omitempty"`
 	// Tools: how many physical units, and how many need attention
 	// (needs calibration, partly working, broken or in repair).
 	UnitCount             *int32    `json:"unit_count,omitempty"`
@@ -443,6 +453,7 @@ func (s *Server) toAssetResponse(a store.Asset) assetResponse {
 	r := assetResponse{
 		ID: a.ID, Kind: a.Kind, Field: a.Field, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial,
 		Notes: a.Notes, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
+		Outcome: a.Outcome.String, OutcomeReason: a.OutcomeReason, Symptom: a.Symptom, Cause: a.Cause, Fix: a.Fix,
 	}
 	if a.Year.Valid {
 		r.Year = &a.Year.Int32
@@ -555,6 +566,7 @@ type assetListQuery struct {
 	Page      int32  `form:"page" binding:"omitempty,min=1,max=10000"`
 	Q         string `form:"q"`         // search words
 	Status    string `form:"status"`    // devices: one repair status
+	Outcome   string `form:"outcome"`   // repairs that ended so; "unrecorded": done, and nobody said how
 	Service   int64  `form:"service"`   // devices done under this service
 	Attention bool   `form:"attention"` // tools: only those with a unit needing attention
 	Open      bool   `form:"open"`      // devices not done yet (on the bench)
@@ -585,6 +597,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	}
 	var in assetListQuery
 	if err := c.ShouldBindQuery(&in); err != nil || (in.Kind != "" && !assetKinds[in.Kind]) ||
+		(in.Outcome != "" && in.Outcome != "unrecorded" && !outcomes[in.Outcome]) ||
 		(in.Status != "" && !deviceStatuses[in.Status] && !projectStatuses[in.Status]) || len([]rune(in.Q)) > 200 || strings.ContainsRune(in.Q, 0) {
 		apiError(c, http.StatusBadRequest, "invalid", "Unknown kind or page.")
 		return
@@ -610,7 +623,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	}
 	rows, err := s.q.ListWorkshopAssets(ctx, store.ListWorkshopAssetsParams{
 		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Field: field, IncludeParts: members,
-		Words: words, Status: in.Status, Attention: in.Attention, OpenOnly: in.Open,
+		Words: words, Status: in.Status, Outcome: in.Outcome, Attention: in.Attention, OpenOnly: in.Open,
 		ServiceID: in.Service,
 		MaxRows:   assetsPerPage, SkipRows: (in.Page - 1) * assetsPerPage,
 	})
@@ -629,7 +642,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 			total += k.N
 		}
 	}
-	if in.Status != "" || in.Attention || in.Open || in.Service != 0 { // narrower than a kind: the list counts itself
+	if in.Status != "" || in.Outcome != "" || in.Attention || in.Open || in.Service != 0 { // narrower than a kind: the list counts itself
 		total = 0
 		if len(rows) > 0 {
 			total = rows[0].TotalRows
@@ -640,7 +653,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 		resp := s.toAssetResponse(store.Asset{
 			ID: r.ID, WorkshopID: r.WorkshopID, Kind: r.Kind, Field: r.Field, Name: r.Name, Brand: r.Brand, Model: r.Model,
 			Year: r.Year, Serial: r.Serial, Notes: r.Notes, Status: r.Status, Quantity: r.Quantity,
-			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Outcome: r.Outcome,
 		})
 		resp.PhotoCount = r.PhotoCount
 		if hasStatus(r.Kind) {
@@ -691,6 +704,11 @@ func (s *Server) createAsset(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
+	started, msg := workedAt(in.StartedOn, in.TZ, time.Now())
+	if msg != "" {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": "started_on", "message": msg})
+		return
+	}
 	manual, msg := in.manualTags()
 	if msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
@@ -732,6 +750,7 @@ func (s *Server) createAsset(c *gin.Context) {
 		if hasStatus(in.Kind) && a.Status.Valid {
 			first, err := q.AddAssetLogEntry(ctx, store.AddAssetLogEntryParams{
 				AssetID: a.ID, Body: firstEntry, Status: a.Status, CreatedBy: pgtype.Int8{Int64: wc.user.UserID, Valid: true},
+				WorkedAt: pgtype.Timestamptz{Time: started, Valid: true},
 			})
 			if err != nil {
 				return err

@@ -81,6 +81,7 @@ type modelItem struct {
 	Field         string       `json:"field"`
 	Name          string       `json:"name"`
 	Status        string       `json:"status,omitempty"`
+	Outcome       string       `json:"outcome,omitempty"`
 	UpdatedAt     time.Time    `json:"updated_at"`
 	CoverThumbURL *string      `json:"cover_thumb_url"`
 	Workshop      feedWorkshop `json:"workshop"`
@@ -113,6 +114,7 @@ type modelResponse struct {
 	Field     string             `json:"field"`
 	Repairs   int32              `json:"repairs"`
 	Fixed     int32              `json:"fixed"`
+	NotFixed  int32              `json:"not_fixed"` // not repairable, or returned unrepaired
 	Tools     int32              `json:"tools"`
 	Workshops int32              `json:"workshops"`
 	UpdatedAt time.Time          `json:"updated_at"`
@@ -148,7 +150,7 @@ func (s *Server) getModel(c *gin.Context) {
 		apiError(c, http.StatusNotFound, "not_found", "No repairs of that model yet.")
 		return
 	}
-	out := modelResponse{Brand: sum.Brand, Model: sum.Model, BrandKey: bk, ModelKey: mk, Field: field, Repairs: sum.Repairs, Fixed: sum.Fixed,
+	out := modelResponse{Brand: sum.Brand, Model: sum.Model, BrandKey: bk, ModelKey: mk, Field: field, Repairs: sum.Repairs, Fixed: sum.Fixed, NotFixed: sum.NotFixed,
 		Tools: sum.Tools, Workshops: sum.Workshops, UpdatedAt: sum.UpdatedAt, Problems: []modelProblem{}, Items: []modelItem{}, Entries: []workshopLogEntry{}}
 
 	help, err := s.q.ModelHelp(ctx, store.ModelHelpParams{BrandKey: b, ModelKey: m, Field: field, Viewer: viewer.UserID})
@@ -174,7 +176,7 @@ func (s *Server) getModel(c *gin.Context) {
 		return
 	}
 	for _, it := range items {
-		mi := modelItem{ID: it.ID, Kind: it.Kind, Field: it.Field, Name: it.Name, Status: it.Status, UpdatedAt: it.UpdatedAt,
+		mi := modelItem{ID: it.ID, Kind: it.Kind, Field: it.Field, Name: it.Name, Status: it.Status, Outcome: it.Outcome, UpdatedAt: it.UpdatedAt,
 			Workshop: feedWorkshop{Slug: it.WorkshopSlug, Name: it.WorkshopName}, LastEntry: excerpt(it.LastEntry, 200), Entries: it.Entries}
 		if it.CoverThumbKey != "" {
 			u := s.store.URL(it.CoverThumbKey)
