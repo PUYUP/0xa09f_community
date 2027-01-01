@@ -98,7 +98,8 @@ func (s *Server) listWorkshopFeed(c *gin.Context) {
 	s.feed(c, wc.w.ID, wc.role.Valid())
 }
 
-// GET /v1/feed?show=&before=: what happens across a09f.
+// GET /v1/feed?show=&before=&following=1: what happens across a09f, or only
+// with what one follows (follows.go).
 func (s *Server) listGlobalFeed(c *gin.Context) {
 	s.feed(c, 0, false)
 }
@@ -123,9 +124,10 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 		return
 	}
 	viewer, _ := authn.FromContext(c)
+	following := workshopID == 0 && c.Query("following") == "1"
 	ctx := c.Request.Context()
 	rows, err := s.q.ListFeed(ctx, store.ListFeedParams{
-		WorkshopID: workshopID, Viewer: viewer.UserID, Kind: show, Field: field, Before: before, MaxRows: feedPageSize + 1,
+		WorkshopID: workshopID, Viewer: viewer.UserID, Kind: show, Field: field, Following: following, Before: before, MaxRows: feedPageSize + 1,
 	})
 	if err != nil {
 		internalError(c, err)

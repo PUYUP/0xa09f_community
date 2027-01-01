@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ownerLabel } from '#lib/people.js';
 	import { compactCount } from '#lib/format.js';
+	import FollowButton from '#lib/components/follow-button.svelte';
 	import WorkshopLogo from '#lib/components/workshop-logo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { page } from '$app/state';
@@ -78,9 +79,12 @@
 					{/if}
 				</div>
 			</div>
-			{#if w.permissions.includes('edit_settings')}
-				<Button href={`${base}/settings`} variant="outline" class="h-11 text-base"><Icon.Settings data-icon="inline-start" class="size-5" aria-hidden="true" /> Settings</Button>
-			{/if}
+			<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+				{#if w.follow}<FollowButton follow={w.follow} what={{ of: 'workshop', key: w.slug }} name={w.name} own={w.my_role === 'owner' && w.member_count === 1} />{/if}
+				{#if w.permissions.includes('edit_settings')}
+					<Button href={`${base}/settings`} variant="outline" class="h-11 text-base"><Icon.Settings data-icon="inline-start" class="size-5" aria-hidden="true" /> Settings</Button>
+				{/if}
+			</div>
 		</div>
 		{#if w.description}
 			<p class="text-muted-foreground max-w-3xl text-base whitespace-pre-line sm:text-lg">{w.description}</p>

@@ -15,6 +15,8 @@ package notify
 import (
 	"fmt"
 	"strings"
+
+	"a09f/api/internal/news"
 )
 
 // Kind keys. Prefix = the feature (BuddyPress component_name), rest = the
@@ -41,6 +43,10 @@ const (
 	LikeOnComment                = "like.on_comment"
 	MessageNew                   = "message.new"
 	DigestWeekly                 = "digest.weekly"
+	FollowNews                   = news.Kind
+	FollowsYou                   = "follow.you"
+	FollowsItem                  = "follow.item"
+	FollowsWorkshop              = "follow.workshop"
 )
 
 // View is what a renderer sees: the stored row plus who did it, and for
@@ -71,6 +77,13 @@ func (v View) actors() string {
 		return v.actor() + " and 1 other"
 	}
 	return fmt.Sprintf("%s and %d others", v.actor(), v.OtherActors)
+}
+
+func (v View) follow() string {
+	if v.OtherActors == 0 {
+		return "follows"
+	}
+	return "follow"
 }
 
 func (v View) workshop() string {
@@ -347,6 +360,50 @@ var kinds = []Kind{
 		Groupable:   true,
 		Render: func(v View) (string, string) {
 			return fmt.Sprintf("%s liked your comment on %s.", v.actors(), v.item()), v.commentURL()
+		},
+	},
+	// Following (package news): one line per thing followed while unread. The
+	// email is a daily one of its own, with every line not looked at yet.
+	{
+		Key:         FollowNews,
+		Label:       "News from what you follow",
+		Description: "New logbook entries, repairs, projects and photos of the items, workshops, models and people you follow: one line for each of them, and at most one email a day.",
+		Render: func(v View) (string, string) {
+			if v.Data["of"] == "" { // an old or odd one
+				return fmt.Sprintf("%s has news for you.", v.actor()), "/following"
+			}
+			return news.Text(v.actor(), v.Data)
+		},
+		EmailDefault: true, OwnEmail: true,
+	},
+	{
+		Key:         FollowsYou,
+		Label:       "New followers",
+		Description: "Someone follows you. Shown here only, never by email.",
+		Groupable:   true,
+		Render: func(v View) (string, string) {
+			if v.OtherActors == 0 && v.Data["handle"] != "" {
+				return fmt.Sprintf("%s follows you.", v.actor()), "/u/" + v.Data["handle"]
+			}
+			return fmt.Sprintf("%s %s you.", v.actors(), v.follow()), "/notifications"
+		},
+	},
+	{
+		Key:         FollowsWorkshop,
+		Label:       "New followers of your workshop",
+		Description: "Someone follows a workshop you own. Shown here only, never by email.",
+		Groupable:   true,
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s %s %s.", v.actors(), v.follow(), v.workshop()), v.workshopURL("")
+		},
+	},
+	{
+		Key:         FollowsItem,
+		Label:       "New followers of your repairs, projects and tools",
+		Description: "Someone follows an item you added. Shown here only, never by email.",
+		Groupable:   true,
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s %s %s.", v.actors(), v.follow(), v.item()), v.itemURL()
 		},
 	},
 	{

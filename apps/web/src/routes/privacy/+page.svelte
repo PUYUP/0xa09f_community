@@ -51,6 +51,10 @@
 				location) stripped when processed.
 			</li>
 			<li>
+				<strong>What you follow:</strong> the items, workshops, device models and people you choose to
+				follow. Everyone sees how many follow something; the person it is about is told who.
+			</li>
+			<li>
 				<strong>Basic operational logs:</strong> standard server request logs (IP address, browser
 				user-agent, timestamps) used to keep the service reliable and protect against abuse.
 			</li>

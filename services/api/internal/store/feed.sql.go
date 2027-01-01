@@ -89,9 +89,13 @@ WHERE (CASE WHEN $1::bigint = 0
   AND ct.live AND in_field(ct.field, $3::text) AND (a.id IS NOT NULL OR po.id IS NOT NULL)
   AND (x.type <> 'comment' OR NOT EXISTS (SELECT 1 FROM help_requests hx WHERE hx.comment_id = c.id))
   AND ($4::text = '' OR x.type = $4 OR ($4 = 'entry' AND x.type = 'item') OR ($4 = 'comment' AND x.type IN ('help', 'solved')))
-  AND ($5::bigint = 0 OR (act.created_at, act.id) < (SELECT b.created_at, b.id FROM activities b WHERE b.id = $5))
+  AND (NOT $5::boolean OR EXISTS (
+      SELECT 1 FROM follows f WHERE f.user_id = $2
+        AND (f.asset_id = a.id OR f.workshop_id = ct.workshop_id OR f.person_id = act.actor_id
+             OR (f.brand_key = a.brand_key AND f.model_key = a.model_key AND in_field(a.field, f.field) AND a.kind IN ('device', 'tool')))))
+  AND ($6::bigint = 0 OR (act.created_at, act.id) < (SELECT b.created_at, b.id FROM activities b WHERE b.id = $6))
 ORDER BY act.created_at DESC, act.id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListFeedParams struct {
@@ -99,6 +103,7 @@ type ListFeedParams struct {
 	Viewer     int64  `json:"viewer"`
 	Field      string `json:"field"`
 	Kind       string `json:"kind"`
+	Following  bool   `json:"following"`
 	Before     int64  `json:"before"`
 	MaxRows    int32  `json:"max_rows"`
 }
@@ -145,12 +150,14 @@ type ListFeedRow struct {
 // kind for verb 'created' (item, entry, comment), else the verb (help,
 // solved). before: the last activity shown (0: from the newest). Content
 // removed or hidden (contents.live) is left out. field: ” both fields, or one.
+// following: only what the viewer follows (the item, its model or workshop, the person).
 func (q *Queries) ListFeed(ctx context.Context, arg ListFeedParams) ([]ListFeedRow, error) {
 	rows, err := q.db.Query(ctx, listFeed,
 		arg.WorkshopID,
 		arg.Viewer,
 		arg.Field,
 		arg.Kind,
+		arg.Following,
 		arg.Before,
 		arg.MaxRows,
 	)

@@ -8,6 +8,7 @@ package httpapi
 // there are.
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"regexp"
@@ -20,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"a09f/api/internal/authn"
+	"a09f/api/internal/paths"
 	"a09f/api/internal/store"
 )
 
@@ -48,13 +50,9 @@ type modelRef struct {
 	Others int32  `json:"others"` // other repairs and tools of it the viewer may see
 }
 
-// modelPath is a model's page: vehicles have their own, so a radio and a car
-// of the same name are two models.
+// modelPath is a model's page.
 func modelPath(field, brandKey, modelKey string) string {
-	if field == fieldVehicle {
-		return "/models/vehicles/" + brandKey + "/" + modelKey
-	}
-	return "/models/" + brandKey + "/" + modelKey
+	return paths.Model(field, brandKey, modelKey)
 }
 
 // withModel adds an item's model (devices and tools with a brand and model).
@@ -121,22 +119,26 @@ type modelResponse struct {
 	Problems  []modelProblem     `json:"problems"`
 	Items     []modelItem        `json:"items"`
 	Entries   []workshopLogEntry `json:"entries"`
+	Follow    *followState       `json:"follow"`
 }
 
-// GET /v1/models/:brand/:model?field=vehicle (the keys: lower case, letters
-// and digits; without field: electronics).
-func (s *Server) getModel(c *gin.Context) {
-	bk, mk := modelKey(c.Param("brand")), modelKey(c.Param("model"))
-	if bk == "" || mk == "" || !modelKeyPattern.MatchString(bk) || !modelKeyPattern.MatchString(mk) {
+// modelParams are a model's keys (lower case, letters and digits) and field
+// (none asked: electronics).
+func modelParams(c *gin.Context) (brandKey, modKey, field string, ok bool) {
+	brandKey, modKey = modelKey(c.Param("brand")), modelKey(c.Param("model"))
+	if !modelKeyPattern.MatchString(brandKey) || !modelKeyPattern.MatchString(modKey) {
 		apiError(c, http.StatusNotFound, "not_found", "No repairs of that model yet.")
-		return
+		return "", "", "", false
 	}
-	field, ok := fieldFilter(c)
+	field, ok = fieldFilter(c)
+	return brandKey, modKey, cmp.Or(field, fieldElectronics), ok
+}
+
+// GET /v1/models/:brand/:model?field=vehicle
+func (s *Server) getModel(c *gin.Context) {
+	bk, mk, field, ok := modelParams(c)
 	if !ok {
 		return
-	}
-	if field == "" {
-		field = fieldElectronics
 	}
 	viewer, _ := authn.FromContext(c)
 	ctx := c.Request.Context()
@@ -152,6 +154,11 @@ func (s *Server) getModel(c *gin.Context) {
 	}
 	out := modelResponse{Brand: sum.Brand, Model: sum.Model, BrandKey: bk, ModelKey: mk, Field: field, Repairs: sum.Repairs, Fixed: sum.Fixed, NotFixed: sum.NotFixed,
 		Tools: sum.Tools, Workshops: sum.Workshops, UpdatedAt: sum.UpdatedAt, Problems: []modelProblem{}, Items: []modelItem{}, Entries: []workshopLogEntry{}}
+
+	if out.Follow, err = s.followed(ctx, viewer.UserID, followOf{brandKey: bk, modelKey: mk, field: field}); err != nil {
+		internalError(c, err)
+		return
+	}
 
 	help, err := s.q.ModelHelp(ctx, store.ModelHelpParams{BrandKey: b, ModelKey: m, Field: field, Viewer: viewer.UserID})
 	if err != nil {

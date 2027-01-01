@@ -58,6 +58,8 @@ type workshopResponse struct {
 	// and how long the work took.
 	ShowParts bool `json:"show_parts"`
 	ShowHours bool `json:"show_hours"`
+	// How many follow it, and whether the viewer does (a single workshop).
+	Follow *followState `json:"follow,omitempty"`
 }
 
 func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) workshopResponse {
@@ -332,6 +334,10 @@ func (s *Server) getWorkshop(c *gin.Context) {
 		return
 	}
 	resp.ServiceCategories = cats
+	if resp.Follow, err = s.followed(c.Request.Context(), wc.user.UserID, followOf{workshop: wc.w.ID}); err != nil {
+		internalError(c, err)
+		return
+	}
 	if wc.role.Valid() { // shown on the People tab
 		n, err := s.q.CountMembers(c.Request.Context(), wc.w.ID)
 		if err != nil {

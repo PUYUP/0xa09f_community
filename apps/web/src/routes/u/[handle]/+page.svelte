@@ -1,5 +1,6 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/empty-state.svelte';
+	import FollowButton from '#lib/components/follow-button.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import { page } from '$app/state';
 	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
@@ -73,11 +74,15 @@
 					<Icon.Joined class="size-5" aria-hidden="true" /> Joined {joined}
 				</p>
 				{#if p.is_me}
+					{#if p.follow.followers}<FollowButton follow={p.follow} what={{ of: 'person', key: p.handle }} {name} own />{/if}
 					<!-- On phones the header's account menu is gone (the bottom bar
 					     leads here): its settings and Log out are here instead. -->
 					<div class="flex flex-wrap gap-2">
 						<Button href="/settings/profile" variant="outline" class="h-11 flex-1 text-base sm:flex-none">
 							<Icon.EditProfile data-icon="inline-start" class="size-5" aria-hidden="true" /> Edit profile
+						</Button>
+						<Button href="/following" variant="outline" class="h-11 flex-1 text-base sm:flex-none">
+							<Icon.Following data-icon="inline-start" class="size-5" aria-hidden="true" /> Following
 						</Button>
 						<Button href="/settings/notifications" variant="outline" class="h-11 flex-1 text-base sm:flex-none md:hidden">
 							<Icon.EmailSettings data-icon="inline-start" class="size-5" aria-hidden="true" /> Email settings
@@ -91,14 +96,15 @@
 					</form>
 				{:else}
 					{@const target = `/messages/new?to=${encodeURIComponent(p.handle)}`}
-					<div>
+					<div class="flex flex-wrap items-center gap-3">
 						<Button
 							href={page.data.me ? target : `/login?next=${encodeURIComponent(target)}`}
 							variant="outline"
-							class="h-11 w-full text-base sm:w-auto"
+							class="h-11 text-base"
 						>
 							<Icon.Messages data-icon="inline-start" class="size-5" aria-hidden="true" /> Message
 						</Button>
+						<FollowButton follow={p.follow} what={{ of: 'person', key: p.handle }} {name} />
 					</div>
 				{/if}
 			</header>

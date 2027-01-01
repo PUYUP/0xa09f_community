@@ -9,6 +9,7 @@
 -- kind for verb 'created' (item, entry, comment), else the verb (help,
 -- solved). before: the last activity shown (0: from the newest). Content
 -- removed or hidden (contents.live) is left out. field: '' both fields, or one.
+-- following: only what the viewer follows (the item, its model or workshop, the person).
 SELECT act.id AS activity_id, x.type::text AS type, act.created_at, coalesce(a.id, 0)::bigint AS asset_id, act.first,
        coalesce(po.id, 0)::bigint AS post_id, coalesce(po.content_id, 0)::bigint AS post_content_id,
        coalesce(e.id, ct_thread.entry_id, 0)::bigint AS entry_id, coalesce(c.id, 0)::bigint AS comment_id,
@@ -44,6 +45,10 @@ WHERE (CASE WHEN @workshop_id::bigint = 0
   AND ct.live AND in_field(ct.field, @field::text) AND (a.id IS NOT NULL OR po.id IS NOT NULL)
   AND (x.type <> 'comment' OR NOT EXISTS (SELECT 1 FROM help_requests hx WHERE hx.comment_id = c.id))
   AND (@kind::text = '' OR x.type = @kind OR (@kind = 'entry' AND x.type = 'item') OR (@kind = 'comment' AND x.type IN ('help', 'solved')))
+  AND (NOT @following::boolean OR EXISTS (
+      SELECT 1 FROM follows f WHERE f.user_id = @viewer
+        AND (f.asset_id = a.id OR f.workshop_id = ct.workshop_id OR f.person_id = act.actor_id
+             OR (f.brand_key = a.brand_key AND f.model_key = a.model_key AND in_field(a.field, f.field) AND a.kind IN ('device', 'tool')))))
   AND (@before::bigint = 0 OR (act.created_at, act.id) < (SELECT b.created_at, b.id FROM activities b WHERE b.id = @before))
 ORDER BY act.created_at DESC, act.id DESC
 LIMIT @max_rows;

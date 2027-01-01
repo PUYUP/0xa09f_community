@@ -84,6 +84,23 @@ func (q *Queries) DeleteUnreadNotification(ctx context.Context, arg DeleteUnread
 	return err
 }
 
+const deleteUnreadNotificationOf = `-- name: DeleteUnreadNotificationOf :exec
+DELETE FROM notifications
+WHERE recipient_id = $1 AND kind = $2 AND secondary_item_id = $3 AND read_at IS NULL
+`
+
+type DeleteUnreadNotificationOfParams struct {
+	RecipientID     int64  `json:"recipient_id"`
+	Kind            string `json:"kind"`
+	SecondaryItemID int64  `json:"secondary_item_id"`
+}
+
+// The same for a notification about no item (someone follows you).
+func (q *Queries) DeleteUnreadNotificationOf(ctx context.Context, arg DeleteUnreadNotificationOfParams) error {
+	_, err := q.db.Exec(ctx, deleteUnreadNotificationOf, arg.RecipientID, arg.Kind, arg.SecondaryItemID)
+	return err
+}
+
 const getNotificationPreference = `-- name: GetNotificationPreference :one
 
 SELECT enabled FROM notification_preferences WHERE user_id = $1 AND kind = $2 AND channel = $3

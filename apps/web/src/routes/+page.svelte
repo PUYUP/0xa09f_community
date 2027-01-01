@@ -7,6 +7,7 @@
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { enhance } from '$app/forms';
+	import { FollowNothing } from '#lib/components/follow-nothing.svelte';
 	import FeedTimeline from '#lib/components/feed-timeline.svelte';
 	import HelpCard from '#lib/components/help-card.svelte';
 	import HomeLanding, { FAQ } from '#lib/components/home-landing.svelte';
@@ -90,7 +91,7 @@
 	<section class="mt-8 border-t pt-6" aria-labelledby="feed-title">
 		<h2 id="feed-title" class="mb-1 text-xl font-semibold sm:text-2xl">What's happening</h2>
 		<p class="text-muted-foreground mb-3 text-base">Repairs, projects and discussions in your workshops and the ones open to everyone.</p>
-		<FeedTimeline feed={data.feed} more="/feed" showWorkshop empty={nothing} />
+		<FeedTimeline feed={data.feed} more="/feed" showWorkshop scopes empty={nothing} emptyFollowing={FollowNothing} />
 	</section>
 {:else}
 	<!-- Visitors: what a09f is and does, then the community at work (who needs help, what the open workshops do). -->

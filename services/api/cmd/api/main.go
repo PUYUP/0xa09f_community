@@ -25,6 +25,7 @@ import (
 	"a09f/api/internal/imaging"
 	"a09f/api/internal/jobs"
 	"a09f/api/internal/mail"
+	"a09f/api/internal/news"
 	"a09f/api/internal/notify"
 	"a09f/api/internal/storage"
 	"a09f/api/internal/store"
@@ -90,6 +91,13 @@ func run() error {
 	}
 
 	go cleanAbandonedUploads(ctx, media, store.New(pool))
+	// What is new, to who follows it: a moment after it was written (people
+	// take things back). In development at once.
+	every, wait := time.Minute, 2*time.Minute
+	if cfg.Debug {
+		every, wait = time.Second, time.Second
+	}
+	go news.Run(ctx, pool, every, wait)
 	go func() {
 		backfillPhotoSizes(ctx, media, pool)
 		backfillLogoSizes(ctx, media, pool)

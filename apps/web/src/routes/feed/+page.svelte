@@ -1,5 +1,6 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/empty-state.svelte';
+	import { FollowNothing } from '#lib/components/follow-nothing.svelte';
 	import FeedTimeline from '#lib/components/feed-timeline.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import * as Icon from '#lib/icons.js';
@@ -18,7 +19,7 @@
 		Repairs, projects and discussions from {data.me ? 'your workshops and ' : ''}the workshops open to everyone, newest first.
 		<a href="/workshops/discover" class="whitespace-nowrap underline">Discover workshops</a>
 	</p>
-	<FeedTimeline feed={data.feed} more="/feed" showWorkshop>
+	<FeedTimeline feed={data.feed} more="/feed" showWorkshop scopes={!!data.me} emptyFollowing={FollowNothing}>
 		{#snippet empty()}
 			<EmptyState icon={Icon.Feed} title="Quiet for now" text="Repairs and projects from open workshops show up here as people log them.">
 				<Button href="/workshops/discover" variant="outline" class="h-11 text-base"><Icon.Discover data-icon="inline-start" class="size-5" aria-hidden="true" /> Discover workshops</Button>

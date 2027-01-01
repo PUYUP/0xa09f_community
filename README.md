@@ -386,11 +386,34 @@ Modelled on BuddyPress (`bp-notifications`), built in Go
   go through the River job queue (Postgres) in the same transaction and are
   retried; invitation emails use the same queue.
 - Members choose emails per kind at `/settings/notifications`. Defaults:
-  invitations (always) and ownership transfers by email; the rest only under
-  the bell.
+  invitations (always), ownership transfers and news of what one follows (at
+  most one email a day) by email; the rest only under the bell.
 
 To add a notification type: add a `Kind` in `notify/registry.go` (the unit
 test fails if it cannot render), then call `notify.Add` where it happens.
+
+### Following
+
+Signed-in people follow an item (not a part), a workshop, a device model or a
+person: the button on its page, all of them at `/following`. How many follow
+something is public; who does, only the one it is about is told (`follow.you`,
+`follow.item`, `follow.workshop`, under the bell, once).
+
+- `follows` has one row per person and thing, with one of `asset_id`,
+  `workshop_id`, `person_id` or `brand_key` + `model_key`, and the item's or
+  model's `field`.
+- What happens is in `activities`. Every minute `internal/news` takes the
+  rows it did not see yet (`told`) that are two minutes old (what is taken back
+  at once reaches nobody) and writes each follower one unread line per
+  follow (`follow.news`), counted up until it is read: "4 updates on Kitchen
+  radio". Each thing that happened is told once per person, by the closest
+  thing they follow (item, model, person, workshop); never their own doings, a
+  comment, or what they may not look at.
+- Looking at the thing followed marks its line read. Notifications off keeps it
+  on the Following feed (`/?following=1`) only.
+- Lines still unread go out as one email a day, at 16:00 UTC (River job).
+- With `API_DEBUG=true` followers are told within a second or two
+  (`scripts/smoke_follows.py`).
 
 ## Getting started
 

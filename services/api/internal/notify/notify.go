@@ -139,9 +139,14 @@ func (n *Notifier) email(ctx context.Context, tx pgx.Tx, kind *Kind, in Input) e
 }
 
 // Like tells the author that someone liked their post, entry or comment
-// (kind LikeOn...). One row per person who liked it (SecondaryID), so the
-// list groups them; nobody is told twice about the same person's like.
-func (n *Notifier) Like(ctx context.Context, tx pgx.Tx, in Input) error {
+// (kind LikeOn...).
+func (n *Notifier) Like(ctx context.Context, tx pgx.Tx, in Input) error { return n.Once(ctx, tx, in) }
+
+// Once tells someone what a person did with something of theirs (liked it,
+// follows it). One row per person (SecondaryID), so the list groups them;
+// nobody is told twice about the same person, who may take it back and do it
+// again.
+func (n *Notifier) Once(ctx context.Context, tx pgx.Tx, in Input) error {
 	if in.Recipient == 0 || in.Recipient == in.Actor {
 		return nil
 	}

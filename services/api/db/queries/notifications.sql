@@ -36,6 +36,11 @@ SELECT EXISTS (SELECT 1 FROM notifications
 DELETE FROM notifications
 WHERE kind = @kind AND item_id = @item_id AND secondary_item_id = @secondary_item_id AND read_at IS NULL;
 
+-- name: DeleteUnreadNotificationOf :exec
+-- The same for a notification about no item (someone follows you).
+DELETE FROM notifications
+WHERE recipient_id = @recipient_id AND kind = @kind AND secondary_item_id = @secondary_item_id AND read_at IS NULL;
+
 -- name: MarkNotificationsRead :execrows
 UPDATE notifications SET read_at = now()
 WHERE recipient_id = @recipient_id AND id = ANY(@ids::bigint[]) AND read_at IS NULL;

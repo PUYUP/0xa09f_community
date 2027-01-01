@@ -113,6 +113,8 @@ export type Workshop = {
 	created_at: string;
 	my_role: Role | null;
 	permissions: Permission[];
+	/** its own page only */
+	follow?: FollowState;
 	/** members: the currency of its parts' prices; absent until one is chosen */
 	currency?: string;
 	/** visitors see what was taken out and fitted (never the stock, prices or shops) */
@@ -263,6 +265,31 @@ export type NotificationSetting = {
 	email_locked: boolean;
 };
 
+/** How many follow something, and the viewer's own follow of it (id absent: none). */
+export type FollowState = { followers: number; id?: number; notify?: boolean };
+/** What a Follow button follows, as its form sends it (/following?/follow). */
+export type FollowTarget = { of: 'item'; key: number } | { of: 'workshop' | 'person'; key: string } | { of: 'model'; brand: string; model: string; field: string };
+/** A line of GET /v1/follows; not seen: it may not be looked at any more (no name). */
+export type Follow = {
+	id: number;
+	of: 'item' | 'workshop' | 'model' | 'person';
+	field?: string;
+	notify: boolean;
+	created_at: string;
+	seen: boolean;
+	name?: string;
+	/** an item's workshop, a person's @handle */
+	about?: string;
+	/** a model's */
+	items?: number;
+	url?: string;
+	image_url?: string;
+	kind?: string;
+	status?: string;
+	outcome?: string;
+};
+export type FollowsPage = { follows: Follow[]; has_more: boolean; counts: Record<Follow['of'], number> };
+
 /** GET /v1/profiles/{handle}: what anyone may see about a person. */
 export type PublicProfile = {
 	handle: string;
@@ -273,6 +300,7 @@ export type PublicProfile = {
 	/** profile photo, 256 px (absent: none) */
 	avatar_url?: string;
 	workshops: Workshop[];
+	follow: FollowState;
 	/** reputation, counted where the viewer may look */
 	stats: ProfileStats;
 	badges: ProfileBadge[];
@@ -641,6 +669,8 @@ export type Asset = {
 	/** repairs and projects: open help requests (lists: how many; detail: each, a thread in the discussion) */
 	help_count?: number;
 	help_open?: HelpWanted[];
+	/** repairs, projects and tools (detail) */
+	follow?: FollowState;
 	/** devices and tools with a brand and model: its page across a09f, and how many others */
 	model_page?: { brand: string; model: string; brand_key: string; model_key: string; others: number };
 	/** items with a logbook: working notes still open (detail), whether there are any (lists) */
@@ -850,6 +880,8 @@ export type DeviceModel = {
 	not_fixed: number;
 	tools: number;
 	workshops: number;
+	field: string;
+	follow: FollowState;
 	updated_at: string;
 	problems: {
 		id: number;

@@ -286,6 +286,7 @@ type publicProfileResponse struct {
 	Stats  profileStats `json:"stats"`
 	Badges []badge      `json:"badges"`
 	Next   []nextBadge  `json:"next,omitempty"`
+	Follow *followState `json:"follow"`
 }
 
 // GET /v1/profiles/:handle: what anyone may see about a person. Never the
@@ -330,6 +331,10 @@ func (s *Server) getPublicProfile(c *gin.Context) {
 		out.Workshops = append(out.Workshops, resp)
 	}
 	if out.Stats, err = s.profileStats(ctx, prof.UserID, viewer.UserID); err != nil {
+		internalError(c, err)
+		return
+	}
+	if out.Follow, err = s.followed(ctx, viewer.UserID, followOf{person: prof.UserID}); err != nil {
 		internalError(c, err)
 		return
 	}

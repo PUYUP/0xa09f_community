@@ -19,6 +19,7 @@ import (
 
 	"a09f/api/internal/digest"
 	"a09f/api/internal/mail"
+	"a09f/api/internal/news"
 	"a09f/api/internal/store"
 )
 
@@ -113,10 +114,12 @@ func NewClient(pool *pgxpool.Pool, sender *mail.Sender, frontendURL string) (*Cl
 	river.AddWorker(workers, &threadDigestWorker{pool: pool, sender: sender})
 	river.AddWorker(workers, &digest.AllWorker{Q: q})
 	river.AddWorker(workers, &digest.Worker{Q: q, Sender: sender, FrontendURL: frontendURL})
+	river.AddWorker(workers, &news.AllMailWorker{Q: q})
+	river.AddWorker(workers, &news.MailWorker{Q: q, Sender: sender, FrontendURL: frontendURL})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
 		Workers:      workers,
-		PeriodicJobs: []*river.PeriodicJob{digest.PeriodicJob()},
+		PeriodicJobs: []*river.PeriodicJob{digest.PeriodicJob(), news.PeriodicJob()},
 		Logger:       slog.Default(),
 	})
 }

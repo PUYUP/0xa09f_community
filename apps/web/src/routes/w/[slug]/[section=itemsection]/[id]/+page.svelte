@@ -3,6 +3,7 @@
 	import StatusChip from '#lib/components/status-chip.svelte';
 	import { goto } from '$app/navigation';
 	import EmptyState from '#lib/components/empty-state.svelte';
+	import FollowButton from '#lib/components/follow-button.svelte';
 	import HelpWantedBox from '#lib/components/help-wanted.svelte';
 	import { grow } from '#lib/client/autogrow.js';
 	import { enhance } from '$app/forms';
@@ -386,6 +387,8 @@
 				{/if}
 				{#if a.kind === 'tool' && a.unit_count}<Badge variant="secondary">{a.unit_count} {a.unit_count === 1 ? 'unit' : 'units'}</Badge>{/if}
 				{#if a.kind === 'part' && a.quantity !== undefined}<StockBadge part={a} />{/if}
+				<!-- Alone in the workshop there is no news for its owner: only who follows it. -->
+				{#if a.follow}<FollowButton follow={a.follow} what={{ of: 'item', key: a.id }} name={a.name} label={`Follow this ${jobLabel(a.kind).toLowerCase()}`} own={w.my_role === 'owner' && w.member_count === 1} small />{/if}
 			</div>
 		{#if a.can_edit}
 			<!-- With a cover, wider screens show these under it (the name keeps the room). -->

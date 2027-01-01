@@ -439,6 +439,8 @@ type assetResponse struct {
 	HelpOpen  []helpWanted `json:"help_open,omitempty"`
 	// Devices and tools with a brand and model (detail): its model page.
 	ModelPage *modelRef `json:"model_page,omitempty"`
+	// Who can be followed: how many do, and whether the viewer does.
+	Follow *followState `json:"follow,omitempty"`
 	// Items with a logbook: working notes still open (detail), or whether
 	// there are any (lists).
 	Drafts    []logDraft `json:"drafts,omitempty"`
@@ -940,6 +942,14 @@ func (s *Server) getAsset(c *gin.Context) {
 	if err := s.withModel(ctx, &resp, ac); err != nil {
 		internalError(c, err)
 		return
+	}
+	if canFollowItem(ac) {
+		f, err := s.followed(ctx, ac.user.UserID, followOf{item: ac.a.ID})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.Follow = f
 	}
 	if tags, err := s.q.ListContentTags(ctx, ac.a.ContentID); err != nil {
 		internalError(c, err)

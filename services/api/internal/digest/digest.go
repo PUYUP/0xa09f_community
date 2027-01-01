@@ -22,6 +22,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"a09f/api/internal/mail"
+	"a09f/api/internal/paths"
 	"a09f/api/internal/store"
 )
 
@@ -199,7 +200,7 @@ func Build(ctx context.Context, q *store.Queries, site string, userID int64, now
 		for _, e := range talked {
 			fmt.Fprintf(&b, "- %s (%s): %s\n  %s, %s\n  %s\n", e.AssetName, e.WorkshopName, quote(e.Body, 120),
 				plural(e.Comments, "comment", "comments"), plural(e.Likes, "like", "likes"),
-				site+itemPath(e.WorkshopSlug, e.AssetKind, e.AssetID)+"/log/"+strconv.FormatInt(e.ID, 10))
+				site+paths.Item(e.WorkshopSlug, e.AssetKind, e.AssetID)+"/log/"+strconv.FormatInt(e.ID, 10))
 		}
 	}
 
@@ -207,7 +208,7 @@ func Build(ctx context.Context, q *store.Queries, site string, userID int64, now
 		b.WriteString("\nNEEDS HELP\n")
 		for _, h := range help {
 			fmt.Fprintf(&b, "- %s (%s): %s\n  %s\n", h.AssetName, h.WorkshopName, quote(h.Note, 160),
-				site+itemPath(h.WorkshopSlug, h.AssetKind, h.AssetID)+"?tab=discussion")
+				site+paths.Item(h.WorkshopSlug, h.AssetKind, h.AssetID)+"?tab=discussion")
 		}
 	}
 	if allHelp > int32(len(help)) {
@@ -222,7 +223,7 @@ func Build(ctx context.Context, q *store.Queries, site string, userID int64, now
 				by = " with help from " + helper
 			}
 			fmt.Fprintf(&b, "- %s (%s)%s: %s\n  %s\n", s.AssetName, s.WorkshopName, by, quote(s.Note, 120),
-				site+itemPath(s.WorkshopSlug, s.AssetKind, s.AssetID))
+				site+paths.Item(s.WorkshopSlug, s.AssetKind, s.AssetID))
 		}
 	}
 
@@ -270,17 +271,4 @@ func quote(s string, n int) string {
 		return "(photos)"
 	}
 	return "“" + s + "”"
-}
-
-func itemPath(slug, kind string, id int64) string {
-	section := "tools"
-	switch kind {
-	case "device":
-		section = "repairs"
-	case "project":
-		section = "projects"
-	case "part":
-		section = "parts"
-	}
-	return "/w/" + slug + "/" + section + "/" + strconv.FormatInt(id, 10)
 }

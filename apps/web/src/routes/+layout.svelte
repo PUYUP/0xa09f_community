@@ -220,6 +220,9 @@
 									<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto('/workshops')}>
 										<Icon.Workshop class="size-5" aria-hidden="true" /> My workshops
 									</DropdownMenu.Item>
+									<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto('/following')}>
+										<Icon.Following class="size-5" aria-hidden="true" /> Following
+									</DropdownMenu.Item>
 									<DropdownMenu.Separator />
 									<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto('/settings/profile')}>
 										<Icon.Profile class="size-5" aria-hidden="true" /> Your profile

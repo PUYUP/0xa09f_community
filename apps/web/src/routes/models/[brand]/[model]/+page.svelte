@@ -9,6 +9,7 @@
 	import { page } from '$app/state';
 	import { breadcrumbs, siteOrigin } from '#lib/seo.js';
 	import * as Icon from '#lib/icons.js';
+	import FollowButton from '#lib/components/follow-button.svelte';
 	import LogEntryCard from '#lib/components/log-entry-card.svelte';
 	import ItemTile from '#lib/components/item-tile.svelte';
 	import { itemHref } from '#lib/assets.js';
@@ -56,6 +57,7 @@
 				{#each stats as s (s.label)}<span><span class="text-foreground font-semibold tabular-nums">{s.n}</span> {s.label}</span>{/each}
 			</p>
 		{/if}
+		<FollowButton follow={m.follow} what={{ of: 'model', brand: m.brand_key, model: m.model_key, field: m.field }} name={title} class="pt-1" />
 	</header>
 
 	{#if m.problems.length}

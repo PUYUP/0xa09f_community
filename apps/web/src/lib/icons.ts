@@ -10,6 +10,10 @@ export { default as Account } from '@lucide/svelte/icons/circle-user-round';
 export { default as Back } from '@lucide/svelte/icons/arrow-left';
 export { default as Bell } from '@lucide/svelte/icons/bell';
 export { default as BellOff } from '@lucide/svelte/icons/bell-off';
+// Following something: hear what is new there.
+export { default as Follow } from '@lucide/svelte/icons/bell-plus';
+export { default as Following } from '@lucide/svelte/icons/bell-ring';
+export { default as Unfollow } from '@lucide/svelte/icons/bell-minus';
 export { default as Cancel } from '@lucide/svelte/icons/x';
 export { default as Continue } from '@lucide/svelte/icons/arrow-right';
 export { default as Create } from '@lucide/svelte/icons/plus';
@@ -65,6 +69,7 @@ export { default as MoveDown } from '@lucide/svelte/icons/arrow-down';
 export { default as DragHandle } from '@lucide/svelte/icons/grip-vertical';
 export { default as Inventory } from '@lucide/svelte/icons/package';
 export { default as Device } from '@lucide/svelte/icons/radio';
+export { default as Model } from '@lucide/svelte/icons/layers';
 export { default as Tool } from '@lucide/svelte/icons/wrench';
 export { default as Part } from '@lucide/svelte/icons/cpu';
 export { default as Edit } from '@lucide/svelte/icons/pencil';

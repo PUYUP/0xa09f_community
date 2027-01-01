@@ -66,6 +66,7 @@
 					<Button type="submit" variant="outline" size="lg" class="h-11 text-base"><Icon.MarkAllRead data-icon="inline-start" class="size-5" aria-hidden="true" /> Mark all as read</Button>
 				</form>
 			{/if}
+			<Button href="/following" variant="ghost" size="lg" class="h-11 text-base"><Icon.Following data-icon="inline-start" class="size-5" aria-hidden="true" /> Following</Button>
 			<Button href="/settings/notifications" variant="ghost" size="lg" class="h-11 text-base"><Icon.EmailSettings data-icon="inline-start" class="size-5" aria-hidden="true" /> Email settings</Button>
 		</div>
 	</div>
@@ -90,7 +91,7 @@
 	{/if}
 
 	{#if data.notifications.length === 0}
-		<EmptyState icon={Icon.Bell} title={data.filter === 'unread' ? 'You are all caught up' : 'No notifications yet'} text={data.filter === 'unread' ? 'Nothing new. Replies, help requests and invitations show up here.' : 'Replies to your comments, help requests in your workshops and invitations show up here.'} />
+		<EmptyState icon={Icon.Bell} title={data.filter === 'unread' ? 'You are all caught up' : 'No notifications yet'} text={data.filter === 'unread' ? 'Nothing new. Replies, help requests, invitations and news of what you follow show up here.' : 'Replies to your comments, help requests in your workshops, invitations and news of what you follow show up here.'} />
 	{:else}
 		<!-- One form for the checkboxes and bulk buttons (works without JavaScript). -->
 		<form id="bulk" method="POST" action={act('bulk')} use:enhance={afterBulk} bind:this={bulkForm}>

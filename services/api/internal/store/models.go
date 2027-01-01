@@ -19,6 +19,7 @@ type Activity struct {
 	HelpRequestID pgtype.Int8 `json:"help_request_id"`
 	ContentID     int64       `json:"content_id"`
 	Verb          string      `json:"verb"`
+	Told          bool        `json:"told"`
 }
 
 type Asset struct {
@@ -256,6 +257,19 @@ type EstimateLine struct {
 	Quantity    qty.Qty `json:"quantity"`
 	Unit        string  `json:"unit"`
 	UnitPrice   int64   `json:"unit_price"`
+}
+
+type Follow struct {
+	ID         int64       `json:"id"`
+	UserID     int64       `json:"user_id"`
+	AssetID    pgtype.Int8 `json:"asset_id"`
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	PersonID   pgtype.Int8 `json:"person_id"`
+	BrandKey   pgtype.Text `json:"brand_key"`
+	ModelKey   pgtype.Text `json:"model_key"`
+	Field      pgtype.Text `json:"field"`
+	Notify     bool        `json:"notify"`
+	CreatedAt  time.Time   `json:"created_at"`
 }
 
 type HelpRequest struct {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"a09f/api/internal/paths"
 	"a09f/api/internal/store"
 )
 
@@ -149,16 +150,5 @@ func (s *Server) sitemapFile(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"pages": out})
 }
 
-// itemSection is where an item's page lives: repairs (devices), projects,
-// tools or parts.
-func itemSection(kind string) string {
-	switch kind {
-	case "device":
-		return "repairs"
-	case "project":
-		return "projects"
-	case "part":
-		return "parts"
-	}
-	return "tools"
-}
+// itemSection is where an item's page lives.
+func itemSection(kind string) string { return paths.Section(kind) }

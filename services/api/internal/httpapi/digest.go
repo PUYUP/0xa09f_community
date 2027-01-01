@@ -10,16 +10,22 @@ import (
 	"a09f/api/internal/authn"
 	"a09f/api/internal/digest"
 	"a09f/api/internal/jobs"
+	"a09f/api/internal/news"
 	"a09f/api/internal/store"
 )
 
 // POST /v1/me/digest: send oneself this week's summary now, to see what it
-// looks like (whether or not it is turned on). At most once in 15 minutes.
-// {"sent": false} when nothing happened this week.
+// looks like (whether or not it is turned on); with ?what=follows, today's
+// email about what one follows. At most once in 15 minutes.
+// {"sent": false} when nothing happened.
 func (s *Server) sendMyDigest(c *gin.Context) {
 	p, _ := authn.FromContext(c)
 	ctx := c.Request.Context()
-	msg, ok, err := digest.Build(ctx, s.q, s.frontendURL, p.UserID, time.Now())
+	build, slotKey := digest.Build, "digest-now"
+	if c.Query("what") == "follows" {
+		build, slotKey = news.Mail, "follows-now"
+	}
+	msg, ok, err := build(ctx, s.q, s.frontendURL, p.UserID, time.Now())
 	if err != nil {
 		internalError(c, err)
 		return
@@ -29,7 +35,7 @@ func (s *Server) sendMyDigest(c *gin.Context) {
 		return
 	}
 	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
-		slot, err := q.TakeEmailSlot(ctx, store.TakeEmailSlotParams{RecipientID: p.UserID, ThreadKey: "digest-now"})
+		slot, err := q.TakeEmailSlot(ctx, store.TakeEmailSlotParams{RecipientID: p.UserID, ThreadKey: slotKey})
 		if err != nil {
 			return err
 		}
