@@ -289,6 +289,7 @@ type helpItem struct {
 	RequestID     int64        `json:"request_id"`
 	ID            int64        `json:"id"`
 	Kind          string       `json:"kind"`
+	Field         string       `json:"field"`
 	Name          string       `json:"name"`
 	Status        string       `json:"status,omitempty"`
 	CoverThumbURL *string      `json:"cover_thumb_url"`
@@ -317,19 +318,23 @@ func (s *Server) listHelpWanted(c *gin.Context) {
 		}
 		before = n
 	}
+	field, ok := fieldFilter(c)
+	if !ok {
+		return
+	}
 	viewer, _ := authn.FromContext(c)
 	ctx := c.Request.Context()
-	rows, err := s.q.ListHelpRequests(ctx, store.ListHelpRequestsParams{Solved: solved, Kind: kind, Viewer: viewer.UserID, Before: before, MaxRows: helpPageSize + 1})
+	rows, err := s.q.ListHelpRequests(ctx, store.ListHelpRequestsParams{Solved: solved, Kind: kind, Field: field, Viewer: viewer.UserID, Before: before, MaxRows: helpPageSize + 1})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	total, err := s.q.CountHelpRequests(ctx, store.CountHelpRequestsParams{Solved: false, Viewer: viewer.UserID})
+	total, err := s.q.CountHelpRequests(ctx, store.CountHelpRequestsParams{Solved: false, Field: field, Viewer: viewer.UserID})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	solvedTotal, err := s.q.CountHelpRequests(ctx, store.CountHelpRequestsParams{Solved: true, Viewer: viewer.UserID})
+	solvedTotal, err := s.q.CountHelpRequests(ctx, store.CountHelpRequestsParams{Solved: true, Field: field, Viewer: viewer.UserID})
 	if err != nil {
 		internalError(c, err)
 		return
@@ -341,7 +346,7 @@ func (s *Server) listHelpWanted(c *gin.Context) {
 	out := make([]helpItem, 0, len(rows))
 	for _, r := range rows {
 		it := helpItem{
-			RequestID: r.RequestID, ID: r.ID, Kind: r.Kind, Name: r.Name, Status: r.Status,
+			RequestID: r.RequestID, ID: r.ID, Kind: r.Kind, Field: r.Field, Name: r.Name, Status: r.Status,
 			Workshop: feedWorkshop{Slug: r.WorkshopSlug, Name: r.WorkshopName},
 			Help:     helpWanted{ID: r.RequestID, Note: r.Note, Since: r.AskedAt, By: byLabel(r.AskedByName, r.AskedByHandle), CommentID: r.CommentID, Answers: r.Answers},
 			Answers:  r.Answers,

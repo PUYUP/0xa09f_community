@@ -119,7 +119,7 @@ func (q *Queries) DeleteInvoiceLines(ctx context.Context, invoiceID int64) error
 }
 
 const getInvoice = `-- name: GetInvoice :one
-SELECT i.id, i.workshop_id, i.asset_id, i.number, i.issued_on, i.paid_on, i.customer_name, i.customer_address, i.customer_contact, i.item, i.currency, i.discount, i.note, i.created_by, i.created_at, i.updated_at, coalesce(a.name, '')::text AS asset_name
+SELECT i.id, i.workshop_id, i.asset_id, i.number, i.issued_on, i.paid_on, i.customer_name, i.customer_address, i.customer_contact, i.item, i.currency, i.discount, i.note, i.created_by, i.created_at, i.updated_at, i.field, coalesce(a.name, '')::text AS asset_name
 FROM invoices i LEFT JOIN assets a ON a.id = i.asset_id
 WHERE i.id = $1 AND i.workshop_id = $2
 `
@@ -146,6 +146,7 @@ type GetInvoiceRow struct {
 	CreatedBy       pgtype.Int8 `json:"created_by"`
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
+	Field           string      `json:"field"`
 	AssetName       string      `json:"asset_name"`
 }
 
@@ -169,13 +170,14 @@ func (q *Queries) GetInvoice(ctx context.Context, arg GetInvoiceParams) (GetInvo
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Field,
 		&i.AssetName,
 	)
 	return i, err
 }
 
 const getInvoiceForUpdate = `-- name: GetInvoiceForUpdate :one
-SELECT id, workshop_id, asset_id, number, issued_on, paid_on, customer_name, customer_address, customer_contact, item, currency, discount, note, created_by, created_at, updated_at FROM invoices WHERE id = $1 AND workshop_id = $2 FOR UPDATE
+SELECT id, workshop_id, asset_id, number, issued_on, paid_on, customer_name, customer_address, customer_contact, item, currency, discount, note, created_by, created_at, updated_at, field FROM invoices WHERE id = $1 AND workshop_id = $2 FOR UPDATE
 `
 
 type GetInvoiceForUpdateParams struct {
@@ -203,6 +205,7 @@ func (q *Queries) GetInvoiceForUpdate(ctx context.Context, arg GetInvoiceForUpda
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Field,
 	)
 	return i, err
 }

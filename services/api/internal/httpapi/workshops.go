@@ -3,7 +3,9 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,6 +49,8 @@ type workshopResponse struct {
 	HandleChangeAvailableAt *time.Time `json:"handle_change_available_at,omitempty"`
 	// Members: the currency of its parts' prices ("" absent: none chosen yet).
 	Currency string `json:"currency,omitempty"`
+	// What it works on: electronics, vehicle or both (see fields.go).
+	Fields []string `json:"fields"`
 }
 
 func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) workshopResponse {
@@ -57,6 +61,7 @@ func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) worksh
 		Visibility:  w.Visibility,
 		CreatedAt:   w.CreatedAt,
 		Permissions: role.Permissions(),
+		Fields:      w.Fields,
 	}
 	if role.Valid() {
 		name := string(role)
@@ -152,6 +157,8 @@ type workshopInput struct {
 	// The currency new prices of its parts are in (prices already recorded
 	// keep theirs); in its settings.
 	Currency string `json:"currency"`
+	// electronics, vehicle or both; absent when creating: electronics.
+	Fields []string `json:"fields"`
 }
 
 func (in *workshopInput) clean() (msg string) {
@@ -179,6 +186,12 @@ func (in *workshopInput) clean() (msg string) {
 		}
 		in.Currency = cur
 	}
+	if in.Fields == nil {
+		in.Fields = []string{fieldElectronics}
+	}
+	if in.Fields, msg = cleanFields(in.Fields); msg != "" {
+		return msg
+	}
 	return ""
 }
 
@@ -189,7 +202,7 @@ const slugAlphabet = "abcdefghijkmnpqrstuvwxyz23456789" // no look-alikes (l, 1,
 // createWorkshop inserts the workshop and makes `owner` its owner. Run it in
 // a transaction (the caller commits).
 // handle "" makes one from the name.
-func createWorkshop(ctx context.Context, q *store.Queries, owner int64, name, description string, v workshop.Visibility, handle string) (store.Workshop, error) {
+func createWorkshop(ctx context.Context, q *store.Queries, owner int64, name, description string, v workshop.Visibility, handle string, fields []string) (store.Workshop, error) {
 	var w store.Workshop
 	var err error
 	if handle == "" {
@@ -198,7 +211,7 @@ func createWorkshop(ctx context.Context, q *store.Queries, owner int64, name, de
 		}
 	}
 	w, err = q.CreateWorkshop(ctx, store.CreateWorkshopParams{
-		Slug: handle, Name: name, Description: description, Visibility: string(v), CreatedBy: owner,
+		Slug: handle, Name: name, Description: description, Visibility: string(v), CreatedBy: owner, Fields: fields,
 	})
 	if err != nil {
 		return w, err
@@ -224,7 +237,7 @@ func (s *Server) listMyWorkshops(c *gin.Context) {
 	for _, r := range rows {
 		resp := s.toWorkshopResponse(store.Workshop{
 			Slug: r.Slug, Name: r.Name, Description: r.Description, Visibility: r.Visibility, CreatedAt: r.CreatedAt,
-			LogoKey: r.LogoKey,
+			LogoKey: r.LogoKey, Fields: r.Fields,
 		}, workshop.Role(r.Role))
 		count := r.MemberCount
 		resp.MemberCount = &count
@@ -270,7 +283,7 @@ func (s *Server) createWorkshop(c *gin.Context) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	w, err := createWorkshop(ctx, s.q.WithTx(tx), p.UserID, in.Name, in.Description, workshop.Visibility(in.Visibility), in.Slug)
+	w, err := createWorkshop(ctx, s.q.WithTx(tx), p.UserID, in.Name, in.Description, workshop.Visibility(in.Visibility), in.Slug, in.Fields)
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
@@ -367,7 +380,7 @@ func (s *Server) updateWorkshop(c *gin.Context) {
 	if !ok || !require(c, wc, workshop.EditSettings) {
 		return
 	}
-	in := workshopInput{Name: wc.w.Name, Description: wc.w.Description, Visibility: wc.w.Visibility, Currency: wc.w.Currency.String}
+	in := workshopInput{Name: wc.w.Name, Description: wc.w.Description, Visibility: wc.w.Visibility, Currency: wc.w.Currency.String, Fields: slices.Clone(wc.w.Fields)}
 	if err := c.ShouldBindJSON(&in); err != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
 		return
@@ -377,6 +390,15 @@ func (s *Server) updateWorkshop(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	// It stops working in a field only once nothing of that field is left in it.
+	if f, n, err := droppedField(ctx, s.q, wc.w.ID, wc.w.Fields, in.Fields); err != nil {
+		internalError(c, err)
+		return
+	} else if n > 0 {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "field_in_use", "field": "fields",
+			"message": fmt.Sprintf("This workshop still has %s marked %s. Mark them differently or remove them first.", plural(n, "items"), fieldNames[f])})
+		return
+	}
 	// A new handle: at most once in 30 days, never one someone else has had.
 	newHandle := ""
 	if in.Slug != "" && in.Slug != wc.w.Slug {
@@ -404,7 +426,7 @@ func (s *Server) updateWorkshop(c *gin.Context) {
 		var err error
 		if w, err = q.UpdateWorkshop(ctx, store.UpdateWorkshopParams{
 			ID: wc.w.ID, Name: in.Name, Description: in.Description, Visibility: in.Visibility,
-			Currency: pgtype.Text{String: in.Currency, Valid: in.Currency != ""},
+			Currency: pgtype.Text{String: in.Currency, Valid: in.Currency != ""}, Fields: in.Fields,
 		}); err != nil {
 			return err
 		}

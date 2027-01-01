@@ -57,17 +57,24 @@ FROM workshops w
 WHERE w.id IN (SELECT id FROM visible_workshops($1::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $1)
   AND ($2::text = '' OR workshop_search_doc(w.name, w.slug, w.description) @@ to_tsquery('english', $2::text))
-  AND ($3::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = $3::text))
+  AND ($3::text = '' OR $3::text = ANY(w.fields))
+  AND ($4::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = $4::text))
 `
 
 type CountDiscoverWorkshopsParams struct {
 	ViewerID int64  `json:"viewer_id"`
 	Query    string `json:"query"`
+	Field    string `json:"field"`
 	Service  string `json:"service"`
 }
 
 func (q *Queries) CountDiscoverWorkshops(ctx context.Context, arg CountDiscoverWorkshopsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countDiscoverWorkshops, arg.ViewerID, arg.Query, arg.Service)
+	row := q.db.QueryRow(ctx, countDiscoverWorkshops,
+		arg.ViewerID,
+		arg.Query,
+		arg.Field,
+		arg.Service,
+	)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -141,6 +148,23 @@ func (q *Queries) CountSitemapWorkshops(ctx context.Context) (int32, error) {
 	return column_1, err
 }
 
+const countWorkshopItemsIn = `-- name: CountWorkshopItemsIn :one
+SELECT count(*)::int FROM assets WHERE workshop_id = $1 AND field = $2
+`
+
+type CountWorkshopItemsInParams struct {
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	Field      string      `json:"field"`
+}
+
+// Its items marked with one field only (not 'both').
+func (q *Queries) CountWorkshopItemsIn(ctx context.Context, arg CountWorkshopItemsInParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countWorkshopItemsIn, arg.WorkshopID, arg.Field)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createInvitation = `-- name: CreateInvitation :one
 
 INSERT INTO workshop_invitations (workshop_id, email, role, invited_by)
@@ -179,17 +203,18 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 }
 
 const createWorkshop = `-- name: CreateWorkshop :one
-INSERT INTO workshops (slug, name, description, visibility, created_by)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice
+INSERT INTO workshops (slug, name, description, visibility, created_by, fields)
+VALUES ($1, $2, $3, $4, $5, $6::text[])
+RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields
 `
 
 type CreateWorkshopParams struct {
-	Slug        string `json:"slug"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Visibility  string `json:"visibility"`
-	CreatedBy   int64  `json:"created_by"`
+	Slug        string   `json:"slug"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Visibility  string   `json:"visibility"`
+	CreatedBy   int64    `json:"created_by"`
+	Fields      []string `json:"fields"`
 }
 
 func (q *Queries) CreateWorkshop(ctx context.Context, arg CreateWorkshopParams) (Workshop, error) {
@@ -199,6 +224,7 @@ func (q *Queries) CreateWorkshop(ctx context.Context, arg CreateWorkshopParams) 
 		arg.Description,
 		arg.Visibility,
 		arg.CreatedBy,
+		arg.Fields,
 	)
 	var i Workshop
 	err := row.Scan(
@@ -214,6 +240,7 @@ func (q *Queries) CreateWorkshop(ctx context.Context, arg CreateWorkshopParams) 
 		&i.SlugChangedAt,
 		&i.Currency,
 		&i.LastInvoice,
+		&i.Fields,
 	)
 	return i, err
 }
@@ -346,7 +373,7 @@ func (q *Queries) GetPendingInvitation(ctx context.Context, arg GetPendingInvita
 }
 
 const getWorkshopByID = `-- name: GetWorkshopByID :one
-SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice FROM workshops WHERE id = $1
+SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields FROM workshops WHERE id = $1
 `
 
 func (q *Queries) GetWorkshopByID(ctx context.Context, id int64) (Workshop, error) {
@@ -365,12 +392,13 @@ func (q *Queries) GetWorkshopByID(ctx context.Context, id int64) (Workshop, erro
 		&i.SlugChangedAt,
 		&i.Currency,
 		&i.LastInvoice,
+		&i.Fields,
 	)
 	return i, err
 }
 
 const getWorkshopBySlug = `-- name: GetWorkshopBySlug :one
-SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice FROM workshops WHERE slug = $1
+SELECT id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields FROM workshops WHERE slug = $1
 `
 
 func (q *Queries) GetWorkshopBySlug(ctx context.Context, slug string) (Workshop, error) {
@@ -389,6 +417,7 @@ func (q *Queries) GetWorkshopBySlug(ctx context.Context, slug string) (Workshop,
 		&i.SlugChangedAt,
 		&i.Currency,
 		&i.LastInvoice,
+		&i.Fields,
 	)
 	return i, err
 }
@@ -445,7 +474,7 @@ func (q *Queries) IsMemberByEmail(ctx context.Context, arg IsMemberByEmailParams
 
 const listDiscoverWorkshops = `-- name: ListDiscoverWorkshops :many
 
-SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at, w.currency, w.last_invoice,
+SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at, w.currency, w.last_invoice, w.fields,
        (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
        p.display_name AS owner_display_name, p.handle AS owner_handle,
        -- what it offers, each kind once (chips on its card)
@@ -457,14 +486,16 @@ JOIN profiles p ON p.user_id = o.user_id
 WHERE w.id IN (SELECT id FROM visible_workshops($1::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $1)
   AND ($2::text = '' OR workshop_search_doc(w.name, w.slug, w.description) @@ to_tsquery('english', $2::text))
-  AND ($3::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = $3::text))
+  AND ($3::text = '' OR $3::text = ANY(w.fields))
+  AND ($4::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = $4::text))
 ORDER BY CASE WHEN $2::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.slug, w.description), to_tsquery('english', $2::text)) END DESC, w.created_at DESC, w.id DESC
-LIMIT $5 OFFSET $4
+LIMIT $6 OFFSET $5
 `
 
 type ListDiscoverWorkshopsParams struct {
 	ViewerID int64  `json:"viewer_id"`
 	Query    string `json:"query"`
+	Field    string `json:"field"`
 	Service  string `json:"service"`
 	SkipRows int32  `json:"skip_rows"`
 	MaxRows  int32  `json:"max_rows"`
@@ -483,6 +514,7 @@ type ListDiscoverWorkshopsRow struct {
 	SlugChangedAt     pgtype.Timestamptz `json:"slug_changed_at"`
 	Currency          pgtype.Text        `json:"currency"`
 	LastInvoice       int32              `json:"last_invoice"`
+	Fields            []string           `json:"fields"`
 	MemberCount       int32              `json:"member_count"`
 	OwnerDisplayName  string             `json:"owner_display_name"`
 	OwnerHandle       string             `json:"owner_handle"`
@@ -499,6 +531,7 @@ func (q *Queries) ListDiscoverWorkshops(ctx context.Context, arg ListDiscoverWor
 	rows, err := q.db.Query(ctx, listDiscoverWorkshops,
 		arg.ViewerID,
 		arg.Query,
+		arg.Field,
 		arg.Service,
 		arg.SkipRows,
 		arg.MaxRows,
@@ -523,6 +556,7 @@ func (q *Queries) ListDiscoverWorkshops(ctx context.Context, arg ListDiscoverWor
 			&i.SlugChangedAt,
 			&i.Currency,
 			&i.LastInvoice,
+			&i.Fields,
 			&i.MemberCount,
 			&i.OwnerDisplayName,
 			&i.OwnerHandle,
@@ -633,7 +667,7 @@ func (q *Queries) ListMyInvitations(ctx context.Context, email string) ([]ListMy
 }
 
 const listMyWorkshops = `-- name: ListMyWorkshops :many
-SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at, w.currency, w.last_invoice, m.role,
+SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at, w.currency, w.last_invoice, w.fields, m.role,
        (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
        coalesce(ow.display_name, '')::text AS owner_display_name,
        coalesce(ow.handle, '')::text AS owner_handle
@@ -667,6 +701,7 @@ type ListMyWorkshopsRow struct {
 	SlugChangedAt    pgtype.Timestamptz `json:"slug_changed_at"`
 	Currency         pgtype.Text        `json:"currency"`
 	LastInvoice      int32              `json:"last_invoice"`
+	Fields           []string           `json:"fields"`
 	Role             string             `json:"role"`
 	MemberCount      int32              `json:"member_count"`
 	OwnerDisplayName string             `json:"owner_display_name"`
@@ -696,6 +731,7 @@ func (q *Queries) ListMyWorkshops(ctx context.Context, arg ListMyWorkshopsParams
 			&i.SlugChangedAt,
 			&i.Currency,
 			&i.LastInvoice,
+			&i.Fields,
 			&i.Role,
 			&i.MemberCount,
 			&i.OwnerDisplayName,
@@ -1008,7 +1044,7 @@ const setWorkshopSlug = `-- name: SetWorkshopSlug :one
 
 UPDATE workshops SET slug = $1, slug_changed_at = now(), updated_at = now()
 WHERE id = $2
-RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice
+RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields
 `
 
 type SetWorkshopSlugParams struct {
@@ -1034,6 +1070,7 @@ func (q *Queries) SetWorkshopSlug(ctx context.Context, arg SetWorkshopSlugParams
 		&i.SlugChangedAt,
 		&i.Currency,
 		&i.LastInvoice,
+		&i.Fields,
 	)
 	return i, err
 }
@@ -1055,26 +1092,28 @@ func (q *Queries) StartWorkshopCurrency(ctx context.Context, arg StartWorkshopCu
 
 const updateWorkshop = `-- name: UpdateWorkshop :one
 UPDATE workshops
-SET name = $2, description = $3, visibility = $4, currency = $5, updated_at = now()
-WHERE id = $1
-RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice
+SET name = $1, description = $2, visibility = $3, currency = $4, fields = $5::text[], updated_at = now()
+WHERE id = $6
+RETURNING id, slug, name, description, visibility, created_by, created_at, updated_at, logo_key, slug_changed_at, currency, last_invoice, fields
 `
 
 type UpdateWorkshopParams struct {
-	ID          int64       `json:"id"`
 	Name        string      `json:"name"`
 	Description string      `json:"description"`
 	Visibility  string      `json:"visibility"`
 	Currency    pgtype.Text `json:"currency"`
+	Fields      []string    `json:"fields"`
+	ID          int64       `json:"id"`
 }
 
 func (q *Queries) UpdateWorkshop(ctx context.Context, arg UpdateWorkshopParams) (Workshop, error) {
 	row := q.db.QueryRow(ctx, updateWorkshop,
-		arg.ID,
 		arg.Name,
 		arg.Description,
 		arg.Visibility,
 		arg.Currency,
+		arg.Fields,
+		arg.ID,
 	)
 	var i Workshop
 	err := row.Scan(
@@ -1090,6 +1129,7 @@ func (q *Queries) UpdateWorkshop(ctx context.Context, arg UpdateWorkshopParams) 
 		&i.SlugChangedAt,
 		&i.Currency,
 		&i.LastInvoice,
+		&i.Fields,
 	)
 	return i, err
 }

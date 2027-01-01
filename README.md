@@ -93,6 +93,34 @@ The rules live in one place, `services/api/internal/workshop/policy.go`, with
 unit tests. The web UI hides controls using the `permissions` list the API
 returns, but the API checks every request.
 
+### Electronics and vehicles are kept apart
+
+a09f is for two fields of work: electronics, and vehicles (classic cars and
+motorcycles). Every item is marked with the one it belongs to (`assets.field`),
+and the database keeps the two apart (`00060_fields.sql`):
+
+- a repair or project is `electronics` or `vehicle`, exactly one; a tool or
+  part may also be `both` (a multimeter, an M6 bolt). There is no default:
+  whoever adds an item says what it is for.
+- every table that hangs on an item (entries, help, parts needed, stock, ...)
+  carries the item's mark: a `field` column filled in by the
+  `field_from_item` trigger and tied to the item by a foreign key on
+  `(asset_id, field)`. `db/migrations/fields_test.go` fails for a new table
+  that forgets it.
+- a part or tool of one field is not used on an item of the other
+  (`fields_go_together` trigger). The API turns the refusal into words.
+- a workshop says which fields it works in (`workshops.fields`). One that does
+  electronics only is shown nothing about vehicles, and the other way around.
+  It drops a field only when nothing of that field is left in it.
+- the Feed, search, tags, help wanted, logbooks and Discover take
+  `?field=electronics` or `?field=vehicle`; `contents.field` is kept in step
+  by triggers. A device model belongs to a field too: two things that share a
+  brand and model name are two pages.
+- code for one field only lives in files named after it (`vehicle_*.go`,
+  `lib/vehicle/`).
+
+A car radio is an electronics item, also when it came out of a car.
+
 ### Community content rule
 
 **Deleting a workshop never deletes the content made in it.** Assets, log

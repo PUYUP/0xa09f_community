@@ -156,18 +156,22 @@ func (s *Server) getTag(c *gin.Context) {
 			before = t
 		}
 	}
+	field, ok := fieldFilter(c)
+	if !ok {
+		return
+	}
 	viewer, _ := authn.FromContext(c)
-	counts, err := s.q.CountTagged(ctx, store.CountTaggedParams{TagID: tag.ID, Viewer: viewer.UserID})
+	counts, err := s.q.CountTagged(ctx, store.CountTaggedParams{TagID: tag.ID, Viewer: viewer.UserID, Field: field})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	if counts.Items+counts.Entries+counts.Comments+counts.Posts == 0 {
+	if field == "" && counts.Items+counts.Entries+counts.Comments+counts.Posts == 0 {
 		apiError(c, http.StatusNotFound, "not_found", "Nothing is tagged #"+tag.Label+" yet.")
 		return
 	}
 	const page = 24
-	rows, err := s.q.ListTagged(ctx, store.ListTaggedParams{TagID: tag.ID, Viewer: viewer.UserID, Kind: kind, Before: before, MaxRows: page + 1})
+	rows, err := s.q.ListTagged(ctx, store.ListTaggedParams{TagID: tag.ID, Viewer: viewer.UserID, Field: field, Kind: kind, Before: before, MaxRows: page + 1})
 	if err != nil {
 		internalError(c, err)
 		return
@@ -198,7 +202,7 @@ func (s *Server) getTag(c *gin.Context) {
 			return
 		}
 		for _, a := range as {
-			mi := &modelItem{ID: a.ID, Kind: a.Kind, Name: a.Name, Status: a.Status, Workshop: feedWorkshop{Slug: a.WorkshopSlug, Name: a.WorkshopName}}
+			mi := &modelItem{ID: a.ID, Kind: a.Kind, Field: a.Field, Name: a.Name, Status: a.Status, Workshop: feedWorkshop{Slug: a.WorkshopSlug, Name: a.WorkshopName}}
 			if a.CoverThumbKey != "" {
 				u := s.store.URL(a.CoverThumbKey)
 				mi.CoverThumbURL = &u
@@ -228,7 +232,7 @@ func (s *Server) getTag(c *gin.Context) {
 			return
 		}
 		for i, r := range es {
-			we := &workshopLogEntry{logEntryResponse: resp[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetName: r.AssetName, AssetStatus: r.AssetStatus, WorkshopSlug: r.WorkshopSlug}
+			we := &workshopLogEntry{logEntryResponse: resp[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetField: r.AssetField, AssetName: r.AssetName, AssetStatus: r.AssetStatus, WorkshopSlug: r.WorkshopSlug}
 			if r.CoverThumbKey != "" {
 				u := s.store.URL(r.CoverThumbKey)
 				we.CoverThumbURL = &u
@@ -308,6 +312,10 @@ func (s *Server) getTag(c *gin.Context) {
 // GET /v1/tags?q=<prefix>: suggestions while typing #… (the most used
 // first); without q, the tags used most in the last 30 days.
 func (s *Server) listTags(c *gin.Context) {
+	field, ok := fieldFilter(c)
+	if !ok {
+		return
+	}
 	viewer, _ := authn.FromContext(c)
 	ctx := c.Request.Context()
 	type use struct {
@@ -322,7 +330,7 @@ func (s *Server) listTags(c *gin.Context) {
 			s.peopleJSON(c, http.StatusOK, gin.H{"tags": out})
 			return
 		}
-		rows, err := s.q.SuggestTags(ctx, store.SuggestTagsParams{Prefix: prefix, Viewer: viewer.UserID})
+		rows, err := s.q.SuggestTags(ctx, store.SuggestTagsParams{Prefix: prefix, Viewer: viewer.UserID, Field: field})
 		if err != nil {
 			internalError(c, err)
 			return
@@ -333,7 +341,7 @@ func (s *Server) listTags(c *gin.Context) {
 		s.peopleJSON(c, http.StatusOK, gin.H{"tags": out})
 		return
 	}
-	rows, err := s.q.TrendingTags(ctx, store.TrendingTagsParams{Since: time.Now().Add(-30 * 24 * time.Hour), Viewer: viewer.UserID, MaxRows: 30})
+	rows, err := s.q.TrendingTags(ctx, store.TrendingTagsParams{Since: time.Now().Add(-30 * 24 * time.Hour), Viewer: viewer.UserID, Field: field, MaxRows: 30})
 	if err != nil {
 		internalError(c, err)
 		return

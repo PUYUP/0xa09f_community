@@ -33,6 +33,7 @@ type searchWorkshopRef struct {
 type searchItem struct {
 	ID            int64             `json:"id"`
 	Kind          string            `json:"kind"`
+	Field         string            `json:"field"`
 	Name          string            `json:"name"`
 	Brand         string            `json:"brand,omitempty"`
 	Model         string            `json:"model,omitempty"`
@@ -43,9 +44,10 @@ type searchItem struct {
 }
 
 type searchAssetRef struct {
-	ID   int64  `json:"id"`
-	Kind string `json:"kind"`
-	Name string `json:"name"`
+	ID    int64  `json:"id"`
+	Kind  string `json:"kind"`
+	Field string `json:"field,omitempty"`
+	Name  string `json:"name"`
 }
 
 type searchEntry struct {
@@ -79,13 +81,14 @@ type searchPost struct {
 }
 
 type searchWorkshop struct {
-	Slug        string  `json:"slug"`
-	Name        string  `json:"name"`
-	Description string  `json:"description"`
-	Visibility  string  `json:"visibility"`
-	LogoURL     *string `json:"logo_url"`
-	OwnerHandle string  `json:"owner_handle,omitempty"`
-	OwnerName   string  `json:"owner_name,omitempty"`
+	Slug        string   `json:"slug"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Visibility  string   `json:"visibility"`
+	LogoURL     *string  `json:"logo_url"`
+	Fields      []string `json:"fields"`
+	OwnerHandle string   `json:"owner_handle,omitempty"`
+	OwnerName   string   `json:"owner_name,omitempty"`
 }
 
 type searchPerson struct {
@@ -131,6 +134,10 @@ func (s *Server) search(c *gin.Context) {
 		Items: []searchItem{}, Entries: []searchEntry{}, Comments: []searchComment{},
 		Posts: []searchPost{}, Workshops: []searchWorkshop{}, People: []searchPerson{},
 	}
+	field, ok := fieldFilter(c)
+	if !ok {
+		return
+	}
 	query := searchQuery(out.Query)
 	if query == "" {
 		c.JSON(http.StatusOK, out)
@@ -140,7 +147,7 @@ func (s *Server) search(c *gin.Context) {
 	p, _ := authn.FromContext(c)
 	ctx := c.Request.Context()
 	var err error
-	if out.Counts, err = s.q.SearchCounts(ctx, store.SearchCountsParams{Query: query, Viewer: p.UserID}); err != nil {
+	if out.Counts, err = s.q.SearchCounts(ctx, store.SearchCountsParams{Query: query, Viewer: p.UserID, Field: field}); err != nil {
 		internalError(c, err)
 		return
 	}
@@ -161,32 +168,32 @@ func (s *Server) search(c *gin.Context) {
 	n := 0
 
 	if want("items") {
-		rows, err := s.q.SearchItems(ctx, store.SearchItemsParams{Query: query, Marks: marks, Viewer: p.UserID, Lim: lim, Off: off})
+		rows, err := s.q.SearchItems(ctx, store.SearchItemsParams{Query: query, Marks: marks, Viewer: p.UserID, Field: field, Lim: lim, Off: off})
 		if err != nil {
 			internalError(c, err)
 			return
 		}
 		for _, r := range rows {
-			out.Items = append(out.Items, searchItem{ID: r.ID, Kind: r.Kind, Name: r.Name, Brand: r.Brand, Model: r.Model, Status: r.Status,
+			out.Items = append(out.Items, searchItem{ID: r.ID, Kind: r.Kind, Field: r.Field, Name: r.Name, Brand: r.Brand, Model: r.Model, Status: r.Status,
 				Workshop: searchWorkshopRef{Slug: r.WorkshopSlug, Name: r.WorkshopName}, CoverThumbURL: url(r.CoverThumbKey), Snippet: r.Snippet})
 		}
 		n = len(rows)
 	}
 	if want("entries") {
-		rows, err := s.q.SearchEntries(ctx, store.SearchEntriesParams{Query: query, Marks: marks, Viewer: p.UserID, Lim: lim, Off: off})
+		rows, err := s.q.SearchEntries(ctx, store.SearchEntriesParams{Query: query, Marks: marks, Viewer: p.UserID, Field: field, Lim: lim, Off: off})
 		if err != nil {
 			internalError(c, err)
 			return
 		}
 		for _, r := range rows {
 			out.Entries = append(out.Entries, searchEntry{ID: r.ID, CreatedAt: r.CreatedAt,
-				Asset: searchAssetRef{ID: r.AssetID, Kind: r.AssetKind, Name: r.AssetName}, Workshop: searchWorkshopRef{Slug: r.WorkshopSlug, Name: r.WorkshopName},
+				Asset: searchAssetRef{ID: r.AssetID, Kind: r.AssetKind, Field: r.AssetField, Name: r.AssetName}, Workshop: searchWorkshopRef{Slug: r.WorkshopSlug, Name: r.WorkshopName},
 				Author: authorOf(r.AuthorHandle, r.AuthorName), Snippet: r.Snippet})
 		}
 		n = len(rows)
 	}
 	if want("comments") {
-		rows, err := s.q.SearchComments(ctx, store.SearchCommentsParams{Query: query, Marks: marks, Viewer: p.UserID, Lim: lim, Off: off})
+		rows, err := s.q.SearchComments(ctx, store.SearchCommentsParams{Query: query, Marks: marks, Viewer: p.UserID, Field: field, Lim: lim, Off: off})
 		if err != nil {
 			internalError(c, err)
 			return
@@ -205,7 +212,7 @@ func (s *Server) search(c *gin.Context) {
 		n = len(rows)
 	}
 	if want("posts") {
-		rows, err := s.q.SearchPosts(ctx, store.SearchPostsParams{Query: query, Marks: marks, Viewer: p.UserID, Lim: lim, Off: off})
+		rows, err := s.q.SearchPosts(ctx, store.SearchPostsParams{Query: query, Marks: marks, Viewer: p.UserID, Field: field, Lim: lim, Off: off})
 		if err != nil {
 			internalError(c, err)
 			return
@@ -221,13 +228,13 @@ func (s *Server) search(c *gin.Context) {
 		n = len(rows)
 	}
 	if want("workshops") {
-		rows, err := s.q.SearchWorkshops(ctx, store.SearchWorkshopsParams{Query: query, Viewer: p.UserID, Lim: lim, Off: off})
+		rows, err := s.q.SearchWorkshops(ctx, store.SearchWorkshopsParams{Query: query, Viewer: p.UserID, Field: field, Lim: lim, Off: off})
 		if err != nil {
 			internalError(c, err)
 			return
 		}
 		for _, r := range rows {
-			sw := searchWorkshop{Slug: r.Slug, Name: r.Name, Description: r.Description, Visibility: r.Visibility, OwnerHandle: r.OwnerHandle, OwnerName: r.OwnerName}
+			sw := searchWorkshop{Slug: r.Slug, Name: r.Name, Description: r.Description, Visibility: r.Visibility, Fields: r.Fields, OwnerHandle: r.OwnerHandle, OwnerName: r.OwnerName}
 			if r.LogoKey.Valid {
 				sw.LogoURL = url(r.LogoKey.String)
 			}

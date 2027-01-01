@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
+    "django.contrib.postgres",  # array columns of the API's tables
     "django.contrib.staticfiles",
     "allauth",
     "allauth.account",

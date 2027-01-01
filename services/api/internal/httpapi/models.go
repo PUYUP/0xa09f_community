@@ -43,7 +43,18 @@ type modelRef struct {
 	Model    string `json:"model"`
 	BrandKey string `json:"brand_key"`
 	ModelKey string `json:"model_key"`
-	Others   int32  `json:"others"` // other repairs and tools of it the viewer may see
+	// electronics or vehicle: a model belongs to one of them.
+	Field  string `json:"field"`
+	Others int32  `json:"others"` // other repairs and tools of it the viewer may see
+}
+
+// modelPath is a model's page: vehicles have their own, so a radio and a car
+// of the same name are two models.
+func modelPath(field, brandKey, modelKey string) string {
+	if field == fieldVehicle {
+		return "/models/vehicles/" + brandKey + "/" + modelKey
+	}
+	return "/models/" + brandKey + "/" + modelKey
 }
 
 // withModel adds an item's model (devices and tools with a brand and model).
@@ -52,17 +63,22 @@ func (s *Server) withModel(ctx context.Context, r *assetResponse, ac assetCtx) e
 	if (a.Kind != "device" && a.Kind != "tool") || !a.BrandKey.Valid || !a.ModelKey.Valid || a.BrandKey.String == "" || a.ModelKey.String == "" {
 		return nil
 	}
-	n, err := s.q.ModelOthers(ctx, store.ModelOthersParams{BrandKey: a.BrandKey, ModelKey: a.ModelKey, ID: a.ID, Viewer: ac.user.UserID})
+	field := a.Field
+	if field == fieldBoth { // for either: its page is with electronics
+		field = fieldElectronics
+	}
+	n, err := s.q.ModelOthers(ctx, store.ModelOthersParams{BrandKey: a.BrandKey, ModelKey: a.ModelKey, Field: field, ID: a.ID, Viewer: ac.user.UserID})
 	if err != nil {
 		return err
 	}
-	r.ModelPage = &modelRef{Brand: a.Brand, Model: a.Model, BrandKey: a.BrandKey.String, ModelKey: a.ModelKey.String, Others: n}
+	r.ModelPage = &modelRef{Brand: a.Brand, Model: a.Model, BrandKey: a.BrandKey.String, ModelKey: a.ModelKey.String, Field: field, Others: n}
 	return nil
 }
 
 type modelItem struct {
 	ID            int64        `json:"id"`
 	Kind          string       `json:"kind"`
+	Field         string       `json:"field"`
 	Name          string       `json:"name"`
 	Status        string       `json:"status,omitempty"`
 	UpdatedAt     time.Time    `json:"updated_at"`
@@ -94,6 +110,7 @@ type modelResponse struct {
 	Model     string             `json:"model"`
 	BrandKey  string             `json:"brand_key"`
 	ModelKey  string             `json:"model_key"`
+	Field     string             `json:"field"`
 	Repairs   int32              `json:"repairs"`
 	Fixed     int32              `json:"fixed"`
 	Tools     int32              `json:"tools"`
@@ -104,17 +121,25 @@ type modelResponse struct {
 	Entries   []workshopLogEntry `json:"entries"`
 }
 
-// GET /v1/models/:brand/:model (the keys: lower case, letters and digits).
+// GET /v1/models/:brand/:model?field=vehicle (the keys: lower case, letters
+// and digits; without field: electronics).
 func (s *Server) getModel(c *gin.Context) {
 	bk, mk := modelKey(c.Param("brand")), modelKey(c.Param("model"))
 	if bk == "" || mk == "" || !modelKeyPattern.MatchString(bk) || !modelKeyPattern.MatchString(mk) {
 		apiError(c, http.StatusNotFound, "not_found", "No repairs of that model yet.")
 		return
 	}
+	field, ok := fieldFilter(c)
+	if !ok {
+		return
+	}
+	if field == "" {
+		field = fieldElectronics
+	}
 	viewer, _ := authn.FromContext(c)
 	ctx := c.Request.Context()
 	b, m := pgtype.Text{String: bk, Valid: true}, pgtype.Text{String: mk, Valid: true}
-	sum, err := s.q.ModelSummary(ctx, store.ModelSummaryParams{BrandKey: b, ModelKey: m, Viewer: viewer.UserID})
+	sum, err := s.q.ModelSummary(ctx, store.ModelSummaryParams{BrandKey: b, ModelKey: m, Field: field, Viewer: viewer.UserID})
 	if err != nil {
 		internalError(c, err)
 		return
@@ -123,10 +148,10 @@ func (s *Server) getModel(c *gin.Context) {
 		apiError(c, http.StatusNotFound, "not_found", "No repairs of that model yet.")
 		return
 	}
-	out := modelResponse{Brand: sum.Brand, Model: sum.Model, BrandKey: bk, ModelKey: mk, Repairs: sum.Repairs, Fixed: sum.Fixed,
+	out := modelResponse{Brand: sum.Brand, Model: sum.Model, BrandKey: bk, ModelKey: mk, Field: field, Repairs: sum.Repairs, Fixed: sum.Fixed,
 		Tools: sum.Tools, Workshops: sum.Workshops, UpdatedAt: sum.UpdatedAt, Problems: []modelProblem{}, Items: []modelItem{}, Entries: []workshopLogEntry{}}
 
-	help, err := s.q.ModelHelp(ctx, store.ModelHelpParams{BrandKey: b, ModelKey: m, Viewer: viewer.UserID})
+	help, err := s.q.ModelHelp(ctx, store.ModelHelpParams{BrandKey: b, ModelKey: m, Field: field, Viewer: viewer.UserID})
 	if err != nil {
 		internalError(c, err)
 		return
@@ -143,13 +168,13 @@ func (s *Server) getModel(c *gin.Context) {
 		})
 	}
 
-	items, err := s.q.ModelItems(ctx, store.ModelItemsParams{BrandKey: b, ModelKey: m, Viewer: viewer.UserID})
+	items, err := s.q.ModelItems(ctx, store.ModelItemsParams{BrandKey: b, ModelKey: m, Field: field, Viewer: viewer.UserID})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
 	for _, it := range items {
-		mi := modelItem{ID: it.ID, Kind: it.Kind, Name: it.Name, Status: it.Status, UpdatedAt: it.UpdatedAt,
+		mi := modelItem{ID: it.ID, Kind: it.Kind, Field: it.Field, Name: it.Name, Status: it.Status, UpdatedAt: it.UpdatedAt,
 			Workshop: feedWorkshop{Slug: it.WorkshopSlug, Name: it.WorkshopName}, LastEntry: excerpt(it.LastEntry, 200), Entries: it.Entries}
 		if it.CoverThumbKey != "" {
 			u := s.store.URL(it.CoverThumbKey)
@@ -158,7 +183,7 @@ func (s *Server) getModel(c *gin.Context) {
 		out.Items = append(out.Items, mi)
 	}
 
-	rows, err := s.q.ModelEntries(ctx, store.ModelEntriesParams{BrandKey: b, ModelKey: m, Viewer: viewer.UserID})
+	rows, err := s.q.ModelEntries(ctx, store.ModelEntriesParams{BrandKey: b, ModelKey: m, Field: field, Viewer: viewer.UserID})
 	if err != nil {
 		internalError(c, err)
 		return
@@ -178,7 +203,7 @@ func (s *Server) getModel(c *gin.Context) {
 		return
 	}
 	for i, r := range rows {
-		we := workshopLogEntry{logEntryResponse: entries[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetName: r.AssetName, AssetStatus: r.AssetStatus, WorkshopSlug: r.WorkshopSlug}
+		we := workshopLogEntry{logEntryResponse: entries[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetField: r.AssetField, AssetName: r.AssetName, AssetStatus: r.AssetStatus, WorkshopSlug: r.WorkshopSlug}
 		if r.CoverThumbKey != "" {
 			u := s.store.URL(r.CoverThumbKey)
 			we.CoverThumbURL = &u

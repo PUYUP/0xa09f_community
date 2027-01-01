@@ -1337,6 +1337,7 @@ type workshopLogEntry struct {
 	logEntryResponse
 	AssetID       int64   `json:"asset_id"`
 	AssetKind     string  `json:"asset_kind"`
+	AssetField    string  `json:"asset_field,omitempty"`
 	AssetName     string  `json:"asset_name"`
 	AssetStatus   string  `json:"asset_status,omitempty"`
 	CoverThumbURL *string `json:"cover_thumb_url"`
@@ -1365,11 +1366,15 @@ func (s *Server) listWorkshopLogbook(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", "Unknown kind.")
 		return
 	}
+	field, ok := fieldFilter(c)
+	if !ok {
+		return
+	}
 	ctx := c.Request.Context()
 	w := pgtype.Int8{Int64: wc.w.ID, Valid: true}
 	size := q.size(workshopLogPageSize)
 	rows, err := s.q.ListWorkshopLogPage(ctx, store.ListWorkshopLogPageParams{
-		WorkshopID: w, Kind: kind, OpenOnly: open, WithPhotos: photos, Before: q.Before, MaxRows: size + 1,
+		WorkshopID: w, Kind: kind, Field: field, OpenOnly: open, WithPhotos: photos, Before: q.Before, MaxRows: size + 1,
 	})
 	if err != nil {
 		internalError(c, err)
@@ -1379,7 +1384,7 @@ func (s *Server) listWorkshopLogbook(c *gin.Context) {
 	if more {
 		rows = rows[:size]
 	}
-	total, err := s.q.CountWorkshopLog(ctx, store.CountWorkshopLogParams{WorkshopID: w, Kind: kind, OpenOnly: open, WithPhotos: photos})
+	total, err := s.q.CountWorkshopLog(ctx, store.CountWorkshopLogParams{WorkshopID: w, Kind: kind, Field: field, OpenOnly: open, WithPhotos: photos})
 	if err != nil {
 		internalError(c, err)
 		return
@@ -1400,7 +1405,7 @@ func (s *Server) listWorkshopLogbook(c *gin.Context) {
 	}
 	out := make([]workshopLogEntry, 0, len(rows))
 	for i, r := range rows {
-		we := workshopLogEntry{logEntryResponse: entries[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetName: r.AssetName, AssetStatus: r.AssetStatus}
+		we := workshopLogEntry{logEntryResponse: entries[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetField: r.AssetField, AssetName: r.AssetName, AssetStatus: r.AssetStatus}
 		if r.CoverThumbKey != "" {
 			u := s.store.URL(r.CoverThumbKey)
 			we.CoverThumbURL = &u

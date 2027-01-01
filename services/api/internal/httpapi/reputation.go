@@ -105,6 +105,8 @@ func plural(n int32, what string) string {
 			return "1 project working"
 		case "answers that helped":
 			return "1 answer that helped"
+		case "items":
+			return "1 item"
 		case "logbook entries":
 			return "1 logbook entry"
 		}

@@ -333,7 +333,7 @@ def main():
             for dname, brand, model, year, status, log in devices:
                 first = log[0][0]
                 a = db.execute(
-                    "INSERT INTO assets (workshop_id, kind, name, brand, model, year, status, created_by, created_at, updated_at) VALUES (%s, 'device', %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                    "INSERT INTO assets (workshop_id, kind, field, name, brand, model, year, status, created_by, created_at, updated_at) VALUES (%s, 'device', 'electronics', %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
                     (bw, dname, brand, model, year, status, uid, at(days=first), at(days=log[-1][0]))).fetchone()[0]
                 for days, st, body in log:
                     db.execute("INSERT INTO asset_log_entries (asset_id, body, status, created_by, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s)",

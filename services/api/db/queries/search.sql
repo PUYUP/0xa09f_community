@@ -1,6 +1,6 @@
 -- Search (/search). query is a tsquery built by searchQuery(); viewer is 0
 -- when signed out. Only what the viewer may see (visible_contents,
--- visible_workshops); best match first, then newest. Snippets mark the
+-- visible_workshops), in one field or both (field ''); best match first, then newest. Snippets mark the
 -- matched words with ⟦ and ⟧ (the web page turns them bold).
 -- marks is a tsquery too, of what to mark (searchMarks()).
 
@@ -9,25 +9,25 @@ WITH q AS (SELECT to_tsquery('english', @query::text) AS q)
 SELECT
   (SELECT count(*) FROM assets a, q
    WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes) @@ q.q
-     AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint)))::int AS items,
+     AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS items,
   (SELECT count(*) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id, q
    WHERE a.kind <> 'part' AND html_search_doc(e.body) @@ q.q
-     AND e.content_id IN (SELECT id FROM visible_contents(@viewer::bigint)))::int AS entries,
+     AND e.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS entries,
   (SELECT count(*) FROM comments c, q
    WHERE c.deleted_at IS NULL AND c.hidden_at IS NULL AND text_search_doc(c.body) @@ q.q
-     AND c.content_id IN (SELECT id FROM visible_contents(@viewer::bigint)))::int AS comments,
+     AND c.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS comments,
   (SELECT count(*) FROM posts p, q
    WHERE html_search_doc(p.caption) @@ q.q
-     AND p.content_id IN (SELECT id FROM visible_contents(@viewer::bigint)))::int AS posts,
+     AND p.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS posts,
   (SELECT count(*) FROM workshops w, q
-   WHERE workshop_search_doc(w.name, w.slug, w.description) @@ q.q
+   WHERE workshop_search_doc(w.name, w.slug, w.description) @@ q.q AND (@field::text = '' OR @field::text = ANY(w.fields))
      AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint)))::int AS workshops,
   (SELECT count(*) FROM profiles pr, q
    WHERE pr.handle IS NOT NULL AND profile_search_doc(pr.handle, pr.display_name, pr.bio) @@ q.q)::int AS people;
 
 -- name: SearchItems :many
 WITH q AS (SELECT to_tsquery('english', @query::text) AS q)
-SELECT a.id, a.kind, a.name, a.brand, a.model, coalesce(a.status, '')::text AS status,
+SELECT a.id, a.kind, a.field, a.name, a.brand, a.model, coalesce(a.status, '')::text AS status,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT m.thumb_key FROM media m WHERE m.content_id = a.content_id AND m.role = 'photo' ORDER BY m.position, m.id LIMIT 1), '')::text AS cover_thumb_key,
        CASE WHEN text_search_doc(a.notes) @@ q.q
@@ -35,13 +35,13 @@ SELECT a.id, a.kind, a.name, a.brand, a.model, coalesce(a.status, '')::text AS s
             ELSE '' END::text AS snippet
 FROM assets a JOIN workshops w ON w.id = a.workshop_id, q
 WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes) @@ q.q
-  AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint))
+  AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
 ORDER BY ts_rank_cd(asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes), q.q) DESC, a.updated_at DESC, a.id DESC
 LIMIT @lim OFFSET @off;
 
 -- name: SearchEntries :many
 WITH q AS (SELECT to_tsquery('english', @query::text) AS q)
-SELECT e.id, e.created_at, a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name,
+SELECT e.id, e.created_at, a.id AS asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name,
        search_snippet(e.body, to_tsquery('english', @marks::text), 35, 15)::text AS snippet
@@ -50,7 +50,7 @@ JOIN assets a ON a.id = e.asset_id
 JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = e.created_by, q
 WHERE a.kind <> 'part' AND html_search_doc(e.body) @@ q.q
-  AND e.content_id IN (SELECT id FROM visible_contents(@viewer::bigint))
+  AND e.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
 ORDER BY ts_rank_cd(html_search_doc(e.body), q.q) DESC, e.created_at DESC, e.id DESC
 LIMIT @lim OFFSET @off;
 
@@ -71,7 +71,7 @@ LEFT JOIN posts po ON po.id = t.post_id
 LEFT JOIN workshops w ON w.id = coalesce(a.workshop_id, po.workshop_id)
 LEFT JOIN profiles p ON p.user_id = c.author_id, q
 WHERE c.deleted_at IS NULL AND c.hidden_at IS NULL AND text_search_doc(c.body) @@ q.q
-  AND c.content_id IN (SELECT id FROM visible_contents(@viewer::bigint))
+  AND c.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
 ORDER BY ts_rank_cd(text_search_doc(c.body), q.q) DESC, c.created_at DESC, c.id DESC
 LIMIT @lim OFFSET @off;
 
@@ -86,18 +86,18 @@ FROM posts po
 JOIN profiles pr ON pr.user_id = po.author_id
 LEFT JOIN workshops w ON w.id = po.workshop_id, q
 WHERE html_search_doc(po.caption) @@ q.q
-  AND po.content_id IN (SELECT id FROM visible_contents(@viewer::bigint))
+  AND po.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
 ORDER BY ts_rank_cd(html_search_doc(po.caption), q.q) DESC, po.created_at DESC, po.id DESC
 LIMIT @lim OFFSET @off;
 
 -- name: SearchWorkshops :many
 WITH q AS (SELECT to_tsquery('english', @query::text) AS q)
-SELECT w.id, w.slug, w.name, w.description, w.visibility, w.logo_key,
+SELECT w.id, w.slug, w.name, w.description, w.visibility, w.logo_key, w.fields,
        coalesce(p.handle, '')::text AS owner_handle, coalesce(p.display_name, '')::text AS owner_name
 FROM workshops w
 LEFT JOIN workshop_members om ON om.workshop_id = w.id AND om.role = 'owner'
 LEFT JOIN profiles p ON p.user_id = om.user_id, q
-WHERE workshop_search_doc(w.name, w.slug, w.description) @@ q.q
+WHERE workshop_search_doc(w.name, w.slug, w.description) @@ q.q AND (@field::text = '' OR @field::text = ANY(w.fields))
   AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
 ORDER BY ts_rank_cd(workshop_search_doc(w.name, w.slug, w.description), q.q) DESC, w.created_at DESC, w.id DESC
 LIMIT @lim OFFSET @off;

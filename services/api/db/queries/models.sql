@@ -1,13 +1,16 @@
 -- ---- device models: the same brand and model across workshops ------------------------
 -- Repairs (devices) and tools; counted where the viewer may look (public
--- workshops, "a09f members" ones when signed in, their own).
+-- workshops, "a09f members" ones when signed in, their own). A model belongs to
+-- a field: a Philips radio and a vehicle that happens to have the same name are
+-- two models. What is for both (a multimeter) counts in either, and is listed
+-- with electronics.
 
 -- name: ModelSummary :one
 -- The name shown is the most used spelling, in mixed case on a tie
 -- ("Philips" rather than "PHILIPS" or "philips").
 WITH m AS (
     SELECT a.* FROM assets a JOIN workshops w ON w.id = a.workshop_id
-    WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND a.kind IN ('device', 'tool')
+    WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND in_field(a.field, @field::text) AND a.kind IN ('device', 'tool')
       AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
 )
 SELECT (SELECT count(*) FROM m)::int AS items,
@@ -22,12 +25,12 @@ SELECT (SELECT count(*) FROM m)::int AS items,
 -- name: ModelItems :many
 -- The repairs and tools of a model, the latest changed first, with their
 -- latest logbook entry.
-SELECT a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, a.updated_at, w.slug AS workshop_slug, w.name AS workshop_name,
+SELECT a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, a.updated_at, w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce((SELECT e.body FROM asset_log_entries e WHERE e.asset_id = a.id AND e.body <> '' ORDER BY e.created_at DESC, e.id DESC LIMIT 1), '')::text AS last_entry,
        (SELECT count(*) FROM asset_log_entries e WHERE e.asset_id = a.id)::int AS entries
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
-WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND a.kind IN ('device', 'tool')
+WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND in_field(a.field, @field::text) AND a.kind IN ('device', 'tool')
   AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
 ORDER BY a.updated_at DESC, a.id DESC
 LIMIT 60;
@@ -45,7 +48,7 @@ JOIN assets a ON a.id = h.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN comments c ON c.id = h.helped_comment_id
 LEFT JOIN threads ht ON ht.content_id = c.on_content_id
 LEFT JOIN profiles hp ON hp.user_id = c.author_id
-WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND a.kind = 'device'
+WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND in_field(a.field, @field::text) AND a.kind = 'device'
   AND (h.closed_at IS NULL OR h.outcome = 'solved')
   AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
 ORDER BY (h.closed_at IS NULL) DESC, coalesce(h.closed_at, h.asked_at) DESC
@@ -53,14 +56,14 @@ LIMIT 20;
 
 -- name: ModelEntries :many
 -- The latest logbook entries about a model.
-SELECT e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.name AS asset_name,
+SELECT e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
        coalesce(a.status, '')::text AS asset_status, w.slug AS workshop_slug,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
-WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND a.kind IN ('device', 'tool')
+WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND in_field(a.field, @field::text) AND a.kind IN ('device', 'tool')
   AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
 ORDER BY e.created_at DESC, e.id DESC
 LIMIT 10;
@@ -68,21 +71,22 @@ LIMIT 10;
 -- name: ModelOthers :one
 -- How many other repairs and tools of this model the viewer may look at.
 SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
-WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND a.kind IN ('device', 'tool') AND a.id <> @id
+WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND in_field(a.field, @field::text) AND a.kind IN ('device', 'tool') AND a.id <> @id
   AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint));
 
 -- name: ListSitemapModels :many
 -- Models with at least one repair or tool in a public workshop.
-SELECT a.brand_key::text AS brand_key, a.model_key::text AS model_key, max(a.updated_at)::timestamptz AS updated_at
+SELECT a.brand_key::text AS brand_key, a.model_key::text AS model_key,
+       (CASE a.field WHEN 'vehicle' THEN 'vehicle' ELSE 'electronics' END)::text AS field, max(a.updated_at)::timestamptz AS updated_at
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE w.visibility = 'public' AND a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
-GROUP BY a.brand_key, a.model_key
-ORDER BY a.brand_key, a.model_key
+GROUP BY a.brand_key, a.model_key, 3
+ORDER BY a.brand_key, a.model_key, 3
 LIMIT @max_rows OFFSET @skip_rows;
 
 -- name: CountSitemapModels :one
 SELECT count(*)::int FROM (
     SELECT 1 FROM assets a JOIN workshops w ON w.id = a.workshop_id
     WHERE w.visibility = 'public' AND a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
-    GROUP BY a.brand_key, a.model_key
+    GROUP BY a.brand_key, a.model_key, (a.field = 'vehicle')
 ) m;

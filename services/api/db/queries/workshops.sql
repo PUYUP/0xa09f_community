@@ -1,6 +1,6 @@
 -- name: CreateWorkshop :one
-INSERT INTO workshops (slug, name, description, visibility, created_by)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO workshops (slug, name, description, visibility, created_by, fields)
+VALUES (@slug, @name, @description, @visibility, @created_by, @fields::text[])
 RETURNING *;
 
 -- name: GetWorkshopBySlug :one
@@ -8,8 +8,8 @@ SELECT * FROM workshops WHERE slug = $1;
 
 -- name: UpdateWorkshop :one
 UPDATE workshops
-SET name = $2, description = $3, visibility = $4, currency = sqlc.narg(currency), updated_at = now()
-WHERE id = $1
+SET name = @name, description = @description, visibility = @visibility, currency = sqlc.narg(currency), fields = @fields::text[], updated_at = now()
+WHERE id = @id
 RETURNING *;
 
 -- name: StartWorkshopCurrency :exec
@@ -42,6 +42,10 @@ SELECT p.display_name, p.handle
 FROM workshop_members o JOIN profiles p ON p.user_id = o.user_id
 WHERE o.workshop_id = $1 AND o.role = 'owner'
 LIMIT 1;
+
+-- name: CountWorkshopItemsIn :one
+-- Its items marked with one field only (not 'both').
+SELECT count(*)::int FROM assets WHERE workshop_id = @workshop_id AND field = @field;
 
 -- ---- members ---------------------------------------------------------------
 
@@ -166,6 +170,7 @@ JOIN profiles p ON p.user_id = o.user_id
 WHERE w.id IN (SELECT id FROM visible_workshops(sqlc.arg(viewer_id)::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = sqlc.arg(viewer_id))
   AND (sqlc.arg(query)::text = '' OR workshop_search_doc(w.name, w.slug, w.description) @@ to_tsquery('english', sqlc.arg(query)::text))
+  AND (@field::text = '' OR @field::text = ANY(w.fields))
   AND (sqlc.arg(service)::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = sqlc.arg(service)::text))
 ORDER BY CASE WHEN sqlc.arg(query)::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.slug, w.description), to_tsquery('english', sqlc.arg(query)::text)) END DESC, w.created_at DESC, w.id DESC
 LIMIT sqlc.arg(max_rows) OFFSET sqlc.arg(skip_rows);
@@ -176,6 +181,7 @@ FROM workshops w
 WHERE w.id IN (SELECT id FROM visible_workshops(sqlc.arg(viewer_id)::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = sqlc.arg(viewer_id))
   AND (sqlc.arg(query)::text = '' OR workshop_search_doc(w.name, w.slug, w.description) @@ to_tsquery('english', sqlc.arg(query)::text))
+  AND (@field::text = '' OR @field::text = ANY(w.fields))
   AND (sqlc.arg(service)::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = sqlc.arg(service)::text));
 
 -- ---- sitemap -------------------------------------------------------------------

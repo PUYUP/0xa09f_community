@@ -42,6 +42,7 @@ type Asset struct {
 	ModelKey     pgtype.Text `json:"model_key"`
 	ContentID    int64       `json:"content_id"`
 	ServiceID    pgtype.Int8 `json:"service_id"`
+	Field        string      `json:"field"`
 }
 
 type AssetBom struct {
@@ -51,6 +52,7 @@ type AssetBom struct {
 	Quantity  int32     `json:"quantity"`
 	CreatedAt time.Time `json:"created_at"`
 	Note      string    `json:"note"`
+	Field     string    `json:"field"`
 }
 
 type AssetLogEntry struct {
@@ -62,6 +64,7 @@ type AssetLogEntry struct {
 	CreatedAt time.Time   `json:"created_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
 	ContentID int64       `json:"content_id"`
+	Field     string      `json:"field"`
 }
 
 type AssetLogNeeded struct {
@@ -72,6 +75,7 @@ type AssetLogNeeded struct {
 	Quantity  int32     `json:"quantity"`
 	Note      string    `json:"note"`
 	CreatedAt time.Time `json:"created_at"`
+	Field     string    `json:"field"`
 }
 
 type AssetLogTool struct {
@@ -80,6 +84,7 @@ type AssetLogTool struct {
 	AssetID   int64     `json:"asset_id"`
 	ToolID    int64     `json:"tool_id"`
 	CreatedAt time.Time `json:"created_at"`
+	Field     string    `json:"field"`
 }
 
 type AssetUnit struct {
@@ -92,6 +97,7 @@ type AssetUnit struct {
 	Position      int32     `json:"position"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	Field         string    `json:"field"`
 }
 
 type Comment struct {
@@ -125,6 +131,7 @@ type Content struct {
 	Live       bool        `json:"live"`
 	CreatedAt  time.Time   `json:"created_at"`
 	Public     bool        `json:"public"`
+	Field      pgtype.Text `json:"field"`
 }
 
 type Conversation struct {
@@ -164,6 +171,7 @@ type HelpRequest struct {
 	Outcome         pgtype.Text        `json:"outcome"`
 	HelpedCommentID pgtype.Int8        `json:"helped_comment_id"`
 	CommentID       pgtype.Int8        `json:"comment_id"`
+	Field           string             `json:"field"`
 }
 
 type Invoice struct {
@@ -183,6 +191,7 @@ type Invoice struct {
 	CreatedBy       pgtype.Int8 `json:"created_by"`
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
+	Field           string      `json:"field"`
 }
 
 type InvoiceLine struct {
@@ -209,6 +218,7 @@ type LogDraft struct {
 	Body       string      `json:"body"`
 	Status     string      `json:"status"`
 	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	Field      pgtype.Text `json:"field"`
 }
 
 type LogDraftNote struct {
@@ -347,6 +357,7 @@ type StockMovement struct {
 	Currency   pgtype.Text `json:"currency"`
 	Shop       string      `json:"shop"`
 	ReceiptID  pgtype.Int8 `json:"receipt_id"`
+	Field      string      `json:"field"`
 }
 
 type Tag struct {
@@ -385,6 +396,7 @@ type Workshop struct {
 	SlugChangedAt pgtype.Timestamptz `json:"slug_changed_at"`
 	Currency      pgtype.Text        `json:"currency"`
 	LastInvoice   int32              `json:"last_invoice"`
+	Fields        []string           `json:"fields"`
 }
 
 type WorkshopInvitation struct {

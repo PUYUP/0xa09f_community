@@ -94,7 +94,7 @@ func (s *Server) upsertProfileOnce(ctx context.Context, p authn.Principal, handl
 	}
 	if inserted {
 		// Their first workshop, with a random name ("Jupiter 293 Workshops").
-		if _, err := createWorkshop(ctx, q, p.UserID, randomWorkshopName(), "", workshop.Private, ""); err != nil {
+		if _, err := createWorkshop(ctx, q, p.UserID, randomWorkshopName(), "", workshop.Private, "", []string{fieldElectronics}); err != nil {
 			return err
 		}
 	}

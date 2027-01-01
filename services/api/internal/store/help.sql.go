@@ -13,7 +13,7 @@ import (
 )
 
 const addHelpRequest = `-- name: AddHelpRequest :one
-INSERT INTO help_requests (asset_id, note, asked_by, comment_id) VALUES ($1, $2, $3, $4) RETURNING id, asset_id, note, asked_by, asked_at, closed_at, closed_by, outcome, helped_comment_id, comment_id
+INSERT INTO help_requests (asset_id, note, asked_by, comment_id) VALUES ($1, $2, $3, $4) RETURNING id, asset_id, note, asked_by, asked_at, closed_at, closed_by, outcome, helped_comment_id, comment_id, field
 `
 
 type AddHelpRequestParams struct {
@@ -42,6 +42,7 @@ func (q *Queries) AddHelpRequest(ctx context.Context, arg AddHelpRequestParams) 
 		&i.Outcome,
 		&i.HelpedCommentID,
 		&i.CommentID,
+		&i.Field,
 	)
 	return i, err
 }
@@ -77,16 +78,18 @@ const countHelpRequests = `-- name: CountHelpRequests :one
 SELECT count(*)::int FROM help_requests h JOIN assets a ON a.id = h.asset_id JOIN workshops w ON w.id = a.workshop_id
 WHERE a.kind IN ('device', 'project')
   AND (CASE WHEN $1::boolean THEN h.outcome = 'solved' ELSE h.closed_at IS NULL END)
-  AND w.id IN (SELECT id FROM visible_workshops($2::bigint))
+  AND in_field(h.field, $2::text)
+  AND w.id IN (SELECT id FROM visible_workshops($3::bigint))
 `
 
 type CountHelpRequestsParams struct {
-	Solved bool  `json:"solved"`
-	Viewer int64 `json:"viewer"`
+	Solved bool   `json:"solved"`
+	Field  string `json:"field"`
+	Viewer int64  `json:"viewer"`
 }
 
 func (q *Queries) CountHelpRequests(ctx context.Context, arg CountHelpRequestsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countHelpRequests, arg.Solved, arg.Viewer)
+	row := q.db.QueryRow(ctx, countHelpRequests, arg.Solved, arg.Field, arg.Viewer)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -104,7 +107,7 @@ func (q *Queries) CountOpenHelp(ctx context.Context, assetID int64) (int32, erro
 }
 
 const getHelpRequest = `-- name: GetHelpRequest :one
-SELECT id, asset_id, note, asked_by, asked_at, closed_at, closed_by, outcome, helped_comment_id, comment_id FROM help_requests WHERE id = $1
+SELECT id, asset_id, note, asked_by, asked_at, closed_at, closed_by, outcome, helped_comment_id, comment_id, field FROM help_requests WHERE id = $1
 `
 
 func (q *Queries) GetHelpRequest(ctx context.Context, id int64) (HelpRequest, error) {
@@ -121,12 +124,13 @@ func (q *Queries) GetHelpRequest(ctx context.Context, id int64) (HelpRequest, er
 		&i.Outcome,
 		&i.HelpedCommentID,
 		&i.CommentID,
+		&i.Field,
 	)
 	return i, err
 }
 
 const getOpenHelpByComment = `-- name: GetOpenHelpByComment :one
-SELECT id, asset_id, note, asked_by, asked_at, closed_at, closed_by, outcome, helped_comment_id, comment_id FROM help_requests WHERE comment_id = $1 AND closed_at IS NULL
+SELECT id, asset_id, note, asked_by, asked_at, closed_at, closed_by, outcome, helped_comment_id, comment_id, field FROM help_requests WHERE comment_id = $1 AND closed_at IS NULL
 `
 
 func (q *Queries) GetOpenHelpByComment(ctx context.Context, commentID pgtype.Int8) (HelpRequest, error) {
@@ -143,6 +147,7 @@ func (q *Queries) GetOpenHelpByComment(ctx context.Context, commentID pgtype.Int
 		&i.Outcome,
 		&i.HelpedCommentID,
 		&i.CommentID,
+		&i.Field,
 	)
 	return i, err
 }
@@ -222,7 +227,7 @@ func (q *Queries) ListHelpByAsset(ctx context.Context, assetID int64) ([]ListHel
 
 const listHelpRequests = `-- name: ListHelpRequests :many
 SELECT h.id AS request_id, h.note, h.asked_at, coalesce(h.closed_at, h.asked_at)::timestamptz AS closed_at, coalesce(h.comment_id, 0)::bigint AS comment_id,
-       a.id, a.kind, a.name, coalesce(a.status, '')::text AS status,
+       a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, h.field,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce(ap.handle, '')::text AS asked_by_handle, coalesce(ap.display_name, '')::text AS asked_by_name,
@@ -240,16 +245,18 @@ LEFT JOIN profiles hp ON hp.user_id = c.author_id
 WHERE a.kind IN ('device', 'project')
   AND (CASE WHEN $1::boolean THEN h.outcome = 'solved' ELSE h.closed_at IS NULL END)
   AND ($2::text = '' OR a.kind = $2)
-  AND w.id IN (SELECT id FROM visible_workshops($3::bigint))
-  AND ($4::bigint = 0 OR (CASE WHEN $1 THEN (h.closed_at, h.id) < (SELECT b.closed_at, b.id FROM help_requests b WHERE b.id = $4)
-                                    ELSE (h.asked_at, h.id) < (SELECT b.asked_at, b.id FROM help_requests b WHERE b.id = $4) END))
+  AND in_field(h.field, $3::text)
+  AND w.id IN (SELECT id FROM visible_workshops($4::bigint))
+  AND ($5::bigint = 0 OR (CASE WHEN $1 THEN (h.closed_at, h.id) < (SELECT b.closed_at, b.id FROM help_requests b WHERE b.id = $5)
+                                    ELSE (h.asked_at, h.id) < (SELECT b.asked_at, b.id FROM help_requests b WHERE b.id = $5) END))
 ORDER BY (CASE WHEN $1 THEN h.closed_at ELSE h.asked_at END) DESC, h.id DESC
-LIMIT $5
+LIMIT $6
 `
 
 type ListHelpRequestsParams struct {
 	Solved  bool   `json:"solved"`
 	Kind    string `json:"kind"`
+	Field   string `json:"field"`
 	Viewer  int64  `json:"viewer"`
 	Before  int64  `json:"before"`
 	MaxRows int32  `json:"max_rows"`
@@ -265,6 +272,7 @@ type ListHelpRequestsRow struct {
 	Kind            string    `json:"kind"`
 	Name            string    `json:"name"`
 	Status          string    `json:"status"`
+	Field           string    `json:"field"`
 	CoverThumbKey   string    `json:"cover_thumb_key"`
 	WorkshopSlug    string    `json:"workshop_slug"`
 	WorkshopName    string    `json:"workshop_name"`
@@ -286,6 +294,7 @@ func (q *Queries) ListHelpRequests(ctx context.Context, arg ListHelpRequestsPara
 	rows, err := q.db.Query(ctx, listHelpRequests,
 		arg.Solved,
 		arg.Kind,
+		arg.Field,
 		arg.Viewer,
 		arg.Before,
 		arg.MaxRows,
@@ -307,6 +316,7 @@ func (q *Queries) ListHelpRequests(ctx context.Context, arg ListHelpRequestsPara
 			&i.Kind,
 			&i.Name,
 			&i.Status,
+			&i.Field,
 			&i.CoverThumbKey,
 			&i.WorkshopSlug,
 			&i.WorkshopName,

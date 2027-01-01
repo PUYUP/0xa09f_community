@@ -35,16 +35,20 @@ func (s *Server) discoverWorkshops(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid_service", "Unknown kind of service.")
 		return
 	}
+	field, ok := fieldFilter(c)
+	if !ok {
+		return
+	}
 	viewer, _ := authn.FromContext(c)
 	query := searchQuery(in.Q)
 	ctx := c.Request.Context()
-	total, err := s.q.CountDiscoverWorkshops(ctx, store.CountDiscoverWorkshopsParams{ViewerID: viewer.UserID, Query: query, Service: in.Service})
+	total, err := s.q.CountDiscoverWorkshops(ctx, store.CountDiscoverWorkshopsParams{ViewerID: viewer.UserID, Query: query, Service: in.Service, Field: field})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
 	rows, err := s.q.ListDiscoverWorkshops(ctx, store.ListDiscoverWorkshopsParams{
-		ViewerID: viewer.UserID, Query: query, Service: in.Service,
+		ViewerID: viewer.UserID, Query: query, Service: in.Service, Field: field,
 		MaxRows: discoverPerPage, SkipRows: (in.Page - 1) * discoverPerPage,
 	})
 	if err != nil {
@@ -55,7 +59,7 @@ func (s *Server) discoverWorkshops(c *gin.Context) {
 	for _, r := range rows {
 		resp := s.toWorkshopResponse(store.Workshop{
 			Slug: r.Slug, Name: r.Name, Description: r.Description, Visibility: r.Visibility,
-			CreatedAt: r.CreatedAt, LogoKey: r.LogoKey,
+			CreatedAt: r.CreatedAt, LogoKey: r.LogoKey, Fields: r.Fields,
 		}, "")
 		resp.Permissions = nil
 		count := r.MemberCount

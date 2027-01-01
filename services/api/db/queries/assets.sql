@@ -1,8 +1,8 @@
 -- name: CreateAsset :one
 INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, status, quantity,
-                    owner_name, owner_address, owner_contact, created_by, service_id)
+                    owner_name, owner_address, owner_contact, created_by, service_id, field)
 VALUES (@workshop_id, @kind, @name, @brand, @model, sqlc.narg(year), @serial, @notes, sqlc.narg(status), sqlc.narg(quantity),
-        @owner_name, @owner_address, @owner_contact, @created_by, sqlc.narg(service_id))
+        @owner_name, @owner_address, @owner_contact, @created_by, sqlc.narg(service_id), @field)
 RETURNING *;
 
 -- name: GetAsset :one
@@ -17,7 +17,7 @@ UPDATE assets
 SET name = @name, brand = @brand, model = @model, year = sqlc.narg(year), serial = @serial,
     notes = @notes, status = sqlc.narg(status),
     owner_name = @owner_name, owner_address = @owner_address, owner_contact = @owner_contact,
-    service_id = sqlc.narg(service_id), updated_at = now()
+    service_id = sqlc.narg(service_id), field = @field, updated_at = now()
 WHERE id = @id
 RETURNING *;
 
@@ -43,6 +43,7 @@ SELECT a.*,
 FROM assets a
 WHERE a.workshop_id = @workshop_id
   AND (@kind::text = '' OR a.kind = @kind::text)
+  AND in_field(a.field, @field::text)
   AND (a.kind <> 'part' OR @include_parts::boolean)
   AND NOT EXISTS (
       SELECT 1 FROM unnest(@words::text[]) w
@@ -61,7 +62,7 @@ LIMIT @max_rows OFFSET @skip_rows;
 -- name: CountWorkshopAssets :many
 -- How many of each kind (matching the search words), for the filter tabs.
 SELECT a.kind, count(*)::int AS n FROM assets a
-WHERE a.workshop_id = @workshop_id AND (a.kind <> 'part' OR @include_parts::boolean)
+WHERE a.workshop_id = @workshop_id AND (a.kind <> 'part' OR @include_parts::boolean) AND in_field(a.field, @field::text)
   AND NOT EXISTS (
       SELECT 1 FROM unnest(@words::text[]) w
       WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial,
@@ -515,13 +516,13 @@ SELECT count(*)::int FROM asset_log_tools WHERE tool_id = $1;
 -- done and projects not working yet, with_photos entries that have photos. `before`: the last entry already shown.
 SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle,
-       a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, coalesce(a.status, '')::text AS asset_status,
+       a.id AS asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name, coalesce(a.status, '')::text AS asset_status,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
-  AND (@kind::text = '' OR a.kind = @kind::text)
+  AND (@kind::text = '' OR a.kind = @kind::text) AND in_field(e.field, @field::text)
   AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM media lp WHERE lp.content_id = e.content_id AND lp.role = 'photo'))
   AND (@before::bigint = 0 OR (e.created_at, e.id) < (
@@ -533,7 +534,7 @@ LIMIT @max_rows;
 -- name: CountWorkshopLog :one
 SELECT count(*)::int FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
 WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
-  AND (@kind::text = '' OR a.kind = @kind::text)
+  AND (@kind::text = '' OR a.kind = @kind::text) AND in_field(e.field, @field::text)
   AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM media lp WHERE lp.content_id = e.content_id AND lp.role = 'photo'));
 

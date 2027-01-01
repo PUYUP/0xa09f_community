@@ -42,7 +42,7 @@ UPDATE help_requests SET note = @note WHERE id = @id AND closed_at IS NULL;
 -- may see (public ones, "a09f members" ones when signed in, their own).
 -- kind: '' or 'device' or 'project'. before: the last request shown.
 SELECT h.id AS request_id, h.note, h.asked_at, coalesce(h.closed_at, h.asked_at)::timestamptz AS closed_at, coalesce(h.comment_id, 0)::bigint AS comment_id,
-       a.id, a.kind, a.name, coalesce(a.status, '')::text AS status,
+       a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, h.field,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce(ap.handle, '')::text AS asked_by_handle, coalesce(ap.display_name, '')::text AS asked_by_name,
@@ -60,6 +60,7 @@ LEFT JOIN profiles hp ON hp.user_id = c.author_id
 WHERE a.kind IN ('device', 'project')
   AND (CASE WHEN @solved::boolean THEN h.outcome = 'solved' ELSE h.closed_at IS NULL END)
   AND (@kind::text = '' OR a.kind = @kind)
+  AND in_field(h.field, @field::text)
   AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
   AND (@before::bigint = 0 OR (CASE WHEN @solved THEN (h.closed_at, h.id) < (SELECT b.closed_at, b.id FROM help_requests b WHERE b.id = @before)
                                     ELSE (h.asked_at, h.id) < (SELECT b.asked_at, b.id FROM help_requests b WHERE b.id = @before) END))
@@ -70,6 +71,7 @@ LIMIT @max_rows;
 SELECT count(*)::int FROM help_requests h JOIN assets a ON a.id = h.asset_id JOIN workshops w ON w.id = a.workshop_id
 WHERE a.kind IN ('device', 'project')
   AND (CASE WHEN @solved::boolean THEN h.outcome = 'solved' ELSE h.closed_at IS NULL END)
+  AND in_field(h.field, @field::text)
   AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint));
 
 -- name: HelpAudience :many

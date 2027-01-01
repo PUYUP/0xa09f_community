@@ -8,7 +8,7 @@
 -- has no item: its asset columns are empty, post_id names it. type: what the row shows - the content's
 -- kind for verb 'created' (item, entry, comment), else the verb (help,
 -- solved). before: the last activity shown (0: from the newest). Content
--- removed or hidden (contents.live) is left out.
+-- removed or hidden (contents.live) is left out. field: '' both fields, or one.
 SELECT act.id AS activity_id, x.type::text AS type, act.created_at, coalesce(a.id, 0)::bigint AS asset_id, act.first,
        coalesce(po.id, 0)::bigint AS post_id, coalesce(po.content_id, 0)::bigint AS post_content_id,
        coalesce(e.id, ct_thread.entry_id, 0)::bigint AS entry_id, coalesce(c.id, 0)::bigint AS comment_id,
@@ -19,7 +19,7 @@ SELECT act.id AS activity_id, x.type::text AS type, act.created_at, coalesce(a.i
        coalesce(hp.handle, '')::text AS helper_handle, coalesce(hp.display_name, '')::text AS helper_name,
        coalesce(CASE WHEN x.type = 'entry' THEN e.status END, '')::text AS status,
        coalesce(c.parent_id, 0)::bigint AS parent_id,
-       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.name, '')::text AS asset_name, coalesce(a.status, '')::text AS asset_status,
+       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.name, '')::text AS asset_name, coalesce(a.status, '')::text AS asset_status, coalesce(a.field, '')::text AS asset_field,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(w.slug, '')::text AS workshop_slug, coalesce(w.name, '')::text AS workshop_name, coalesce(w.logo_key, '')::text AS workshop_logo_key,
        coalesce(p.handle, '')::text AS actor_handle, coalesce(p.display_name, '')::text AS actor_name
@@ -41,7 +41,7 @@ LEFT JOIN profiles hp ON hp.user_id = hc.author_id
 WHERE (CASE WHEN @workshop_id::bigint = 0
             THEN ct.id IN (SELECT id FROM visible_contents(@viewer::bigint))
             ELSE ct.workshop_id = @workshop_id END)
-  AND ct.live AND (a.id IS NOT NULL OR po.id IS NOT NULL)
+  AND ct.live AND in_field(ct.field, @field::text) AND (a.id IS NOT NULL OR po.id IS NOT NULL)
   AND (x.type <> 'comment' OR NOT EXISTS (SELECT 1 FROM help_requests hx WHERE hx.comment_id = c.id))
   AND (@kind::text = '' OR x.type = @kind OR (@kind = 'entry' AND x.type = 'item') OR (@kind = 'comment' AND x.type IN ('help', 'solved')))
   AND (@before::bigint = 0 OR (act.created_at, act.id) < (SELECT b.created_at, b.id FROM activities b WHERE b.id = @before))

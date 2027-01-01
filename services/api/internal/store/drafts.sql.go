@@ -62,7 +62,7 @@ VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1), $3)
 ON CONFLICT (asset_id, author_id) DO UPDATE
 SET body = left(CASE WHEN log_drafts.body = '' THEN EXCLUDED.body ELSE log_drafts.body || E'\n' || EXCLUDED.body END, 5000),
     updated_at = now()
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field
 `
 
 type AppendDraftLineParams struct {
@@ -84,6 +84,7 @@ func (q *Queries) AppendDraftLine(ctx context.Context, arg AppendDraftLineParams
 		&i.Body,
 		&i.Status,
 		&i.WorkshopID,
+		&i.Field,
 	)
 	return i, err
 }
@@ -141,7 +142,7 @@ func (q *Queries) CountUnfinished(ctx context.Context, arg CountUnfinishedParams
 const createQuickLog = `-- name: CreateQuickLog :one
 
 INSERT INTO log_drafts (workshop_id, author_id, body) VALUES ($1, $2, $3)
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field
 `
 
 type CreateQuickLogParams struct {
@@ -163,6 +164,7 @@ func (q *Queries) CreateQuickLog(ctx context.Context, arg CreateQuickLogParams) 
 		&i.Body,
 		&i.Status,
 		&i.WorkshopID,
+		&i.Field,
 	)
 	return i, err
 }
@@ -240,7 +242,7 @@ func (q *Queries) GetDraftNote(ctx context.Context, id int64) (GetDraftNoteRow, 
 }
 
 const getLogDraft = `-- name: GetLogDraft :one
-SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id FROM log_drafts WHERE id = $1
+SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field FROM log_drafts WHERE id = $1
 `
 
 func (q *Queries) GetLogDraft(ctx context.Context, id int64) (LogDraft, error) {
@@ -255,12 +257,13 @@ func (q *Queries) GetLogDraft(ctx context.Context, id int64) (LogDraft, error) {
 		&i.Body,
 		&i.Status,
 		&i.WorkshopID,
+		&i.Field,
 	)
 	return i, err
 }
 
 const getMyDraft = `-- name: GetMyDraft :one
-SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id FROM log_drafts WHERE asset_id = $1 AND author_id = $2
+SELECT id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field FROM log_drafts WHERE asset_id = $1 AND author_id = $2
 `
 
 type GetMyDraftParams struct {
@@ -281,6 +284,7 @@ func (q *Queries) GetMyDraft(ctx context.Context, arg GetMyDraftParams) (LogDraf
 		&i.Body,
 		&i.Status,
 		&i.WorkshopID,
+		&i.Field,
 	)
 	return i, err
 }
@@ -586,7 +590,7 @@ const openLogDraft = `-- name: OpenLogDraft :one
 INSERT INTO log_drafts (asset_id, author_id, workshop_id)
 VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1))
 ON CONFLICT (asset_id, author_id) DO UPDATE SET updated_at = now()
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field
 `
 
 type OpenLogDraftParams struct {
@@ -608,6 +612,7 @@ func (q *Queries) OpenLogDraft(ctx context.Context, arg OpenLogDraftParams) (Log
 		&i.Body,
 		&i.Status,
 		&i.WorkshopID,
+		&i.Field,
 	)
 	return i, err
 }
@@ -616,7 +621,7 @@ const setDraftEntry = `-- name: SetDraftEntry :one
 INSERT INTO log_drafts (asset_id, author_id, workshop_id, body, status)
 VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1), $3, $4)
 ON CONFLICT (asset_id, author_id) DO UPDATE SET body = EXCLUDED.body, status = EXCLUDED.status, updated_at = now()
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field
 `
 
 type SetDraftEntryParams struct {
@@ -644,6 +649,7 @@ func (q *Queries) SetDraftEntry(ctx context.Context, arg SetDraftEntryParams) (L
 		&i.Body,
 		&i.Status,
 		&i.WorkshopID,
+		&i.Field,
 	)
 	return i, err
 }
@@ -682,7 +688,7 @@ func (q *Queries) SetDraftNoteOrder(ctx context.Context, arg SetDraftNoteOrderPa
 
 const setQuickLogBody = `-- name: SetQuickLogBody :one
 UPDATE log_drafts SET body = $1, updated_at = now() WHERE id = $2 AND asset_id IS NULL
-RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id
+RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field
 `
 
 type SetQuickLogBodyParams struct {
@@ -702,6 +708,7 @@ func (q *Queries) SetQuickLogBody(ctx context.Context, arg SetQuickLogBodyParams
 		&i.Body,
 		&i.Status,
 		&i.WorkshopID,
+		&i.Field,
 	)
 	return i, err
 }

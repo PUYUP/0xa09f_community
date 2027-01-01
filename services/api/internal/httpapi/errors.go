@@ -21,6 +21,10 @@ func apiError(c *gin.Context, status int, code, message string) {
 }
 
 func internalError(c *gin.Context, err error) {
+	if msg := fieldRefused(err); msg != "" { // not a fault: electronics and vehicles kept apart
+		apiError(c, http.StatusBadRequest, "field_mismatch", msg)
+		return
+	}
 	slog.Error("request failed", "path", c.FullPath(), "err", err)
 	apiError(c, http.StatusInternalServerError, "internal", "Something went wrong on our side. Please try again.")
 }

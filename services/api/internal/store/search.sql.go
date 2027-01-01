@@ -13,7 +13,7 @@ import (
 )
 
 const searchComments = `-- name: SearchComments :many
-WITH q AS (SELECT to_tsquery('english', $5::text) AS q)
+WITH q AS (SELECT to_tsquery('english', $6::text) AS q)
 SELECT c.id, c.created_at, (c.parent_id IS NOT NULL)::boolean AS is_reply,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name,
        coalesce(t.asset_id, 0)::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id, coalesce(t.post_id, 0)::bigint AS post_id,
@@ -27,14 +27,15 @@ LEFT JOIN posts po ON po.id = t.post_id
 LEFT JOIN workshops w ON w.id = coalesce(a.workshop_id, po.workshop_id)
 LEFT JOIN profiles p ON p.user_id = c.author_id, q
 WHERE c.deleted_at IS NULL AND c.hidden_at IS NULL AND text_search_doc(c.body) @@ q.q
-  AND c.content_id IN (SELECT id FROM visible_contents($2::bigint))
+  AND c.content_id IN (SELECT id FROM visible_contents($2::bigint, $3::text))
 ORDER BY ts_rank_cd(text_search_doc(c.body), q.q) DESC, c.created_at DESC, c.id DESC
-LIMIT $4 OFFSET $3
+LIMIT $5 OFFSET $4
 `
 
 type SearchCommentsParams struct {
 	Marks  string `json:"marks"`
 	Viewer int64  `json:"viewer"`
+	Field  string `json:"field"`
 	Off    int32  `json:"off"`
 	Lim    int32  `json:"lim"`
 	Query  string `json:"query"`
@@ -62,6 +63,7 @@ func (q *Queries) SearchComments(ctx context.Context, arg SearchCommentsParams) 
 	rows, err := q.db.Query(ctx, searchComments,
 		arg.Marks,
 		arg.Viewer,
+		arg.Field,
 		arg.Off,
 		arg.Lim,
 		arg.Query,
@@ -100,22 +102,22 @@ func (q *Queries) SearchComments(ctx context.Context, arg SearchCommentsParams) 
 
 const searchCounts = `-- name: SearchCounts :one
 
-WITH q AS (SELECT to_tsquery('english', $2::text) AS q)
+WITH q AS (SELECT to_tsquery('english', $3::text) AS q)
 SELECT
   (SELECT count(*) FROM assets a, q
    WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes) @@ q.q
-     AND a.content_id IN (SELECT id FROM visible_contents($1::bigint)))::int AS items,
+     AND a.content_id IN (SELECT id FROM visible_contents($1::bigint, $2::text)))::int AS items,
   (SELECT count(*) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id, q
    WHERE a.kind <> 'part' AND html_search_doc(e.body) @@ q.q
-     AND e.content_id IN (SELECT id FROM visible_contents($1::bigint)))::int AS entries,
+     AND e.content_id IN (SELECT id FROM visible_contents($1::bigint, $2::text)))::int AS entries,
   (SELECT count(*) FROM comments c, q
    WHERE c.deleted_at IS NULL AND c.hidden_at IS NULL AND text_search_doc(c.body) @@ q.q
-     AND c.content_id IN (SELECT id FROM visible_contents($1::bigint)))::int AS comments,
+     AND c.content_id IN (SELECT id FROM visible_contents($1::bigint, $2::text)))::int AS comments,
   (SELECT count(*) FROM posts p, q
    WHERE html_search_doc(p.caption) @@ q.q
-     AND p.content_id IN (SELECT id FROM visible_contents($1::bigint)))::int AS posts,
+     AND p.content_id IN (SELECT id FROM visible_contents($1::bigint, $2::text)))::int AS posts,
   (SELECT count(*) FROM workshops w, q
-   WHERE workshop_search_doc(w.name, w.slug, w.description) @@ q.q
+   WHERE workshop_search_doc(w.name, w.slug, w.description) @@ q.q AND ($2::text = '' OR $2::text = ANY(w.fields))
      AND w.id IN (SELECT id FROM visible_workshops($1::bigint)))::int AS workshops,
   (SELECT count(*) FROM profiles pr, q
    WHERE pr.handle IS NOT NULL AND profile_search_doc(pr.handle, pr.display_name, pr.bio) @@ q.q)::int AS people
@@ -123,6 +125,7 @@ SELECT
 
 type SearchCountsParams struct {
 	Viewer int64  `json:"viewer"`
+	Field  string `json:"field"`
 	Query  string `json:"query"`
 }
 
@@ -137,11 +140,11 @@ type SearchCountsRow struct {
 
 // Search (/search). query is a tsquery built by searchQuery(); viewer is 0
 // when signed out. Only what the viewer may see (visible_contents,
-// visible_workshops); best match first, then newest. Snippets mark the
+// visible_workshops), in one field or both (field ”); best match first, then newest. Snippets mark the
 // matched words with ⟦ and ⟧ (the web page turns them bold).
 // marks is a tsquery too, of what to mark (searchMarks()).
 func (q *Queries) SearchCounts(ctx context.Context, arg SearchCountsParams) (SearchCountsRow, error) {
-	row := q.db.QueryRow(ctx, searchCounts, arg.Viewer, arg.Query)
+	row := q.db.QueryRow(ctx, searchCounts, arg.Viewer, arg.Field, arg.Query)
 	var i SearchCountsRow
 	err := row.Scan(
 		&i.Items,
@@ -155,8 +158,8 @@ func (q *Queries) SearchCounts(ctx context.Context, arg SearchCountsParams) (Sea
 }
 
 const searchEntries = `-- name: SearchEntries :many
-WITH q AS (SELECT to_tsquery('english', $5::text) AS q)
-SELECT e.id, e.created_at, a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name,
+WITH q AS (SELECT to_tsquery('english', $6::text) AS q)
+SELECT e.id, e.created_at, a.id AS asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name,
        search_snippet(e.body, to_tsquery('english', $1::text), 35, 15)::text AS snippet
@@ -165,14 +168,15 @@ JOIN assets a ON a.id = e.asset_id
 JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = e.created_by, q
 WHERE a.kind <> 'part' AND html_search_doc(e.body) @@ q.q
-  AND e.content_id IN (SELECT id FROM visible_contents($2::bigint))
+  AND e.content_id IN (SELECT id FROM visible_contents($2::bigint, $3::text))
 ORDER BY ts_rank_cd(html_search_doc(e.body), q.q) DESC, e.created_at DESC, e.id DESC
-LIMIT $4 OFFSET $3
+LIMIT $5 OFFSET $4
 `
 
 type SearchEntriesParams struct {
 	Marks  string `json:"marks"`
 	Viewer int64  `json:"viewer"`
+	Field  string `json:"field"`
 	Off    int32  `json:"off"`
 	Lim    int32  `json:"lim"`
 	Query  string `json:"query"`
@@ -183,6 +187,7 @@ type SearchEntriesRow struct {
 	CreatedAt    time.Time `json:"created_at"`
 	AssetID      int64     `json:"asset_id"`
 	AssetKind    string    `json:"asset_kind"`
+	AssetField   string    `json:"asset_field"`
 	AssetName    string    `json:"asset_name"`
 	WorkshopSlug string    `json:"workshop_slug"`
 	WorkshopName string    `json:"workshop_name"`
@@ -195,6 +200,7 @@ func (q *Queries) SearchEntries(ctx context.Context, arg SearchEntriesParams) ([
 	rows, err := q.db.Query(ctx, searchEntries,
 		arg.Marks,
 		arg.Viewer,
+		arg.Field,
 		arg.Off,
 		arg.Lim,
 		arg.Query,
@@ -211,6 +217,7 @@ func (q *Queries) SearchEntries(ctx context.Context, arg SearchEntriesParams) ([
 			&i.CreatedAt,
 			&i.AssetID,
 			&i.AssetKind,
+			&i.AssetField,
 			&i.AssetName,
 			&i.WorkshopSlug,
 			&i.WorkshopName,
@@ -229,8 +236,8 @@ func (q *Queries) SearchEntries(ctx context.Context, arg SearchEntriesParams) ([
 }
 
 const searchItems = `-- name: SearchItems :many
-WITH q AS (SELECT to_tsquery('english', $5::text) AS q)
-SELECT a.id, a.kind, a.name, a.brand, a.model, coalesce(a.status, '')::text AS status,
+WITH q AS (SELECT to_tsquery('english', $6::text) AS q)
+SELECT a.id, a.kind, a.field, a.name, a.brand, a.model, coalesce(a.status, '')::text AS status,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT m.thumb_key FROM media m WHERE m.content_id = a.content_id AND m.role = 'photo' ORDER BY m.position, m.id LIMIT 1), '')::text AS cover_thumb_key,
        CASE WHEN text_search_doc(a.notes) @@ q.q
@@ -238,14 +245,15 @@ SELECT a.id, a.kind, a.name, a.brand, a.model, coalesce(a.status, '')::text AS s
             ELSE '' END::text AS snippet
 FROM assets a JOIN workshops w ON w.id = a.workshop_id, q
 WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes) @@ q.q
-  AND a.content_id IN (SELECT id FROM visible_contents($2::bigint))
+  AND a.content_id IN (SELECT id FROM visible_contents($2::bigint, $3::text))
 ORDER BY ts_rank_cd(asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes), q.q) DESC, a.updated_at DESC, a.id DESC
-LIMIT $4 OFFSET $3
+LIMIT $5 OFFSET $4
 `
 
 type SearchItemsParams struct {
 	Marks  string `json:"marks"`
 	Viewer int64  `json:"viewer"`
+	Field  string `json:"field"`
 	Off    int32  `json:"off"`
 	Lim    int32  `json:"lim"`
 	Query  string `json:"query"`
@@ -254,6 +262,7 @@ type SearchItemsParams struct {
 type SearchItemsRow struct {
 	ID            int64  `json:"id"`
 	Kind          string `json:"kind"`
+	Field         string `json:"field"`
 	Name          string `json:"name"`
 	Brand         string `json:"brand"`
 	Model         string `json:"model"`
@@ -268,6 +277,7 @@ func (q *Queries) SearchItems(ctx context.Context, arg SearchItemsParams) ([]Sea
 	rows, err := q.db.Query(ctx, searchItems,
 		arg.Marks,
 		arg.Viewer,
+		arg.Field,
 		arg.Off,
 		arg.Lim,
 		arg.Query,
@@ -282,6 +292,7 @@ func (q *Queries) SearchItems(ctx context.Context, arg SearchItemsParams) ([]Sea
 		if err := rows.Scan(
 			&i.ID,
 			&i.Kind,
+			&i.Field,
 			&i.Name,
 			&i.Brand,
 			&i.Model,
@@ -343,7 +354,7 @@ func (q *Queries) SearchPeople(ctx context.Context, arg SearchPeopleParams) ([]S
 }
 
 const searchPosts = `-- name: SearchPosts :many
-WITH q AS (SELECT to_tsquery('english', $5::text) AS q)
+WITH q AS (SELECT to_tsquery('english', $6::text) AS q)
 SELECT po.id, po.created_at,
        pr.handle::text AS author_handle, pr.display_name AS author_name,
        coalesce(w.slug, '')::text AS workshop_slug, coalesce(w.name, '')::text AS workshop_name,
@@ -353,14 +364,15 @@ FROM posts po
 JOIN profiles pr ON pr.user_id = po.author_id
 LEFT JOIN workshops w ON w.id = po.workshop_id, q
 WHERE html_search_doc(po.caption) @@ q.q
-  AND po.content_id IN (SELECT id FROM visible_contents($2::bigint))
+  AND po.content_id IN (SELECT id FROM visible_contents($2::bigint, $3::text))
 ORDER BY ts_rank_cd(html_search_doc(po.caption), q.q) DESC, po.created_at DESC, po.id DESC
-LIMIT $4 OFFSET $3
+LIMIT $5 OFFSET $4
 `
 
 type SearchPostsParams struct {
 	Marks  string `json:"marks"`
 	Viewer int64  `json:"viewer"`
+	Field  string `json:"field"`
 	Off    int32  `json:"off"`
 	Lim    int32  `json:"lim"`
 	Query  string `json:"query"`
@@ -381,6 +393,7 @@ func (q *Queries) SearchPosts(ctx context.Context, arg SearchPostsParams) ([]Sea
 	rows, err := q.db.Query(ctx, searchPosts,
 		arg.Marks,
 		arg.Viewer,
+		arg.Field,
 		arg.Off,
 		arg.Lim,
 		arg.Query,
@@ -413,19 +426,20 @@ func (q *Queries) SearchPosts(ctx context.Context, arg SearchPostsParams) ([]Sea
 }
 
 const searchWorkshops = `-- name: SearchWorkshops :many
-WITH q AS (SELECT to_tsquery('english', $4::text) AS q)
-SELECT w.id, w.slug, w.name, w.description, w.visibility, w.logo_key,
+WITH q AS (SELECT to_tsquery('english', $5::text) AS q)
+SELECT w.id, w.slug, w.name, w.description, w.visibility, w.logo_key, w.fields,
        coalesce(p.handle, '')::text AS owner_handle, coalesce(p.display_name, '')::text AS owner_name
 FROM workshops w
 LEFT JOIN workshop_members om ON om.workshop_id = w.id AND om.role = 'owner'
 LEFT JOIN profiles p ON p.user_id = om.user_id, q
-WHERE workshop_search_doc(w.name, w.slug, w.description) @@ q.q
-  AND w.id IN (SELECT id FROM visible_workshops($1::bigint))
+WHERE workshop_search_doc(w.name, w.slug, w.description) @@ q.q AND ($1::text = '' OR $1::text = ANY(w.fields))
+  AND w.id IN (SELECT id FROM visible_workshops($2::bigint))
 ORDER BY ts_rank_cd(workshop_search_doc(w.name, w.slug, w.description), q.q) DESC, w.created_at DESC, w.id DESC
-LIMIT $3 OFFSET $2
+LIMIT $4 OFFSET $3
 `
 
 type SearchWorkshopsParams struct {
+	Field  string `json:"field"`
 	Viewer int64  `json:"viewer"`
 	Off    int32  `json:"off"`
 	Lim    int32  `json:"lim"`
@@ -439,12 +453,14 @@ type SearchWorkshopsRow struct {
 	Description string      `json:"description"`
 	Visibility  string      `json:"visibility"`
 	LogoKey     pgtype.Text `json:"logo_key"`
+	Fields      []string    `json:"fields"`
 	OwnerHandle string      `json:"owner_handle"`
 	OwnerName   string      `json:"owner_name"`
 }
 
 func (q *Queries) SearchWorkshops(ctx context.Context, arg SearchWorkshopsParams) ([]SearchWorkshopsRow, error) {
 	rows, err := q.db.Query(ctx, searchWorkshops,
+		arg.Field,
 		arg.Viewer,
 		arg.Off,
 		arg.Lim,
@@ -464,6 +480,7 @@ func (q *Queries) SearchWorkshops(ctx context.Context, arg SearchWorkshopsParams
 			&i.Description,
 			&i.Visibility,
 			&i.LogoKey,
+			&i.Fields,
 			&i.OwnerHandle,
 			&i.OwnerName,
 		); err != nil {

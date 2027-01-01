@@ -7,7 +7,7 @@ import { api, rethrowAsPageError, workshopApi, type AssetList, type WorkshopServ
 import { SECTION_KIND, type Section } from '#lib/assets.js';
 
 const STATUSES: Record<string, Set<string>> = {
-	device: new Set(['received', 'diagnosing', 'in_repair', 'testing', 'done']),
+	device: new Set(['received', 'diagnosing', 'waiting_parts', 'in_repair', 'testing', 'done']),
 	project: new Set(['idea', 'waiting_parts', 'breadboard', 'building', 'testing', 'working'])
 };
 

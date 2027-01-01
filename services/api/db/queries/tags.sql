@@ -40,7 +40,7 @@ WHERE c.id IN (SELECT g.content_id FROM taggings g WHERE g.tag_id = @tag_id)
   AND c.live
   AND (@kind::text = '' OR c.kind = @kind)
   AND c.created_at < @before::timestamptz
-  AND c.id IN (SELECT id FROM visible_contents(@viewer::bigint))
+  AND c.id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
 ORDER BY c.created_at DESC, c.id DESC
 LIMIT @max_rows;
 
@@ -52,14 +52,14 @@ SELECT count(*) FILTER (WHERE c.kind = 'item')::int AS items,
 FROM contents c
 WHERE c.id IN (SELECT g.content_id FROM taggings g WHERE g.tag_id = @tag_id)
   AND c.live
-  AND c.id IN (SELECT id FROM visible_contents(@viewer::bigint));
+  AND c.id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text));
 
 -- name: SuggestTags :many
 -- Tags starting with what is typed, the most used first (where the viewer may look).
 SELECT t.name, t.label, count(DISTINCT g.content_id)::int AS uses
 FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id
 WHERE t.name LIKE @prefix::text || '%' AND c.live
-  AND c.id IN (SELECT id FROM visible_contents(@viewer::bigint))
+  AND c.id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
 GROUP BY t.id
 ORDER BY count(DISTINCT g.content_id) DESC, t.name
 LIMIT 8;
@@ -69,14 +69,14 @@ LIMIT 8;
 SELECT t.name, t.label, count(DISTINCT g.content_id)::int AS uses
 FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id
 WHERE g.created_at >= @since::timestamptz AND c.live
-  AND c.id IN (SELECT id FROM visible_contents(@viewer::bigint))
+  AND c.id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
 GROUP BY t.id
 ORDER BY count(DISTINCT g.content_id) DESC, t.name
 LIMIT @max_rows;
 
 -- name: ListEntriesByContent :many
 -- Logbook entries by their content ids (for lists across items: a tag's page).
-SELECT e.content_id, e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.name AS asset_name,
+SELECT e.content_id, e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
        coalesce(a.status, '')::text AS asset_status, w.slug AS workshop_slug,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
@@ -85,7 +85,7 @@ LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE e.content_id = ANY(@ids::bigint[]);
 
 -- name: ListAssetsByContent :many
-SELECT a.content_id, a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, a.brand, a.model, w.slug AS workshop_slug, w.name AS workshop_name,
+SELECT a.content_id, a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, a.brand, a.model, w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.content_id = ANY(@ids::bigint[]);

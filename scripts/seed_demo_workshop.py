@@ -530,8 +530,8 @@ def seed_projects(db, workshop_id, owner, rng) -> int:
         if name in parts:
             continue
         created = now - timedelta(days=rng.uniform(150, 200))
-        pid = db.execute("""INSERT INTO assets (workshop_id, kind, name, quantity, created_by, created_at, updated_at)
-                            VALUES (%s,'part',%s,%s,%s,%s,%s) RETURNING id""", [workshop_id, name, qty, owner, marked(created), created]).fetchone()[0]
+        pid = db.execute("""INSERT INTO assets (workshop_id, kind, field, name, quantity, created_by, created_at, updated_at)
+                            VALUES (%s,'part','electronics',%s,%s,%s,%s,%s) RETURNING id""", [workshop_id, name, qty, owner, marked(created), created]).fetchone()[0]
         if qty:
             db.execute("INSERT INTO stock_movements (asset_id, delta, reason, created_by, created_at) VALUES (%s,%s,'Starting stock',%s,%s)",
                        [pid, qty, owner, created])
@@ -542,8 +542,8 @@ def seed_projects(db, workshop_id, owner, rng) -> int:
     for name, status, notes, log, bom in PROJECTS:
         span = log[-1][0] if log else 0
         start = now - timedelta(days=span + rng.uniform(3, 40))
-        pid = db.execute("""INSERT INTO assets (workshop_id, kind, name, notes, status, created_by, created_at, updated_at)
-                            VALUES (%s,'project',%s,%s,%s,%s,%s,%s) RETURNING id""",
+        pid = db.execute("""INSERT INTO assets (workshop_id, kind, field, name, notes, status, created_by, created_at, updated_at)
+                            VALUES (%s,'project','electronics',%s,%s,%s,%s,%s,%s) RETURNING id""",
                          [workshop_id, name, notes, status, owner, marked(start), start]).fetchone()[0]
         last = start
         for day, st, text, used, tool_models in log:
@@ -705,9 +705,9 @@ def main():
 
         def add(kind, name, brand, model, year, serial, notes, status, quantity, created, updated):
             return db.execute(
-                """INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, status, quantity,
+                """INSERT INTO assets (workshop_id, kind, field, name, brand, model, year, serial, notes, status, quantity,
                                         created_by, created_at, updated_at)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                   VALUES (%s,%s,'electronics',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                 [workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, owner, marked(created), updated],
             ).fetchone()[0]
 

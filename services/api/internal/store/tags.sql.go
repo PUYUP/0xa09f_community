@@ -37,12 +37,13 @@ SELECT count(*) FILTER (WHERE c.kind = 'item')::int AS items,
 FROM contents c
 WHERE c.id IN (SELECT g.content_id FROM taggings g WHERE g.tag_id = $1)
   AND c.live
-  AND c.id IN (SELECT id FROM visible_contents($2::bigint))
+  AND c.id IN (SELECT id FROM visible_contents($2::bigint, $3::text))
 `
 
 type CountTaggedParams struct {
-	TagID  int64 `json:"tag_id"`
-	Viewer int64 `json:"viewer"`
+	TagID  int64  `json:"tag_id"`
+	Viewer int64  `json:"viewer"`
+	Field  string `json:"field"`
 }
 
 type CountTaggedRow struct {
@@ -53,7 +54,7 @@ type CountTaggedRow struct {
 }
 
 func (q *Queries) CountTagged(ctx context.Context, arg CountTaggedParams) (CountTaggedRow, error) {
-	row := q.db.QueryRow(ctx, countTagged, arg.TagID, arg.Viewer)
+	row := q.db.QueryRow(ctx, countTagged, arg.TagID, arg.Viewer, arg.Field)
 	var i CountTaggedRow
 	err := row.Scan(
 		&i.Items,
@@ -99,7 +100,7 @@ func (q *Queries) GetTag(ctx context.Context, name string) (Tag, error) {
 }
 
 const listAssetsByContent = `-- name: ListAssetsByContent :many
-SELECT a.content_id, a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, a.brand, a.model, w.slug AS workshop_slug, w.name AS workshop_name,
+SELECT a.content_id, a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, a.brand, a.model, w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.content_id = ANY($1::bigint[])
@@ -109,6 +110,7 @@ type ListAssetsByContentRow struct {
 	ContentID     int64  `json:"content_id"`
 	ID            int64  `json:"id"`
 	Kind          string `json:"kind"`
+	Field         string `json:"field"`
 	Name          string `json:"name"`
 	Status        string `json:"status"`
 	Brand         string `json:"brand"`
@@ -131,6 +133,7 @@ func (q *Queries) ListAssetsByContent(ctx context.Context, ids []int64) ([]ListA
 			&i.ContentID,
 			&i.ID,
 			&i.Kind,
+			&i.Field,
 			&i.Name,
 			&i.Status,
 			&i.Brand,
@@ -245,7 +248,7 @@ func (q *Queries) ListContentTags(ctx context.Context, contentID int64) ([]ListC
 }
 
 const listEntriesByContent = `-- name: ListEntriesByContent :many
-SELECT e.content_id, e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.name AS asset_name,
+SELECT e.content_id, e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
        coalesce(a.status, '')::text AS asset_status, w.slug AS workshop_slug,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
@@ -263,6 +266,7 @@ type ListEntriesByContentRow struct {
 	UpdatedAt     time.Time   `json:"updated_at"`
 	AssetID       int64       `json:"asset_id"`
 	AssetKind     string      `json:"asset_kind"`
+	AssetField    string      `json:"asset_field"`
 	AssetName     string      `json:"asset_name"`
 	AssetStatus   string      `json:"asset_status"`
 	WorkshopSlug  string      `json:"workshop_slug"`
@@ -290,6 +294,7 @@ func (q *Queries) ListEntriesByContent(ctx context.Context, ids []int64) ([]List
 			&i.UpdatedAt,
 			&i.AssetID,
 			&i.AssetKind,
+			&i.AssetField,
 			&i.AssetName,
 			&i.AssetStatus,
 			&i.WorkshopSlug,
@@ -314,9 +319,9 @@ WHERE c.id IN (SELECT g.content_id FROM taggings g WHERE g.tag_id = $1)
   AND c.live
   AND ($2::text = '' OR c.kind = $2)
   AND c.created_at < $3::timestamptz
-  AND c.id IN (SELECT id FROM visible_contents($4::bigint))
+  AND c.id IN (SELECT id FROM visible_contents($4::bigint, $5::text))
 ORDER BY c.created_at DESC, c.id DESC
-LIMIT $5
+LIMIT $6
 `
 
 type ListTaggedParams struct {
@@ -324,6 +329,7 @@ type ListTaggedParams struct {
 	Kind    string    `json:"kind"`
 	Before  time.Time `json:"before"`
 	Viewer  int64     `json:"viewer"`
+	Field   string    `json:"field"`
 	MaxRows int32     `json:"max_rows"`
 }
 
@@ -342,6 +348,7 @@ func (q *Queries) ListTagged(ctx context.Context, arg ListTaggedParams) ([]ListT
 		arg.Kind,
 		arg.Before,
 		arg.Viewer,
+		arg.Field,
 		arg.MaxRows,
 	)
 	if err != nil {
@@ -366,7 +373,7 @@ const suggestTags = `-- name: SuggestTags :many
 SELECT t.name, t.label, count(DISTINCT g.content_id)::int AS uses
 FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id
 WHERE t.name LIKE $1::text || '%' AND c.live
-  AND c.id IN (SELECT id FROM visible_contents($2::bigint))
+  AND c.id IN (SELECT id FROM visible_contents($2::bigint, $3::text))
 GROUP BY t.id
 ORDER BY count(DISTINCT g.content_id) DESC, t.name
 LIMIT 8
@@ -375,6 +382,7 @@ LIMIT 8
 type SuggestTagsParams struct {
 	Prefix string `json:"prefix"`
 	Viewer int64  `json:"viewer"`
+	Field  string `json:"field"`
 }
 
 type SuggestTagsRow struct {
@@ -385,7 +393,7 @@ type SuggestTagsRow struct {
 
 // Tags starting with what is typed, the most used first (where the viewer may look).
 func (q *Queries) SuggestTags(ctx context.Context, arg SuggestTagsParams) ([]SuggestTagsRow, error) {
-	rows, err := q.db.Query(ctx, suggestTags, arg.Prefix, arg.Viewer)
+	rows, err := q.db.Query(ctx, suggestTags, arg.Prefix, arg.Viewer, arg.Field)
 	if err != nil {
 		return nil, err
 	}
@@ -408,15 +416,16 @@ const trendingTags = `-- name: TrendingTags :many
 SELECT t.name, t.label, count(DISTINCT g.content_id)::int AS uses
 FROM tags t JOIN taggings g ON g.tag_id = t.id JOIN contents c ON c.id = g.content_id
 WHERE g.created_at >= $1::timestamptz AND c.live
-  AND c.id IN (SELECT id FROM visible_contents($2::bigint))
+  AND c.id IN (SELECT id FROM visible_contents($2::bigint, $3::text))
 GROUP BY t.id
 ORDER BY count(DISTINCT g.content_id) DESC, t.name
-LIMIT $3
+LIMIT $4
 `
 
 type TrendingTagsParams struct {
 	Since   time.Time `json:"since"`
 	Viewer  int64     `json:"viewer"`
+	Field   string    `json:"field"`
 	MaxRows int32     `json:"max_rows"`
 }
 
@@ -428,7 +437,12 @@ type TrendingTagsRow struct {
 
 // The most used tags lately (where the viewer may look).
 func (q *Queries) TrendingTags(ctx context.Context, arg TrendingTagsParams) ([]TrendingTagsRow, error) {
-	rows, err := q.db.Query(ctx, trendingTags, arg.Since, arg.Viewer, arg.MaxRows)
+	rows, err := q.db.Query(ctx, trendingTags,
+		arg.Since,
+		arg.Viewer,
+		arg.Field,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -35,6 +35,7 @@ type feedWorkshop struct {
 type feedAsset struct {
 	ID            int64   `json:"id"`
 	Kind          string  `json:"kind"`
+	Field         string  `json:"field,omitempty"`
 	Name          string  `json:"name"`
 	Status        string  `json:"status,omitempty"`
 	CoverThumbURL *string `json:"cover_thumb_url"`
@@ -116,10 +117,14 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 		}
 		before = n
 	}
+	field, ok := fieldFilter(c)
+	if !ok {
+		return
+	}
 	viewer, _ := authn.FromContext(c)
 	ctx := c.Request.Context()
 	rows, err := s.q.ListFeed(ctx, store.ListFeedParams{
-		WorkshopID: workshopID, Viewer: viewer.UserID, Kind: show, Before: before, MaxRows: feedPageSize + 1,
+		WorkshopID: workshopID, Viewer: viewer.UserID, Kind: show, Field: field, Before: before, MaxRows: feedPageSize + 1,
 	})
 	if err != nil {
 		internalError(c, err)
@@ -214,7 +219,7 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 		}
 		it := feedItem{
 			Type: r.Type, At: r.CreatedAt, Actor: actor, First: r.First,
-			Asset:    feedAsset{ID: r.AssetID, Kind: r.AssetKind, Name: r.AssetName, Status: r.AssetStatus},
+			Asset:    feedAsset{ID: r.AssetID, Kind: r.AssetKind, Field: r.AssetField, Name: r.AssetName, Status: r.AssetStatus},
 			Workshop: feedWorkshop{Slug: r.WorkshopSlug, Name: r.WorkshopName},
 		}
 		if it.Actor == nil {
@@ -231,7 +236,7 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 		switch r.Type {
 		case "entry":
 			it.Key = "entry-" + strconv.FormatInt(r.EntryID, 10)
-			we := workshopLogEntry{logEntryResponse: entries[entryAt[r.EntryID]], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetName: r.AssetName, AssetStatus: r.AssetStatus, CoverThumbURL: it.Asset.CoverThumbURL}
+			we := workshopLogEntry{logEntryResponse: entries[entryAt[r.EntryID]], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetField: r.AssetField, AssetName: r.AssetName, AssetStatus: r.AssetStatus, CoverThumbURL: it.Asset.CoverThumbURL}
 			it.Entry = &we
 		case "comment":
 			it.Key = "comment-" + strconv.FormatInt(r.CommentID, 10)

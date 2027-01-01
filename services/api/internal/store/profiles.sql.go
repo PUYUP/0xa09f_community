@@ -131,7 +131,7 @@ func (q *Queries) GetProfileByHandle(ctx context.Context, handle string) (Profil
 }
 
 const listProfileWorkshops = `-- name: ListProfileWorkshops :many
-SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at, w.currency, w.last_invoice
+SELECT w.id, w.slug, w.name, w.description, w.visibility, w.created_by, w.created_at, w.updated_at, w.logo_key, w.slug_changed_at, w.currency, w.last_invoice, w.fields
 FROM workshops w
 JOIN workshop_members o ON o.workshop_id = w.id AND o.role = 'owner'
 WHERE o.user_id = $1
@@ -167,6 +167,7 @@ func (q *Queries) ListProfileWorkshops(ctx context.Context, arg ListProfileWorks
 			&i.SlugChangedAt,
 			&i.Currency,
 			&i.LastInvoice,
+			&i.Fields,
 		); err != nil {
 			return nil, err
 		}

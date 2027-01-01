@@ -67,7 +67,10 @@ const maxUnitsPerTool = 50
 // ---- input -------------------------------------------------------------------------
 
 type assetInput struct {
-	Kind     string  `json:"kind"`
+	Kind string `json:"kind"`
+	// electronics or vehicle; tools and parts may be for both (see fields.go).
+	// Absent when adding: the workshop's only field; when editing: unchanged.
+	Field    string  `json:"field"`
 	Name     string  `json:"name"`
 	Brand    string  `json:"brand"`
 	Model    string  `json:"model"`
@@ -313,6 +316,7 @@ type partUsedResponse struct {
 type assetResponse struct {
 	ID            int64   `json:"id"`
 	Kind          string  `json:"kind"`
+	Field         string  `json:"field"` // electronics, vehicle or (tools, parts) both
 	Name          string  `json:"name"`
 	Brand         string  `json:"brand"`
 	Model         string  `json:"model"`
@@ -437,7 +441,7 @@ type assetWorkshop struct {
 
 func (s *Server) toAssetResponse(a store.Asset) assetResponse {
 	r := assetResponse{
-		ID: a.ID, Kind: a.Kind, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial,
+		ID: a.ID, Kind: a.Kind, Field: a.Field, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial,
 		Notes: a.Notes, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
 	}
 	if a.Year.Valid {
@@ -588,6 +592,10 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	if in.Page == 0 {
 		in.Page = 1
 	}
+	field, ok := fieldFilter(c)
+	if !ok {
+		return
+	}
 	members := wc.role.Valid() // only members see parts
 	if in.Kind == "part" && !members {
 		apiError(c, http.StatusForbidden, "members_only", "Only members can see this workshop's parts.")
@@ -595,13 +603,13 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	words := searchWords(in.Q)
-	counts, err := s.q.CountWorkshopAssets(ctx, store.CountWorkshopAssetsParams{WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, IncludeParts: members, Words: words})
+	counts, err := s.q.CountWorkshopAssets(ctx, store.CountWorkshopAssetsParams{WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, IncludeParts: members, Words: words, Field: field})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
 	rows, err := s.q.ListWorkshopAssets(ctx, store.ListWorkshopAssetsParams{
-		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, IncludeParts: members,
+		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Field: field, IncludeParts: members,
 		Words: words, Status: in.Status, Attention: in.Attention, OpenOnly: in.Open,
 		ServiceID: in.Service,
 		MaxRows:   assetsPerPage, SkipRows: (in.Page - 1) * assetsPerPage,
@@ -630,7 +638,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	out := make([]assetResponse, 0, len(rows))
 	for _, r := range rows {
 		resp := s.toAssetResponse(store.Asset{
-			ID: r.ID, WorkshopID: r.WorkshopID, Kind: r.Kind, Name: r.Name, Brand: r.Brand, Model: r.Model,
+			ID: r.ID, WorkshopID: r.WorkshopID, Kind: r.Kind, Field: r.Field, Name: r.Name, Brand: r.Brand, Model: r.Model,
 			Year: r.Year, Serial: r.Serial, Notes: r.Notes, Status: r.Status, Quantity: r.Quantity,
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		})
@@ -670,6 +678,14 @@ func (s *Server) createAsset(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
+	field, msg := fieldOf(in.Field, in.Kind, wc.w.Fields)
+	if msg == "" && field == fieldVehicle && in.Status != nil && *in.Status == "breadboard" {
+		msg = "Breadboard is a status for electronics only."
+	}
+	if msg != "" {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": "field", "message": msg})
+		return
+	}
 	firstEntry, msg := cleanLogBody(in.FirstEntry)
 	if msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
@@ -695,7 +711,7 @@ func (s *Server) createAsset(c *gin.Context) {
 		var err error
 		a, err = q.CreateAsset(ctx, store.CreateAssetParams{
 			ServiceID:  serviceID,
-			WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Name: in.Name,
+			WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Field: field, Name: in.Name,
 			Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year), Serial: assetSerial(in), Notes: in.Notes,
 			Status: optText(in.Status), Quantity: optInt4(in.Quantity),
 			OwnerName: in.Owner.Name, OwnerAddress: in.Owner.Address, OwnerContact: in.Owner.Contact,
@@ -989,7 +1005,7 @@ func (s *Server) updateAsset(c *gin.Context) {
 		return
 	}
 	a := ac.a
-	in := assetInput{Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial, Notes: a.Notes,
+	in := assetInput{Field: a.Field, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial, Notes: a.Notes,
 		Owner: deviceOwner{Name: a.OwnerName, Address: a.OwnerAddress, Contact: a.OwnerContact}}
 	if a.Year.Valid {
 		y := a.Year.Int32
@@ -1016,6 +1032,18 @@ func (s *Server) updateAsset(c *gin.Context) {
 		return
 	}
 	in.Kind = a.Kind
+	if in.Field != a.Field { // marked differently: only as its workshop works
+		fields, err := s.workshopFieldsOf(c.Request.Context(), a.WorkshopID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		var msg string
+		if in.Field, msg = fieldOf(in.Field, a.Kind, fields); msg != "" {
+			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": "field", "message": msg})
+			return
+		}
+	}
 	manual, msg := in.manualTags()
 	if msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
@@ -1031,8 +1059,8 @@ func (s *Server) updateAsset(c *gin.Context) {
 		return
 	}
 	updated, err := s.q.UpdateAsset(c.Request.Context(), store.UpdateAssetParams{
-		ServiceID: serviceID,
-		ID:        a.ID, Name: in.Name, Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year),
+		ServiceID: serviceID, Field: in.Field,
+		ID: a.ID, Name: in.Name, Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year),
 		Serial: assetSerial(in), Notes: in.Notes, Status: optText(in.Status),
 		OwnerName: in.Owner.Name, OwnerAddress: in.Owner.Address, OwnerContact: in.Owner.Contact,
 	})

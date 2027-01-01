@@ -5,6 +5,7 @@ checks.py compare these fields with the live schema and the a09f_admin
 grants, so a Go migration that changes a table shows up as a failed check.
 """
 
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
 
 # What staff may change in Django Admin: only columns with no side effects in
@@ -61,6 +62,7 @@ class Workshop(models.Model):
     slug_changed_at = models.DateTimeField(null=True, blank=True)  # its handle: once in 30 days
     currency = models.TextField(null=True, blank=True)  # of its parts' prices (IDR); null until chosen
     last_invoice = models.IntegerField(default=0)  # the last invoice number given out
+    fields = ArrayField(models.TextField())  # what it works on: electronics, vehicle
 
     class Meta:
         managed = False
@@ -174,6 +176,8 @@ class Content(models.Model):
     author = models.ForeignKey(Profile, models.DO_NOTHING, null=True, related_name="+")
     live = models.BooleanField()
     created_at = models.DateTimeField()
+    public = models.BooleanField()  # seen by everyone wherever it lives (a post on a profile)
+    field = models.TextField(null=True)  # electronics, vehicle or both; null: neither in particular
 
     class Meta:
         managed = False
