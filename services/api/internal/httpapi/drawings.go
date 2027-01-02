@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"a09f/api/internal/imaging"
 	"a09f/api/internal/store"
@@ -177,23 +178,33 @@ func (s *Server) noteImage(c *gin.Context) {
 
 // ---- drawings on a posted entry (its author or an admin, as editing it) ----------
 
-// POST /v1/assets/:id/log/:entry_id/drawings {photo_key, scene_key, replace_id}:
+// POST /v1/assets/:id/log/:entry_id/drawings {photo_key, scene_key, replace_id, caption}:
 // a drawing on the entry: a new one (a sketch, or a photo drawn on: the
 // photo stays), or, with replace_id, a drawing of the entry changed (it keeps
-// its place and caption; the old picture and scene go).
+// its place, and its caption unless another is sent; the old picture and
+// scene go).
 func (s *Server) addEntryDrawing(c *gin.Context) {
 	ac, e, ok := s.loadLogEntry(c)
 	if !ok {
 		return
 	}
 	var in struct {
-		PhotoKey  string `json:"photo_key"`
-		SceneKey  string `json:"scene_key"`
-		ReplaceID int64  `json:"replace_id"`
+		PhotoKey  string  `json:"photo_key"`
+		SceneKey  string  `json:"scene_key"`
+		ReplaceID int64   `json:"replace_id"`
+		Caption   *string `json:"caption"`
 	}
 	if c.ShouldBindJSON(&in) != nil || in.PhotoKey == "" || in.SceneKey == "" {
 		apiError(c, http.StatusBadRequest, "invalid", "Send the drawing's picture and scene.")
 		return
+	}
+	caption := ""
+	if in.Caption != nil {
+		var msg string
+		if caption, msg = cleanCaption(*in.Caption); msg != "" {
+			apiError(c, http.StatusBadRequest, "invalid", msg)
+			return
+		}
 	}
 	ctx := c.Request.Context()
 	if in.ReplaceID != 0 {
@@ -232,6 +243,7 @@ func (s *Server) addEntryDrawing(c *gin.Context) {
 	if in.ReplaceID != 0 {
 		old, err := s.q.ReplaceLogEntryPhoto(ctx, store.ReplaceLogEntryPhotoParams{
 			ID: in.ReplaceID, EntryID: e.ID, Key: photo.key, ThumbKey: photo.thumb, Width: photo.width, Height: photo.height,
+			Caption: pgtype.Text{String: caption, Valid: in.Caption != nil},
 		})
 		if err != nil {
 			undo()
@@ -244,13 +256,13 @@ func (s *Server) addEntryDrawing(c *gin.Context) {
 		}
 		s.deleteQuietly(old.OldKey) // its scene with it
 		s.deleteQuietly(old.OldThumbKey)
-		c.JSON(http.StatusOK, logPhoto{ID: in.ReplaceID, URL: s.store.URL(photo.key), ThumbURL: s.store.URL(photo.thumb), Width: photo.width, Height: photo.height, Scene: true})
+		c.JSON(http.StatusOK, logPhoto{ID: in.ReplaceID, Caption: old.Caption, URL: s.store.URL(photo.key), ThumbURL: s.store.URL(photo.thumb), Width: photo.width, Height: photo.height, Scene: true})
 		return
 	}
 	me, _ := principal(c)
 	added, err := s.q.AddLogEntryPhoto(ctx, store.AddLogEntryPhotoParams{
 		EntryID: e.ID, AssetID: ac.a.ID, Key: photo.key, ThumbKey: photo.thumb, Width: photo.width, Height: photo.height,
-		CreatedBy: pgInt8(me),
+		Caption: caption, CreatedBy: pgInt8(me),
 	})
 	if err == nil {
 		err = s.q.SetMediaScene(ctx, added.ID)

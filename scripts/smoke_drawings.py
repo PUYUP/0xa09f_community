@@ -126,6 +126,26 @@ pk = upload(owner, f"{A}/log/photos/upload", png(220, 160, (255, 255, 255)), "im
 sk = upload(owner, f"{A}/log/scenes/upload", NEW, "application/json")[1]
 st, more = owner.api("POST", f"{E}/drawings", {"photo_key": pk, "scene_key": sk})
 check("a new drawing joins the posted entry", st == 201 and more["scene"], (st, more))
+
+
+def redraw(caption=None, **more):
+    pk = upload(owner, f"{A}/log/photos/upload", png(220, 160, (255, 255, 255)), "image/png")[1]
+    sk = upload(owner, f"{A}/log/scenes/upload", NEW, "application/json")[1]
+    return owner.api("POST", f"{E}/drawings", {"photo_key": pk, "scene_key": sk, **more, **({} if caption is None else {"caption": caption})})
+
+
+# What was marked on a vehicle comes as the caption.
+st, marked = redraw("Rust (R) 2, filler (F) 1")
+check("a new drawing takes its caption along", st == 201 and marked.get("caption") == "Rust (R) 2, filler (F) 1", (st, marked))
+st, kept = redraw(replace_id=marked["id"])
+check("changed without one, it keeps its caption", st == 200 and kept.get("caption") == "Rust (R) 2, filler (F) 1", (st, kept))
+st, other = redraw("Rust (R) 3", replace_id=marked["id"])
+check("...and takes another when one is sent", st == 200 and other.get("caption") == "Rust (R) 3", (st, other))
+st, log = owner.api("GET", f"{A}/log")
+entry = next(x for x in log["entries"] if x["id"] == e["id"])
+check("...as the entry shows it", next(p for p in entry["photos"] if p["id"] == marked["id"])["caption"] == "Rust (R) 3", entry["photos"])
+st, r = redraw("x" * 501)
+check("a caption too long is refused", st == 400, (st, r))
 st, r = owner.api("POST", f"{E}/drawings", {"photo_key": pk, "scene_key": sk, "replace_id": plain_in_entry["id"]})
 check("a plain photo is not replaced as a drawing", st == 404, (st, r))
 pk = upload(member, f"{A}/log/photos/upload", png(220, 160), "image/png")[1]

@@ -51,6 +51,7 @@
 	import HideParts from '#lib/components/hide-parts.svelte';
 	import { fetchOr } from '#lib/client/upload.js';
 	import { imageStart, sceneStart, uploadTo } from '#lib/drawing/upload.js';
+	import { captionFor } from '#lib/vehicle/marks.js';
 	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
 	import { hoursText } from '#lib/jobs.js';
 	import { itemHref, itemWord, statusLabel, statusesFor, statusTitle } from '#lib/assets.js';
@@ -111,10 +112,10 @@
 	let drawing = $state(false);
 	let drawingTitle = $state('Drawing');
 	let drawingStart = $state<DrawingStart | (() => Promise<DrawingStart>) | null>(null);
-	let drawFor: { entry: number; replace: number } = { entry: 0, replace: 0 };
-	function drawOn(e: LogEntry, p?: { id: number; scene?: boolean }) {
+	let drawFor: { entry: number; replace: number; caption: string } = { entry: 0, replace: 0, caption: '' };
+	function drawOn(e: LogEntry, p?: { id: number; scene?: boolean; caption?: string }) {
 		const base = `/w/${a.workshop?.slug}/inventory/${a.id}/entry-drawings?entry=${e.id}&photo=${p?.id}`;
-		drawFor = { entry: e.id, replace: p?.scene ? p.id : 0 };
+		drawFor = { entry: e.id, replace: p?.scene ? p.id : 0, caption: (p?.scene && p.caption) || '' };
 		drawingTitle = !p ? 'New drawing' : p.scene ? 'Edit drawing' : 'Draw on the photo';
 		drawingStart = !p ? null : p.scene ? () => sceneStart(`${base}&what=scene`) : () => imageStart(`${base}&what=image`);
 		drawing = true;
@@ -126,7 +127,7 @@
 		const res = await fetchOr(`${item}/entry-drawings`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
-			body: JSON.stringify({ entry_id: drawFor.entry, photo_key: photoKey, scene_key: sceneKey, replace_id: drawFor.replace })
+			body: JSON.stringify({ entry_id: drawFor.entry, photo_key: photoKey, scene_key: sceneKey, replace_id: drawFor.replace, caption: captionFor(drawFor.caption, r.marks) })
 		});
 		const d = (await res.json().catch(() => ({}))) as { message?: string };
 		if (!res.ok) throw new Error(d.message ?? 'The drawing was not saved.');
@@ -541,4 +542,4 @@
 	{/if}
 </section>
 
-<DrawingEditor bind:open={drawing} title={drawingTitle} start={drawingStart} onsave={saveDrawing} />
+<DrawingEditor bind:open={drawing} title={drawingTitle} start={drawingStart} field={a.field === 'vehicle' ? 'vehicle' : 'electronics'} vehicleType={a.vehicle_type} onsave={saveDrawing} />

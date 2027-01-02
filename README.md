@@ -145,6 +145,17 @@ refuses all of it on electronics.
   has no public serial number (`vehicle_serial_is_private`), and a hand-over
   says whether they go along. `scripts/smoke_vehicle_identity.py` looks for
   them everywhere they must not be.
+- **the body map** (`lib/vehicle/body-map.ts`, `marking.ts`): a new drawing of
+  a vehicle may start from its outline (a car from every side with its floor;
+  a motorcycle with its frame and tank), drawn here in code. Rust, filler,
+  dents, cracks, paint damage, missing and welded places are marked with a
+  tap, or a stroke along or around them, also on a photo; a note carries a
+  reading ("310 µm"). Two fingers move the picture. The saved picture explains
+  its letters, and its caption counts them until someone writes one.
+
+In the drawing editor every symbol says which field it is for
+(`PartSymbol.field`): an electronics drawing has no cars, a vehicle's wiring
+sketch has batteries, fuses and ignition coils but no op-amps.
 
 ### A vehicle in pieces
 

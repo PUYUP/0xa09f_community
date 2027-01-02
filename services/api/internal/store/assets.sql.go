@@ -3235,41 +3235,45 @@ func (q *Queries) PartsUsedTotals(ctx context.Context, deviceID pgtype.Int8) (Pa
 const replaceLogEntryPhoto = `-- name: ReplaceLogEntryPhoto :one
 WITH old AS (
     SELECT m.id, m.key, m.thumb_key FROM media m JOIN asset_log_entries e ON e.content_id = m.content_id
-    WHERE m.id = $5 AND e.id = $6 AND m.role = 'photo'
+    WHERE m.id = $6 AND e.id = $7 AND m.role = 'photo'
     FOR UPDATE OF m
 )
-UPDATE media m SET key = $1::text, thumb_key = $2::text, width = $3::int, height = $4::int, scene = true
+UPDATE media m SET key = $1::text, thumb_key = $2::text, width = $3::int, height = $4::int, scene = true,
+       caption = coalesce($5, m.caption)
 FROM old WHERE m.id = old.id
-RETURNING old.key::text AS old_key, old.thumb_key::text AS old_thumb_key
+RETURNING m.caption, old.key::text AS old_key, old.thumb_key::text AS old_thumb_key
 `
 
 type ReplaceLogEntryPhotoParams struct {
-	Key      string `json:"key"`
-	ThumbKey string `json:"thumb_key"`
-	Width    int32  `json:"width"`
-	Height   int32  `json:"height"`
-	ID       int64  `json:"id"`
-	EntryID  int64  `json:"entry_id"`
+	Key      string      `json:"key"`
+	ThumbKey string      `json:"thumb_key"`
+	Width    int32       `json:"width"`
+	Height   int32       `json:"height"`
+	Caption  pgtype.Text `json:"caption"`
+	ID       int64       `json:"id"`
+	EntryID  int64       `json:"entry_id"`
 }
 
 type ReplaceLogEntryPhotoRow struct {
+	Caption     string `json:"caption"`
 	OldKey      string `json:"old_key"`
 	OldThumbKey string `json:"old_thumb_key"`
 }
 
 // A drawing changed: the photo takes the new picture in its place (its
-// position and caption stay); the old files go (returned).
+// position stays, and its caption unless another is given); the old files go (returned).
 func (q *Queries) ReplaceLogEntryPhoto(ctx context.Context, arg ReplaceLogEntryPhotoParams) (ReplaceLogEntryPhotoRow, error) {
 	row := q.db.QueryRow(ctx, replaceLogEntryPhoto,
 		arg.Key,
 		arg.ThumbKey,
 		arg.Width,
 		arg.Height,
+		arg.Caption,
 		arg.ID,
 		arg.EntryID,
 	)
 	var i ReplaceLogEntryPhotoRow
-	err := row.Scan(&i.OldKey, &i.OldThumbKey)
+	err := row.Scan(&i.Caption, &i.OldKey, &i.OldThumbKey)
 	return i, err
 }
 

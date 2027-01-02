@@ -25,6 +25,7 @@
 	import { keepText, keptText, letGo, letGoOther, type Kept } from '#lib/client/kept-text.js';
 	import KeptText from '#lib/components/kept-text.svelte';
 	import { imageStart, sceneStart, uploadTo } from '#lib/drawing/upload.js';
+	import { captionFor } from '#lib/vehicle/marks.js';
 	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -35,7 +36,7 @@
 	import type { DraftNote } from '#lib/server/api.js';
 	import type { PageProps } from './$types';
 	import { examplesOf } from '#lib/examples.js';
-	import { vehiclesOnly } from '#lib/fields.js';
+	import { vehiclesOnly, worksOnBoth } from '#lib/fields.js';
 
 	let { data }: PageProps = $props();
 	const w = $derived(data.workshop);
@@ -182,7 +183,7 @@
 	}
 	async function saveDrawing(r: DrawingResult) {
 		const [photoKey, sceneKey] = await Promise.all([uploadTo(`${base}/photos`, r.png), uploadTo(`${base}/scenes`, r.scene)]);
-		const res = await fetchOr(`${base}/notes`, { method: 'POST', headers, body: JSON.stringify({ photo_key: photoKey, scene_key: sceneKey }) });
+		const res = await fetchOr(`${base}/notes`, { method: 'POST', headers, body: JSON.stringify({ photo_key: photoKey, scene_key: sceneKey, body: captionFor(replacing?.body ?? '', r.marks) }) });
 		const n = (await res.json().catch(() => ({}))) as DraftNote & { message?: string };
 		if (!res.ok || !n.photo) throw new Error(n.message ?? 'The drawing was not kept.');
 		const old = replacing;
@@ -331,7 +332,7 @@
 				{/each}
 			</ul>
 		{:else if !waiting.length}
-			<p class="text-muted-foreground rounded-lg border border-dashed p-4 text-base">{q.can_edit ? 'No photos yet. Take one of the board, the fault or the reading, or draw it.' : 'No photos.'}</p>
+			<p class="text-muted-foreground rounded-lg border border-dashed p-4 text-base">{q.can_edit ? `No photos yet. Take one of ${vehiclesOnly(w.fields) ? 'the part, the damage or the reading' : worksOnBoth(w.fields) ? 'the fault or the reading' : 'the board, the fault or the reading'}, or draw it.` : 'No photos.'}</p>
 		{/if}
 	</section>
 
@@ -343,7 +344,7 @@
 	{/if}
 </div>
 
-<DrawingEditor bind:open={drawing} title={drawingTitle} start={drawingStart} onsave={saveDrawing} />
+<DrawingEditor bind:open={drawing} title={drawingTitle} start={drawingStart} field={worksOnBoth(w.fields) ? 'both' : vehiclesOnly(w.fields) ? 'vehicle' : 'electronics'} onsave={saveDrawing} />
 
 <AlertDialog.Root open={removing !== null} onOpenChange={(o) => !o && (removing = null)}>
 	<AlertDialog.Content>

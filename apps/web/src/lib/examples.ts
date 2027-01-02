@@ -13,6 +13,7 @@ const electronics = {
 	entryTitle: 'Recapped the supply',
 	startingOn: 'Tracing the power supply',
 	caption: 'R14, burnt',
+	drawing: 'A sketch: the circuit, a waveform, where to measure',
 	note: '22:31 C12 bulging, ripple 2 V p-p on the B+ rail',
 	// the repair summary
 	symptom: 'No sound, dial lamp out',
@@ -57,6 +58,7 @@ const vehicle: Examples = {
 	entryTitle: 'Engine back in',
 	startingOn: 'Stripping the front axle',
 	caption: 'Inner sill, rusted through',
+	drawing: 'A sketch, or marks on an outline: rust, filler, dents, welds',
 	note: '22:31 Cylinder 3 at 8.5 bar, the others at 11',
 	symptom: 'Cranks but does not start, and no fuel reaches the engine',
 	cause: 'Fuel pump seized after eleven years standing',

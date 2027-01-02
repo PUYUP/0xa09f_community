@@ -411,15 +411,16 @@ UPDATE media SET scene = true WHERE id = $1;
 
 -- name: ReplaceLogEntryPhoto :one
 -- A drawing changed: the photo takes the new picture in its place (its
--- position and caption stay); the old files go (returned).
+-- position stays, and its caption unless another is given); the old files go (returned).
 WITH old AS (
     SELECT m.id, m.key, m.thumb_key FROM media m JOIN asset_log_entries e ON e.content_id = m.content_id
     WHERE m.id = @id AND e.id = @entry_id AND m.role = 'photo'
     FOR UPDATE OF m
 )
-UPDATE media m SET key = @key::text, thumb_key = @thumb_key::text, width = @width::int, height = @height::int, scene = true
+UPDATE media m SET key = @key::text, thumb_key = @thumb_key::text, width = @width::int, height = @height::int, scene = true,
+       caption = coalesce(sqlc.narg(caption), m.caption)
 FROM old WHERE m.id = old.id
-RETURNING old.key::text AS old_key, old.thumb_key::text AS old_thumb_key;
+RETURNING m.caption, old.key::text AS old_key, old.thumb_key::text AS old_thumb_key;
 
 -- name: DeleteLogEntryPhoto :one
 DELETE FROM media m USING asset_log_entries e

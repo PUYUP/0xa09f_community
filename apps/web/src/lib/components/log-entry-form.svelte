@@ -48,6 +48,7 @@
 	import { keepText, keptText, letGo, letGoOther, type Kept } from '#lib/client/kept-text.js';
 	import KeptText from '#lib/components/kept-text.svelte';
 	import { imageStart, sceneStart, uploadTo } from '#lib/drawing/upload.js';
+	import { captionFor } from '#lib/vehicle/marks.js';
 	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
 	import StatusPicker from '#lib/components/status-picker.svelte';
 	import EntryJobFields from '#lib/components/entry-job-fields.svelte';
@@ -338,22 +339,24 @@
 		const item = `/w/${a.workshop?.slug}/inventory/${a.id}`;
 		const upload = { 'content-type': 'application/json', 'x-a09f-upload': '1' };
 		const [photoKey, sceneKey] = await Promise.all([uploadTo(`${item}/log-photos`, r.png, upload), uploadTo(`${item}/log-scenes`, r.scene, upload)]);
+		// What was marked on a vehicle is its caption, until one writes one.
+		const caption = captionFor(replacing?.caption ?? '', r.marks);
 		const res = await fetchOr(`${item}/draft-photo`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
-			body: JSON.stringify({ photo_key: photoKey, scene_key: sceneKey })
+			body: JSON.stringify({ photo_key: photoKey, scene_key: sceneKey, caption })
 		});
 		const n = (await res.json().catch(() => ({}))) as { id?: number; draft_id?: number; photo?: LogPhoto; message?: string };
 		if (!res.ok || !n.photo || !n.id) throw new Error(n.message ?? 'The drawing was not kept.');
 		if (n.draft_id) draftId = n.draft_id;
-		const added: DraftPhoto = { id: n.id, photo: n.photo, caption: replacing?.caption ?? '' };
+		const added: DraftPhoto = { id: n.id, photo: n.photo, caption };
+		savedCaption.set(n.id, caption);
 		const old = replacing;
 		const at = old ? photos.findIndex((x) => x.id === old.id) : -1;
 		if (old && at >= 0) {
 			photos = [...photos.slice(0, at), added, ...photos.slice(at + 1)];
 			await fetchOr(`${item}/draft-photo?id=${old.id}`, { method: 'DELETE', headers: { 'x-a09f-draft': '1' } });
 			await fetchOr(`${item}/draft-photo`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' }, body: JSON.stringify({ ids: photos.map((x) => x.id) }) });
-			if (added.caption) await saveCaption(added);
 		} else photos.push(added);
 		toast.success(old ? 'Drawing updated.' : 'Drawing added.');
 	}
@@ -617,8 +620,8 @@
 				<Button type="button" variant="outline" class="h-11 px-3 text-base" disabled={photos.length + waiting.length >= MAX_PHOTOS} onclick={() => fileInput?.click()}>
 					<Icon.AddPhotos data-icon="inline-start" class="size-4" aria-hidden="true" /> Photos
 				</Button>
-				<Button type="button" variant="outline" class="h-11 px-3 text-base" disabled={photos.length + waiting.length >= MAX_PHOTOS} onclick={() => draw()} title="A sketch: the circuit, a waveform, where to measure">
-					<Icon.Draw data-icon="inline-start" class="size-4" aria-hidden="true" /> Draw
+				<Button type="button" variant="outline" class="h-11 px-3 text-base" disabled={photos.length + waiting.length >= MAX_PHOTOS} onclick={() => draw()} title={eg.drawing}>
+					<Icon.Draw data-icon="inline-start" class="size-4" aria-hidden="true" /> {a.field === 'vehicle' ? 'Draw or mark' : 'Draw'}
 				</Button>
 			{/if}
 			<Button type="button" variant="outline" class="h-11 px-3 text-base" disabled={attachmentUploads.length >= MAX_ENTRY_ATTACHMENTS} onclick={() => attachmentUploader?.openPicker()} title="Attach PDF, log, or other files">
@@ -638,7 +641,7 @@
 	</p>
 </form>
 
-<DrawingEditor bind:open={drawing} title={drawingTitle} start={drawingStart} onsave={saveDrawing} />
+<DrawingEditor bind:open={drawing} title={drawingTitle} start={drawingStart} field={a.field === 'vehicle' ? 'vehicle' : 'electronics'} vehicleType={a.vehicle_type} onsave={saveDrawing} />
 
 <AlertDialog.Root open={removing !== null} onOpenChange={(o) => !o && (removing = null)}>
 	<AlertDialog.Content>
