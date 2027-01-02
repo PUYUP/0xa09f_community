@@ -667,7 +667,8 @@ def type_number(name: str) -> str:
 
 def seed_documents(db, asset_ids, owner, rng) -> int:
     """(Re)set links to documents on the demo items: search pages that always work
-    (no invented addresses, no stand-in PDFs)."""
+    (no invented addresses, no stand-in PDFs). Manuals are shown to visitors, and so on
+    the pages of their models."""
     from urllib.parse import quote_plus
     db.execute("""DELETE FROM media m USING assets a WHERE a.id = ANY(%s) AND m.content_id = a.content_id
                   AND m.role = 'document'""", [asset_ids])
@@ -686,9 +687,9 @@ def seed_documents(db, asset_ids, owner, rng) -> int:
                           f"https://www.alldatasheet.com/view.jsp?Searchword={quote_plus(type_number(name))}"))
         for title, url in links:
             at = created + timedelta(hours=rng.uniform(1, 72))
-            db.execute("""INSERT INTO media (content_id, role, caption, url, created_by, created_at)
-                          SELECT content_id, 'document', %s, %s, %s, %s FROM assets WHERE id = %s""",
-                       [title, url, owner, at.replace(microsecond=MARK_US), asset_id])
+            db.execute("""INSERT INTO media (content_id, role, caption, url, public, created_by, created_at)
+                          SELECT content_id, 'document', %s, %s, %s, %s, %s FROM assets WHERE id = %s""",
+                       [title, url, kind != "part", owner, at.replace(microsecond=MARK_US), asset_id])
             total += 1
     return total
 

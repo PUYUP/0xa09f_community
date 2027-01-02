@@ -3,7 +3,8 @@
   schematics, datasheets. Each is an uploaded PDF or a link. Those who can
   edit the item upload PDFs (presign -> PUT straight to the store -> confirm,
   with progress; needs JavaScript) or add a link (a plain form), and remove
-  them (asking first).
+  them (asking first). A link to a page that is public anyway may be shown to
+  visitors; files never are.
 -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
@@ -23,7 +24,7 @@
 	const MAX_BYTES = 50 * 1024 * 1024;
 	const MAX_DOCS = 20;
 	const docs = $derived(a.documents ?? []);
-	const typed = $derived((form?.docValues as { title?: string; url?: string } | undefined) ?? {});
+	const typed = $derived((form?.docValues as { title?: string; url?: string; public?: boolean } | undefined) ?? {});
 
 	let input: HTMLInputElement | undefined = $state();
 	let uploading = $state<{ name: string; progress: number } | null>(null);
@@ -91,7 +92,7 @@
 		<h3 id="documents-title" class="flex items-center gap-2 text-lg font-semibold">
 			<Icon.Document class="size-5" aria-hidden="true" />Documents <span class="text-muted-foreground font-normal">{docs.length}</span>
 		</h3>
-		<p class="text-muted-foreground flex items-center gap-1.5 text-sm"><Icon.Private class="size-4 shrink-0" aria-hidden="true" />Only people in this workshop see these.</p>
+		<p class="text-muted-foreground flex items-center gap-1.5 text-sm"><Icon.Private class="size-4 shrink-0" aria-hidden="true" />Only people in this workshop see these, except links you show to visitors.</p>
 	</div>
 
 	{#if form?.docError && !form?.docValues}<Alert variant="destructive"><AlertDescription>{form.docError}</AlertDescription></Alert>{/if}
@@ -112,8 +113,18 @@
 						</a>
 						<!-- Kind and size on the left, a small Remove on the right. -->
 						<div class="flex min-w-0 items-center justify-between gap-3">
-							<span class="text-muted-foreground min-w-0 truncate text-xs">{d.is_file ? `PDF · ${size(d.size)}` : host(d.url)}</span>
+							<span class="text-muted-foreground min-w-0 truncate text-xs">{d.is_file ? `PDF · ${size(d.size)}` : host(d.url)}{#if d.public}<span class="text-foreground font-medium"> · Visitors see it</span>{/if}</span>
 							{#if a.can_edit}
+								<div class="flex shrink-0 items-center gap-3">
+								{#if !d.is_file}
+									<form method="POST" action="?tab=details&/showDocument" use:enhance>
+										<input type="hidden" name="document_id" value={d.id} />
+										<input type="hidden" name="public" value={d.public ? '0' : '1'} />
+										<button type="submit" class="inline-flex items-center gap-1 py-0.5 text-xs font-medium hover:underline">
+											{#if d.public}<Icon.Hide class="size-3.5" aria-hidden="true" />Hide from visitors{:else}<Icon.Show class="size-3.5" aria-hidden="true" />Show to visitors{/if}
+										</button>
+									</form>
+								{/if}
 								<form method="POST" action="?tab=details&/deleteDocument" use:enhance class="shrink-0">
 									<input type="hidden" name="document_id" value={d.id} />
 									<ConfirmSubmit
@@ -128,6 +139,7 @@
 										<Icon.Delete class="size-3.5" aria-hidden="true" /> Remove
 									</ConfirmSubmit>
 								</form>
+								</div>
 							{/if}
 						</div>
 					</div>
@@ -167,6 +179,10 @@
 					<Label for="doc-url" class="text-sm" required>Web address</Label>
 					<Input id="doc-url" name="url" type="url" required maxlength={2000} value={typed.url ?? ''} placeholder="https://" class="h-10 text-base" />
 				</div>
+				<label class="flex items-start gap-2.5">
+					<input type="checkbox" name="public" value="1" checked={typed.public ?? false} class="mt-0.5 size-5 shrink-0" />
+					<span class="text-base">Show it to visitors too<span class="text-muted-foreground block text-sm">For a manual on a public website. It is also listed on the page of this model, for others who have one.</span></span>
+				</label>
 				<Button type="submit" class="h-11 w-full text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add link</Button>
 			</form>
 		</details>

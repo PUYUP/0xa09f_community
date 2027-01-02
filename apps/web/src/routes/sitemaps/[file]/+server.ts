@@ -5,10 +5,10 @@ import type { RequestHandler } from './$types';
 
 // One sitemap of the index (/sitemap.xml): "pages" (the site's own), or
 // "<kind>-<n>.xml" with up to 40,000 addresses: public workshops (with their
-// lists that are not empty), profiles, items, device models or posts.
+// lists that are not empty), profiles, items, device models, brands or posts.
 type SitemapPage = { path: string; updated_at: string };
 
-const STATIC = ['/', '/workshops/discover', '/help', '/about', '/contact', '/privacy', '/terms'];
+const STATIC = ['/', '/workshops/discover', '/models', '/help', '/about', '/contact', '/privacy', '/terms'];
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export const GET: RequestHandler = async ({ url, locals, params }) => {
@@ -17,7 +17,7 @@ export const GET: RequestHandler = async ({ url, locals, params }) => {
 	if (params.file === 'pages.xml') {
 		entries = STATIC.map((p) => `<url><loc>${xml(origin + p)}</loc></url>`);
 	} else {
-		const m = /^(workshops|profiles|items|models|posts)-(\d{1,5})\.xml$/.exec(params.file);
+		const m = /^(workshops|profiles|items|models|brands|posts)-(\d{1,5})\.xml$/.exec(params.file);
 		if (!m) error(404, 'Not found');
 		// Signed-out view: only what anyone may open.
 		const r = await tryApi(() => api<{ pages: SitemapPage[] }>({ ...locals, accessToken: undefined }, `/v1/sitemap/${m[1]}/${m[2]}`));

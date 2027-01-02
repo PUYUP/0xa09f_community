@@ -11,7 +11,7 @@ import (
 	"a09f/api/internal/store"
 )
 
-// GET /v1/search?q=…&type=all|items|entries|comments|posts|workshops|people&page=1
+// GET /v1/search?q=…&type=all|models|items|entries|comments|posts|workshops|people&page=1
 //
 // Search across a09f: only what the viewer may see. "all" gives the first
 // few of each kind; a kind gives a page of 20. counts are per kind, for the
@@ -23,7 +23,7 @@ const (
 	searchMaxPage  = 50
 )
 
-var searchTypes = map[string]bool{"all": true, "items": true, "entries": true, "comments": true, "posts": true, "workshops": true, "people": true}
+var searchTypes = map[string]bool{"all": true, "models": true, "items": true, "entries": true, "comments": true, "posts": true, "workshops": true, "people": true}
 
 type searchWorkshopRef struct {
 	Slug string `json:"slug"`
@@ -42,6 +42,17 @@ type searchItem struct {
 	Workshop      searchWorkshopRef `json:"workshop"`
 	CoverThumbURL *string           `json:"cover_thumb_url"`
 	Snippet       string            `json:"snippet,omitempty"` // from its notes, when they match
+}
+
+type searchModel struct {
+	Brand    string `json:"brand"`
+	Model    string `json:"model"`
+	BrandKey string `json:"brand_key"`
+	ModelKey string `json:"model_key"`
+	Field    string `json:"field"`
+	Repairs  int32  `json:"repairs"`
+	Fixed    int32  `json:"fixed"`
+	Tools    int32  `json:"tools"`
 }
 
 type searchAssetRef struct {
@@ -107,6 +118,7 @@ type searchResponse struct {
 	Type      string                `json:"type"`
 	Page      int                   `json:"page"`
 	Counts    store.SearchCountsRow `json:"counts"`
+	Models    []searchModel         `json:"models"`
 	Items     []searchItem          `json:"items"`
 	Entries   []searchEntry         `json:"entries"`
 	Comments  []searchComment       `json:"comments"`
@@ -133,7 +145,7 @@ func (s *Server) search(c *gin.Context) {
 	page = max(1, min(page, searchMaxPage))
 	out := searchResponse{
 		Query: c.Query("q"), Type: typ, Page: page,
-		Items: []searchItem{}, Entries: []searchEntry{}, Comments: []searchComment{},
+		Models: []searchModel{}, Items: []searchItem{}, Entries: []searchEntry{}, Comments: []searchComment{},
 		Posts: []searchPost{}, Workshops: []searchWorkshop{}, People: []searchPerson{},
 	}
 	field, ok := fieldFilter(c)
@@ -169,6 +181,17 @@ func (s *Server) search(c *gin.Context) {
 	}
 	n := 0
 
+	if want("models") {
+		rows, err := s.q.SearchModels(ctx, store.SearchModelsParams{Query: query, Viewer: p.UserID, Field: field, Lim: lim, Off: off})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		for _, r := range rows {
+			out.Models = append(out.Models, searchModel{Brand: r.Brand, Model: r.Model, BrandKey: r.BrandKey, ModelKey: r.ModelKey, Field: r.Field, Repairs: r.Repairs, Fixed: r.Fixed, Tools: r.Tools})
+		}
+		n = len(rows)
+	}
 	if want("items") {
 		rows, err := s.q.SearchItems(ctx, store.SearchItemsParams{Query: query, Marks: marks, Viewer: p.UserID, Field: field, Lim: lim, Off: off})
 		if err != nil {
@@ -258,6 +281,7 @@ func (s *Server) search(c *gin.Context) {
 
 	if typ != "all" && n > searchPageSize {
 		out.HasMore = true
+		out.Models = trim(out.Models)
 		out.Items = trim(out.Items)
 		out.Entries = trim(out.Entries)
 		out.Comments = trim(out.Comments)

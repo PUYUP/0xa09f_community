@@ -162,12 +162,14 @@ func (s *Server) itemHistory(c *gin.Context, ac assetCtx, private bool) (itemHis
 			return h, err
 		}
 	}
+	docs, err := s.assetDocuments(c, ac)
+	if err != nil {
+		return h, err
+	}
 	if ac.canSeeDocuments() {
-		docs, err := s.assetDocuments(c, ac)
-		if err != nil {
-			return h, err
-		}
 		h.Item.Documents = &docs
+	} else {
+		h.Item.Links = publicLinks(docs)
 	}
 	if ac.a.Kind == "device" && ac.w != nil && ac.role.Valid() {
 		invoices, err := s.repairInvoices(ctx, ac.w.ID, ac.a.ID)

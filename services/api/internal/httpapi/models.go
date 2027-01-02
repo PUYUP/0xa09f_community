@@ -1,9 +1,10 @@
 package httpapi
 
 // Device models: the same brand and model across workshops, on one page
-// (/models/philips/cd610): how many repairs and how many fixed, the problems
-// people had with it and what solved them, the repairs themselves and the
-// latest logbook entries. Repairs (devices) and tools; only what the viewer
+// (/models/philips/cd610): how many repairs and how many fixed, the faults
+// found, the parts replaced and what healthy ones measure (model_knowledge.go),
+// manuals on public websites, the problems people asked about, the repairs
+// themselves and the latest logbook entries. Repairs (devices) and tools; only what the viewer
 // may look at. An item's page links to its model and says how many others
 // there are.
 
@@ -104,19 +105,33 @@ type modelItemRef struct {
 	Workshop feedWorkshop `json:"workshop"`
 }
 
+// modelLink is a manual or schematic on a public website.
+type modelLink struct {
+	Title string       `json:"title"`
+	URL   string       `json:"url"`
+	Item  modelItemRef `json:"item"` // whose repair it is from
+}
+
 type modelResponse struct {
-	Brand     string             `json:"brand"`
-	Model     string             `json:"model"`
-	BrandKey  string             `json:"brand_key"`
-	ModelKey  string             `json:"model_key"`
-	Field     string             `json:"field"`
-	Repairs   int32              `json:"repairs"`
-	Fixed     int32              `json:"fixed"`
-	NotFixed  int32              `json:"not_fixed"` // not repairable, or returned unrepaired
-	Tools     int32              `json:"tools"`
-	Workshops int32              `json:"workshops"`
-	UpdatedAt time.Time          `json:"updated_at"`
-	Problems  []modelProblem     `json:"problems"`
+	Brand     string         `json:"brand"`
+	Model     string         `json:"model"`
+	BrandKey  string         `json:"brand_key"`
+	ModelKey  string         `json:"model_key"`
+	Field     string         `json:"field"`
+	Repairs   int32          `json:"repairs"`
+	Fixed     int32          `json:"fixed"`
+	NotFixed  int32          `json:"not_fixed"` // not repairable, or returned unrepaired
+	Tools     int32          `json:"tools"`
+	Workshops int32          `json:"workshops"`
+	UpdatedAt time.Time      `json:"updated_at"`
+	Problems  []modelProblem `json:"problems"`
+	// Added up from the repairs (model_knowledge.go): what was wrong, what was
+	// replaced (and how many repairs say so), what healthy ones measure.
+	Faults    []modelFault       `json:"faults"`
+	Parts     []modelPart        `json:"parts"`
+	PartsFrom int                `json:"parts_from"`
+	Readings  []modelSheet       `json:"readings"`
+	Links     []modelLink        `json:"links"`
 	Items     []modelItem        `json:"items"`
 	Entries   []workshopLogEntry `json:"entries"`
 	Follow    *followState       `json:"follow"`
@@ -158,6 +173,32 @@ func (s *Server) getModel(c *gin.Context) {
 	if out.Follow, err = s.followed(ctx, viewer.UserID, followOf{brandKey: bk, modelKey: mk, field: field}); err != nil {
 		internalError(c, err)
 		return
+	}
+
+	faults, err := s.q.ModelFaults(ctx, store.ModelFaultsParams{BrandKey: b, ModelKey: m, Field: field, Viewer: viewer.UserID})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	parts, err := s.q.ModelParts(ctx, store.ModelPartsParams{BrandKey: b, ModelKey: m, Field: field, Viewer: viewer.UserID})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	readings, err := s.q.ModelReadings(ctx, store.ModelReadingsParams{BrandKey: b, ModelKey: m, Field: field, Viewer: viewer.UserID})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	links, err := s.q.ModelLinks(ctx, store.ModelLinksParams{BrandKey: b, ModelKey: m, Field: field, Viewer: viewer.UserID})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	out.Faults, out.Readings, out.Links = modelFaults(faults), modelReadings(readings), []modelLink{}
+	out.Parts, out.PartsFrom = modelParts(parts)
+	for _, l := range links {
+		out.Links = append(out.Links, modelLink{Title: l.Title, URL: l.Url, Item: modelItemRef{ID: l.AssetID, Kind: l.AssetKind, Name: l.AssetName, Workshop: feedWorkshop{Slug: l.WorkshopSlug, Name: l.WorkshopName}}})
 	}
 
 	help, err := s.q.ModelHelp(ctx, store.ModelHelpParams{BrandKey: b, ModelKey: m, Field: field, Viewer: viewer.UserID})

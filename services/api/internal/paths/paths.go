@@ -31,8 +31,13 @@ func Entry(slug, kind string, item, entry int64) string {
 // Model is a model's page: vehicles have their own, so a radio and a car of
 // the same name are two models.
 func Model(field, brandKey, modelKey string) string {
+	return Brand(field, brandKey) + "/" + modelKey
+}
+
+// Brand is the page with a brand's models.
+func Brand(field, brandKey string) string {
 	if field == "vehicle" {
-		return "/models/vehicles/" + brandKey + "/" + modelKey
+		return "/models/vehicles/" + brandKey
 	}
-	return "/models/" + brandKey + "/" + modelKey
+	return "/models/" + brandKey
 }

@@ -237,10 +237,19 @@ export const actions: Actions = {
 	// Documents: a link (uploads go through ./documents).
 	addLink: async ({ request, locals, params, cookies }) => {
 		const data = await request.formData();
-		const body = { title: String(data.get('title') ?? '').trim(), url: String(data.get('url') ?? '').trim() };
+		const body = { title: String(data.get('title') ?? '').trim(), url: String(data.get('url') ?? '').trim(), public: data.get('public') === '1' };
 		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/documents`, { method: 'POST', body }));
 		if (!r.ok) return fail(r.status, { docError: r.message, docValues: body });
 		flash(cookies, 'Link added.');
+	},
+
+	// Whether visitors see a link too.
+	showDocument: async ({ request, locals, params, cookies }) => {
+		const data = await request.formData();
+		const show = data.get('public') === '1';
+		const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/documents/${Number(data.get('document_id'))}`, { method: 'PATCH', body: { public: show } }));
+		if (!r.ok) return fail(r.status, { docError: r.message });
+		flash(cookies, show ? 'Visitors see this link now.' : 'Only people in the workshop see this link now.');
 	},
 
 	deleteDocument: async ({ request, locals, params, cookies }) => {

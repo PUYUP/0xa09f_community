@@ -456,7 +456,7 @@ export type WorkshopLogEntry = {
 };
 
 /** A manual, schematic or datasheet: an uploaded PDF or a link (members only). */
-export type AssetDocument = { id: number; title: string; url: string; is_file: boolean; size?: number; created_at: string };
+export type AssetDocument = { id: number; title: string; url: string; is_file: boolean; size?: number; /** a link visitors see too */ public?: boolean; created_at: string };
 
 /** A job a tool was used on: a logbook entry of another item. */
 export type ToolUse = {
@@ -694,6 +694,8 @@ export type Asset = {
 	price?: PartPrice;
 	/** the workshop's people only */
 	documents?: AssetDocument[];
+	/** visitors: the links among them that may be shown to anyone */
+	links?: AssetDocument[];
 	created_at: string;
 	updated_at: string;
 	workshop?: { slug: string; name: string; visibility: Visibility };
@@ -709,7 +711,7 @@ export type Asset = {
 	/** repairs, projects and tools (detail) */
 	follow?: FollowState;
 	/** devices and tools with a brand and model: its page across a09f, and how many others */
-	model_page?: { brand: string; model: string; brand_key: string; model_key: string; others: number };
+	model_page?: { brand: string; model: string; brand_key: string; model_key: string; field: string; others: number };
 	/** items with a logbook: working notes still open (detail), whether there are any (lists) */
 	drafts?: LogDraft[];
 	notes_open?: boolean;
@@ -942,7 +944,29 @@ export type DeviceModel = {
 		entries: number;
 	}[];
 	entries: WorkshopLogbookEntry[];
+	/** added up from the repairs: what was wrong, in the words of the latest that ended */
+	faults: {
+		what: string;
+		repairs: number;
+		cases: { symptom?: string; cause?: string; fix?: string; status?: string; outcome?: string; reason?: string; item: ModelItemRef }[];
+	}[];
+	parts: { name?: string; part_number?: string; repairs: number; places?: string[]; removed?: string[] }[];
+	/** how many repairs say which parts */
+	parts_from: number;
+	readings: {
+		name: string;
+		rows: { place?: string; label: string; unit?: string; min?: number; max?: number; expected?: string; reference?: string; healthy?: Measured; before?: Measured }[];
+	}[];
+	/** manuals on public websites */
+	links: { title: string; url: string; item: ModelItemRef }[];
 };
+export type ModelItemRef = { id: number; kind: string; name: string; workshop: { slug: string; name: string } };
+export type Measured = { low: number; middle: number; high: number; repairs: number };
+
+/** A model in a list (a brand's page, the models repaired most). */
+export type ModelSummary = { brand: string; model: string; brand_key: string; model_key: string; field: string; repairs: number; fixed: number; tools: number; updated_at: string; cover_thumb_url: string | null };
+export type Brand = { brand: string; brand_key: string; field: string; models: ModelSummary[]; repairs: number; fixed: number; tools: number; updated_at: string };
+export type BrandList = { field: string; brands: { brand: string; brand_key: string; models: number; repairs: number; updated_at: string }[]; top: ModelSummary[] };
 
 /** Someone's working notes on an item, open until posted to its logbook. */
 export type LogDraft = {
@@ -1058,13 +1082,14 @@ export type PostTile = {
 export type PostTiles = { posts: PostTile[]; has_more: boolean; before?: number; /** first page: how many in all */ total?: number };
 
 /** GET /v1/search: across a09f, only what the viewer may see. Snippets mark matches with ⟦ ⟧. */
-export type SearchType = 'all' | 'items' | 'entries' | 'comments' | 'posts' | 'workshops' | 'people';
+export type SearchType = 'all' | 'models' | 'items' | 'entries' | 'comments' | 'posts' | 'workshops' | 'people';
 export type SearchWorkshopRef = { slug: string; name: string };
 export type SearchResults = {
 	query: string;
 	type: SearchType;
 	page: number;
 	counts: Record<Exclude<SearchType, 'all'>, number>;
+	models: { brand: string; model: string; brand_key: string; model_key: string; field: string; repairs: number; fixed: number; tools: number }[];
 	items: { id: number; kind: string; name: string; brand?: string; model?: string; status?: string; outcome?: string; workshop: SearchWorkshopRef; cover_thumb_url: string | null; snippet?: string }[];
 	entries: { id: number; title?: string; created_at: string; asset: { id: number; kind: string; name: string }; workshop: SearchWorkshopRef; author?: CommentAuthor; snippet: string }[];
 	comments: { id: number; created_at: string; is_reply: boolean; author?: CommentAuthor; asset?: { id: number; kind: string; name: string }; entry_id?: number; post_id?: number; workshop?: SearchWorkshopRef; snippet: string }[];

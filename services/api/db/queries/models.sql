@@ -69,6 +69,83 @@ WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND in_field(a.field
 ORDER BY e.worked_at DESC, e.id DESC
 LIMIT 10;
 
+-- name: ModelFaults :many
+-- What was wrong with each, and what was done about it: repairs that say so,
+-- those that ended first.
+SELECT a.id, a.name, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome, a.outcome_reason, a.symptom, a.cause, a.fix,
+       w.slug AS workshop_slug, w.name AS workshop_name
+FROM assets a JOIN workshops w ON w.id = a.workshop_id
+WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND in_field(a.field, @field::text) AND a.kind = 'device'
+  AND (a.cause <> '' OR a.fix <> '' OR a.outcome_reason <> '')
+  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint)) AND shown_to(a.people_only, a.workshop_id, @viewer)
+ORDER BY (a.outcome IS NOT NULL) DESC, a.updated_at DESC, a.id DESC
+LIMIT 200;
+
+-- name: ModelParts :many
+-- What was taken out and fitted, a line per place; only where the workshop
+-- shows its parts, or to its own people.
+SELECT l.asset_id, coalesce(p.name, l.name)::text AS name, coalesce(p.part_number, l.part_number)::text AS part_number, l.place, l.removed
+FROM asset_log_parts l
+JOIN assets a ON a.id = l.asset_id JOIN workshops w ON w.id = a.workshop_id
+LEFT JOIN assets p ON p.id = l.part_id
+WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND in_field(a.field, @field::text) AND a.kind IN ('device', 'tool')
+  AND (w.show_parts OR w.id IN (SELECT wm.workshop_id FROM workshop_members wm WHERE wm.user_id = @viewer))
+  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint)) AND shown_to(a.people_only, a.workshop_id, @viewer)
+ORDER BY l.id DESC
+LIMIT 3000;
+
+-- name: ModelReadings :many
+-- What was measured on them: lines with a number, or with limits; the newest
+-- sheets first.
+SELECT r.asset_id, coalesce(a.outcome, '')::text AS outcome, r.name AS sheet, l.place, l.label, l.unit, l.min, l.max, l.expected, l.reference, l.before_value, l.after_value
+FROM reading_rows l JOIN reading_sheets r ON r.id = l.sheet_id
+JOIN assets a ON a.id = r.asset_id JOIN workshops w ON w.id = a.workshop_id
+WHERE a.brand_key = @brand_key AND a.model_key = @model_key AND in_field(a.field, @field::text) AND a.kind IN ('device', 'tool')
+  AND (l.before_value IS NOT NULL OR l.after_value IS NOT NULL OR l.min IS NOT NULL OR l.max IS NOT NULL)
+  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint)) AND shown_to(a.people_only, a.workshop_id, @viewer)
+ORDER BY r.id DESC, l.position, l.id
+LIMIT 5000;
+
+-- name: ModelLinks :many
+-- Manuals and schematics on public websites, each address once.
+SELECT x.title, x.url, x.asset_id, x.asset_kind, x.asset_name, x.workshop_slug, x.workshop_name FROM (
+    SELECT DISTINCT ON (m.url) m.caption AS title, m.url::text AS url, m.created_at, a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name
+    FROM media m JOIN assets a ON a.content_id = m.content_id JOIN workshops w ON w.id = a.workshop_id
+    WHERE m.role = 'document' AND m.public AND a.brand_key = @brand_key AND a.model_key = @model_key AND in_field(a.field, @field::text) AND a.kind IN ('device', 'tool')
+      AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint)) AND shown_to(a.people_only, a.workshop_id, @viewer)
+    ORDER BY m.url, m.created_at, m.id
+) x ORDER BY x.created_at, x.url LIMIT 50;
+
+-- name: ListBrands :many
+-- The brands people have repairs and tools of, with a model.
+SELECT a.brand_key::text AS brand_key, substr(mode() WITHIN GROUP (ORDER BY brand_vote(a.brand)), 2)::text AS brand,
+       count(DISTINCT a.model_key)::int AS models, (count(*) FILTER (WHERE a.kind = 'device'))::int AS repairs, max(a.updated_at)::timestamptz AS updated_at
+FROM assets a JOIN workshops w ON w.id = a.workshop_id
+WHERE a.brand_key <> '' AND a.model_key <> '' AND a.kind IN ('device', 'tool') AND in_field(a.field, @field::text)
+  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint)) AND shown_to(a.people_only, a.workshop_id, @viewer)
+GROUP BY a.brand_key ORDER BY a.brand_key LIMIT 2000;
+
+-- name: ListModels :many
+-- Models of a brand, in the order of their names; or (no brand) the most
+-- repaired ones of any.
+WITH v AS (
+    SELECT a.id, a.kind, a.brand, a.model, a.brand_key, a.model_key, a.outcome, a.updated_at, a.content_id
+    FROM assets a JOIN workshops w ON w.id = a.workshop_id
+    WHERE a.brand_key <> '' AND a.model_key <> '' AND a.kind IN ('device', 'tool') AND in_field(a.field, @field::text)
+      AND (@brand_key::text = '' OR a.brand_key = @brand_key::text)
+      AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint)) AND shown_to(a.people_only, a.workshop_id, @viewer)
+)
+SELECT v.brand_key::text AS brand_key, v.model_key::text AS model_key,
+       substr(mode() WITHIN GROUP (ORDER BY brand_vote(v.brand)), 2)::text AS brand, substr(mode() WITHIN GROUP (ORDER BY model_vote(v.model)), 2)::text AS model,
+       (count(*) FILTER (WHERE v.kind = 'device'))::int AS repairs, (count(*) FILTER (WHERE v.outcome = 'fixed'))::int AS fixed,
+       (count(*) FILTER (WHERE v.kind = 'tool'))::int AS tools, max(v.updated_at)::timestamptz AS updated_at,
+       coalesce((SELECT m.thumb_key FROM v c JOIN media m ON m.content_id = c.content_id AND m.role = 'photo'
+                 WHERE c.brand_key = v.brand_key AND c.model_key = v.model_key ORDER BY (c.kind = 'device') DESC, c.updated_at DESC, m.position, m.id LIMIT 1), '')::text AS cover_thumb_key
+FROM v
+GROUP BY v.brand_key, v.model_key
+ORDER BY CASE WHEN @brand_key::text = '' THEN -count(*) FILTER (WHERE v.kind = 'device') END, CASE WHEN @brand_key::text <> '' THEN v.model_key END, max(v.updated_at) DESC, v.brand_key, v.model_key
+LIMIT @max_rows;
+
 -- name: ModelOthers :one
 -- How many other repairs and tools of this model the viewer may look at.
 SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
@@ -84,6 +161,22 @@ WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind IN ('device', 'to
 GROUP BY a.brand_key, a.model_key, 3
 ORDER BY a.brand_key, a.model_key, 3
 LIMIT @max_rows OFFSET @skip_rows;
+
+-- name: ListSitemapBrands :many
+-- Brands with two models or more (with one, its model's page says it all).
+SELECT a.brand_key::text AS brand_key, (CASE a.field WHEN 'vehicle' THEN 'vehicle' ELSE 'electronics' END)::text AS field, max(a.updated_at)::timestamptz AS updated_at
+FROM assets a JOIN workshops w ON w.id = a.workshop_id
+WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
+GROUP BY a.brand_key, 2 HAVING count(DISTINCT a.model_key) > 1
+ORDER BY a.brand_key, 2
+LIMIT @max_rows OFFSET @skip_rows;
+
+-- name: CountSitemapBrands :one
+SELECT count(*)::int FROM (
+    SELECT 1 FROM assets a JOIN workshops w ON w.id = a.workshop_id
+    WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
+    GROUP BY a.brand_key, (a.field = 'vehicle') HAVING count(DISTINCT a.model_key) > 1
+) b;
 
 -- name: CountSitemapModels :one
 SELECT count(*)::int FROM (

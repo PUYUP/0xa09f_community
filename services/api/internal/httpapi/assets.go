@@ -429,6 +429,8 @@ type assetResponse struct {
 	PartsUsed []partUsedResponse `json:"parts_used,omitempty"`
 	// The workshop's people only: manuals, schematics, datasheets.
 	Documents *[]documentResponse `json:"documents,omitempty"` // present (maybe empty) for them
+	// Visitors: the links among them that may be shown to anyone.
+	Links []documentResponse `json:"links,omitempty"`
 	// Devices, and only for the workshop's own people: whose it is.
 	Owner *deviceOwner `json:"owner,omitempty"`
 	// Repairs, the workshop's people only: what was billed for it.
@@ -1037,13 +1039,15 @@ func (s *Server) getAsset(c *gin.Context) {
 		}
 		resp.Invoices, resp.Estimates = &invoices, &estimates
 	}
+	docs, err := s.assetDocuments(c, ac)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	if ac.canSeeDocuments() {
-		docs, err := s.assetDocuments(c, ac)
-		if err != nil {
-			internalError(c, err)
-			return
-		}
 		resp.Documents = &docs
+	} else {
+		resp.Links = publicLinks(docs)
 	}
 	if hasLogbook(ac.a.Kind) {
 		log, more, err := s.logPage(c, ac, 0, 0, 0, logPageSize)

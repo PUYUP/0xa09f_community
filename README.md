@@ -367,6 +367,27 @@ can read it. It is `noindex`: the item's own page is the one to find.
 
 What the editor saved (HTML or Markdown) is read for paper by `internal/richtext`.
 
+## Brands and models
+
+Repairs and tools with the same brand and model, however they are spelled
+(`brand_key` + `model_key`: lower case, letters and digits), share a page:
+`/models/philips/cd610`; `/models` lists the brands, `/models/philips` a brand's models,
+and Search finds models by name. Vehicles are apart, under `/models/vehicles/…`.
+
+Nobody writes these pages. They are added up when read, from what each repair says and
+the viewer may see (`model_knowledge.go`, `db/queries/models.sql`):
+
+- **Common faults**: the symptom, cause and fix of each repair. Causes that share most of
+  their words, and do not name different places (C12, R45), count as one fault.
+- **Parts replaced**, with the places and what came out, from workshops that show their parts.
+- **What healthy ones measure**: the middle value after the work, or as found when it was
+  within the limits, and what it was before. Without limits, a value counts only where the
+  work changed it or the repair was fixed.
+- **Manuals**: links members chose to show to visitors (`media.public`). Uploaded files are
+  never shown: a manual is often someone else's copyright.
+
+Brands with one model are kept out of search engines; the model's own page says it all.
+
 ## Who sees an item, and handing it over
 
 **Who can see it** (`assets.people_only`): everyone who can see the workshop, or only

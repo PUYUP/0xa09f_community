@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +21,8 @@ import (
 // Documents of an item (service manual, schematic, datasheet): an uploaded
 // PDF or a link. The workshop's members see them; those who can edit the
 // item add and remove them. Manuals are often someone else's copyright, so
-// documents are never shown to visitors.
+// files are never shown to visitors. A link to a page that is public anyway
+// may be: then it is also on the page of the item's model.
 
 const (
 	maxDocumentBytes    = 50 << 20
@@ -30,14 +32,15 @@ const (
 type documentResponse struct {
 	ID        int64     `json:"id"`
 	Title     string    `json:"title"`
-	URL       string    `json:"url"`            // the link, or the file's address
-	IsFile    bool      `json:"is_file"`        // an uploaded PDF
-	Size      int64     `json:"size,omitempty"` // bytes, files only
+	URL       string    `json:"url"`              // the link, or the file's address
+	IsFile    bool      `json:"is_file"`          // an uploaded PDF
+	Size      int64     `json:"size,omitempty"`   // bytes, files only
+	Public    bool      `json:"public,omitempty"` // a link visitors see too
 	CreatedAt time.Time `json:"created_at"`
 }
 
 func (s *Server) toDocumentResponse(d assetDocument) documentResponse {
-	r := documentResponse{ID: d.ID, Title: d.Title, CreatedAt: d.CreatedAt}
+	r := documentResponse{ID: d.ID, Title: d.Title, Public: d.Public, CreatedAt: d.CreatedAt}
 	if d.FileKey.Valid {
 		r.URL, r.IsFile, r.Size = s.store.URL(d.FileKey.String), true, d.FileSize.Int64
 	} else {
@@ -60,6 +63,11 @@ func (s *Server) assetDocuments(c *gin.Context, ac assetCtx) ([]documentResponse
 		out = append(out, s.toDocumentResponse(d))
 	}
 	return out, nil
+}
+
+// publicLinks are the documents anyone who sees the item may see.
+func publicLinks(docs []documentResponse) []documentResponse {
+	return slices.DeleteFunc(docs, func(d documentResponse) bool { return !d.Public || d.IsFile })
 }
 
 func tmpAssetDocPrefix(assetID int64) string { return fmt.Sprintf("tmp/asset-doc/%d/", assetID) }
@@ -147,7 +155,7 @@ func (s *Server) presignAssetDocument(c *gin.Context) {
 // POST /v1/assets/:id/documents
 //
 //	{"title": "Service manual", "key": "tmp/asset-doc/<id>/<random>", "file_name": "manual.pdf"}
-//	{"title": "Schematic on the maker's site", "url": "https://..."}
+//	{"title": "Schematic on the maker's site", "url": "https://...", "public": true}
 func (s *Server) addAssetDocument(c *gin.Context) {
 	ac, ok := s.loadAsset(c)
 	if !ok || !requireAssetEdit(c, ac) {
@@ -158,9 +166,14 @@ func (s *Server) addAssetDocument(c *gin.Context) {
 		URL      string `json:"url"`
 		Key      string `json:"key"`
 		FileName string `json:"file_name"`
+		Public   bool   `json:"public"`
 	}
 	if c.ShouldBindJSON(&in) != nil || (in.URL == "") == (in.Key == "") {
 		apiError(c, http.StatusBadRequest, "invalid", "Send either an uploaded file or a link.")
+		return
+	}
+	if in.Public && in.Key != "" {
+		apiError(c, http.StatusBadRequest, "files_stay_private", filesStayPrivate)
 		return
 	}
 	title, msg := cleanTitle(in.Title)
@@ -169,7 +182,7 @@ func (s *Server) addAssetDocument(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	params := store.AddAssetDocumentParams{AssetID: ac.a.ID, Title: title, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true}}
+	params := store.AddAssetDocumentParams{AssetID: ac.a.ID, Title: title, CreatedBy: pgtype.Int8{Int64: ac.user.UserID, Valid: true}, Public: in.Public}
 	var finalKey string
 	if in.URL != "" {
 		link, msg := cleanLink(in.URL)
@@ -236,6 +249,35 @@ func (s *Server) addAssetDocument(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, s.toDocumentResponse(d))
+}
+
+const filesStayPrivate = "Uploaded files stay with the workshop: a manual is often someone else's copyright. To show visitors one, add a link to a website that has it."
+
+// PATCH /v1/assets/:id/documents/:doc_id {"public": true}: whether visitors see a link
+func (s *Server) showAssetDocument(c *gin.Context) {
+	ac, ok := s.loadAsset(c)
+	if !ok || !requireAssetEdit(c, ac) {
+		return
+	}
+	var in struct {
+		Public *bool `json:"public"`
+	}
+	if c.ShouldBindJSON(&in) != nil || in.Public == nil {
+		apiError(c, http.StatusBadRequest, "invalid", "Say whether visitors see it.")
+		return
+	}
+	id, _ := strconv.ParseInt(c.Param("doc_id"), 10, 64)
+	isFile, err := s.q.ShowAssetDocument(c.Request.Context(), store.ShowAssetDocumentParams{Public: *in.Public, ID: id, AssetID: ac.a.ID})
+	switch {
+	case isNotFound(err):
+		apiError(c, http.StatusNotFound, "not_found", "Document not found.")
+	case err != nil:
+		internalError(c, err)
+	case isFile && *in.Public:
+		apiError(c, http.StatusBadRequest, "files_stay_private", filesStayPrivate)
+	default:
+		c.Status(http.StatusNoContent)
+	}
 }
 
 // DELETE /v1/assets/:id/documents/:doc_id (and its file)

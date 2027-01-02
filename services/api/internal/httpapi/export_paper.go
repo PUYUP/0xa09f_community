@@ -282,6 +282,9 @@ func (s *Server) historyPaper(ctx context.Context, ac assetCtx, h itemHistory) p
 			}
 		}
 	}
+	for _, d := range a.Links {
+		p.Documents = append(p.Documents, d.Title+": "+d.URL)
+	}
 	s.entriesOnPaper(ctx, &p, h)
 	return p
 }

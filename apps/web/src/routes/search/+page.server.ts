@@ -1,7 +1,7 @@
 import { api, type SearchResults, type SearchType } from '#lib/server/api.js';
 import type { PageServerLoad } from './$types';
 
-const TYPES: SearchType[] = ['all', 'items', 'entries', 'comments', 'posts', 'workshops', 'people'];
+const TYPES: SearchType[] = ['all', 'models', 'items', 'entries', 'comments', 'posts', 'workshops', 'people'];
 
 // Open to everyone: signed-out visitors find public content only.
 export const load: PageServerLoad = async ({ locals, url }) => {

@@ -1,5 +1,5 @@
 <!--
-  Search across a09f: repairs and projects, logbook entries, comments and
+  Search across a09f: models, repairs and projects, logbook entries, comments and
   replies, posts, workshops and people. Only what the viewer may see.
   All shows the first few of each, a tab one page of a kind.
 -->
@@ -17,6 +17,7 @@
 	import { timeAgo } from '#lib/format.js';
 	import { smallUrl } from '#lib/photo-sizes.js';
 	import { personName } from '#lib/people.js';
+	import { modelFacts, modelHref } from '#lib/models.js';
 	import type { SearchResults, SearchType } from '#lib/server/api.js';
 	import type { PageProps } from './$types';
 
@@ -26,6 +27,7 @@
 	type Kind = Exclude<SearchType, 'all'>;
 	const TABS: { value: SearchType; label: string; icon: typeof Icon.Search }[] = [
 		{ value: 'all', label: 'All', icon: Icon.Search },
+		{ value: 'models', label: 'Models', icon: Icon.Model },
 		{ value: 'items', label: 'Repairs & projects', icon: Icon.Device },
 		{ value: 'entries', label: 'Logbook', icon: Icon.Logbook },
 		{ value: 'comments', label: 'Comments', icon: Icon.Comment },
@@ -80,7 +82,9 @@
 	</form>
 
 	{#if !r}
-		<EmptyState icon={Icon.Search} title="Find it on a09f" text="Repairs and projects (name, brand, model, serial), logbook entries, comments and replies, posts, workshops and people. Try a model number like 4291B, or a fault like hum." />
+		<EmptyState icon={Icon.Search} title="Find it on a09f" text="Repairs and projects (name, brand, model, serial), logbook entries, comments and replies, posts, workshops and people. Try a model number like 4291B, or a fault like hum.">
+			<Button href="/models" variant="outline" class="h-11 text-base"><Icon.Model data-icon="inline-start" class="size-5" aria-hidden="true" /> Browse by brand and model</Button>
+		</EmptyState>
 	{:else}
 		<nav class="flex flex-wrap gap-2" aria-label="Kinds of results">
 			{#each TABS as t (t.value)}
@@ -110,6 +114,25 @@
 			{/snippet}
 
 			<div class="space-y-8">
+				{#if show('models') && r.models.length}
+					<section class="space-y-3">
+						{@render heading('models')}
+						<ul class="divide-y rounded-lg border">
+							{#each r.models as m (`${m.field}/${m.brand_key}/${m.model_key}`)}
+								<li>
+									<a href={modelHref(m)} class="hover:bg-muted flex items-center gap-3 p-4 no-underline">
+										<span class="bg-muted grid size-10 shrink-0 place-items-center rounded-md" aria-hidden="true"><Icon.Model class="text-muted-foreground size-5" /></span>
+										<div class="min-w-0 flex-1">
+											<p class="text-foreground text-lg font-semibold break-words">{m.brand} {m.model}</p>
+											<p class="text-muted-foreground text-sm tabular-nums">{modelFacts(m)}</p>
+										</div>
+									</a>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
+
 				{#if show('items') && r.items.length}
 					<section class="space-y-3">
 						{@render heading('items')}

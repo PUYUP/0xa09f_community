@@ -12,6 +12,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countSitemapBrands = `-- name: CountSitemapBrands :one
+SELECT count(*)::int FROM (
+    SELECT 1 FROM assets a JOIN workshops w ON w.id = a.workshop_id
+    WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
+    GROUP BY a.brand_key, (a.field = 'vehicle') HAVING count(DISTINCT a.model_key) > 1
+) b
+`
+
+func (q *Queries) CountSitemapBrands(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, countSitemapBrands)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countSitemapModels = `-- name: CountSitemapModels :one
 SELECT count(*)::int FROM (
     SELECT 1 FROM assets a JOIN workshops w ON w.id = a.workshop_id
@@ -25,6 +40,172 @@ func (q *Queries) CountSitemapModels(ctx context.Context) (int32, error) {
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const listBrands = `-- name: ListBrands :many
+SELECT a.brand_key::text AS brand_key, substr(mode() WITHIN GROUP (ORDER BY brand_vote(a.brand)), 2)::text AS brand,
+       count(DISTINCT a.model_key)::int AS models, (count(*) FILTER (WHERE a.kind = 'device'))::int AS repairs, max(a.updated_at)::timestamptz AS updated_at
+FROM assets a JOIN workshops w ON w.id = a.workshop_id
+WHERE a.brand_key <> '' AND a.model_key <> '' AND a.kind IN ('device', 'tool') AND in_field(a.field, $1::text)
+  AND w.id IN (SELECT id FROM visible_workshops($2::bigint)) AND shown_to(a.people_only, a.workshop_id, $2)
+GROUP BY a.brand_key ORDER BY a.brand_key LIMIT 2000
+`
+
+type ListBrandsParams struct {
+	Field  string `json:"field"`
+	Viewer int64  `json:"viewer"`
+}
+
+type ListBrandsRow struct {
+	BrandKey  string    `json:"brand_key"`
+	Brand     string    `json:"brand"`
+	Models    int32     `json:"models"`
+	Repairs   int32     `json:"repairs"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// The brands people have repairs and tools of, with a model.
+func (q *Queries) ListBrands(ctx context.Context, arg ListBrandsParams) ([]ListBrandsRow, error) {
+	rows, err := q.db.Query(ctx, listBrands, arg.Field, arg.Viewer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBrandsRow{}
+	for rows.Next() {
+		var i ListBrandsRow
+		if err := rows.Scan(
+			&i.BrandKey,
+			&i.Brand,
+			&i.Models,
+			&i.Repairs,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listModels = `-- name: ListModels :many
+WITH v AS (
+    SELECT a.id, a.kind, a.brand, a.model, a.brand_key, a.model_key, a.outcome, a.updated_at, a.content_id
+    FROM assets a JOIN workshops w ON w.id = a.workshop_id
+    WHERE a.brand_key <> '' AND a.model_key <> '' AND a.kind IN ('device', 'tool') AND in_field(a.field, $3::text)
+      AND ($1::text = '' OR a.brand_key = $1::text)
+      AND w.id IN (SELECT id FROM visible_workshops($4::bigint)) AND shown_to(a.people_only, a.workshop_id, $4)
+)
+SELECT v.brand_key::text AS brand_key, v.model_key::text AS model_key,
+       substr(mode() WITHIN GROUP (ORDER BY brand_vote(v.brand)), 2)::text AS brand, substr(mode() WITHIN GROUP (ORDER BY model_vote(v.model)), 2)::text AS model,
+       (count(*) FILTER (WHERE v.kind = 'device'))::int AS repairs, (count(*) FILTER (WHERE v.outcome = 'fixed'))::int AS fixed,
+       (count(*) FILTER (WHERE v.kind = 'tool'))::int AS tools, max(v.updated_at)::timestamptz AS updated_at,
+       coalesce((SELECT m.thumb_key FROM v c JOIN media m ON m.content_id = c.content_id AND m.role = 'photo'
+                 WHERE c.brand_key = v.brand_key AND c.model_key = v.model_key ORDER BY (c.kind = 'device') DESC, c.updated_at DESC, m.position, m.id LIMIT 1), '')::text AS cover_thumb_key
+FROM v
+GROUP BY v.brand_key, v.model_key
+ORDER BY CASE WHEN $1::text = '' THEN -count(*) FILTER (WHERE v.kind = 'device') END, CASE WHEN $1::text <> '' THEN v.model_key END, max(v.updated_at) DESC, v.brand_key, v.model_key
+LIMIT $2
+`
+
+type ListModelsParams struct {
+	BrandKey string `json:"brand_key"`
+	MaxRows  int32  `json:"max_rows"`
+	Field    string `json:"field"`
+	Viewer   int64  `json:"viewer"`
+}
+
+type ListModelsRow struct {
+	BrandKey      string    `json:"brand_key"`
+	ModelKey      string    `json:"model_key"`
+	Brand         string    `json:"brand"`
+	Model         string    `json:"model"`
+	Repairs       int32     `json:"repairs"`
+	Fixed         int32     `json:"fixed"`
+	Tools         int32     `json:"tools"`
+	UpdatedAt     time.Time `json:"updated_at"`
+	CoverThumbKey string    `json:"cover_thumb_key"`
+}
+
+// Models of a brand, in the order of their names; or (no brand) the most
+// repaired ones of any.
+func (q *Queries) ListModels(ctx context.Context, arg ListModelsParams) ([]ListModelsRow, error) {
+	rows, err := q.db.Query(ctx, listModels,
+		arg.BrandKey,
+		arg.MaxRows,
+		arg.Field,
+		arg.Viewer,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListModelsRow{}
+	for rows.Next() {
+		var i ListModelsRow
+		if err := rows.Scan(
+			&i.BrandKey,
+			&i.ModelKey,
+			&i.Brand,
+			&i.Model,
+			&i.Repairs,
+			&i.Fixed,
+			&i.Tools,
+			&i.UpdatedAt,
+			&i.CoverThumbKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSitemapBrands = `-- name: ListSitemapBrands :many
+SELECT a.brand_key::text AS brand_key, (CASE a.field WHEN 'vehicle' THEN 'vehicle' ELSE 'electronics' END)::text AS field, max(a.updated_at)::timestamptz AS updated_at
+FROM assets a JOIN workshops w ON w.id = a.workshop_id
+WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
+GROUP BY a.brand_key, 2 HAVING count(DISTINCT a.model_key) > 1
+ORDER BY a.brand_key, 2
+LIMIT $2 OFFSET $1
+`
+
+type ListSitemapBrandsParams struct {
+	SkipRows int32 `json:"skip_rows"`
+	MaxRows  int32 `json:"max_rows"`
+}
+
+type ListSitemapBrandsRow struct {
+	BrandKey  string    `json:"brand_key"`
+	Field     string    `json:"field"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// Brands with two models or more (with one, its model's page says it all).
+func (q *Queries) ListSitemapBrands(ctx context.Context, arg ListSitemapBrandsParams) ([]ListSitemapBrandsRow, error) {
+	rows, err := q.db.Query(ctx, listSitemapBrands, arg.SkipRows, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSitemapBrandsRow{}
+	for rows.Next() {
+		var i ListSitemapBrandsRow
+		if err := rows.Scan(&i.BrandKey, &i.Field, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listSitemapModels = `-- name: ListSitemapModels :many
@@ -143,6 +324,75 @@ func (q *Queries) ModelEntries(ctx context.Context, arg ModelEntriesParams) ([]M
 			&i.CoverThumbKey,
 			&i.ByName,
 			&i.ByHandle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const modelFaults = `-- name: ModelFaults :many
+SELECT a.id, a.name, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome, a.outcome_reason, a.symptom, a.cause, a.fix,
+       w.slug AS workshop_slug, w.name AS workshop_name
+FROM assets a JOIN workshops w ON w.id = a.workshop_id
+WHERE a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind = 'device'
+  AND (a.cause <> '' OR a.fix <> '' OR a.outcome_reason <> '')
+  AND w.id IN (SELECT id FROM visible_workshops($4::bigint)) AND shown_to(a.people_only, a.workshop_id, $4)
+ORDER BY (a.outcome IS NOT NULL) DESC, a.updated_at DESC, a.id DESC
+LIMIT 200
+`
+
+type ModelFaultsParams struct {
+	BrandKey pgtype.Text `json:"brand_key"`
+	ModelKey pgtype.Text `json:"model_key"`
+	Field    string      `json:"field"`
+	Viewer   int64       `json:"viewer"`
+}
+
+type ModelFaultsRow struct {
+	ID            int64  `json:"id"`
+	Name          string `json:"name"`
+	Status        string `json:"status"`
+	Outcome       string `json:"outcome"`
+	OutcomeReason string `json:"outcome_reason"`
+	Symptom       string `json:"symptom"`
+	Cause         string `json:"cause"`
+	Fix           string `json:"fix"`
+	WorkshopSlug  string `json:"workshop_slug"`
+	WorkshopName  string `json:"workshop_name"`
+}
+
+// What was wrong with each, and what was done about it: repairs that say so,
+// those that ended first.
+func (q *Queries) ModelFaults(ctx context.Context, arg ModelFaultsParams) ([]ModelFaultsRow, error) {
+	rows, err := q.db.Query(ctx, modelFaults,
+		arg.BrandKey,
+		arg.ModelKey,
+		arg.Field,
+		arg.Viewer,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ModelFaultsRow{}
+	for rows.Next() {
+		var i ModelFaultsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Status,
+			&i.Outcome,
+			&i.OutcomeReason,
+			&i.Symptom,
+			&i.Cause,
+			&i.Fix,
+			&i.WorkshopSlug,
+			&i.WorkshopName,
 		); err != nil {
 			return nil, err
 		}
@@ -314,6 +564,67 @@ func (q *Queries) ModelItems(ctx context.Context, arg ModelItemsParams) ([]Model
 	return items, nil
 }
 
+const modelLinks = `-- name: ModelLinks :many
+SELECT x.title, x.url, x.asset_id, x.asset_kind, x.asset_name, x.workshop_slug, x.workshop_name FROM (
+    SELECT DISTINCT ON (m.url) m.caption AS title, m.url::text AS url, m.created_at, a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name
+    FROM media m JOIN assets a ON a.content_id = m.content_id JOIN workshops w ON w.id = a.workshop_id
+    WHERE m.role = 'document' AND m.public AND a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind IN ('device', 'tool')
+      AND w.id IN (SELECT id FROM visible_workshops($4::bigint)) AND shown_to(a.people_only, a.workshop_id, $4)
+    ORDER BY m.url, m.created_at, m.id
+) x ORDER BY x.created_at, x.url LIMIT 50
+`
+
+type ModelLinksParams struct {
+	BrandKey pgtype.Text `json:"brand_key"`
+	ModelKey pgtype.Text `json:"model_key"`
+	Field    string      `json:"field"`
+	Viewer   int64       `json:"viewer"`
+}
+
+type ModelLinksRow struct {
+	Title        string `json:"title"`
+	Url          string `json:"url"`
+	AssetID      int64  `json:"asset_id"`
+	AssetKind    string `json:"asset_kind"`
+	AssetName    string `json:"asset_name"`
+	WorkshopSlug string `json:"workshop_slug"`
+	WorkshopName string `json:"workshop_name"`
+}
+
+// Manuals and schematics on public websites, each address once.
+func (q *Queries) ModelLinks(ctx context.Context, arg ModelLinksParams) ([]ModelLinksRow, error) {
+	rows, err := q.db.Query(ctx, modelLinks,
+		arg.BrandKey,
+		arg.ModelKey,
+		arg.Field,
+		arg.Viewer,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ModelLinksRow{}
+	for rows.Next() {
+		var i ModelLinksRow
+		if err := rows.Scan(
+			&i.Title,
+			&i.Url,
+			&i.AssetID,
+			&i.AssetKind,
+			&i.AssetName,
+			&i.WorkshopSlug,
+			&i.WorkshopName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const modelOthers = `-- name: ModelOthers :one
 SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind IN ('device', 'tool') AND a.id <> $4
@@ -340,6 +651,139 @@ func (q *Queries) ModelOthers(ctx context.Context, arg ModelOthersParams) (int32
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const modelParts = `-- name: ModelParts :many
+SELECT l.asset_id, coalesce(p.name, l.name)::text AS name, coalesce(p.part_number, l.part_number)::text AS part_number, l.place, l.removed
+FROM asset_log_parts l
+JOIN assets a ON a.id = l.asset_id JOIN workshops w ON w.id = a.workshop_id
+LEFT JOIN assets p ON p.id = l.part_id
+WHERE a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind IN ('device', 'tool')
+  AND (w.show_parts OR w.id IN (SELECT wm.workshop_id FROM workshop_members wm WHERE wm.user_id = $4))
+  AND w.id IN (SELECT id FROM visible_workshops($4::bigint)) AND shown_to(a.people_only, a.workshop_id, $4)
+ORDER BY l.id DESC
+LIMIT 3000
+`
+
+type ModelPartsParams struct {
+	BrandKey pgtype.Text `json:"brand_key"`
+	ModelKey pgtype.Text `json:"model_key"`
+	Field    string      `json:"field"`
+	Viewer   int64       `json:"viewer"`
+}
+
+type ModelPartsRow struct {
+	AssetID    int64  `json:"asset_id"`
+	Name       string `json:"name"`
+	PartNumber string `json:"part_number"`
+	Place      string `json:"place"`
+	Removed    string `json:"removed"`
+}
+
+// What was taken out and fitted, a line per place; only where the workshop
+// shows its parts, or to its own people.
+func (q *Queries) ModelParts(ctx context.Context, arg ModelPartsParams) ([]ModelPartsRow, error) {
+	rows, err := q.db.Query(ctx, modelParts,
+		arg.BrandKey,
+		arg.ModelKey,
+		arg.Field,
+		arg.Viewer,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ModelPartsRow{}
+	for rows.Next() {
+		var i ModelPartsRow
+		if err := rows.Scan(
+			&i.AssetID,
+			&i.Name,
+			&i.PartNumber,
+			&i.Place,
+			&i.Removed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const modelReadings = `-- name: ModelReadings :many
+SELECT r.asset_id, coalesce(a.outcome, '')::text AS outcome, r.name AS sheet, l.place, l.label, l.unit, l.min, l.max, l.expected, l.reference, l.before_value, l.after_value
+FROM reading_rows l JOIN reading_sheets r ON r.id = l.sheet_id
+JOIN assets a ON a.id = r.asset_id JOIN workshops w ON w.id = a.workshop_id
+WHERE a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind IN ('device', 'tool')
+  AND (l.before_value IS NOT NULL OR l.after_value IS NOT NULL OR l.min IS NOT NULL OR l.max IS NOT NULL)
+  AND w.id IN (SELECT id FROM visible_workshops($4::bigint)) AND shown_to(a.people_only, a.workshop_id, $4)
+ORDER BY r.id DESC, l.position, l.id
+LIMIT 5000
+`
+
+type ModelReadingsParams struct {
+	BrandKey pgtype.Text `json:"brand_key"`
+	ModelKey pgtype.Text `json:"model_key"`
+	Field    string      `json:"field"`
+	Viewer   int64       `json:"viewer"`
+}
+
+type ModelReadingsRow struct {
+	AssetID     int64         `json:"asset_id"`
+	Outcome     string        `json:"outcome"`
+	Sheet       string        `json:"sheet"`
+	Place       string        `json:"place"`
+	Label       string        `json:"label"`
+	Unit        string        `json:"unit"`
+	Min         pgtype.Float8 `json:"min"`
+	Max         pgtype.Float8 `json:"max"`
+	Expected    string        `json:"expected"`
+	Reference   string        `json:"reference"`
+	BeforeValue pgtype.Float8 `json:"before_value"`
+	AfterValue  pgtype.Float8 `json:"after_value"`
+}
+
+// What was measured on them: lines with a number, or with limits; the newest
+// sheets first.
+func (q *Queries) ModelReadings(ctx context.Context, arg ModelReadingsParams) ([]ModelReadingsRow, error) {
+	rows, err := q.db.Query(ctx, modelReadings,
+		arg.BrandKey,
+		arg.ModelKey,
+		arg.Field,
+		arg.Viewer,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ModelReadingsRow{}
+	for rows.Next() {
+		var i ModelReadingsRow
+		if err := rows.Scan(
+			&i.AssetID,
+			&i.Outcome,
+			&i.Sheet,
+			&i.Place,
+			&i.Label,
+			&i.Unit,
+			&i.Min,
+			&i.Max,
+			&i.Expected,
+			&i.Reference,
+			&i.BeforeValue,
+			&i.AfterValue,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const modelSummary = `-- name: ModelSummary :one

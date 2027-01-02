@@ -434,6 +434,7 @@ type Medium struct {
 	CreatedAt time.Time   `json:"created_at"`
 	Scene     bool        `json:"scene"`
 	ReceiptID pgtype.Int8 `json:"receipt_id"`
+	Public    bool        `json:"public"`
 }
 
 type Message struct {

@@ -14,10 +14,10 @@ import (
 )
 
 const addAssetDocument = `-- name: AddAssetDocument :one
-INSERT INTO media (content_id, role, caption, url, key, size, created_by)
-SELECT a.content_id, 'document', $1, $2, $3, $4, $5
-FROM assets a WHERE a.id = $6
-RETURNING id, $6::bigint AS asset_id, caption AS title, url, key AS file_key, size AS file_size, created_by, created_at
+INSERT INTO media (content_id, role, caption, url, key, size, created_by, public)
+SELECT a.content_id, 'document', $1, $2, $3, $4, $5, $6
+FROM assets a WHERE a.id = $7
+RETURNING id, $7::bigint AS asset_id, caption AS title, url, key AS file_key, size AS file_size, created_by, created_at, public
 `
 
 type AddAssetDocumentParams struct {
@@ -26,6 +26,7 @@ type AddAssetDocumentParams struct {
 	FileKey   pgtype.Text `json:"file_key"`
 	FileSize  pgtype.Int8 `json:"file_size"`
 	CreatedBy pgtype.Int8 `json:"created_by"`
+	Public    bool        `json:"public"`
 	AssetID   int64       `json:"asset_id"`
 }
 
@@ -38,6 +39,7 @@ type AddAssetDocumentRow struct {
 	FileSize  pgtype.Int8 `json:"file_size"`
 	CreatedBy pgtype.Int8 `json:"created_by"`
 	CreatedAt time.Time   `json:"created_at"`
+	Public    bool        `json:"public"`
 }
 
 func (q *Queries) AddAssetDocument(ctx context.Context, arg AddAssetDocumentParams) (AddAssetDocumentRow, error) {
@@ -47,6 +49,7 @@ func (q *Queries) AddAssetDocument(ctx context.Context, arg AddAssetDocumentPara
 		arg.FileKey,
 		arg.FileSize,
 		arg.CreatedBy,
+		arg.Public,
 		arg.AssetID,
 	)
 	var i AddAssetDocumentRow
@@ -59,6 +62,7 @@ func (q *Queries) AddAssetDocument(ctx context.Context, arg AddAssetDocumentPara
 		&i.FileSize,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.Public,
 	)
 	return i, err
 }
@@ -1484,7 +1488,7 @@ func (q *Queries) ListAllAssetPhotoKeys(ctx context.Context, id int64) ([]ListAl
 const listAssetDocuments = `-- name: ListAssetDocuments :many
 
 
-SELECT m.id, a.id AS asset_id, m.caption AS title, m.url, m.key AS file_key, m.size AS file_size, m.created_by, m.created_at
+SELECT m.id, a.id AS asset_id, m.caption AS title, m.url, m.key AS file_key, m.size AS file_size, m.created_by, m.created_at, m.public
 FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'document'
 WHERE a.id = $1 ORDER BY m.created_at, m.id
 `
@@ -1498,6 +1502,7 @@ type ListAssetDocumentsRow struct {
 	FileSize  pgtype.Int8 `json:"file_size"`
 	CreatedBy pgtype.Int8 `json:"created_by"`
 	CreatedAt time.Time   `json:"created_at"`
+	Public    bool        `json:"public"`
 }
 
 // ---- documents ----------------------------------------------------------------------
@@ -1521,6 +1526,7 @@ func (q *Queries) ListAssetDocuments(ctx context.Context, id int64) ([]ListAsset
 			&i.FileSize,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.Public,
 		); err != nil {
 			return nil, err
 		}
@@ -3523,6 +3529,26 @@ func (q *Queries) ShoppingList(ctx context.Context, workshopID pgtype.Int8) ([]S
 		return nil, err
 	}
 	return items, nil
+}
+
+const showAssetDocument = `-- name: ShowAssetDocument :one
+UPDATE media m SET public = $1 AND m.url IS NOT NULL
+FROM assets a WHERE m.id = $2 AND a.id = $3 AND m.content_id = a.content_id AND m.role = 'document'
+RETURNING (m.key IS NOT NULL)::boolean AS is_file
+`
+
+type ShowAssetDocumentParams struct {
+	Public  bool  `json:"public"`
+	ID      int64 `json:"id"`
+	AssetID int64 `json:"asset_id"`
+}
+
+// Whether visitors see a link too. is_file: one that cannot be shown.
+func (q *Queries) ShowAssetDocument(ctx context.Context, arg ShowAssetDocumentParams) (bool, error) {
+	row := q.db.QueryRow(ctx, showAssetDocument, arg.Public, arg.ID, arg.AssetID)
+	var is_file bool
+	err := row.Scan(&is_file)
+	return is_file, err
 }
 
 const takeFromBOM = `-- name: TakeFromBOM :execrows

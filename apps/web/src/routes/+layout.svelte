@@ -302,6 +302,7 @@
 		<div class="flex flex-wrap items-center justify-between gap-4">
 			<nav class="flex flex-wrap gap-x-6 gap-y-2" aria-label="Site">
 				<span>© a09f</span>
+				<a href="/models" class="hover:text-foreground inline-flex items-center gap-1.5 underline">Models</a>
 				<a href="/about" class="hover:text-foreground inline-flex items-center gap-1.5 underline">About</a>
 				<a href="/contact" class="hover:text-foreground inline-flex items-center gap-1.5 underline">Contact</a>
 				<a href="/privacy" class="hover:text-foreground inline-flex items-center gap-1.5 underline">Privacy</a>

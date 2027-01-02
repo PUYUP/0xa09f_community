@@ -20,7 +20,7 @@ type sitemapEntry struct {
 // The public pages search engines may index, for the web app's sitemaps:
 // public workshops with their lists that are not empty, profiles with
 // something on them, the devices and tools of public workshops, their
-// device models, and posts on profiles or in public workshops. A sitemap file holds at most 50,000 addresses,
+// device models and their brands, and posts on profiles or in public workshops. A sitemap file holds at most 50,000 addresses,
 // so each kind comes in files of sitemapChunk, listed by a sitemap index.
 const sitemapChunk = 40000
 
@@ -60,6 +60,11 @@ func (s *Server) sitemap(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	brands, err := s.q.CountSitemapBrands(ctx)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	posts, err := s.q.CountSitemapPosts(ctx)
 	if err != nil {
 		internalError(c, err)
@@ -69,7 +74,7 @@ func (s *Server) sitemap(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"sections": []sitemapSection{
 		{Name: "workshops", Files: chunks(workshops, sitemapWorkshopChunk)}, {Name: "profiles", Files: chunks(profiles, sitemapChunk)},
 		{Name: "items", Files: chunks(items, sitemapChunk)}, {Name: "models", Files: chunks(models, sitemapChunk)},
-		{Name: "posts", Files: chunks(posts, sitemapChunk)},
+		{Name: "brands", Files: chunks(brands, sitemapChunk)}, {Name: "posts", Files: chunks(posts, sitemapChunk)},
 	}})
 }
 
@@ -129,6 +134,15 @@ func (s *Server) sitemapFile(c *gin.Context) {
 		}
 		for _, m := range rows {
 			out = append(out, sitemapEntry{Path: modelPath(m.Field, m.BrandKey, m.ModelKey), UpdatedAt: m.UpdatedAt})
+		}
+	case "brands":
+		rows, err := s.q.ListSitemapBrands(ctx, store.ListSitemapBrandsParams{MaxRows: limit, SkipRows: offset})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		for _, b := range rows {
+			out = append(out, sitemapEntry{Path: paths.Brand(b.Field, b.BrandKey), UpdatedAt: b.UpdatedAt})
 		}
 	case "posts":
 		rows, err := s.q.ListSitemapPosts(ctx, store.ListSitemapPostsParams{MaxRows: limit, SkipRows: offset})

@@ -20,6 +20,7 @@
 	import PhotoGallery, { galleryRequest } from '#lib/components/photo-gallery.svelte';
 	import AssetLogbook from '#lib/components/asset-logbook.svelte';
 	import AssetDocuments from '#lib/components/asset-documents.svelte';
+	import { modelHref } from '#lib/models.js';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
 	import ExpandableText from '#lib/components/expandable-text.svelte';
 	import DevicePicker from '#lib/components/device-picker.svelte';
@@ -214,7 +215,7 @@
 	);
 	const UNITS_SHOWN = 3; // the rest behind "Show more units"
 	// Its model across a09f (devices and tools with a brand and model).
-	const modelHref = $derived(a.model_page ? `/models/${a.model_page.brand_key}/${a.model_page.model_key}` : '');
+	const modelPage = $derived(a.model_page ? modelHref(a.model_page) : '');
 </script>
 
 <!-- Devices and tools of public workshops are indexed; a part's own page never is (members only). -->
@@ -373,7 +374,7 @@
 		{#if make.length}
 			<dl class="look-plate row-start-2 flex flex-wrap gap-x-4 gap-y-1 text-base sm:text-lg {textSpan}">
 				{#each make as [label, value] (label)}
-					<div class="flex items-baseline gap-1.5"><dt class="text-muted-foreground text-sm sm:text-base">{label}</dt>{#if label === 'Model' && a.model_page}<dd class="font-medium break-words"><a href={modelHref} class="font-medium">{value}</a></dd>{:else}<dd class="font-medium break-words">{value}</dd>{/if}</div>
+					<div class="flex items-baseline gap-1.5"><dt class="text-muted-foreground text-sm sm:text-base">{label}</dt>{#if label === 'Model' && a.model_page}<dd class="font-medium break-words"><a href={modelPage} class="font-medium">{value}</a></dd>{:else}<dd class="font-medium break-words">{value}</dd>{/if}</div>
 				{/each}
 			</dl>
 		{/if}
@@ -466,14 +467,26 @@
 
 	<!-- Others with the same brand and model: their repairs, problems and fixes. -->
 	{#if a.model_page && a.model_page.others > 0}
-		<a href={modelHref} class="hover:bg-muted flex items-center gap-3 rounded-lg border px-3 py-2.5 no-underline">
+		<a href={modelPage} class="hover:bg-muted flex items-center gap-3 rounded-lg border px-3 py-2.5 no-underline">
 			<Icon.Discover class="text-primary size-5 shrink-0" aria-hidden="true" />
 			<span class="min-w-0 flex-1 text-sm">
 				<span class="text-foreground font-medium">{a.model_page.others} more {a.model_page.brand} {a.model_page.model} to compare</span>
-				<span class="text-muted-foreground block">Their repairs, the problems people had and what fixed them</span>
+				<span class="text-muted-foreground block">What usually fails, the parts people replaced and what healthy ones measure</span>
 			</span>
 			<Icon.Next class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
 		</a>
+	{/if}
+
+	<!-- Visitors: the manuals that are public anyway (members have them all under Details). -->
+	{#if a.links?.length}
+		<section class="space-y-2 rounded-lg border p-4" aria-labelledby="links-title">
+			<h3 id="links-title" class="flex items-center gap-2 text-base font-semibold"><Icon.Document class="size-5" aria-hidden="true" />Manuals and links</h3>
+			<ul class="space-y-1.5">
+				{#each a.links as l (l.id)}
+					<li><a href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc" class="text-base break-words underline">{l.title}<Icon.External class="ml-1 inline size-3.5 align-baseline" aria-hidden="true" /><span class="sr-only">(opens in a new tab)</span></a></li>
+				{/each}
+			</ul>
+		</section>
 	{/if}
 
 	<!-- Repairs and projects: stuck? ask everyone (the Needs help list, the Feed). -->

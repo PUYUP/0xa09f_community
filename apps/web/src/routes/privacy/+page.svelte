@@ -83,7 +83,8 @@
 			</li>
 			<li>
 				<strong>Private workshops, items kept to the workshop's people &amp; item documents:</strong>
-				visible only to members of that workshop.
+				visible only to members of that workshop. A link to a manual may be shown to visitors when a
+				member chooses so; uploaded files never are.
 			</li>
 			<li>
 				<strong>Items handed over:</strong> when you hand an item over to someone, its photos, its

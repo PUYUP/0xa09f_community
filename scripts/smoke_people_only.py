@@ -11,6 +11,7 @@ import re
 import secrets
 import sys
 import time
+import urllib.parse
 
 sys.path.insert(0, os.path.dirname(__file__))
 from testkit import API, Browser, Member, call, check, count_mails  # noqa: E402
@@ -66,7 +67,15 @@ def at(path, who=None):
 
 
 def shown(who=None):
-    return {k for k, p in LISTS.items() if ONLY in json.dumps(at(p, who), ensure_ascii=False)}
+    found = {k for k, p in LISTS.items() if ONLY in json.dumps(at(p, who), ensure_ascii=False)}
+    page = at(LISTS["feed"], who)
+    for _ in range(5):  # other tests write to the feed at the same time: look further down
+        if "feed" in found or not page["has_more"]:
+            break
+        page = at(f"/v1/feed?before={urllib.parse.quote(str(page['before']))}", who)
+        if ONLY in json.dumps(page, ensure_ascii=False):
+            found.add("feed")
+    return found
 
 
 PLACES = {k for k in LISTS if k not in ("profile", "commenter's profile")}

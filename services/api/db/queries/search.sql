@@ -10,6 +10,11 @@ SELECT
   (SELECT count(*) FROM assets a, q
    WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
      AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS items,
+  (SELECT count(DISTINCT (a.brand_key, a.model_key, a.field = 'vehicle')) FROM assets a, q
+   WHERE a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
+     AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
+     AND text_search_doc(a.brand || ' ' || a.model) @@ q.q
+     AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS models,
   (SELECT count(*) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id, q
    WHERE a.kind <> 'part' AND html_search_doc(e.title || E'\n' || e.body || E'\n' || e.parts_text) @@ q.q
      AND e.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS entries,
@@ -37,6 +42,22 @@ FROM assets a JOIN workshops w ON w.id = a.workshop_id, q
 WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
   AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
 ORDER BY ts_rank_cd(asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix), q.q) DESC, a.updated_at DESC, a.id DESC
+LIMIT @lim OFFSET @off;
+
+-- name: SearchModels :many
+-- Models whose brand and model say it, the most repaired first. (The items'
+-- own search document comes first: it is the one with an index.)
+WITH q AS (SELECT to_tsquery('english', @query::text) AS q)
+SELECT a.brand_key::text AS brand_key, a.model_key::text AS model_key, (CASE WHEN a.field = 'vehicle' THEN 'vehicle' ELSE 'electronics' END)::text AS field,
+       substr(mode() WITHIN GROUP (ORDER BY brand_vote(a.brand)), 2)::text AS brand, substr(mode() WITHIN GROUP (ORDER BY model_vote(a.model)), 2)::text AS model,
+       (count(*) FILTER (WHERE a.kind = 'device'))::int AS repairs, (count(*) FILTER (WHERE a.outcome = 'fixed'))::int AS fixed, (count(*) FILTER (WHERE a.kind = 'tool'))::int AS tools
+FROM assets a, q
+WHERE a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
+  AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
+  AND text_search_doc(a.brand || ' ' || a.model) @@ q.q
+  AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
+GROUP BY a.brand_key, a.model_key, 3
+ORDER BY count(*) FILTER (WHERE a.kind = 'device') DESC, count(*) DESC, a.brand_key, a.model_key, 3
 LIMIT @lim OFFSET @off;
 
 -- name: SearchEntries :many

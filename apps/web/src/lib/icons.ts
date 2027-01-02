@@ -73,6 +73,7 @@ export { default as DragHandle } from '@lucide/svelte/icons/grip-vertical';
 export { default as Inventory } from '@lucide/svelte/icons/package';
 export { default as Device } from '@lucide/svelte/icons/radio';
 export { default as Model } from '@lucide/svelte/icons/layers';
+export { default as Fault } from '@lucide/svelte/icons/triangle-alert';
 export { default as Tool } from '@lucide/svelte/icons/wrench';
 export { default as Part } from '@lucide/svelte/icons/cpu';
 export { default as Edit } from '@lucide/svelte/icons/pencil';

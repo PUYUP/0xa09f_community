@@ -282,7 +282,7 @@ SELECT id, name, kind FROM assets WHERE id = @id AND workshop_id = @workshop_id 
 -- (key) or a link (url); the caption is the title.
 
 -- name: ListAssetDocuments :many
-SELECT m.id, a.id AS asset_id, m.caption AS title, m.url, m.key AS file_key, m.size AS file_size, m.created_by, m.created_at
+SELECT m.id, a.id AS asset_id, m.caption AS title, m.url, m.key AS file_key, m.size AS file_size, m.created_by, m.created_at, m.public
 FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'document'
 WHERE a.id = $1 ORDER BY m.created_at, m.id;
 
@@ -290,10 +290,16 @@ WHERE a.id = $1 ORDER BY m.created_at, m.id;
 SELECT count(*)::int FROM assets a JOIN media m ON m.content_id = a.content_id AND m.role = 'document' WHERE a.id = $1;
 
 -- name: AddAssetDocument :one
-INSERT INTO media (content_id, role, caption, url, key, size, created_by)
-SELECT a.content_id, 'document', @title, sqlc.narg(url), sqlc.narg(file_key), sqlc.narg(file_size), @created_by
+INSERT INTO media (content_id, role, caption, url, key, size, created_by, public)
+SELECT a.content_id, 'document', @title, sqlc.narg(url), sqlc.narg(file_key), sqlc.narg(file_size), @created_by, @public
 FROM assets a WHERE a.id = @asset_id
-RETURNING id, @asset_id::bigint AS asset_id, caption AS title, url, key AS file_key, size AS file_size, created_by, created_at;
+RETURNING id, @asset_id::bigint AS asset_id, caption AS title, url, key AS file_key, size AS file_size, created_by, created_at, public;
+
+-- name: ShowAssetDocument :one
+-- Whether visitors see a link too. is_file: one that cannot be shown.
+UPDATE media m SET public = @public AND m.url IS NOT NULL
+FROM assets a WHERE m.id = @id AND a.id = @asset_id AND m.content_id = a.content_id AND m.role = 'document'
+RETURNING (m.key IS NOT NULL)::boolean AS is_file;
 
 -- name: DeleteAssetDocument :one
 DELETE FROM media m USING assets a
