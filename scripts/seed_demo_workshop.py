@@ -664,8 +664,57 @@ PART_SWAPS = [
 ]
 
 
+# The stock was used at random; these uses make sense (what the part's name starts with, by
+# "brand model"). Any other use is not tied to a repair: no valves in a transistor amplifier.
+PARTS_THAT_FIT = {
+    "Grundig 5040 W/3D": ("Film capacitor", "Electrolytic capacitor 22µF 450V"),
+    "Philips BX998A": ("Electrolytic capacitor 47µF 400V", "Can capacitor"),
+    "Nordmende Fidelio": ("Electrolytic capacitor 100µF 450V", "Can capacitor", "Contact cleaner"),
+    "Braun T 1000": ("Electrolytic capacitor 1000µF 25V",),
+    "Sansui AU-717": ("Wirewound resistor",),
+    "Nakamichi Dragon": ("X2 capacitor",),
+    "Thorens TD 160": ("Drive belt",),
+    "Tektronix 465": ("Electrolytic capacitor 4.7µF",),
+    "Collins R-390A": ("Wirewound resistor",),
+    "Roland Juno-60": ("Electrolytic capacitor 10µF 50V",),
+    "Fender Princeton Reverb": ("Valve socket octal",),
+}
+# What the finished repairs were cured with, as REPAIR_OUTCOMES tells it; not from the stock:
+# (name, part number, how many, unit, place, what came out, origin).
+REPAIR_PARTS = {
+    "Grundig 5040 W/3D": [("Valve EZ80", "EZ80", 1, "pcs", "Rectifier", "Worn", "nos"), ("Valve ECC85", "ECC85", 1, "pcs", "FM front end", "Worn", "nos"),
+                          ("Electrolytic capacitor", "", 2, "pcs", "C12, C13", "Dried out", "new")],
+    "Philips BX998A": [("Dial cord", "", 1.5, "m", "Tuning", "Snapped cord", "new"), ("Dial lamp 6.3V", "", 2, "pcs", "Dial", "Open", "new")],
+    "Marantz 2270": [("Transistor 2SC1000, matched pair", "2SC1000", 2, "pcs", "Driver stage, left channel", "Original pair, one bad", "nos"),
+                     ("Dial lamps, warm-white LED", "", 1, "set", "Dial", "Original lamps", "new")],
+    "Technics SU-V8": [("Volume potentiometer", "", 1, "pcs", "Volume", "Worn track, scratchy", "new"), ("Electrolytic capacitor", "", 4, "pcs", "Output coupling", "Originals", "new")],
+    "Akai GX-635D": [("Sensing lamp", "", 1, "pcs", "Auto-reverse sensor", "Open", "new")],
+    "Sony TC-K777ES": [("Drive belts", "", 1, "set", "Transport", "Gone soft", "new")],
+    "Technics SL-1200 MK2": [("Tonearm cable", "", 1, "pcs", "Tonearm", "Original cable", "new")],
+    "Hameg HM 203-6": [("Regulator, 12 V", "", 1, "pcs", "Supply board", "No output", "new")],
+    "Fluke 8840A": [("Backup battery", "", 1, "pcs", "", "Flat battery", "new")],
+    "Klipsch Heresy": [("Tweeter diaphragm", "", 1, "pcs", "Tweeter", "Open voice coil", "new"), ("Crossover capacitors", "", 2, "set", "Both crossovers", "Originals", "new")],
+    "Roland TR-606": [("Electrolytic capacitor", "", 1, "pcs", "Accent circuit", "Bad", "new")],
+    "Hewlett-Packard HP-35": [("Battery pack", "", 1, "pcs", "Battery compartment", "Leaked pack", "new")],
+}
+
+
+def untie_parts_that_do_not_fit(db, asset_ids) -> int:
+    """Uses of stock that make no sense in a demo device (PARTS_THAT_FIT) become uses on the bench."""
+    untied = 0
+    reasons = [r.format(d="%") for r in USE_REASONS] + ["Last ones used in the %"]  # as the demo words them; nobody else's
+    for move, device, part in db.execute("""SELECT m.id, d.brand || ' ' || d.model, p.name FROM stock_movements m
+                                            JOIN assets p ON p.id = m.asset_id JOIN assets d ON d.id = m.device_id
+                                            WHERE m.asset_id = ANY(%(ids)s) AND m.device_id = ANY(%(ids)s) AND d.kind = 'device'
+                                              AND m.delta < 0 AND m.reason LIKE ANY(%(reasons)s)""", {"ids": asset_ids, "reasons": reasons}).fetchall():
+        if not part.startswith(PARTS_THAT_FIT.get(device, ("-",))):
+            untied += db.execute("UPDATE stock_movements SET device_id = NULL, log_entry_id = NULL, reason = 'Used on the bench' WHERE id = %s", [move]).rowcount
+    return untied
+
+
 def seed_parts(db, workshop_id, asset_ids) -> tuple[int, int]:
-    """(Re)set what the demo parts are and the lines of the demo entries' parts (from the stock they used), and show them to visitors."""
+    """(Re)set what the demo parts are and the lines of the demo entries' parts (from the stock they used, and REPAIR_PARTS), and show them to visitors."""
+    untie_parts_that_do_not_fit(db, asset_ids)
     for old in ("Dial cord, nylon 0.6mm (metres)", "Resistor kit 1/4W (sets)", "Thermal paste (tubes)", "Solder 60/40 0.7mm (reels)"):  # said by the unit now
         db.execute("UPDATE assets SET name = %s WHERE id = ANY(%s) AND kind = 'part' AND name = %s", [old[: old.rindex(" (")], asset_ids, old])
     parts = db.execute("SELECT id, name FROM assets WHERE id = ANY(%s) AND kind = 'part'", [asset_ids]).fetchall()
@@ -692,8 +741,17 @@ def seed_parts(db, workshop_id, asset_ids) -> tuple[int, int]:
             place = place.format(n=n, v=1 + move % 7)
         db.execute("""INSERT INTO asset_log_parts (entry_id, asset_id, part_id, name, part_number, quantity, unit, place, removed, origin)
                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""", [entry, item, part_id, name, number, many, unit, place, removed, origin])
+    made = len(used)
+    for model, lines in REPAIR_PARTS.items():
+        entry = db.execute("""SELECT e.id, e.asset_id FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
+                              WHERE e.id = ANY(%s) AND a.status = 'done' AND a.brand || ' ' || a.model = %s AND e.status = 'in_repair' ORDER BY e.worked_at LIMIT 1""",
+                           [entries, model]).fetchone()
+        for line in lines if entry else []:
+            db.execute("""INSERT INTO asset_log_parts (entry_id, asset_id, name, part_number, quantity, unit, place, removed, origin)
+                          VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""", [*entry, *line])
+            made += 1
     db.execute("UPDATE workshops SET show_parts = true WHERE id = %s", [workshop_id])
-    return len(parts), len(used)
+    return len(parts), made
 
 
 # Datasheets for the demo parts that have a type number (EM84, AC128, 1N4148,
