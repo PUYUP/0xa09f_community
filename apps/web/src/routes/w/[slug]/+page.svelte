@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { workshopKind } from '#lib/fields.js';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import { page } from '$app/state';
@@ -21,7 +22,7 @@
 <!-- Only public workshops are indexed; "a09f members" and private ones are not for search results. -->
 <Seo
 	title={w.name}
-	description={w.description ? summarize(w.description) : `${w.name}, an electronics workshop on a09f${w.owner_name ? ` by ${ownerLabel(w)}` : ''}.`}
+	description={w.description ? summarize(w.description) : `${w.name}, ${workshopKind(w.fields)} on a09f${w.owner_name ? ` by ${ownerLabel(w)}` : ''}.`}
 	path={`/w/${w.slug}`}
 	noindex={w.visibility !== 'public'}
 	image={w.logo_url}

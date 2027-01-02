@@ -65,7 +65,7 @@
 
 		<div class="space-y-2" onpaste={paste}>
 			<Label for="caption" class="text-base" optional>Description</Label>
-			<QuillEditor id="caption" name="caption" bind:value={caption} maxlength={2200} placeholder="What is on the bench? Add #tags: #tubes #smps #restoration" />
+			<QuillEditor id="caption" name="caption" bind:value={caption} maxlength={2200} placeholder="What are you working on? Add #tags: #tubes #bodywork #restoration" />
 		</div>
 
 		<fieldset class="space-y-2">

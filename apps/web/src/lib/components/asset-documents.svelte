@@ -135,7 +135,7 @@
 			{/each}
 		</ul>
 	{:else}
-		<p class="text-muted-foreground text-base">No documents yet.{#if a.can_edit}{' '}Add the service manual, a schematic or a datasheet.{/if}</p>
+		<p class="text-muted-foreground text-base">No documents yet.{#if a.can_edit}{' '}{a.field === 'vehicle' ? 'Add the workshop manual, a wiring diagram or the papers it came with.' : 'Add the service manual, a schematic or a datasheet.'}{/if}</p>
 	{/if}
 
 	{#if a.can_edit}

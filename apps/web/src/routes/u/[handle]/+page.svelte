@@ -24,7 +24,7 @@
      (the sitemap leaves it out too, see services/api ListSitemapProfiles). -->
 <Seo
 	title={name}
-	description={p.bio ? summarize(p.bio) : `${name}${p.display_name ? ` (@${p.handle})` : ''} on a09f, the community for electronics hobbyists.`}
+	description={p.bio ? summarize(p.bio) : `${name}${p.display_name ? ` (@${p.handle})` : ''} on a09f, the logbook for people who repair and restore electronics, cars and motorcycles.`}
 	path={`/u/${p.handle}`}
 	type="profile"
 	image={p.avatar_url}

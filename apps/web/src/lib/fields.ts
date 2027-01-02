@@ -24,4 +24,7 @@ const LABELS: Record<Field, { label: string; icon: typeof Icon.Device }> = {
 export const fieldOf = (f: string | undefined) => LABELS[f as Field] ?? LABELS.electronics;
 
 export const vehiclesOnly = (fields: string[] | undefined) => fields?.length === 1 && fields[0] === 'vehicle';
+/** "an electronics workshop", for a sentence about it. */
+export const workshopKind = (fields: string[] | undefined) =>
+	worksOnBoth(fields) ? 'a workshop for electronics and vehicles' : vehiclesOnly(fields) ? 'a workshop for cars and motorcycles' : 'an electronics workshop';
 export const worksOnBoth = (fields: string[] | undefined) => (fields?.length ?? 0) > 1;

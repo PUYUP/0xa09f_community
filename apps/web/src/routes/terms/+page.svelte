@@ -6,7 +6,7 @@
 
 	const sections = [
 		{ id: 'account', title: '1. Your account' },
-		{ id: 'content', title: '2. Your content and our licence' },
+		{ id: 'content', title: '2. Your content and our license' },
 		{ id: 'workshops', title: '3. Workshops and your content' },
 		{ id: 'roles', title: '4. Roles inside a workshop' },
 		{ id: 'community', title: '5. Community rules' },
@@ -33,9 +33,9 @@
 			{TERMS_STATUS}
 		</p>
 		<p>
-			a09f is a community for people who repair, restore and build electronics. These Terms explain
-			what you can expect from us and what we expect from you. By creating an account you agree to
-			them.
+			a09f is a logbook and community for people who repair, restore and build: electronics, and
+			vehicles such as cars and motorcycles. These Terms explain what you can expect from us and what
+			we expect from you. By creating an account you agree to them.
 		</p>
 	</header>
 
@@ -56,7 +56,7 @@
 	</section>
 
 	<section id="content" class="space-y-3">
-		<h2 class="text-2xl font-semibold">2. Your content and our licence</h2>
+		<h2 class="text-2xl font-semibold">2. Your content and our license</h2>
 		<p>
 			"Content" means what members add to a09f: workshop details, assets and their history, log books
 			and their steps, photos, measurements, comments and messages.
@@ -64,11 +64,11 @@
 		<ul class="list-disc space-y-2 pl-6">
 			<li><strong>You keep ownership</strong> of the content you create.</li>
 			<li>
-				You give a09f a worldwide, non-exclusive, royalty-free licence to store, display, copy and
+				You give a09f a worldwide, non-exclusive, royalty-free license to store, display, copy and
 				share your content on a09f and its apps, for as long as it is on a09f. We need this to run
 				the service; it does not let us sell your content.
 			</li>
-			<li>Only post content you have the right to post. Do not upload other people's photos, manuals or schematics unless you may.</li>
+			<li>Only post content you have the right to post. Do not upload other people's photos, manuals, schematics or wiring diagrams unless you may.</li>
 			<li>
 				Content you share in a public or "a09f members" workshop is community knowledge: other
 				members may read it, learn from it and refer to it.
@@ -79,7 +79,7 @@
 	<section id="workshops" class="space-y-3">
 		<h2 class="text-2xl font-semibold">3. Workshops and your content</h2>
 		<p>
-			A workshop is a shared space that holds equipment, parts and log books. The content inside it
+			A workshop is a shared space that holds repairs, projects, tools, parts and log books. The content inside it
 			is the work of its members and part of the community's knowledge, so it outlives the workshop.
 		</p>
 		<ul class="list-disc space-y-2 pl-6">
@@ -97,7 +97,8 @@
 			<li>
 				<strong>An item can go to another workshop with its history.</strong> An admin, or the member
 				who added it, can hand it over to someone else, who accepts it into a workshop of their own.
-				Its photos, logbook and discussion go along, still credited to the members who made them, and
+				Its photos, logbook and discussion go along, still credited to the members who made them; its
+				documents, its costs and a vehicle's numbers only if the one who hands it over says so; and
 				what was written before the handover stays as it was written. It cannot be taken back once it
 				is accepted.
 			</li>
@@ -129,9 +130,13 @@
 		<h2 class="text-2xl font-semibold">5. Community rules</h2>
 		<ul class="list-disc space-y-2 pl-6">
 			<li>Be respectful. No harassment, hate, threats or spam.</li>
-			<li>Be honest about the condition and history of equipment you show or pass on.</li>
+			<li>Be honest about the condition and history of what you show or pass on. Say what was replaced and what you do not know.</li>
+			<li>
+				No false history for a vehicle: no help with turning back an odometer, changing or copying a VIN, frame or
+				engine number, or making up papers.
+			</li>
 			<li>No illegal content, and nothing that helps people break the law or harm others.</li>
-			<li>Do not share other people's personal information without their permission.</li>
+			<li>Do not share other people's personal information without their permission. That includes the number plate of someone else's vehicle.</li>
 		</ul>
 		<p>We may remove content or limit accounts that break these rules.</p>
 	</section>
@@ -139,13 +144,40 @@
 	<section id="safety" class="space-y-3">
 		<h2 class="text-2xl font-semibold">6. Safety</h2>
 		<p>
-			Electronics can be dangerous. Mains voltage, charged capacitors, CRTs, valve amplifiers,
-			batteries and hot tools can cause serious injury, fire or death.
+			Repairing and restoring can cause serious injury, fire or death, to you and to whoever uses the
+			thing afterwards. The lists below name common dangers; they are not complete, and they do not
+			replace training, the maker's instructions or the law where you live.
 		</p>
 		<ul class="list-disc space-y-2 pl-6">
 			<li>Log books and advice on a09f are shared by members. They are not checked by professionals and may be wrong.</li>
-			<li>You decide whether to follow them and you do so at your own risk. If in doubt, ask a qualified technician.</li>
-			<li>When you share a repair that involves dangerous voltages, say so clearly.</li>
+			<li>You decide whether to follow them and you do so at your own risk. If in doubt, ask a qualified person.</li>
+			<li>
+				When you share work on dangerous voltages, or on brakes, steering, suspension, fuel or a welded
+				part that carries load, say so clearly.
+			</li>
+		</ul>
+		<h3 class="pt-2 text-xl font-semibold">Electronics</h3>
+		<ul class="list-disc space-y-2 pl-6">
+			<li>Mains voltage, and capacitors that stay charged after the plug is out.</li>
+			<li>High voltage in CRTs, tube amplifiers, microwave ovens and power supplies.</li>
+			<li>Lithium batteries that are swollen, punctured or charged wrongly, and hot tools.</li>
+		</ul>
+		<h3 class="pt-2 text-xl font-semibold">Vehicles</h3>
+		<ul class="list-disc space-y-2 pl-6">
+			<li><strong>Under the vehicle:</strong> never get under one held up by a jack alone. Use stands rated for its weight, on firm and level ground.</li>
+			<li><strong>Asbestos:</strong> old brake linings, clutches, gaskets and sound insulation may contain it. Do not blow, brush or sand the dust.</li>
+			<li><strong>Old paint and body solder:</strong> both may contain lead. Do not sand them dry without the right protection, and keep the dust away from children.</li>
+			<li><strong>Two-component paint, primer and clear coat:</strong> the hardener may contain isocyanates, which can cause asthma for life. An ordinary filter mask may not be enough to spray them.</li>
+			<li><strong>Fuel:</strong> a tank that looks empty can explode. Do not weld, cut or grind on or near a tank or fuel line that has not been made safe.</li>
+			<li><strong>Brake cleaner and welding:</strong> heat turns cleaner that contains chlorine into toxic gas. Let nothing of it remain where you weld.</li>
+			<li><strong>Springs:</strong> coil springs and torsion bars hold enough force to kill. Use the proper tool to release them.</li>
+			<li><strong>Airbags and belt tensioners:</strong> they contain explosive charges. Follow the maker's instructions before you touch them or their wiring.</li>
+			<li><strong>Hybrid and electric vehicles:</strong> their high-voltage system is work for people trained in it.</li>
+			<li>
+				<strong>Back on the road:</strong> have brakes, steering and welded structure checked by a qualified person,
+				and the vehicle inspected and approved as the law where you live asks. A logbook on a09f is not an inspection,
+				and what it says about originality or mileage is what its members wrote.
+			</li>
 		</ul>
 	</section>
 

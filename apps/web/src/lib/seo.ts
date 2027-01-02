@@ -8,7 +8,7 @@ import { SITE_URL } from '$app/env/public';
 
 export const SITE_NAME = 'a09f';
 export const SITE_DESCRIPTION =
-	'Repair log books, teardown photos and a community for electronics hobbyists who repair and restore equipment.';
+	'The logbook for things worth fixing: repair and restoration logs for electronics, cars and motorcycles, with photos, readings, parts and people to ask.';
 /** 1200×630, for link previews of pages without their own picture. */
 export const DEFAULT_IMAGE = '/og-default.png';
 

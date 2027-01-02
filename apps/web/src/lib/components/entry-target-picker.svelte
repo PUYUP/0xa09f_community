@@ -194,7 +194,7 @@
 					<ul class="divide-y border-b last:border-b-0">{#each g.items as it (it.id)}{@render row(it)}{/each}</ul>
 				{/each}
 			{:else}
-				<p class="text-muted-foreground p-4 text-base">Nothing on the bench{kind === 'device' ? ' to repair' : kind === 'project' ? ' to build' : ''}. Search to find {kind === 'device' ? 'a device' : kind === 'project' ? 'a project' : 'something'}.</p>
+				<p class="text-muted-foreground p-4 text-base">Nothing on the bench{kind === 'device' ? ' to repair' : kind === 'project' ? ' to build' : ''}. Search to find {kind === 'device' ? 'a repair' : kind === 'project' ? 'a project' : 'something'}.</p>
 			{/if}
 		</div>
 		<Dialog.Footer>

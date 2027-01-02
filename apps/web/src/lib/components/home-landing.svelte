@@ -5,8 +5,10 @@
   told. The live part of the site (who needs help, the feed) comes in as
   children, between the features and the questions.
 
-  The pictures in /landing are drawings from the demo workshop (DEMO): a
-  public-domain photo with notes added, and sketches drawn for it.
+  The two fields stand side by side: one example of each, never a mix in one
+  picture. The pictures in /landing are drawings made with a09f's own editor:
+  a public-domain photo with notes added, sketches, and the outline of a car
+  with its damage marked.
 -->
 <script module lang="ts">
 	/** The public demo workshop: real-looking repairs and projects to look around in. */
@@ -19,20 +21,24 @@
 			a: 'Yes. Joining is free, and so are workshops, logbooks, photos and drawings.'
 		},
 		{
+			q: 'What is a09f for: electronics or vehicles?',
+			a: 'Both, and they stay apart. A workshop works on electronics, on vehicles (cars, motorcycles and the like) or on both, and every repair, project, tool and part says which one it is for. You can look at one of the two only, everywhere on the site.'
+		},
+		{
 			q: 'Who can see my workshop?',
-			a: 'You choose for each workshop: public (anyone, also search engines), a09f members (anyone signed in) or private (only its members). A device owner’s name and contact details are only ever seen by the workshop’s own people.'
+			a: 'You choose for each workshop: public (anyone, also search engines), a09f members (anyone signed in) or private (only its members). The owner’s name and contact details, and a vehicle’s number plate and VIN, are only ever seen by the workshop’s own people.'
 		},
 		{
-			q: 'Does it work on my phone at the bench?',
-			a: 'Yes. a09f runs in the browser on phones, tablets and computers: take a photo, mark it up with your finger or a pen, and it is in the logbook.'
+			q: 'Does it work on my phone, at the bench or under a car?',
+			a: 'Yes. a09f runs in the browser on phones, tablets and computers: take a photo, mark it up with your finger or a pen, and it is in the logbook. Without a connection your entry waits on the phone and is sent later.'
 		},
 		{
-			q: 'Do I have to choose the device before writing anything down?',
+			q: 'Do I have to choose the repair before writing anything down?',
 			a: 'No. Start a quick log from the + button, write and draw straight away, and assign it to a repair or project later. Until then it waits under Unfinished in your workshop.'
 		},
 		{
 			q: 'What goes into a logbook entry?',
-			a: 'Text with a status (received, diagnosing, in repair, testing, done), photos and drawings, measurements and code as code blocks, attachments such as PDFs and logs, and the tools and parts used, which come off your stock.'
+			a: 'Text with a status (received, diagnosing, in repair, testing, done), photos and drawings, readings in a table, code blocks, attachments such as PDFs and logs, the hours it took, and the tools and parts used, which come off your stock.'
 		}
 	];
 </script>
@@ -46,12 +52,36 @@
 
 	const demo = `/w/${DEMO}`;
 
-	// A repair's logbook, as the demo workshop has it (the Grundig radio).
-	const timeline = [
-		{ date: 'Jan 14', status: 'Received', text: 'Unpacked and photographed. Hum on all bands, FM weak.' },
-		{ date: 'Jan 15', status: 'Diagnosing', text: 'Main supply rail measures 310 V, should be about 280 V.', sketch: true },
-		{ date: 'Jan 22', status: 'In repair', text: 'Replaced the rectifier and two coupling capacitors.' },
-		{ date: 'Jan 24', status: 'Done', text: 'Checked the bias after an hour warm. Back on the shelf.' }
+	// Two logbooks side by side: a radio (the demo workshop's Grundig) and a car.
+	const logbooks = [
+		{
+			name: 'Grundig 5040',
+			what: 'Electronics · tube radio',
+			icon: Icon.Electronics,
+			entries: [
+				{ date: 'Jan 14', status: 'Received', text: 'Unpacked and photographed. Hum on all bands, FM weak.' },
+				{ date: 'Jan 15', status: 'Diagnosing', text: 'Main supply rail measures 310 V, should be about 280 V.', picture: { src: '/landing/circuit-sketch.webp', width: 1000, height: 633 } },
+				{ date: 'Jan 24', status: 'Done', text: 'New rectifier, two coupling capacitors. Bias steady after an hour.' }
+			]
+		},
+		{
+			name: 'BMW 2002',
+			what: 'Vehicle · car, 1972',
+			icon: Icon.Car,
+			entries: [
+				{ date: 'Mar 2', status: 'Received', text: 'Trailered in after eleven years in a barn. 128,400 km on the clock.' },
+				{ date: 'Mar 9', status: 'Diagnosing', text: 'Stripped to the shell. Left sill and floor rusted through, filler over the rear arch.', picture: { src: '/landing/body-map-640.webp', width: 640, height: 424 } },
+				{ date: 'May 18', status: 'In repair', text: 'New sill cut, fitted and welded. 31 h on the body so far.' }
+			]
+		}
+	];
+
+	// A vehicle in pieces: what the bags, the parts sent out and the originality list keep.
+	const pieces = [
+		{ icon: Icon.Bag, title: 'Bag 12 · Door hinges, left', text: '8 bolts, 2 shims, photo taken before removal', where: 'Shelf 3' },
+		{ icon: Icon.SentOut, title: 'Bumpers, front and rear', text: 'At the chrome plater since Apr 3', where: 'Back by May 20' },
+		{ icon: Icon.Originality, title: 'Engine', text: 'Original to the car, number matches', where: 'Original' },
+		{ icon: Icon.Bag, title: 'Bag 13 · Window winder', text: 'Clip broken, new one ordered', where: 'Shelf 3' }
 	];
 </script>
 
@@ -62,13 +92,13 @@
 <!-- 1. What it is, and a logbook entry to show it. -->
 <section class="grid items-center gap-8 py-6 sm:py-10 lg:grid-cols-[1fr_1.1fr] lg:gap-12">
 	<div class="space-y-5">
-		<p class="text-primary text-lg font-semibold sm:text-xl">Collect the devices you love.</p>
+		<p class="text-primary text-lg font-semibold sm:text-xl">For electronics, cars and motorcycles.</p>
 		<h1 class="text-4xl leading-tight font-bold tracking-tight sm:text-5xl">
-			Log every repair.<br />Share every teardown.
+			The logbook for things worth fixing.
 		</h1>
 		<p class="text-muted-foreground max-w-xl text-lg sm:text-xl">
-			A logbook for every device on your bench: measurements, photos you can draw on, circuit sketches, parts and status.
-			Keep it for yourself, run it with friends, or ask the community when you are stuck.
+			For people who repair and restore with care, one step at a time: readings, photos you can draw on, sketches, parts
+			and hours in one dated logbook. Keep it for yourself, run it with friends, or ask the community when you are stuck.
 		</p>
 		<div class="flex flex-wrap gap-3">
 			<Button href="/signup" size="lg" class="h-12 px-5 text-base"><Icon.SignUp data-icon="inline-start" class="size-5" aria-hidden="true" /> Join for free</Button>
@@ -109,7 +139,8 @@
 	<h2 id="why-title" class="text-xl font-semibold sm:text-2xl">Your notes are everywhere but where you need them</h2>
 	<p class="text-muted-foreground mt-2 max-w-3xl text-lg">
 		Photos in the phone’s gallery, readings in a chat, the fix on a scrap of paper. Six months later the same radio is back
-		and nobody remembers what was changed. a09f keeps all of it in one dated logbook per device.
+		and nobody remembers what was changed. Two winters later the car goes back together and nobody knows where the shims
+		went. a09f keeps all of it in one dated logbook for each of them.
 	</p>
 </section>
 
@@ -120,59 +151,106 @@
 	<div class="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
 		<div class="space-y-4">
 			<p class="text-primary flex items-center gap-2 text-sm font-semibold tracking-wide uppercase"><Icon.Logbook class="size-5" aria-hidden="true" />Logbook</p>
-			<h3 class="text-2xl font-bold sm:text-3xl">The whole repair, step by step</h3>
-			<p class="text-muted-foreground text-lg">Each device and project gets its own timeline. Every entry says where the job stands, so you see at a glance what waits for parts and what is ready to go back.</p>
+			<h3 class="text-2xl font-bold sm:text-3xl">The whole job, step by step</h3>
+			<p class="text-muted-foreground text-lg">A radio on the bench for a week, a car in the garage for three years: each gets its own timeline. Every entry says where the job stands, so you see at a glance what waits for parts and what is ready to go back.</p>
 			<ul class="space-y-2 text-base">
 				{@render check('Status on every entry: received, diagnosing, in repair, testing, done')}
-				{@render check('Photos, drawings, measurements and serial output as code, PDFs and logs')}
-				{@render check('Tools and parts used, taken off your stock as you go')}
+				{@render check('Photos, drawings and readings, checklists, manuals and logs')}
+				{@render check('Hours, tools and parts used, taken off your stock as you go')}
 			</ul>
 		</div>
-		<ol class="bg-card space-y-0 rounded-xl border p-4 sm:p-5" aria-label="Example: the logbook of a valve radio repair">
-			{#each timeline as e, i (e.date)}
-				<li class="relative flex gap-3 pb-5 last:pb-0">
-					{#if i < timeline.length - 1}<span class="bg-border absolute top-4 bottom-0 left-[5px] w-0.5" aria-hidden="true"></span>{/if}
-					<span class="relative mt-1.5 size-3 shrink-0 rounded-full {e.status === 'Done' ? 'bg-green-600' : 'bg-primary'}" aria-hidden="true"></span>
-					<div class="min-w-0 space-y-1">
-						<p class="text-muted-foreground text-sm"><span class="look-mono">{e.date}</span> · <span class="text-foreground font-medium">{e.status}</span></p>
-						<p class="text-base">{e.text}</p>
-						{#if e.sketch}
-							<img src="/landing/circuit-sketch.webp" width="1000" height="633" loading="lazy" alt="" class="mt-2 w-40 rounded-md border bg-white sm:w-48" />
-						{/if}
-					</div>
-				</li>
+		<div class="grid gap-4 sm:grid-cols-2">
+			{#each logbooks as b (b.name)}
+				<section class="bg-card rounded-xl border" aria-label="Example: the logbook of a {b.name}">
+					<p class="flex items-center gap-2 border-b px-4 py-3 leading-tight">
+						<b.icon class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
+						<span><span class="block font-semibold">{b.name}</span><span class="text-muted-foreground block text-sm">{b.what}</span></span>
+					</p>
+					<ol class="p-4">
+						{#each b.entries as e, i (e.date)}
+							<li class="relative flex gap-3 pb-5 last:pb-0">
+								{#if i < b.entries.length - 1}<span class="bg-border absolute top-4 bottom-0 left-[5px] w-0.5" aria-hidden="true"></span>{/if}
+								<span class="relative mt-1.5 size-3 shrink-0 rounded-full {e.status === 'Done' ? 'bg-green-600' : 'bg-primary'}" aria-hidden="true"></span>
+								<div class="min-w-0 space-y-1">
+									<p class="text-muted-foreground text-sm"><span class="look-mono">{e.date}</span> · <span class="text-foreground font-medium">{e.status}</span></p>
+									<p class="text-base">{e.text}</p>
+									{#if e.picture}
+										<img src={e.picture.src} width={e.picture.width} height={e.picture.height} loading="lazy" alt="" class="mt-2 w-40 rounded-md border bg-white sm:w-full" />
+									{/if}
+								</div>
+							</li>
+						{/each}
+					</ol>
+				</section>
 			{/each}
-		</ol>
+		</div>
 	</div>
 
 	<div class="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
 		<div class="space-y-4 lg:order-2">
 			<p class="text-primary flex items-center gap-2 text-sm font-semibold tracking-wide uppercase"><Icon.Draw class="size-5" aria-hidden="true" />Drawing</p>
-			<h3 class="text-2xl font-bold sm:text-3xl">Draw on photos, sketch the circuit</h3>
-			<p class="text-muted-foreground text-lg">Circle the cracked joint, write the reading next to the test point, sketch the part of the circuit you are chasing. Open the drawing again later and change it.</p>
+			<h3 class="text-2xl font-bold sm:text-3xl">Draw on photos, sketch the circuit, map the rust</h3>
+			<p class="text-muted-foreground text-lg">Circle the cracked joint, write the reading next to the test point, sketch the part of the circuit you are chasing. On a car or motorcycle, mark the rust, the filler and the dents on its outline. Open the drawing again later and change it.</p>
 			<ul class="space-y-2 text-base">
 				{@render check('Mark up any photo in the logbook, with a finger, a pen or a mouse')}
-				{@render check('30 electronics symbols ready to drop in: resistors to op-amps')}
-				{@render check('A quick log from the + button: write and draw first, choose the device later')}
+				{@render check('For electronics: 30 symbols ready to drop in, from resistors to op-amps')}
+				{@render check('For vehicles: outlines of a car and a motorcycle, with marks for rust, filler, dents, cracks and welds')}
+				{@render check('A quick log from the + button: write and draw first, choose the repair later')}
 			</ul>
 		</div>
-		<figure class="lg:order-1">
+		<figure class="grid gap-4 lg:order-1">
+			<img
+				src="/landing/body-map.webp"
+				srcset="/landing/body-map-640.webp 640w, /landing/body-map.webp 1200w"
+				sizes="(min-width: 1024px) 500px, 100vw"
+				width="1200"
+				height="795"
+				loading="lazy"
+				alt="Outline of a car from all sides with colored marks on it: rust along the left sill and in the floor, filler over the rear wheel, a dent in the door and a welded arch"
+				class="w-full rounded-xl border bg-white shadow-sm"
+			/>
 			<img src="/landing/pump-sketch.webp" width="1000" height="628" loading="lazy" alt="Circuit sketch of a pump driver: a logic-level MOSFET switching a 5 V pump, with a flyback diode across it and a handwritten note in red on why the diode is there" class="w-full rounded-xl border bg-white shadow-sm" />
 		</figure>
 	</div>
 
 	<div class="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
 		<div class="space-y-4">
+			<p class="text-primary flex items-center gap-2 text-sm font-semibold tracking-wide uppercase"><Icon.Car class="size-5" aria-hidden="true" />Vehicles</p>
+			<h3 class="text-2xl font-bold sm:text-3xl">In a thousand pieces, and none of them lost</h3>
+			<p class="text-muted-foreground text-lg">A restoration comes apart in a month and goes together over years. a09f remembers which bag holds which bolts, who has the bumpers, and what on the car is still original.</p>
+			<ul class="space-y-2 text-base">
+				{@render check('Numbered bags with photos, and labels to print with a QR code')}
+				{@render check('Parts sent out to a plater, a painter or a machine shop, with a reminder when they are late')}
+				{@render check('What is original, what was restored and what is new, and how one can tell')}
+				{@render check('Odometer readings with the entries; plate, VIN and engine number kept to the workshop’s people')}
+			</ul>
+		</div>
+		<ul class="bg-card divide-y rounded-xl border" aria-label="Example: a car in pieces">
+			{#each pieces as it (it.title)}
+				<li class="flex items-start gap-3 px-4 py-3.5">
+					<it.icon class="text-muted-foreground mt-0.5 size-5 shrink-0" aria-hidden="true" />
+					<div class="min-w-0 flex-1">
+						<p class="text-base font-medium">{it.title}</p>
+						<p class="text-muted-foreground text-sm">{it.text}</p>
+					</div>
+					<span class="look-mono shrink-0 border px-2 py-0.5 text-sm">{it.where}</span>
+				</li>
+			{/each}
+		</ul>
+	</div>
+
+	<div class="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
+		<div class="space-y-4 lg:order-2">
 			<p class="text-primary flex items-center gap-2 text-sm font-semibold tracking-wide uppercase"><Icon.Workshop class="size-5" aria-hidden="true" />Workshop</p>
-			<h3 class="text-2xl font-bold sm:text-3xl">Your bench, alone or with friends</h3>
-			<p class="text-muted-foreground text-lg">A workshop holds your repairs, projects, tools and parts. Invite others and decide who can see it.</p>
+			<h3 class="text-2xl font-bold sm:text-3xl">Your bench or garage, alone or with friends</h3>
+			<p class="text-muted-foreground text-lg">A workshop holds your repairs, projects, tools and parts, for electronics, for vehicles or for both. Invite others and decide who can see it.</p>
 			<ul class="space-y-2 text-base">
 				{@render check('Repairs for customers or your own collection, with the owner’s details kept to the workshop')}
 				{@render check('Parts in stock, bills of materials and one shopping list')}
 				{@render check('Public, a09f members only, or private')}
 			</ul>
 		</div>
-		<div class="bg-card rounded-xl border p-4 sm:p-5" aria-hidden="true">
+		<div class="bg-card rounded-xl border p-4 sm:p-5 lg:order-1" aria-hidden="true">
 			<p class="mb-3 flex items-center gap-2 font-semibold"><Icon.Workshop class="size-5" />Your workshop</p>
 			<ul class="grid gap-2 sm:grid-cols-2">
 				{#each [{ icon: Icon.Device, label: 'Repairs', n: 32 }, { icon: Icon.Project, label: 'Projects', n: 6 }, { icon: Icon.Tool, label: 'Tools', n: 23 }, { icon: Icon.Part, label: 'Parts', n: 85 }, { icon: Icon.Shopping, label: 'Shopping list', n: 7 }, { icon: Icon.UnfinishedLogs, label: 'Unfinished', n: 2 }] as row (row.label)}
@@ -192,17 +270,18 @@
 	</div>
 
 	<div class="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
-		<div class="space-y-4 lg:order-2">
+		<div class="space-y-4">
 			<p class="text-primary flex items-center gap-2 text-sm font-semibold tracking-wide uppercase"><Icon.HelpWanted class="size-5" aria-hidden="true" />Community</p>
 			<h3 class="text-2xl font-bold sm:text-3xl">Stuck? Someone has seen it before</h3>
 			<p class="text-muted-foreground text-lg">Ask for help on a repair and it shows up for everyone on a09f, with your photos and logbook as context. Mark the answer that solved it, so the next person finds it too.</p>
 			<ul class="space-y-2 text-base">
 				{@render check('Help requests with the whole logbook behind them')}
-				{@render check('Comments, likes and posts from the bench in the feed')}
+				{@render check('A page for every model, from a Marantz 2270 to a BMW E30: what usually goes wrong and what fixed it')}
+				{@render check('Follow a restoration, a workshop or a model and hear when something happens')}
 				{@render check('Public workshops can be found on search engines')}
 			</ul>
 		</div>
-		<div class="space-y-3 lg:order-1" aria-hidden="true">
+		<div class="space-y-3" aria-hidden="true">
 			<div class="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
 				<p class="font-semibold">Plant watering timer</p>
 				<p class="text-muted-foreground text-sm">Project · Ox Bit</p>
@@ -220,7 +299,7 @@
 <section class="border-t py-10" aria-labelledby="start-title">
 	<h2 id="start-title" class="text-2xl font-bold sm:text-3xl">Start in three steps</h2>
 	<ol class="mt-6 grid gap-4 md:grid-cols-3">
-		{#each [{ icon: Icon.Workshop, title: 'Make a workshop', text: 'Your bench, a club or a repair shop. It takes a name.' }, { icon: Icon.Device, title: 'Add a device or project', text: 'Make, model, year, what is wrong with it, a photo.' }, { icon: Icon.NewEntry, title: 'Log as you work', text: 'Readings, photos, drawings, parts. Change the status as you go.' }] as step, i (step.title)}
+		{#each [{ icon: Icon.Workshop, title: 'Make a workshop', text: 'Your bench, your garage or a club. It takes a name.' }, { icon: Icon.Device, title: 'Add what you work on', text: 'A radio, a car, a build of your own: make, model, year, what is wrong with it, a photo.' }, { icon: Icon.NewEntry, title: 'Log as you work', text: 'Readings, photos, drawings, parts. Change the status as you go.' }] as step, i (step.title)}
 			<li class="bg-card flex gap-4 rounded-xl border p-5">
 				<span class="bg-primary text-primary-foreground grid size-10 shrink-0 place-items-center rounded-full text-lg font-bold" aria-hidden="true">{i + 1}</span>
 				<div class="space-y-1">
@@ -237,9 +316,9 @@
 
 <!-- 6. Who it is for. -->
 <section class="border-t py-10" aria-labelledby="who-title">
-	<h2 id="who-title" class="text-2xl font-bold sm:text-3xl">Made for the people at the bench</h2>
-	<ul class="mt-6 grid gap-4 md:grid-cols-3">
-		{#each [{ icon: Icon.Project, title: 'Hobbyists and makers', text: 'Projects from idea to working, with wiring, code and a bill of materials that leaves the rest on the shopping list.' }, { icon: Icon.Service, title: 'Repair shops', text: 'Customer devices with owner and contact kept private, the services you offer, and a history to show when they come back.' }, { icon: Icon.History, title: 'Restorers and collectors', text: 'Vintage radios, amplifiers and test gear: every recap, alignment and calibration on record, with photos before and after.' }] as who (who.title)}
+	<h2 id="who-title" class="text-2xl font-bold sm:text-3xl">Made for people who take the time</h2>
+	<ul class="mt-6 grid gap-4 sm:grid-cols-2">
+		{#each [{ icon: Icon.Electronics, title: 'Collectors of radios, hi-fi and test gear', text: 'Every recap, alignment and calibration on record, with photos before and after.' }, { icon: Icon.Car, title: 'Car and motorcycle restorers', text: 'From the barn to the first drive: bodywork, engine, wiring and trim in one logbook, in pictures your club will want to see.' }, { icon: Icon.Project, title: 'Hobbyists and makers', text: 'Projects from idea to working, with wiring, code and a bill of materials that leaves the rest on the shopping list.' }, { icon: Icon.Service, title: 'Specialists', text: 'Calibration, tube amplifiers, carburetors, upholstery: the services you offer, customers’ details kept private, and the history when a job comes back.' }] as who (who.title)}
 			<li class="bg-card space-y-2 rounded-xl border p-5">
 				<who.icon class="text-primary size-7" aria-hidden="true" />
 				<p class="text-lg font-semibold">{who.title}</p>
@@ -267,7 +346,7 @@
 
 <!-- 8. Once more: join. -->
 <section class="bg-primary text-primary-foreground my-6 rounded-2xl px-6 py-10 text-center sm:px-10" aria-labelledby="join-title">
-	<h2 id="join-title" class="text-2xl font-bold sm:text-3xl">Bring your next repair</h2>
+	<h2 id="join-title" class="text-2xl font-bold sm:text-3xl">Bring the next thing worth fixing</h2>
 	<p class="mx-auto mt-2 max-w-xl text-lg opacity-90">Make a workshop in a minute and start logging. Free.</p>
 	<div class="mt-6 flex flex-wrap justify-center gap-3">
 		<Button href="/signup" size="lg" variant="secondary" class="h-12 px-5 text-base"><Icon.SignUp data-icon="inline-start" class="size-5" aria-hidden="true" /> Join for free</Button>

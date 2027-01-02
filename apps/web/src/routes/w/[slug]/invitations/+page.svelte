@@ -35,7 +35,7 @@
 			<Alert variant="destructive"><AlertDescription>{revokeError}</AlertDescription></Alert>
 		{/if}
 		{#if data.invitations.length === 0}
-			<EmptyState compact icon={Icon.Email} title="No invitations waiting" text="Invite someone above: a friend who fixes radios too, or whoever shares your bench." />
+			<EmptyState compact icon={Icon.Email} title="No invitations waiting" text="Invite someone above: a friend who repairs or restores too, or whoever shares your workshop." />
 		{:else}
 			<ul class="divide-y rounded-lg border">
 				{#each data.invitations as inv (inv.id)}

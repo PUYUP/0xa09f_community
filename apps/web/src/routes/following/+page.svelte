@@ -123,7 +123,7 @@
 			{/each}
 		</ul>
 	{:else}
-		<EmptyState icon={Icon.Follow} title={data.paged ? 'Nothing older' : NOTHING[data.of]} text="Press Follow on a repair, a workshop, a device model or a person, and hear what happens there.">
+		<EmptyState icon={Icon.Follow} title={data.paged ? 'Nothing older' : NOTHING[data.of]} text="Press Follow on a repair, a workshop, a model or a person, and hear what happens there.">
 			<Button href="/workshops/discover" class="h-11 text-base"><Icon.Discover data-icon="inline-start" class="size-5" aria-hidden="true" /> Discover workshops</Button>
 			<Button href="/help" variant="outline" class="h-11 text-base"><Icon.HelpWanted data-icon="inline-start" class="size-5" aria-hidden="true" /> Needs help</Button>
 		</EmptyState>

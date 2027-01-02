@@ -22,7 +22,7 @@
 </script>
 
 <Seo
-	title="a09f · Electronics repair &amp; restoration log books"
+	title="a09f · Repair &amp; restoration logs for electronics and vehicles"
 	description={SITE_DESCRIPTION}
 	schema={[
 		{

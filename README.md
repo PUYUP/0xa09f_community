@@ -1,8 +1,10 @@
 # a09f
 
-A platform for electronics hobbyists: service/restoration log books, an
-Instagram-style feed, workshops (assets, inventory, provenance), groups and
-private messages.
+The logbook for things worth fixing: a platform for people who repair and
+restore electronics, and vehicles such as cars and motorcycles. Restoration log
+books, a feed, workshops (repairs, projects, tools, parts, provenance), help
+from others and private messages. The two fields are kept apart everywhere, see
+[below](#electronics-and-vehicles-are-kept-apart).
 
 ## Architecture
 

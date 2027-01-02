@@ -6,6 +6,6 @@
 	let { form }: PageProps = $props();
 </script>
 
-<Seo title="Sign up" description="Join a09f, the community for electronics hobbyists who repair and restore equipment." noindex />
+<Seo title="Sign up" description="Join a09f, the logbook and community for people who repair and restore electronics, cars and motorcycles." noindex />
 
 <AuthFlow mode="signup" {form} />

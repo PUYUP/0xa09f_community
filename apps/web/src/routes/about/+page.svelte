@@ -8,7 +8,7 @@
 
 <Seo
 	title="About"
-	description="About a09f: a community and workshop logbook for electronics repair, restoration, and builds."
+	description="About a09f: a logbook and community for people who repair and restore electronics, cars and motorcycles."
 	type="article"
 	schema={[breadcrumbs(origin, [{ name: 'a09f', path: '/' }, { name: 'About', path: '/about' }])]}
 />
@@ -17,17 +17,36 @@
 	<header class="space-y-3">
 		<h1 class="text-3xl font-bold sm:text-4xl">About a09f</h1>
 		<p>
-			a09f is a shared bench logbook and community for people who repair, restore, and build
-			electronics—from vintage radios and test gear to custom PCBs and embedded projects.
+			a09f is the logbook for things worth fixing: a place to record, share and ask about the repair and restoration of
+			electronics, cars and motorcycles, from a tube radio that hums to a car that comes back from a barn.
 		</p>
 	</header>
 
 	<section class="space-y-3">
 		<h2 class="text-2xl font-semibold">Why a09f exists</h2>
 		<p>
-			Repair notes, measurements, schematics, and hard-won fixes often end up scattered across
-			notebooks, chat threads, or forgotten folders. a09f keeps each device, tool, and project in
-			one place with a dated logbook so you and your workshop can pick up where you left off.
+			Notes, readings, diagrams and hard-won fixes end up scattered across notebooks, chat threads and the phone’s
+			gallery. Good restorations are shown in videos, where the one value you need is hard to find again. a09f keeps
+			each repair, project and tool in one place with a dated logbook, so you can pick up where you left off and others
+			can find what you found.
+		</p>
+	</section>
+
+	<section class="space-y-3">
+		<h2 class="text-2xl font-semibold">Two fields, kept apart</h2>
+		<ul class="list-disc space-y-2 pl-6">
+			<li>
+				<strong>Electronics:</strong> radios, amplifiers, consoles, test gear and your own builds, with circuit symbols to
+				sketch with, supply readings and calibrations.
+			</li>
+			<li>
+				<strong>Vehicles:</strong> cars, motorcycles and the like, with an outline to mark rust and filler on, numbered bags
+				for what comes off, parts sent out to specialists, and what is still original.
+			</li>
+		</ul>
+		<p>
+			A workshop does one of the two or both, and every repair, project, tool and part says which it is for. What they share
+			is the way of working: look closely, write it down, one careful step at a time.
 		</p>
 	</section>
 
@@ -35,20 +54,22 @@
 		<h2 class="text-2xl font-semibold">What you can do here</h2>
 		<ul class="list-disc space-y-2 pl-6">
 			<li>
-				<strong>Workshops:</strong> Run a personal bench or collaborate with others, with public,
-				member-only, or private visibility.
+				<strong>Workshops:</strong> Your own bench or garage, or one you run with others: public, for a09f members only, or
+				private.
 			</li>
 			<li>
-				<strong>Logbooks:</strong> Record step-by-step troubleshooting, status changes, photos,
-				attachments (logs, PDFs, dumps), tools used, and parts consumed.
+				<strong>Logbooks:</strong> Every step with its status, photos you can draw on, readings, hours, documents, and the
+				tools and parts used.
 			</li>
 			<li>
-				<strong>Parts, tools &amp; BOMs:</strong> Track spare parts, stock levels, and shopping lists
-				linked directly to repairs and builds.
+				<strong>Parts and tools:</strong> What you have in stock and where it lies, what each job still needs, and one
+				shopping list.
 			</li>
 			<li>
-				<strong>Community:</strong> Share bench photos, ask for help when stuck, and learn from
-				other people's repairs.
+				<strong>Models:</strong> A page for every model people work on, with what usually goes wrong and what fixed it.
+			</li>
+			<li>
+				<strong>Community:</strong> Ask for help when stuck, follow a restoration, and learn from other people’s repairs.
 			</li>
 		</ul>
 	</section>

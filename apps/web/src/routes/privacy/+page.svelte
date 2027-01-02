@@ -51,7 +51,12 @@
 				location) stripped when processed.
 			</li>
 			<li>
-				<strong>What you follow:</strong> the items, workshops, device models and people you choose to
+				<strong>Details of people and vehicles, if you write them down:</strong> the name and contact details
+				of a customer or owner, and a vehicle's number plate, VIN or frame number, engine number and the like. All of
+				these are optional. Ask the person before you write down details that are not yours.
+			</li>
+			<li>
+				<strong>What you follow:</strong> the items, workshops, models and people you choose to
 				follow. Everyone sees how many follow something; the person it is about is told who.
 			</li>
 			<li>
@@ -87,9 +92,20 @@
 				member chooses so; uploaded files never are.
 			</li>
 			<li>
+				<strong>An owner's details and a vehicle's numbers:</strong> visible only to members of the workshop, even when
+				the workshop is public; visitors cannot find anything by searching for them. They appear on an estimate, an
+				invoice or a printed paper only when a member puts them there, and whoever is given that paper can read them.
+			</li>
+			<li>
+				<strong>What a photo shows:</strong> everyone who can see a photo can also read a number plate, an address or a
+				face in it. Members can hide such parts of a photo they added: the picture itself is changed and the old files are
+				deleted. A copy can stay in our provider's cache for up to a day.
+			</li>
+			<li>
 				<strong>Items handed over:</strong> when you hand an item over to someone, its photos, its
 				logbook and the names of those who wrote it go to their workshop, and whoever can see that
-				workshop can see them. The details of a device's owner never go along. If you offer an item
+				workshop can see them. The details of its owner never go along. A vehicle's
+				numbers go along only if you choose so. If you offer an item
 				to an email address, we use the address to send that offer and erase it once the offer is
 				answered or taken back.
 			</li>
@@ -103,8 +119,10 @@
 	<section id="cookies" class="space-y-3">
 		<h2 class="text-2xl font-semibold">4. Cookies and local storage</h2>
 		<p>
-			We use essential cookies to keep you signed in and remember your theme preference. We do not
-			use third-party tracking cookies.
+			We use our own cookies only, and only for what the site needs: to keep you signed in, to show a
+			message or go back to the right page after a step, and to remember your theme, whether you look at
+			electronics, vehicles or both, and that you asked us not to remind you about your profile for a
+			while. We do not use third-party tracking cookies.
 		</p>
 		<p>
 			So that nothing is lost without a connection, your browser keeps on your device what a09f does

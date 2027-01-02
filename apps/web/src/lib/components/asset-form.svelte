@@ -112,7 +112,7 @@
 			? { name: vehicleType === 'motorcycle' ? 'Honda CB750, barn find' : 'BMW 325i, body-off', brand: vehicleType === 'motorcycle' ? 'Honda' : 'BMW', model: vehicleType === 'motorcycle' ? 'CB750' : '325i', year: vehicleType === 'motorcycle' ? '1971' : '1988' }
 			: field === 'vehicle'
 				? { name: kind === 'tool' ? 'Engine hoist' : 'Door seal, front left', brand: kind === 'tool' ? 'Torin' : 'Bosch', model: '', year: '' }
-				: { name: { part: 'Capacitor 47µF 400V', tool: 'Oscilloscope', project: 'Weather station', device: 'Valve radio' }[kind], brand: kind === 'tool' ? 'Tektronix' : 'Grundig', model: kind === 'tool' ? '465' : '5040 W/3D', year: '1957' }
+				: { name: { part: 'Capacitor 47µF 400V', tool: 'Oscilloscope', project: 'Weather station', device: 'Tube radio' }[kind], brand: kind === 'tool' ? 'Tektronix' : 'Grundig', model: kind === 'tool' ? '465' : '5040 W/3D', year: '1957' }
 	);
 	const choices = $derived(KINDS.filter((k) => kinds.includes(k.value) && (k.value !== 'part' || canAddParts)));
 
