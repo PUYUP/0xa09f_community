@@ -66,6 +66,7 @@ class Workshop(models.Model):
     fields = ArrayField(models.TextField())  # what it works on: electronics, vehicle
     show_parts = models.BooleanField(default=True)  # visitors see the parts it fits (never its stock or prices)
     show_hours = models.BooleanField(default=True)  # visitors see how long the work took (never what it cost)
+    demo = models.BooleanField(default=False)  # a made-up story: says so, in no model page, not for search engines
 
     class Meta:
         managed = False

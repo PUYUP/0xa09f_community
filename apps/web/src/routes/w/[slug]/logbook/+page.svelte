@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Seo from '#lib/components/seo.svelte';
+	import { findableWorkshop } from '#lib/seo.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Icon from '#lib/icons.js';
@@ -67,7 +68,7 @@
 	);
 </script>
 
-<Seo title={`Logbook · ${w.name}`} description={`The logbook of ${w.name}: what was done on its repairs, projects and tools.`} noindex={w.visibility !== 'public' || page.url.search !== '' || data.log.entries.length === 0} />
+<Seo title={`Logbook · ${w.name}`} description={`The logbook of ${w.name}: what was done on its repairs, projects and tools.`} noindex={!findableWorkshop(w) || page.url.search !== '' || data.log.entries.length === 0} />
 
 <div class="space-y-6">
 	<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

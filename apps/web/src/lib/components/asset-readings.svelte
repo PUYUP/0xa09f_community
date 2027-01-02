@@ -26,7 +26,7 @@
 	import type { Asset, ReadingSheet, ReadingStarts, ReadingState } from '#lib/server/api.js';
 	import { examples } from '#lib/examples.js';
 
-	let { asset: a, sheets, starts, slug, self, form }: { asset: Asset; sheets: ReadingSheet[]; starts: ReadingStarts | null; slug: string; /** the item's address */ self: string; form: Record<string, unknown> | null } = $props();
+	let { asset: a, sheets, starts, slug, self, form, folded = false }: { asset: Asset; sheets: ReadingSheet[]; starts: ReadingStarts | null; slug: string; /** the item's address */ self: string; form: Record<string, unknown> | null; /** every sheet closed at first */ folded?: boolean } = $props();
 
 	const eg = examples();
 	const word = $derived(itemWord(a.kind, a.vehicle_type));
@@ -119,7 +119,7 @@
 			{#key loaded}<ReadingEditor sheet={s} {slug} item={a.id} itemField={a.field} {cols} {jobs} onclose={(reload) => (reload ? loaded++ : (editing = 0))} />{/key}
 		{:else}
 			{@const c = counted(s)}
-			<details id={`sheet-${s.id}`} class="group scroll-mt-24 rounded-lg border" open={i < 3 || sheets.length < 5}>
+			<details id={`sheet-${s.id}`} class="group scroll-mt-24 rounded-lg border" open={!folded && (i < 3 || sheets.length < 5)}>
 				<summary class="flex cursor-pointer list-none items-start gap-2 p-3 [&::-webkit-details-marker]:hidden">
 					<Icon.Expand class="mt-0.5 size-5 shrink-0 -rotate-90 transition-transform group-open:rotate-0" aria-hidden="true" />
 					<span class="min-w-0 flex-1">

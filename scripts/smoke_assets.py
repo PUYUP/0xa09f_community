@@ -664,9 +664,9 @@ check("web: a member sees parts and how many", "ECC83" in html and "Fluke 87V" n
 check("web: ...and the add button", "Add part" in html, st)
 st, _, html = anon.get(f"{REP}/{wdev['id']}")
 ld = re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
-product = next((n for n in json.loads(ld[0])["@graph"] if n.get("@type") == "IndividualProduct"), {}) if ld else {}
-check("web: a device page is public and indexed, as an IndividualProduct", st == 200 and 'content="index' in html
-      and product.get("name") == "Braun T 1000" and product.get("productionDate") == "1963" and product.get("brand", {}).get("name") == "Braun", product)
+article = next((n for n in json.loads(ld[0])["@graph"] if n.get("@type") == "Article"), {}) if ld else {}
+check("web: a device page is public, as an article about it", st == 200
+      and article.get("about", {}).get("name") == "Braun T 1000" and article.get("author", {}).get("type", article.get("author", {}).get("@type")) == "Organization", article)
 st, _, html = anon.get(f"{PRT}/{wpart['id']}")
 check("web: a part's page is not found when signed out", st == 404, st)
 st, _, html = mb.get(f"{PRT}/{wpart['id']}")

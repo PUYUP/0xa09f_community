@@ -19,9 +19,11 @@ type sitemapEntry struct {
 
 // The public pages search engines may index, for the web app's sitemaps:
 // public workshops with their lists that are not empty, profiles with
-// something on them, the devices and tools of public workshops, their
-// device models and their brands, and posts on profiles or in public workshops. A sitemap file holds at most 50,000 addresses,
-// so each kind comes in files of sitemapChunk, listed by a sitemap index.
+// something on them, their items with something to read (the view
+// findable_items), the long logbooks among those from the start, the models
+// and brands, and posts on profiles or in public workshops. A sitemap file
+// holds at most 50,000 addresses, so each kind comes in files of sitemapChunk,
+// listed by a sitemap index.
 const sitemapChunk = 40000
 
 // A workshop gives up to five addresses (its page and four lists), so a
@@ -55,6 +57,11 @@ func (s *Server) sitemap(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	stories, err := s.q.CountSitemapStories(ctx, storyPageSize)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	models, err := s.q.CountSitemapModels(ctx)
 	if err != nil {
 		internalError(c, err)
@@ -73,7 +80,8 @@ func (s *Server) sitemap(c *gin.Context) {
 	c.Header("Cache-Control", "public, max-age=3600")
 	c.JSON(http.StatusOK, gin.H{"sections": []sitemapSection{
 		{Name: "workshops", Files: chunks(workshops, sitemapWorkshopChunk)}, {Name: "profiles", Files: chunks(profiles, sitemapChunk)},
-		{Name: "items", Files: chunks(items, sitemapChunk)}, {Name: "models", Files: chunks(models, sitemapChunk)},
+		{Name: "items", Files: chunks(items, sitemapChunk)}, {Name: "stories", Files: chunks(stories, sitemapChunk)},
+		{Name: "models", Files: chunks(models, sitemapChunk)},
 		{Name: "brands", Files: chunks(brands, sitemapChunk)}, {Name: "posts", Files: chunks(posts, sitemapChunk)},
 	}})
 }
@@ -125,6 +133,19 @@ func (s *Server) sitemapFile(c *gin.Context) {
 		}
 		for _, a := range rows {
 			out = append(out, sitemapEntry{Path: fmt.Sprintf("/w/%s/%s/%d", a.WorkshopSlug, itemSection(a.Kind), a.ID), UpdatedAt: a.UpdatedAt})
+		}
+	case "stories":
+		rows, err := s.q.ListSitemapStories(ctx, store.ListSitemapStoriesParams{PartSize: storyPageSize, MaxRows: limit, SkipRows: offset})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		for _, r := range rows {
+			path := fmt.Sprintf("/w/%s/%s/%d/story", r.WorkshopSlug, itemSection(r.Kind), r.ID)
+			if r.Part > 1 {
+				path += fmt.Sprintf("?part=%d", r.Part)
+			}
+			out = append(out, sitemapEntry{Path: path, UpdatedAt: r.UpdatedAt})
 		}
 	case "models":
 		rows, err := s.q.ListSitemapModels(ctx, store.ListSitemapModelsParams{MaxRows: limit, SkipRows: offset})

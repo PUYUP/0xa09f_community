@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Seo from '#lib/components/seo.svelte';
+	import { findableWorkshop } from '#lib/seo.js';
 	import * as Icon from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -66,7 +67,7 @@
 	description={data.services.length
 		? `${w.name} offers ${data.services.map((s) => s.name).join(', ')}. Ask about them on a09f.`
 		: `Services of ${w.name} on a09f.`}
-	noindex={w.visibility !== 'public'}
+	noindex={!findableWorkshop(w)}
 />
 
 {#snippet serviceForm(s: WorkshopService | null)}

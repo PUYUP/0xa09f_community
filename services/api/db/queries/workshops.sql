@@ -201,12 +201,12 @@ SELECT w.slug, w.updated_at,
        coalesce((SELECT max(e.created_at) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
                  WHERE a.workshop_id = w.id AND NOT a.people_only AND a.kind <> 'part'), '0001-01-01 00:00:00+00')::timestamptz AS logbook_at
 FROM workshops w
-WHERE w.visibility = 'public'
+WHERE w.visibility = 'public' AND NOT w.demo
 ORDER BY w.id
 LIMIT @max_rows OFFSET @skip_rows;
 
 -- name: CountSitemapWorkshops :one
-SELECT count(*)::int FROM workshops WHERE visibility = 'public';
+SELECT count(*)::int FROM workshops WHERE visibility = 'public' AND NOT demo;
 
 -- name: ListSitemapProfiles :many
 -- Profiles with something on them: a name, a bio or a public workshop. The

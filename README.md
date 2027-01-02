@@ -502,7 +502,8 @@ The logbook shows the newest entry first. **Read from the start**
 (`/w/<slug>/<section>/<id>/story`, `GET /v1/assets/:id/story?part=`) is the same
 logbook as one story: the oldest entry first, its photos large, 20 entries a
 part, ending with the readings and how it stands. Anyone who can see the item
-can read it. It is `noindex`: the item's own page is the one to find.
+can read it. A logbook longer than one part is for search engines too, each part
+by itself; of a shorter one, the item's own page is the one to find.
 
 **Export** (`.../export`, `GET /v1/assets/:id/export?as=pdf|zip&private=1`,
 `export.go`) is for the workshop's people:
@@ -518,6 +519,23 @@ can read it. It is `noindex`: the item's own page is the one to find.
   ZIP that goes wrong half-way is cut off, not finished.
 
 What the editor saved (HTML or Markdown) is read for paper by `internal/richtext`.
+
+## What search engines find
+
+- **Worth finding** (`findable_items`, a view; `findable` on an item): in a public
+  workshop, for anyone to see, and with something to read: a photo, readings, or text of
+  80 characters in its notes, summary or an entry. A page with only a name helps nobody
+  and holds back the others. The `robots` tags and the sitemaps ask the same view.
+- **Titles** say what it is and what was wrong: "Marantz 2270 repair: Left channel
+  distorted" (`lib/item-seo.ts`). The item's name is the main heading of its page, the
+  workshop's name that of the workshop's.
+- **One page holds it all**: under the logbook, visitors also get the readings and the
+  parts (when the workshop shows them), folded up. Tabs are not pages of their own.
+- **Structured data**: the page is an `Article` by the workshop, about the thing. Never a
+  `Product`: that is something on sale, and search engines ask for its price.
+- A single entry (`/log/<id>`) is listed when it says enough by itself (200 characters) or
+  people talked about it.
+- `scripts/smoke_seo.py` checks all of this.
 
 ## Brands and models
 
@@ -670,6 +688,10 @@ The landing page links to two public workshops, `/w/0xbit` (a bench) and `/w/0xg
   (`scripts/demo_garage/CREDITS.md`).
 - **The bench** and the people around it: `scripts/seed_demo_workshop.py`,
   `scripts/seed_demo_community.py`.
+
+The garage is marked as a demo (`workshops.demo`, in Admin): its pages say that the story
+is made up, its values are in no model page, and search engines do not list it. Nobody
+should find invented clearances for a real car.
 
 Demo rows carry an invisible mark (`created_at` microseconds 424242), and `--remove`
 takes out those rows only. The body map on the landing page

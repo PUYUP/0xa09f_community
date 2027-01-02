@@ -199,16 +199,40 @@ RETURNING quantity::numeric AS quantity;
 
 
 -- name: ListSitemapAssets :many
--- Devices and tools of public workshops (parts are members only).
-SELECT a.id, a.kind, a.updated_at, w.slug AS workshop_slug
-FROM assets a JOIN workshops w ON w.id = a.workshop_id
-WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind <> 'part'
-ORDER BY a.id
+-- Repairs, projects and tools search engines may list (the view says which).
+SELECT id, kind, updated_at, workshop_slug FROM findable_items
+ORDER BY id
 LIMIT @max_rows OFFSET @skip_rows;
 
 -- name: CountSitemapAssets :one
-SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
-WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind <> 'part';
+SELECT count(*)::int FROM findable_items;
+
+-- name: ItemIsFindable :one
+SELECT EXISTS (SELECT 1 FROM findable_items WHERE id = @id)::boolean;
+
+-- name: ListSitemapStories :many
+-- "Read from the start" of those whose logbook is longer than their own page
+-- shows: every part is a page, changed when an entry in it did.
+WITH size AS (SELECT @part_size::int AS n), entries AS (
+    SELECT e.asset_id, greatest(e.created_at, e.updated_at) AS changed, count(*) OVER (PARTITION BY e.asset_id) AS total,
+           row_number() OVER (PARTITION BY e.asset_id ORDER BY e.worked_at, e.id) - 1 AS before
+    FROM asset_log_entries e WHERE e.asset_id IN (SELECT i.id FROM findable_items i)
+), parts AS (
+    SELECT e.asset_id, e.before / size.n + 1 AS part, e.changed FROM entries e, size WHERE e.total > size.n
+)
+SELECT f.id, f.kind, f.workshop_slug, p.part::int AS part, max(p.changed)::timestamptz AS updated_at
+FROM findable_items f JOIN parts p ON p.asset_id = f.id
+GROUP BY f.id, f.kind, f.workshop_slug, p.part
+ORDER BY f.id, p.part
+LIMIT @max_rows OFFSET @skip_rows;
+
+-- name: CountSitemapStories :one
+WITH size AS (SELECT @part_size::int AS n), logs AS (
+    SELECT e.asset_id, count(*) AS total FROM asset_log_entries e WHERE e.asset_id IN (SELECT i.id FROM findable_items i) GROUP BY e.asset_id
+), parts AS (
+    SELECT (logs.total + size.n - 1) / size.n AS parts FROM logs, size WHERE logs.total > size.n
+)
+SELECT coalesce(sum(parts.parts), 0)::int FROM parts;
 
 -- ---- tool units ------------------------------------------------------------------
 

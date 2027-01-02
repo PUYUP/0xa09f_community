@@ -58,6 +58,9 @@ type workshopResponse struct {
 	// and how long the work took.
 	ShowParts bool `json:"show_parts"`
 	ShowHours bool `json:"show_hours"`
+	// Its story is made up (set by who runs a09f): it says so, and is in no
+	// model page and not for search engines.
+	Demo bool `json:"demo,omitempty"`
 	// How many follow it, and whether the viewer does (a single workshop).
 	Follow *followState `json:"follow,omitempty"`
 }
@@ -72,6 +75,7 @@ func (s *Server) toWorkshopResponse(w store.Workshop, role workshop.Role) worksh
 		Permissions: role.Permissions(),
 		Fields:      w.Fields,
 		ShowParts:   w.ShowParts,
+		Demo:        w.Demo,
 		ShowHours:   w.ShowHours,
 	}
 	if role.Valid() {

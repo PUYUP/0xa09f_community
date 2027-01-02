@@ -4,7 +4,7 @@
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import Seo from '#lib/components/seo.svelte';
 	import { page } from '$app/state';
-	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
+	import { breadcrumbs, findableWorkshop, siteOrigin, summarize } from '#lib/seo.js';
 	import { ownerLabel } from '#lib/people.js';
 	import * as Icon from '#lib/icons.js';
 	import FeedTimeline from '#lib/components/feed-timeline.svelte';
@@ -24,7 +24,7 @@
 	title={w.name}
 	description={w.description ? summarize(w.description) : `${w.name}, ${workshopKind(w.fields)} on a09f${w.owner_name ? ` by ${ownerLabel(w)}` : ''}.`}
 	path={`/w/${w.slug}`}
-	noindex={w.visibility !== 'public'}
+	noindex={!findableWorkshop(w)}
 	image={w.logo_url}
 	imageAlt={w.logo_url ? `Logo of ${w.name}` : undefined}
 	imageSquare={Boolean(w.logo_url)}

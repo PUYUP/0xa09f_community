@@ -69,7 +69,7 @@ func hasModel(field, kind string) bool {
 // withModel adds an item's model.
 func (s *Server) withModel(ctx context.Context, r *assetResponse, ac assetCtx) error {
 	a := ac.a
-	if !hasModel(a.Field, a.Kind) || a.BrandKey.String == "" || a.ModelKey.String == "" {
+	if !hasModel(a.Field, a.Kind) || a.BrandKey.String == "" || a.ModelKey.String == "" || (ac.w != nil && ac.w.Demo) {
 		return nil
 	}
 	field := a.Field

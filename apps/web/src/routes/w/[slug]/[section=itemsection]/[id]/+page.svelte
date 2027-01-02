@@ -39,8 +39,9 @@
 	import RepairSummary from '#lib/components/repair-summary.svelte';
 	import { Paged } from '#lib/paged.svelte.js';
 	import { loadMore, type ListName } from '#lib/load-more.js';
-	import { assetSubtitle, jobLabel, CONDITIONS, conditionOf, itemHref, kindOf, SECTION_LABEL, sectionOf, statusesFor, statusTitle } from '#lib/assets.js';
-	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
+	import { jobLabel, CONDITIONS, conditionOf, itemHref, kindOf, SECTION_LABEL, sectionOf, statusesFor, statusTitle } from '#lib/assets.js';
+	import { breadcrumbs, siteOrigin } from '#lib/seo.js';
+	import { itemArticle, itemDescription, itemTitle } from '#lib/item-seo.js';
 	import { inventoryListAddress } from '#lib/inventory-back.js';
 	import { compactCount } from '#lib/format.js';
 	import { each, money, sum, unpriced } from '#lib/money.js';
@@ -77,7 +78,6 @@
 		backHref = `${inventoryListAddress(w.slug, home)}#asset-${a.id}`;
 	});
 	const origin = $derived(siteOrigin(page.url.origin));
-	const url = $derived(`${origin}${self}`);
 	// Stock form: the amount between the - and + buttons, and a reason box that
 	// grows with what is typed. After a change, back to 1 and an empty reason.
 	let amount = $state(1);
@@ -195,10 +195,10 @@
 	}
 	// Since when the item has its status (the logbook's last change to it), for the status chip.
 	const statusSince = $derived(((e) => e?.worked_at ?? e?.created_at)(a.log?.find((e) => e.status === a.status)));
-	// For search engines and previews: a finished repair says what was wrong and what fixed it.
-	const described = $derived(
-		[a.symptom && `Symptom: ${a.symptom}`, a.cause && `Cause: ${a.cause}`, a.fix && `Fix: ${a.fix}`, a.notes].filter(Boolean).join(' ')
-	);
+	// For search engines and previews.
+	const headline = $derived(itemTitle(a));
+	const shown = $derived(photos[0] ?? a.log_photos?.[0]);
+	const described = $derived(itemDescription(a, w.name));
 	// Header grid columns (see the header): the cover only on phones; the
 	// actions (editors) beside the name from sm up, in a row of their own on
 	// phones, so the name keeps the width next to the cover.
@@ -237,28 +237,17 @@
 	const modelPage = $derived(a.model_page ? modelHref(a.model_page) : '');
 </script>
 
-<!-- Devices and tools of public workshops are indexed; a part's own page never is (members only). -->
+<!-- The API says which items are worth finding: for anyone to see, with something to read (never a part). -->
 <Seo
-	title={`${a.name} · ${w.name}`}
-	description={described ? summarize(described) : `${a.name}${assetSubtitle(a) ? ` (${assetSubtitle(a)})` : ''}, at ${w.name} on a09f.`}
+	title={`${headline} · ${w.name}`}
+	description={described}
 	path={`${self}`}
-	noindex={w.visibility !== 'public' || a.kind === 'part' || a.people_only}
-	image={photos[0]?.url}
-	imageAlt={photos[0]?.caption || a.name}
+	noindex={!a.findable}
+	image={shown?.url}
+	imageAlt={shown?.caption || a.name}
 	type="article"
 	schema={[
-		{
-			'@type': 'IndividualProduct',
-			'@id': `${url}#asset`,
-			name: a.name,
-			url,
-			...(a.brand ? { brand: { '@type': 'Brand', name: a.brand } } : {}),
-			...(a.model ? { model: a.model } : {}),
-			...(a.year ? { productionDate: String(a.year) } : {}),
-			...(a.serial ? { serialNumber: a.serial } : {}),
-			...(described ? { description: described } : {}),
-			...(photos.length ? { image: photos.map((p) => p.url) } : {})
-		},
+		itemArticle(origin, self, a, w, { path: self, headline, description: described }),
 		breadcrumbs(origin, [
 			{ name: 'a09f', path: '/' },
 			{ name: w.name, path: `/w/${w.slug}` },
@@ -392,7 +381,7 @@
 				<img src={smallUrl(photos[0].thumb_url)} alt="" loading="lazy" class="size-full object-cover" />
 			</a>
 		{/if}
-		<h2 class="row-start-1 min-w-0 self-center text-2xl font-bold break-words sm:text-3xl {photos[0] ? 'col-start-2 lg:col-start-1' : 'col-start-1'}">{a.name}</h2>
+		<h1 class="row-start-1 min-w-0 self-center text-2xl font-bold break-words sm:text-3xl {photos[0] ? 'col-start-2 lg:col-start-1' : 'col-start-1'}">{a.name}</h1>
 		{#if make.length}
 			<dl class="look-plate row-start-2 flex flex-wrap gap-x-4 gap-y-1 text-base sm:text-lg {textSpan}">
 				{#each make as [label, value] (label)}
@@ -487,6 +476,7 @@
 	</div>
 
 
+	<h2 class="sr-only">About this {jobLabel(a.kind).toLowerCase()}</h2>
 	{#if a.kind === 'device'}<RepairSummary asset={a} error={form?.outcomeError ?? ''} />{/if}
 
 	<!-- A vehicle's radio, engine and the like, each with its own page. With none yet, adding one is on the Parts tab. -->
@@ -590,6 +580,7 @@
 		</nav>
 	{/if}
 
+	<h2 class="sr-only">{tabs.find((t) => t.value === tab)?.label}</h2>
 	<!-- Logbook / Stock and Photos: the tab on the left, the item at a glance
 	     on the right (the repair or build status; below the tab on phones).
 	     min-w-0: long one-line texts (truncated) must not widen the page. -->
@@ -602,6 +593,18 @@
 						<AssetLogbook asset={a} {form} older={data.older.log} job={data.job} />
 					{:else}
 						<EmptyState compact icon={Icon.Logbook} title="No logbook entries yet" text="Its steps, measurements and fixes show up here as they are written." />
+					{/if}
+					<!-- Visitors read on: what was measured and what went in, folded up, without
+					     going through the tabs (and for search engines, which read one page). -->
+					{#if !member && data.sheets.length}<AssetReadings asset={a} sheets={data.sheets} starts={null} slug={w.slug} {self} form={null} folded />{/if}
+					{#if !member && fitted.length}
+						<details class="group rounded-lg border">
+							<summary class="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 [&::-webkit-details-marker]:hidden">
+								<Icon.Expand class="size-5 shrink-0 -rotate-90 transition-transform group-open:rotate-0" aria-hidden="true" />
+								<h3 class="flex items-baseline gap-2 text-base font-semibold">Parts taken out and fitted <span class="text-muted-foreground font-normal">{fitted.length}</span></h3>
+							</summary>
+							<div class="border-t p-3"><PartLines parts={fitted} partHref={(id) => itemHref(w.slug, 'part', id)} entryHref={(id) => `${self}/log/${id}`} /></div>
+						</details>
 					{/if}
 				{:else if tab === 'used'}
 					<!-- A tool's jobs: the logbook entries (of devices and other tools) it was used in. -->

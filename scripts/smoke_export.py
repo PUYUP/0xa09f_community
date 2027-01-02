@@ -170,7 +170,7 @@ check("...its people are", f'{I}/export"' in me.get(I)[2])
 st, _, page = anon.get(f"{I}/story")
 order = [page.find(f">{x}") for x in ("Found in a shed", "New output tubes", "Plays again")]
 check("the page: from the first entry on", st == 200 and order == sorted(order) and -1 not in order and "As found" in page and "Supply rails" in page and "How it stands" in page, (st, order))
-check("...for reading, the item's page is the one to find", 'content="noindex, follow"' in page and re.search(f'rel="canonical" href="https?://[^/]+{I}"', page))
+check("...a short one: the item's page is the one to find", 'content="noindex, follow"' in page and re.search(f'rel="canonical" href="https?://[^/]+{I}"', page))
 st, _, page = me.get(f"/w/{slug}/projects/{long['id']}/story?part=2")
 check("a part, and the way to the one before", st == 200 and "Part 2 of 2" in page and f'/projects/{long["id"]}/story"' in page and "Step 22" in page and "Step 19<" not in page)
 check("no such part, no such page", anon.get(f"{I}/story?part=7")[0] == 404)

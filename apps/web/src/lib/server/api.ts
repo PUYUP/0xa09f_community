@@ -123,6 +123,8 @@ export type Workshop = {
 	show_parts: boolean;
 	/** visitors see how long the work took */
 	show_hours: boolean;
+	/** its story is made up, to show what a09f keeps: in no model page, not for search engines */
+	demo?: boolean;
 	member_count?: number;
 	/** parts on the shopping list (members) */
 	to_buy_count?: number;
@@ -697,6 +699,8 @@ export type Asset = {
 	photo_count: number;
 	/** only the workshop's people see it */
 	people_only?: boolean;
+	/** detail: search engines may list its page (anyone sees it, and there is something to read) */
+	findable?: boolean;
 	/** the workshop's people only: it is offered to someone */
 	handover?: HandoverOffer;
 	/** tools only */

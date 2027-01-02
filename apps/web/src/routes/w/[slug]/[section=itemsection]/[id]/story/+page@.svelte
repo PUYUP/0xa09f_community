@@ -3,6 +3,9 @@
   first, its photos large, and nothing around it. For whoever wants to follow
   a whole repair or build, rather than what was done last. A long one comes
   in parts; the last ends with what was measured and how it stands.
+
+  A logbook longer than its item's own page shows is for search engines too,
+  each part a page by itself; of a shorter one, the item's page says it all.
 -->
 <script lang="ts">
 	import Seo from '#lib/components/seo.svelte';
@@ -16,7 +19,10 @@
 	import * as Icon from '#lib/icons.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { assetSubtitle, itemHref, jobLabel, kindOf, statusesFor, statusLabel, statusTitle } from '#lib/assets.js';
+	import { page } from '$app/state';
+	import { assetSubtitle, itemHref, jobLabel, kindOf, SECTION_LABEL, sectionOf, statusesFor, statusLabel, statusTitle } from '#lib/assets.js';
+	import { fullName, itemArticle, itemDescription, workWord } from '#lib/item-seo.js';
+	import { breadcrumbs, siteOrigin, summarize } from '#lib/seo.js';
 	import { hoursText } from '#lib/jobs.js';
 	import { photoSrcset } from '#lib/photo-sizes.js';
 	import { isBackDated } from '#lib/work-date.js';
@@ -44,18 +50,37 @@
 			] as [string, string | undefined][]
 		).filter(([, v]) => v)
 	);
+	// For search engines and previews.
+	const origin = $derived(siteOrigin(page.url.origin));
+	const findable = $derived(!!a.findable && s.parts > 1);
+	const headline = $derived(`${fullName(a)}: the ${workWord(a) || 'logbook'} from the start${s.parts > 1 ? `, part ${s.part} of ${s.parts}` : ''}`);
+	const described = $derived.by(() => {
+		const steps = s.entries.map((e) => e.title).filter(Boolean).join(', ');
+		return summarize(`${s.part === 1 ? itemDescription(a, w.name) : `The whole logbook of ${a.name}, by ${w.name} on a09f.`}${s.part > 1 && steps ? ` In this part: ${steps}` : ''}`);
+	});
+	const pictures = $derived([...(s.part === 1 ? (a.photos ?? []) : []), ...s.entries.flatMap((e) => e.photos ?? [])]);
 	// Its chapters: what an entry is called, to go to one.
 	const chapters = $derived(s.entries.filter((e) => e.title));
 </script>
 
 <Seo
-	title={`${a.name}, from the start${s.part > 1 ? `, part ${s.part}` : ''} · ${w.name}`}
-	description={`The whole logbook of ${a.name}${assetSubtitle(a) ? ` (${assetSubtitle(a)})` : ''}, from the first entry on, by ${w.name} on a09f.`}
-	path={self}
-	noindex
-	image={cover?.url}
-	imageAlt={cover?.caption || a.name}
+	title={`${headline} · ${w.name}`}
+	description={described}
+	path={findable ? at(s.part) : self}
+	noindex={!findable}
+	image={(s.part === 1 ? cover : undefined)?.url ?? pictures[0]?.url ?? cover?.url}
+	imageAlt={(s.part === 1 ? cover : pictures[0])?.caption || a.name}
 	type="article"
+	schema={[
+		itemArticle(origin, self, a, w, { path: at(s.part), headline, description: described, images: pictures.map((p) => p.url), part: s.part }),
+		breadcrumbs(origin, [
+			{ name: 'a09f', path: '/' },
+			{ name: w.name, path: `/w/${w.slug}` },
+			{ name: SECTION_LABEL[sectionOf(a.kind)], path: `/w/${w.slug}/${sectionOf(a.kind)}` },
+			{ name: a.name, path: self },
+			{ name: 'From the start', path: at(1) }
+		])
+	]}
 />
 
 {#snippet turn(place: 'top' | 'bottom')}

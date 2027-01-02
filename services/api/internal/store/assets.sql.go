@@ -654,12 +654,27 @@ func (q *Queries) CountLogEntryTools(ctx context.Context, entryID int64) (int32,
 }
 
 const countSitemapAssets = `-- name: CountSitemapAssets :one
-SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
-WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind <> 'part'
+SELECT count(*)::int FROM findable_items
 `
 
 func (q *Queries) CountSitemapAssets(ctx context.Context) (int32, error) {
 	row := q.db.QueryRow(ctx, countSitemapAssets)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countSitemapStories = `-- name: CountSitemapStories :one
+WITH size AS (SELECT $1::int AS n), logs AS (
+    SELECT e.asset_id, count(*) AS total FROM asset_log_entries e WHERE e.asset_id IN (SELECT i.id FROM findable_items i) GROUP BY e.asset_id
+), parts AS (
+    SELECT (logs.total + size.n - 1) / size.n AS parts FROM logs, size WHERE logs.total > size.n
+)
+SELECT coalesce(sum(parts.parts), 0)::int FROM parts
+`
+
+func (q *Queries) CountSitemapStories(ctx context.Context, partSize int32) (int32, error) {
+	row := q.db.QueryRow(ctx, countSitemapStories, partSize)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -1418,6 +1433,17 @@ func (q *Queries) GetWorkshopTool(ctx context.Context, arg GetWorkshopToolParams
 	var i GetWorkshopToolRow
 	err := row.Scan(&i.ID, &i.Name)
 	return i, err
+}
+
+const itemIsFindable = `-- name: ItemIsFindable :one
+SELECT EXISTS (SELECT 1 FROM findable_items WHERE id = $1)::boolean
+`
+
+func (q *Queries) ItemIsFindable(ctx context.Context, id int64) (bool, error) {
+	row := q.db.QueryRow(ctx, itemIsFindable, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const lastPrices = `-- name: LastPrices :many
@@ -2539,10 +2565,8 @@ func (q *Queries) ListPartsUsedPage(ctx context.Context, arg ListPartsUsedPagePa
 }
 
 const listSitemapAssets = `-- name: ListSitemapAssets :many
-SELECT a.id, a.kind, a.updated_at, w.slug AS workshop_slug
-FROM assets a JOIN workshops w ON w.id = a.workshop_id
-WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind <> 'part'
-ORDER BY a.id
+SELECT id, kind, updated_at, workshop_slug FROM findable_items
+ORDER BY id
 LIMIT $2 OFFSET $1
 `
 
@@ -2551,28 +2575,78 @@ type ListSitemapAssetsParams struct {
 	MaxRows  int32 `json:"max_rows"`
 }
 
-type ListSitemapAssetsRow struct {
-	ID           int64     `json:"id"`
-	Kind         string    `json:"kind"`
-	UpdatedAt    time.Time `json:"updated_at"`
-	WorkshopSlug string    `json:"workshop_slug"`
-}
-
-// Devices and tools of public workshops (parts are members only).
-func (q *Queries) ListSitemapAssets(ctx context.Context, arg ListSitemapAssetsParams) ([]ListSitemapAssetsRow, error) {
+// Repairs, projects and tools search engines may list (the view says which).
+func (q *Queries) ListSitemapAssets(ctx context.Context, arg ListSitemapAssetsParams) ([]FindableItem, error) {
 	rows, err := q.db.Query(ctx, listSitemapAssets, arg.SkipRows, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListSitemapAssetsRow{}
+	items := []FindableItem{}
 	for rows.Next() {
-		var i ListSitemapAssetsRow
+		var i FindableItem
 		if err := rows.Scan(
 			&i.ID,
 			&i.Kind,
 			&i.UpdatedAt,
 			&i.WorkshopSlug,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSitemapStories = `-- name: ListSitemapStories :many
+WITH size AS (SELECT $3::int AS n), entries AS (
+    SELECT e.asset_id, greatest(e.created_at, e.updated_at) AS changed, count(*) OVER (PARTITION BY e.asset_id) AS total,
+           row_number() OVER (PARTITION BY e.asset_id ORDER BY e.worked_at, e.id) - 1 AS before
+    FROM asset_log_entries e WHERE e.asset_id IN (SELECT i.id FROM findable_items i)
+), parts AS (
+    SELECT e.asset_id, e.before / size.n + 1 AS part, e.changed FROM entries e, size WHERE e.total > size.n
+)
+SELECT f.id, f.kind, f.workshop_slug, p.part::int AS part, max(p.changed)::timestamptz AS updated_at
+FROM findable_items f JOIN parts p ON p.asset_id = f.id
+GROUP BY f.id, f.kind, f.workshop_slug, p.part
+ORDER BY f.id, p.part
+LIMIT $2 OFFSET $1
+`
+
+type ListSitemapStoriesParams struct {
+	SkipRows int32 `json:"skip_rows"`
+	MaxRows  int32 `json:"max_rows"`
+	PartSize int32 `json:"part_size"`
+}
+
+type ListSitemapStoriesRow struct {
+	ID           int64     `json:"id"`
+	Kind         string    `json:"kind"`
+	WorkshopSlug string    `json:"workshop_slug"`
+	Part         int32     `json:"part"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+// "Read from the start" of those whose logbook is longer than their own page
+// shows: every part is a page, changed when an entry in it did.
+func (q *Queries) ListSitemapStories(ctx context.Context, arg ListSitemapStoriesParams) ([]ListSitemapStoriesRow, error) {
+	rows, err := q.db.Query(ctx, listSitemapStories, arg.SkipRows, arg.MaxRows, arg.PartSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSitemapStoriesRow{}
+	for rows.Next() {
+		var i ListSitemapStoriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.WorkshopSlug,
+			&i.Part,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

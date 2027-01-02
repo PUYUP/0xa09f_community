@@ -280,6 +280,13 @@ type EstimateLine struct {
 	UnitPrice   int64   `json:"unit_price"`
 }
 
+type FindableItem struct {
+	ID           int64     `json:"id"`
+	Kind         string    `json:"kind"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	WorkshopSlug string    `json:"workshop_slug"`
+}
+
 type Follow struct {
 	ID            int64       `json:"id"`
 	UserID        int64       `json:"user_id"`
@@ -759,6 +766,7 @@ type Workshop struct {
 	ShowParts     bool               `json:"show_parts"`
 	ShowHours     bool               `json:"show_hours"`
 	LastEstimate  int32              `json:"last_estimate"`
+	Demo          bool               `json:"demo"`
 }
 
 type WorkshopInvitation struct {

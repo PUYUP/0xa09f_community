@@ -58,6 +58,8 @@
 			}
 		].filter((t) => t.show)
 	);
+	// An item's page is about the item: its name is the heading there.
+	const ofItem = $derived(!!page.route.id?.includes('[section=itemsection]/[id]'));
 	// Settings is a page of its own: no workshop header or sections around it.
 	const standalone = $derived(page.url.pathname === `${base}/settings`);
 </script>
@@ -72,7 +74,7 @@
 			<div class="flex min-w-0 items-center gap-4">
 				<WorkshopLogo workshop={w} size="lg" />
 				<div class="min-w-0 space-y-1">
-					<h1 class="text-2xl font-bold sm:text-3xl">{w.name}</h1>
+					<svelte:element this={ofItem ? 'p' : 'h1'} class="text-2xl font-bold sm:text-3xl">{w.name}</svelte:element>
 					<!-- Tells apart workshops with the same name. -->
 					{#if w.my_role === 'owner'}
 						<p class="text-muted-foreground text-base">by you</p>
@@ -102,6 +104,7 @@
 				<Badge variant="secondary">You are visiting</Badge>
 			{/if}
 			<Badge variant="outline">{visibilityLabel(w.visibility)}</Badge>
+			{#if w.demo}<Badge variant="secondary" class="gap-1" title="Made up, to show what a09f keeps: do not take its values over"><Icon.Info class="size-3.5" aria-hidden="true" />Demo: a made-up story</Badge>{/if}
 			<FieldMark field={worksOnBoth(w.fields) ? 'both' : w.fields[0]} />
 			{#each w.service_categories ?? [] as c (c)}
 				<a href={`${base}/services`} class="hover:underline">

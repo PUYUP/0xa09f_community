@@ -515,6 +515,8 @@ type assetResponse struct {
 	ReadingsTotal   int32 `json:"readings_total,omitempty"`
 	ChecklistsTotal int32 `json:"checklists_total,omitempty"`
 	ChecklistsOpen  int32 `json:"checklists_open,omitempty"`
+	// Search engines may list its page (detail; the view findable_items).
+	Findable bool `json:"findable,omitempty"`
 }
 
 type assetService struct {
@@ -1191,6 +1193,10 @@ func (s *Server) getAsset(c *gin.Context) {
 	}
 	if ac.w != nil {
 		resp.Workshop = &assetWorkshop{Slug: ac.w.Slug, Name: ac.w.Name, Visibility: ac.w.Visibility}
+		if resp.Findable, err = s.q.ItemIsFindable(ctx, ac.a.ID); err != nil {
+			internalError(c, err)
+			return
+		}
 	}
 	photos, err := s.q.ListAssetPhotos(ctx, ac.a.ID)
 	if err != nil {

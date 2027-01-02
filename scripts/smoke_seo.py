@@ -198,6 +198,84 @@ check("sitemap: a members-only workshop's lists are not", not any(f"/w/{members}
 check("sitemap: a post in a public workshop is in, one in a members-only workshop is not",
       any(l.endswith(f"/p/{pub_post}") for l in locs) and not any(l.endswith(f"/p/{mem_post}") for l in locs), (pub_post, mem_post))
 
+# --- an item's page: worth finding once there is something to read on it -------------------
+LONG = "The main supply rail measures 310 V where the diagram says 280 V, and the hum does not change with the volume control."
+
+
+def item(path):
+    """Its page as a visitor gets it: robots, canonical, title, JSON-LD article, html."""
+    st, _, h = anon.get(path)
+    robots, canon, graph = seo(h, path)
+    title = htmllib.unescape(re.findall(r"<title>(.*?)</title>", h, re.S)[0])
+    return robots, canon, title, next((n for n in graph if n.get("@type") == "Article"), {}), h
+
+
+REP = f"/w/{public}/repairs/{dev['id']}"
+robots, *_ = item(REP)
+check("an item with only a name is not for search engines", robots.startswith("noindex"), robots)
+check("...nor in the sitemap", not any(l.endswith(REP) for l in sitemap_locs(anon)[3]))
+st, e1 = owner.api("POST", f"/v1/assets/{dev['id']}/log", {"title": "First look", "body": LONG, "status": "diagnosing"})
+assert st in (200, 201), (st, e1)
+robots, canon, title, art, h = item(REP)
+check("...once its logbook says something, it is", robots.startswith("index") and canon.endswith(REP), (robots, canon))
+check("...and in the sitemap, without the start of a short logbook", [l.split(REP)[1] for l in sitemap_locs(anon)[3] if REP in l] == [""])
+owner.api("PATCH", f"/v1/assets/{dev['id']}", {"model": "5040 W/3D"})
+st, x = owner.api("PUT", f"/v1/assets/{dev['id']}/outcome", {"symptom": "Hum on all bands. Weak on FM too.", "cause": "Dried out capacitors", "fix": "Recapped the supply"})
+assert st == 200, (st, x)
+robots, canon, title, art, h = item(REP)
+check("its title: what it is, and what was wrong", title.startswith(f"Grundig 5040 W/3D repair: Hum on all bands · Seo Bench {tag}"), title)
+check("...its description: the repair in short", "Symptom: Hum on all bands" in meta(head(h), "name", "description")[0], meta(head(h), "name", "description"))
+check("an article by the workshop, about the thing, which is not for sale",
+      art.get("author", {}).get("url", "").endswith(f"/w/{public}") and art.get("about", {}).get("@type") == "Thing" and art.get("headline", "").startswith("Grundig 5040")
+      and art.get("datePublished") and art.get("dateModified") and "Product" not in json.dumps(art), art)
+h1 = [re.sub(r"<[^>]+>", "", x).strip() for x in re.findall(r"<h1.*?</h1>", h, re.S)]
+check("its one main heading is its name; the workshop's own page keeps the workshop's", h1 == ["Grundig 5040"] and f"Seo Bench {tag}</h1>" in re.sub(r"<!--.*?-->", "", anon.get(f"/w/{public}")[2]), h1)
+
+# what was measured and what went in, on the page a search leads to
+st, sh = owner.api("POST", f"/v1/assets/{dev['id']}/readings", {"name": "Supply rails", "rows": [{"place": "TP1", "label": "Anode supply", "unit": "V", "before": "310", "after": "281"}]})
+assert st in (200, 201), (st, sh)
+st, e2 = owner.api("POST", f"/v1/assets/{dev['id']}/log", {"title": "Recapped", "body": "Short", "parts": [{"name": "Capacitor 50 uF 350 V", "quantity": 2, "place": "C12"}]})
+assert st in (200, 201), (st, e2)
+h = item(REP)[4]
+check("a visitor reads the readings under the logbook, without the tab", "Supply rails" in h and "Anode supply" in h and ">281<" in h)
+check("...and the parts, when the workshop shows them", "Parts taken out and fitted" in h and h.count("Capacitor 50 uF 350 V") > 1, h.count("Capacitor 50 uF 350 V"))
+own = ob.get(REP)[2]
+check("...its people have tabs for that", "Anode supply" not in own and "Parts taken out and fitted" not in own)
+
+# one entry by itself
+E1, E2 = f"{REP}/log/{e1['id']}", f"{REP}/log/{e2['id']}"
+check("an entry with little to say is not for search engines", item(E1)[0].startswith("noindex") and item(E2)[0].startswith("noindex"))
+owner.api("POST", f"/v1/assets/{dev['id']}/comments", {"body": "What does the rectifier tube measure?", "entry_id": e1["id"]})
+check("...one that people talk about is", item(E1)[0].startswith("index"), item(E1)[0])
+
+# a long logbook: from the start, in parts, each a page of its own
+robots, canon, *_ = item(f"{REP}/story")
+check("a short logbook from the start points to the item's page", robots.startswith("noindex") and canon.endswith(REP), (robots, canon))
+for n in range(21):
+    st, x = owner.api("POST", f"/v1/assets/{dev['id']}/log", {"title": f"Step {n + 1}", "body": f"Measured and noted, step {n + 1}."})
+    assert st in (200, 201), (st, x)
+robots, canon, title, art, h = item(f"{REP}/story")
+check("a long one is to be found", robots.startswith("index") and canon.endswith(f"{REP}/story") and "from the start, part 1 of 2" in title and art.get("position") == 1, (robots, canon, title))
+robots, canon, title, art, h = item(f"{REP}/story?part=2")
+check("...each part by itself, not as the first one", robots.startswith("index") and canon.endswith(f"{REP}/story?part=2") and "part 2 of 2" in title and art.get("position") == 2, (robots, canon, title))
+check("...the last with what was measured", "Anode supply" in h and f'href="{REP}/story"' in h)
+check("...all of them in the sitemap", sorted(l.split(REP)[1] for l in sitemap_locs(anon)[3] if REP in l) == ["", "/story", "/story?part=2"], [l for l in sitemap_locs(anon)[3] if REP in l])
+
+# not for everyone: not for search engines
+owner.api("PATCH", f"/v1/assets/{dev['id']}", {"people_only": True})
+st, _, h = ob.get(REP)
+check("an item only for its people: noindex, and gone from the sitemap", seo(h, "people only")[0].startswith("noindex") and not any(REP in l for l in sitemap_locs(anon)[3]), st)
+owner.api("PATCH", f"/v1/assets/{dev['id']}", {"people_only": False})
+
+# a demo's story is made up: it says so, and is not for search engines or model pages
+garage = anon.get("/w/0xgarage")
+if garage[0] == 200:
+    locs = sitemap_locs(anon)[3]
+    check("the demo garage says that it is made up, and is noindex", "Demo: a made-up story" in garage[2] and seo(garage[2], "demo")[0].startswith("noindex") and not any("/w/0xgarage" in l for l in locs))
+    car = re.search(r"/w/0xgarage/repairs/\d+", anon.get("/w/0xgarage/repairs")[2]).group(0)
+    st, _, h = anon.get(car)
+    check("...its car too, which is on no model page", seo(h, "demo car")[0].startswith("noindex") and "Demo: a made-up story" in h and "/models/vehicles/" not in h and "0xgarage" not in anon.get("/models/vehicles")[2], st)
+
 # --- data for the pages' scripts stays out of search results ----------------------------
 import urllib.request  # noqa: E402
 with urllib.request.urlopen(WEB + f"/u/seo_{tag}/posts") as r:

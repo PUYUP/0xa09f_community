@@ -11,6 +11,7 @@
 	import EntryLike from '#lib/components/entry-like.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { itemHref, jobLabel, kindOf, statusLabel, statusTitle } from '#lib/assets.js';
+	import { plainText } from '#lib/richtext.js';
 	import { summarize } from '#lib/seo.js';
 	import { entryWhen, isBackDated } from '#lib/work-date.js';
 	import type { PageProps } from './$types';
@@ -21,6 +22,8 @@
 	const e = $derived(data.entry);
 	const item = $derived(itemHref(w.slug, a.kind, a.id));
 	const kind = $derived(kindOf(a.kind, a.vehicle_type));
+	// Worth finding by itself: it says enough, or people talked about it. Else its item's page is the one.
+	const substantial = $derived(plainText(e.body).length >= 200 || data.thread.total > 0);
 	const words = $derived(e.title || (e.body ? summarize(e.body) : ''));
 </script>
 
@@ -28,7 +31,7 @@
 	title={`${words ? words.slice(0, 60) : statusLabel(e.status)} · ${a.name} · ${w.name}`}
 	description={e.body ? summarize(e.body) : e.title ? `${e.title}: a logbook entry on ${a.name}, in ${w.name} on a09f.` : `A logbook entry on ${a.name}, in ${w.name} on a09f.`}
 	path={`${item}/log/${e.id}`}
-	noindex={w.visibility !== 'public'}
+	noindex={!a.findable || !substantial}
 	type="article"
 />
 

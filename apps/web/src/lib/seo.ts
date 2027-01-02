@@ -55,6 +55,9 @@ export function siteOrganization(origin: string) {
 	};
 }
 
+/** Search engines may list what a workshop shows: to anyone, and not made up. */
+export const findableWorkshop = (w: { visibility: string; demo?: boolean }) => w.visibility === 'public' && !w.demo;
+
 /** Shorten text for a meta description (search engines show ~155 characters). */
 export function summarize(text: string, max = 155): string {
 	const flat = plainText(text);

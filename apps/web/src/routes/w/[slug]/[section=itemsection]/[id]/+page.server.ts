@@ -14,6 +14,9 @@ import { commentActions } from '#lib/server/comment-actions.js';
 import type { BagList } from '#lib/vehicle/bags.js';
 import type { Actions, PageServerLoad } from './$types';
 
+// The tabs beside the first one (the logbook, or a part's stock).
+const tabs = new Set(['used', 'jobs', 'readings', 'parts', 'bom', 'bags', 'originality', 'costs', 'photos', 'discussion', 'details']);
+
 // The detail has the first page of each long list. A link to an older page
 // (?log_before=, ?log_from= for an entry, ?photos_before=, ?stock_before=,
 // ?parts_before=; "Show older" without JavaScript, or a link to an old
@@ -99,6 +102,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		]);
 		sheets = all?.sheets ?? [];
 		sheetStarts = starts;
+	} else if (asset.readings_total && asset.documents === undefined && !tabs.has(url.searchParams.get('tab') ?? '')) {
+		// Visitors: under the logbook too (the page a search leads to).
+		sheets = (await more<{ sheets: ReadingSheet[] }>(`${mine}/readings`))?.sheets ?? [];
 	} else if (asset.kind === 'tool' && asset.can_edit && asset.readings_total) {
 		// A calibration can say which sheet holds what was measured.
 		sheets = (await more<{ sheets: ReadingSheet[] }>(`${mine}/readings`))?.sheets ?? [];

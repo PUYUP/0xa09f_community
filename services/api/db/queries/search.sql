@@ -11,7 +11,7 @@ SELECT
    WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model || ' ' || a.generation || ' ' || a.engine_code, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
      AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS items,
   (SELECT count(DISTINCT (a.brand_key, a.model_key, a.generation_key, a.field = 'vehicle')) FROM assets a, q
-   WHERE has_model(a.kind, a.field) AND a.brand_key <> '' AND a.model_key <> ''
+   WHERE has_model(a.kind, a.field) AND a.brand_key <> '' AND a.model_key <> '' AND a.workshop_id NOT IN (SELECT id FROM workshops WHERE demo)
      AND asset_search_doc(a.name, a.brand, a.model || ' ' || a.generation || ' ' || a.engine_code, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
      AND text_search_doc(a.brand || ' ' || a.model || ' ' || a.generation) @@ q.q
      AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS models,
@@ -53,7 +53,7 @@ SELECT a.brand_key::text AS brand_key, a.model_key::text AS model_key, a.generat
        substr(mode() WITHIN GROUP (ORDER BY brand_vote(a.brand)), 2)::text AS brand, substr(mode() WITHIN GROUP (ORDER BY model_vote(a.model)), 2)::text AS model,
        (count(*) FILTER (WHERE a.kind = 'device'))::int AS repairs, (count(*) FILTER (WHERE a.outcome = 'fixed'))::int AS fixed, (count(*) FILTER (WHERE a.kind = 'project'))::int AS projects, (count(*) FILTER (WHERE a.kind = 'tool'))::int AS tools
 FROM assets a, q
-WHERE has_model(a.kind, a.field) AND a.brand_key <> '' AND a.model_key <> ''
+WHERE has_model(a.kind, a.field) AND a.brand_key <> '' AND a.model_key <> '' AND a.workshop_id NOT IN (SELECT id FROM workshops WHERE demo)
   AND asset_search_doc(a.name, a.brand, a.model || ' ' || a.generation || ' ' || a.engine_code, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
   AND text_search_doc(a.brand || ' ' || a.model || ' ' || a.generation) @@ q.q
   AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))

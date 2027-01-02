@@ -9,6 +9,9 @@ demo_garage/story.py. The workshop belongs to the owner of the workshop named.
     uv run --with "psycopg[binary]" scripts/seed_demo_garage.py 0xa09f-lab-hsyx --remove
     cd services/api && API_DEBUG=true go run ./cmd/seed-photos -drawings ../../scripts/demo_garage/pictures.json -workshop 0xgarage
 
+The workshop is marked as a demo: its pages say that the story is made up, and
+it is in no model page and not for search engines.
+
 The pictures (photos and marked outlines) come with the second command, after
 the first; before --remove they go with -remove and -remove-log. Like the demo
 bench (seed_demo_workshop.py), its rows carry an invisible mark: their
@@ -170,7 +173,7 @@ class Garage:
         self.db, self.owner = db, owner
         self.now = db.execute("SELECT now()").fetchone()[0]  # the database's clock
         opened = self.now - timedelta(days=max(s.ended + s.lasts for s in story.ITEMS) + 5)
-        self.id = insert(db, "workshops", slug=SLUG, name=story.NAME, description=story.ABOUT, visibility="public", fields=["electronics", "vehicle"], currency=story.CURRENCY, created_by=owner, created_at=opened.replace(microsecond=MARK_US), updated_at=opened)
+        self.id = insert(db, "workshops", slug=SLUG, name=story.NAME, description=story.ABOUT, visibility="public", demo=True, fields=["electronics", "vehicle"], currency=story.CURRENCY, created_by=owner, created_at=opened.replace(microsecond=MARK_US), updated_at=opened)
         insert(db, "workshop_members", workshop_id=self.id, user_id=owner, role="owner", joined_at=opened)
         self.services = {name: insert(db, "workshop_services", workshop_id=self.id, category=category, field=field, name=name, price=price, description=about, position=at, created_at=opened)
                          for at, (category, field, name, price, about) in enumerate(story.SERVICES, 1)}
