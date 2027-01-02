@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"a09f/api/internal/authn"
@@ -110,10 +111,22 @@ func (s *Server) addDraftNote(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "no_logbook", "Parts have no logbook.")
 		return
 	}
+	s.keepNote(c, ac.user.UserID, tmpLogPhotoPrefix(ac.a.ID), fmt.Sprintf("logs/%d/", ac.a.ID), func(ctx context.Context) (int64, error) {
+		d, err := s.q.OpenLogDraft(ctx, store.OpenLogDraftParams{AssetID: pgInt8(ac.a.ID), AuthorID: ac.user.UserID})
+		return d.ID, err
+	})
+}
+
+// keepNote reads a note (a line, a photo with its caption, a drawing) and
+// keeps it in the author's draft, which draft gives. Uploads are under
+// tmpPrefix and go to prefix. With a send_id (deviceSend), a note that was
+// kept before is answered as it is now.
+func (s *Server) keepNote(c *gin.Context, author int64, tmpPrefix, prefix string, draft func(context.Context) (int64, error)) {
 	var in struct {
 		Body     string `json:"body"`
 		PhotoKey string `json:"photo_key"`
 		SceneKey string `json:"scene_key"` // a drawing: its scene, uploaded beside the photo
+		deviceSend
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -131,49 +144,91 @@ func (s *Server) addDraftNote(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", "A note can be at most 2000 characters. Split it in two.")
 		return
 	}
+	// Finished even when the connection goes: the device asks again and hears it is kept.
+	c.Request = c.Request.WithContext(context.WithoutCancel(c.Request.Context()))
 	ctx := c.Request.Context()
-	d, err := s.q.OpenLogDraft(ctx, store.OpenLogDraftParams{AssetID: pgInt8(ac.a.ID), AuthorID: ac.user.UserID})
+	send, before, ok := s.sentBefore(c, author, in.deviceSend)
+	if !ok {
+		return
+	}
+	if before != nil {
+		s.answerKeptNote(c, *before)
+		return
+	}
+	draftID, err := draft(ctx)
 	if err != nil {
 		internalError(c, err)
 		return
 	}
 	var photo storedPhoto
 	if in.PhotoKey != "" {
-		n, err := s.q.CountDraftNotes(ctx, d.ID)
+		n, err := s.q.CountDraftNotes(ctx, draftID)
 		if err != nil {
 			internalError(c, err)
 			return
 		}
 		if n.Photos >= maxNotePhotos {
-			apiError(c, http.StatusBadRequest, "too_many_photos", fmt.Sprintf("Notes can carry %d photos (they go into one entry). Post these first.", maxNotePhotos))
+			apiError(c, http.StatusBadRequest, "too_many_photos", fmt.Sprintf("An entry can carry %d photos. Post the one being written first.", maxNotePhotos))
 			return
 		}
-		stored, ok := s.storeLogPhotos(c, ac.a.ID, []string{in.PhotoKey})
+		stored, ok := s.storePhotos(c, tmpPrefix, prefix, []string{in.PhotoKey})
 		if !ok {
 			return
 		}
 		photo = stored[0]
 	}
-	if !s.withScene(c, tmpLogPhotoPrefix(ac.a.ID), in.SceneKey, photo) {
+	if !s.withScene(c, tmpPrefix, in.SceneKey, photo) {
 		return
 	}
 	txt := func(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
-	n, err := s.q.AddDraftNote(ctx, store.AddDraftNoteParams{
-		DraftID: d.ID, Body: body, PhotoKey: txt(photo.key), PhotoThumb: txt(photo.thumb),
-		PhotoW: pgtype.Int4{Int32: photo.width, Valid: photo.key != ""}, PhotoH: pgtype.Int4{Int32: photo.height, Valid: photo.key != ""},
-		Scene: in.SceneKey != "",
-	})
-	if err != nil {
-		if photo.key != "" {
-			s.deleteQuietly(photo.key)
-			s.deleteQuietly(photo.thumb)
+	has := photo.key != ""
+	var n store.AddDraftNoteRow
+	twice := false
+	err = s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
+		if send.Valid {
+			added, err := q.AddDeviceSend(ctx, store.AddDeviceSendParams{UserID: author, SendID: send, DraftID: pgInt8(draftID)})
+			if err != nil {
+				return err
+			}
+			if twice = added == 0; twice {
+				return nil
+			}
 		}
+		var err error
+		if n, err = q.AddDraftNote(ctx, store.AddDraftNoteParams{
+			DraftID: draftID, Body: body, PhotoKey: txt(photo.key), PhotoThumb: txt(photo.thumb),
+			PhotoW: pgtype.Int4{Int32: photo.width, Valid: has}, PhotoH: pgtype.Int4{Int32: photo.height, Valid: has},
+			Scene: in.SceneKey != "",
+		}); err != nil {
+			return err
+		}
+		if send.Valid {
+			if err := q.SetDeviceSendNote(ctx, store.SetDeviceSendNoteParams{UserID: author, SendID: send, NoteID: pgInt8(n.ID)}); err != nil {
+				return err
+			}
+		}
+		return q.TouchDraft(ctx, draftID)
+	})
+	if has && (err != nil || twice) {
+		s.deleteQuietly(photo.key)
+		s.deleteQuietly(photo.thumb)
+	}
+	if err != nil {
 		internalError(c, err)
 		return
 	}
+	if twice { // the same one, sent twice at once: the other was first
+		kept, err := s.q.GetDeviceSend(ctx, store.GetDeviceSendParams{UserID: author, SendID: send})
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		s.answerKeptNote(c, kept)
+		return
+	}
 	s.peopleJSON(c, http.StatusCreated, s.toDraftNote(draftNoteRow{
-		ID: n.ID, DraftID: d.ID, Body: body, PhotoKey: txt(photo.key), CreatedAt: n.CreatedAt,
-		PhotoThumb: txt(photo.thumb), PhotoW: pgtype.Int4{Int32: photo.width, Valid: photo.key != ""}, PhotoH: pgtype.Int4{Int32: photo.height, Valid: photo.key != ""},
+		ID: n.ID, DraftID: draftID, Body: body, PhotoKey: txt(photo.key), CreatedAt: n.CreatedAt,
+		PhotoThumb: txt(photo.thumb), PhotoW: pgtype.Int4{Int32: photo.width, Valid: has}, PhotoH: pgtype.Int4{Int32: photo.height, Valid: has},
 		PhotoScene: in.SceneKey != "",
 	}))
 }
@@ -312,6 +367,10 @@ func (s *Server) appendDraftLine(c *gin.Context) {
 		return
 	}
 	d, err := s.q.AppendDraftLine(c.Request.Context(), store.AppendDraftLineParams{AssetID: pgInt8(ac.a.ID), AuthorID: ac.user.UserID, Line: line})
+	if isNotFound(err) {
+		apiError(c, http.StatusBadRequest, "too_long", "Your draft is as long as one entry can be (20000 characters). Post it first.")
+		return
+	}
 	if err != nil {
 		internalError(c, err)
 		return

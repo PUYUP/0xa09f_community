@@ -47,6 +47,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import DrawingEditor from '#lib/components/drawing-editor.svelte';
+	import { fetchOr } from '#lib/client/upload.js';
 	import { imageStart, sceneStart, uploadTo } from '#lib/drawing/upload.js';
 	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
 	import { hoursText } from '#lib/jobs.js';
@@ -120,7 +121,7 @@
 		const item = `/w/${a.workshop?.slug}/inventory/${a.id}`;
 		const upload = { 'content-type': 'application/json', 'x-a09f-upload': '1' };
 		const [photoKey, sceneKey] = await Promise.all([uploadTo(`${item}/log-photos`, r.png, upload), uploadTo(`${item}/log-scenes`, r.scene, upload)]);
-		const res = await fetch(`${item}/entry-drawings`, {
+		const res = await fetchOr(`${item}/entry-drawings`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
 			body: JSON.stringify({ entry_id: drawFor.entry, photo_key: photoKey, scene_key: sceneKey, replace_id: drawFor.replace })

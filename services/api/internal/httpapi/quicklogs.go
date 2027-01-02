@@ -9,9 +9,11 @@ package httpapi
 // author's draft there (joined to the one they had), to finish and post.
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -141,27 +143,73 @@ func (s *Server) draftNotesOf(c *gin.Context, ids []int64) (map[int64][]draftNot
 }
 
 // POST /v1/workshops/:slug/quick-logs {body}: start a quick log (with its
-// first words, if any; a photo can come first, added right after).
+// first words, if any; a photo can come first, added right after). One kept on
+// a device without a connection comes with its send_id, when it was written
+// (started_at) and that day if it is not today (worked_on).
 func (s *Server) createQuickLog(c *gin.Context) {
 	wc, ok := s.loadWorkshop(c)
 	if !ok || !require(c, wc, workshop.EditContent) {
 		return
 	}
 	var in struct {
-		Body string `json:"body"`
+		Body      string     `json:"body"`
+		StartedAt *time.Time `json:"started_at"`
+		WorkedOn  string     `json:"worked_on"`
+		deviceSend
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
 		return
 	}
 	body, msg := cleanLogBody(in.Body)
+	var started pgtype.Timestamptz
+	if in.StartedAt != nil {
+		if started = (pgtype.Timestamptz{Time: *in.StartedAt, Valid: true}); in.StartedAt.Before(oldestReceipt) {
+			msg = "That is not when it was written."
+		}
+	}
+	var workedOn pgtype.Date
+	if in.WorkedOn != "" && msg == "" {
+		t, ok := cleanDay(in.WorkedOn, time.Now())
+		if workedOn = (pgtype.Date{Time: t, Valid: ok}); !ok {
+			msg = "Choose the date of the work."
+		}
+	}
 	if msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
-	d, err := s.q.CreateQuickLog(c.Request.Context(), store.CreateQuickLogParams{WorkshopID: pgInt8(wc.w.ID), AuthorID: wc.user.UserID, Body: body})
+	ctx := c.Request.Context()
+	send, before, ok := s.sentBefore(c, wc.user.UserID, in.deviceSend)
+	if !ok {
+		return
+	}
+	var d store.LogDraft
+	err := s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
+		if before != nil {
+			return nil
+		}
+		var err error
+		if d, err = q.CreateQuickLog(ctx, store.CreateQuickLogParams{WorkshopID: pgInt8(wc.w.ID), AuthorID: wc.user.UserID, Body: body, StartedAt: started, WorkedOn: workedOn}); err != nil || !send.Valid {
+			return err
+		}
+		added, err := q.AddDeviceSend(ctx, store.AddDeviceSendParams{UserID: wc.user.UserID, SendID: send, DraftID: pgInt8(d.ID)})
+		if err == nil && added == 0 { // the same one, sent twice at once: the other was first
+			return errSentTwice
+		}
+		return err
+	})
+	if errors.Is(err, errSentTwice) {
+		var kept store.DeviceSend
+		kept, err = s.q.GetDeviceSend(ctx, store.GetDeviceSendParams{UserID: wc.user.UserID, SendID: send})
+		before = &kept
+	}
 	if err != nil {
 		internalError(c, err)
+		return
+	}
+	if before != nil {
+		c.JSON(http.StatusOK, gin.H{"id": before.DraftID.Int64, "gone": !before.DraftID.Valid})
 		return
 	}
 	me, err := s.q.GetProfile(c.Request.Context(), wc.user.UserID)
@@ -266,14 +314,47 @@ func (s *Server) saveQuickLog(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"id": u.ID, "updated_at": u.UpdatedAt})
 }
 
-// POST /v1/drafts/:did/photos/upload {content_type, size}: where to upload a photo for it (its author).
-func (s *Server) presignQuickLogPhoto(c *gin.Context) {
-	d, wc, ok := s.loadQuickLog(c)
-	if !ok {
-		return
+// loadDraftToAdd: :did, a draft its author adds a photo or a line to, and
+// where its photos go. Also one that was assigned to an item meanwhile: what
+// was waiting on a device still joins it.
+func (s *Server) loadDraftToAdd(c *gin.Context) (d store.LogDraft, photos string, ok bool) {
+	id, err := strconv.ParseInt(c.Param("did"), 10, 64)
+	if err == nil {
+		d, err = s.q.GetLogDraft(c.Request.Context(), id)
 	}
-	if d.AuthorID != wc.user.UserID {
+	if err != nil || (!d.AssetID.Valid && !d.WorkshopID.Valid) {
+		if err != nil && !isNotFound(err) && id > 0 {
+			internalError(c, err)
+			return d, "", false
+		}
+		apiError(c, http.StatusNotFound, "not_found", "Quick log not found.")
+		return d, "", false
+	}
+	if d.AssetID.Valid {
+		ac, ok := s.loadAssetID(c, d.AssetID.Int64)
+		if !ok || !requireAssetEdit(c, ac) {
+			return d, "", false
+		}
+		photos = fmt.Sprintf("logs/%d/", ac.a.ID)
+	} else {
+		wc, ok := s.loadWorkshopID(c, d.WorkshopID.Int64)
+		if !ok {
+			return d, "", false
+		}
+		photos = fmt.Sprintf("logs/w%d/", wc.w.ID)
+	}
+	if p, _ := principal(c); p != d.AuthorID {
 		apiError(c, http.StatusForbidden, "forbidden", "Only who wrote it can add to it.")
+		return d, "", false
+	}
+	return d, photos, true
+}
+
+// POST /v1/drafts/:did/photos/upload {content_type, size}: where to
+// upload a photo for it (its author).
+func (s *Server) presignQuickLogPhoto(c *gin.Context) {
+	d, _, ok := s.loadDraftToAdd(c)
+	if !ok {
 		return
 	}
 	var in struct {
@@ -303,77 +384,11 @@ func (s *Server) presignQuickLogPhoto(c *gin.Context) {
 // POST /v1/drafts/:did/notes {body, photo_key}: a photo (with a caption) or a
 // line, kept in it like an item's working notes (its author).
 func (s *Server) addQuickLogNote(c *gin.Context) {
-	d, wc, ok := s.loadQuickLog(c)
+	d, photos, ok := s.loadDraftToAdd(c)
 	if !ok {
 		return
 	}
-	if d.AuthorID != wc.user.UserID {
-		apiError(c, http.StatusForbidden, "forbidden", "Only who wrote it can add to it.")
-		return
-	}
-	var in struct {
-		Body     string `json:"body"`
-		PhotoKey string `json:"photo_key"`
-		SceneKey string `json:"scene_key"` // a drawing: its scene, uploaded beside the photo
-	}
-	if c.ShouldBindJSON(&in) != nil {
-		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
-		return
-	}
-	body := strings.TrimSpace(plainSpaces(in.Body))
-	switch {
-	case strings.ContainsRune(body, 0):
-		apiError(c, http.StatusBadRequest, "invalid", "The text contains characters that cannot be stored.")
-		return
-	case body == "" && in.PhotoKey == "":
-		apiError(c, http.StatusBadRequest, "invalid", "Write a note or add a photo.")
-		return
-	case len([]rune(body)) > maxNoteBody:
-		apiError(c, http.StatusBadRequest, "invalid", "A note can be at most 2000 characters. Split it in two.")
-		return
-	}
-	ctx := c.Request.Context()
-	var photo storedPhoto
-	if in.PhotoKey != "" {
-		n, err := s.q.CountDraftNotes(ctx, d.ID)
-		if err != nil {
-			internalError(c, err)
-			return
-		}
-		if n.Photos >= maxNotePhotos {
-			apiError(c, http.StatusBadRequest, "too_many_photos", "A quick log can carry "+strconv.Itoa(maxNotePhotos)+" photos (they go into one entry).")
-			return
-		}
-		stored, ok := s.storePhotos(c, tmpDraftPhotoPrefix(d.ID), "logs/w"+strconv.FormatInt(wc.w.ID, 10)+"/", []string{in.PhotoKey})
-		if !ok {
-			return
-		}
-		photo = stored[0]
-	}
-	if !s.withScene(c, tmpDraftPhotoPrefix(d.ID), in.SceneKey, photo) {
-		return
-	}
-	txt := func(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
-	has := photo.key != ""
-	n, err := s.q.AddDraftNote(ctx, store.AddDraftNoteParams{
-		DraftID: d.ID, Body: body, PhotoKey: txt(photo.key), PhotoThumb: txt(photo.thumb),
-		PhotoW: pgtype.Int4{Int32: photo.width, Valid: has}, PhotoH: pgtype.Int4{Int32: photo.height, Valid: has},
-		Scene: in.SceneKey != "",
-	})
-	if err != nil {
-		if has {
-			s.deleteQuietly(photo.key)
-			s.deleteQuietly(photo.thumb)
-		}
-		internalError(c, err)
-		return
-	}
-	_ = s.q.TouchDraft(ctx, d.ID)
-	s.peopleJSON(c, http.StatusCreated, s.toDraftNote(draftNoteRow{
-		ID: n.ID, DraftID: d.ID, Body: body, PhotoKey: txt(photo.key), CreatedAt: n.CreatedAt,
-		PhotoThumb: txt(photo.thumb), PhotoW: pgtype.Int4{Int32: photo.width, Valid: has}, PhotoH: pgtype.Int4{Int32: photo.height, Valid: has},
-		PhotoScene: in.SceneKey != "",
-	}))
+	s.keepNote(c, d.AuthorID, tmpDraftPhotoPrefix(d.ID), photos, func(context.Context) (int64, error) { return d.ID, nil })
 }
 
 // POST /v1/drafts/:did/assign {asset_id}: file a quick log under one of the
@@ -418,13 +433,19 @@ func (s *Server) assignQuickLog(c *gin.Context) {
 			return err
 		}
 		draftID = existing.ID
+		if len([]rune(existing.Body))+len([]rune(d.Body)) > maxLogBody {
+			apiError(c, http.StatusBadRequest, "too_long", "With the draft already there it is longer than one entry can be (20000 characters). Post that one first.")
+			return errHandled{}
+		}
+		if err := q.MoveDeviceSends(ctx, store.MoveDeviceSendsParams{IntoID: existing.ID, FromID: d.ID}); err != nil {
+			return err
+		}
 		if err := q.MergeDraftInto(ctx, store.MergeDraftIntoParams{IntoID: existing.ID, FromID: d.ID}); err != nil {
 			return err
 		}
 		return q.DeleteLogDraft(ctx, d.ID)
 	})
-	if err != nil {
-		internalError(c, err)
+	if !answered(c, err) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"draft_id": draftID, "item": writeItem{ID: a.ID, Kind: a.Kind, Name: a.Name}, "mine": d.AuthorID == wc.user.UserID})

@@ -34,6 +34,8 @@
 	let quill: Quill | undefined = $state();
 	let lastEmitted = '';
 	let mounted = false;
+	// Nothing is cut off: near the limit its length is said, and past it the server says no.
+	const size = $derived(value.length > maxlength * 0.9 ? [...value].length : 0);
 
 	function setEditorContent(next: string) {
 		if (!quill) return;
@@ -203,10 +205,7 @@
 				// The plain line kept after a code block is not content.
 				const html = q.getSemanticHTML().replace(/(<p>(<br\s*\/?>)?<\/p>)+$/, '');
 				const hasList = /<li[\s>]/i.test(html);
-				let next = !text && !hasList ? '' : html;
-				if (maxlength && next.length > maxlength) {
-					next = next.slice(0, maxlength);
-				}
+				const next = !text && !hasList ? '' : html;
 				lastEmitted = next;
 				value = next;
 			});
@@ -228,6 +227,13 @@
 <div class="quill-wrap bg-background rounded-md border border-input focus-within:ring-3 focus-within:ring-ring/50" style={`--quill-min-h: ${minHeight};`}>
 	<div bind:this={host}></div>
 	<input type="hidden" {id} {name} {value} {required} />
+</div>
+<div role="status">
+	{#if size > maxlength}
+		<p class="text-destructive pt-1 text-sm">{(size - maxlength).toLocaleString('en-US')} characters too long: shorten it, or it cannot be saved.</p>
+	{:else if size > maxlength * 0.9}
+		<p class="text-muted-foreground pt-1 text-sm">{size.toLocaleString('en-US')} of {maxlength.toLocaleString('en-US')} characters, formatting included.</p>
+	{/if}
 </div>
 
 <style>

@@ -225,6 +225,14 @@ type ConversationMember struct {
 	HiddenUntilID  int64 `json:"hidden_until_id"`
 }
 
+type DeviceSend struct {
+	UserID    int64       `json:"user_id"`
+	SendID    pgtype.UUID `json:"send_id"`
+	DraftID   pgtype.Int8 `json:"draft_id"`
+	NoteID    pgtype.Int8 `json:"note_id"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
 type EmailThrottle struct {
 	RecipientID int64     `json:"recipient_id"`
 	ThreadKey   string    `json:"thread_key"`

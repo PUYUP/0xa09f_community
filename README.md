@@ -193,6 +193,37 @@ Things learned while checking R2:
   endpoint; use `--tls-max 1.2` when debugging with curl. Go, Python 3.13 and
   browsers are fine.
 
+## Without a connection
+
+A repair in a cellar should not lose its photos. What is added without a
+connection waits on the device and is sent by itself, **each thing once**:
+
+- **The outbox** (`apps/web/src/lib/outbox`, IndexedDB `a09f-outbox`): photos
+  for a logbook entry or a quick log, with their captions, and whole quick
+  logs. `store.ts` keeps them, `send.ts` sends them (oldest first, one sender
+  at a time on a device), `outbox.svelte.ts` is what the pages use. The root
+  layout starts it, a line under the header says what waits (`outbox-bar`).
+- **Sent twice, kept once:** every photo and quick log carries a `send_id` the
+  device made up. The API remembers them in `device_sends` for a year
+  (`sends.go`): the same one again answers what became of it, also when it was
+  posted, removed (`gone`) or joined to another draft since. `by` is whose it
+  is: with someone else logged in the answer is 409 and it waits for its owner.
+- **The service worker** (`apps/web/src/service-worker`) keeps `/offline` and
+  its files, asked for without cookies, and nothing else. It shows that page in
+  place of one that cannot be reached; a quick log can be written there. Where
+  the browser has Background Sync it also sends the outbox with no page open.
+  It is registered for who is logged in, on a built site only (`npm run build
+  && npm run preview`), never by the dev server.
+- **Text** that the server does not have yet is kept beside it
+  (`lib/client/kept-text.ts`). If the server has another version by then, the
+  page offers the one on the device; neither is thrown away.
+- **Every other upload** (item photos, receipts, documents, comments, posts:
+  `sendFile` in `lib/client/upload.ts`) waits and goes on while its page stays
+  open. Forms are not sent while the browser says it is offline.
+
+Nothing is cut to fit: an entry holds 20,000 characters, formatting included,
+and what is longer is refused with a message.
+
 ## Parts and what they cost
 
 Each kind of item has its own section: Repairs, Projects, Parts (members only)

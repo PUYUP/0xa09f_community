@@ -8,12 +8,14 @@
 	import type { Snippet } from 'svelte';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Icon from '#lib/icons.js';
+	import UploadWaits from '#lib/components/upload-waits.svelte';
+	import { sendFile } from '#lib/client/upload.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { MAX_ENTRY_PHOTOS } from '#lib/limits.js';
 
-	export type LogUpload = { id: number; name: string; preview: string; progress: number; caption: string; key?: string; error?: string };
+	export type LogUpload = { id: number; name: string; preview: string; progress: number; waiting?: boolean; caption: string; key?: string; error?: string };
 
 	let {
 		slug,
@@ -48,29 +50,13 @@
 	let nextId = 0;
 	const left = $derived(room - uploads.length);
 
-	function putFile(up: { url: string; headers: Record<string, string> }, f: File, item: LogUpload) {
-		return new Promise<void>((resolve, reject) => {
-			const xhr = new XMLHttpRequest(); // fetch() cannot report upload progress
-			xhr.open('PUT', up.url);
-			for (const [k, v] of Object.entries(up.headers)) xhr.setRequestHeader(k, v);
-			xhr.upload.onprogress = (e) => e.lengthComputable && (item.progress = Math.round((e.loaded / e.total) * 100));
-			xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error('The upload was refused.')));
-			xhr.onerror = () => reject(new Error('Network problem during the upload.'));
-			xhr.send(f);
-		});
-	}
-
 	async function upload(f: File, item: LogUpload) {
 		try {
-			const res = await fetch(`/w/${slug}/inventory/${assetId}/log-photos`, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' },
-				body: JSON.stringify({ content_type: f.type, size: f.size })
+			const { key } = await sendFile(f, item, {
+				ask: { url: `/w/${slug}/inventory/${assetId}/log-photos`, body: { content_type: f.type, size: f.size } },
+				stop: () => !uploads.some((u) => u.id === item.id)
 			});
-			const up = (await res.json().catch(() => ({}))) as { url: string; headers: Record<string, string>; key: string; message?: string };
-			if (!res.ok) throw new Error(up.message ?? 'The upload failed.');
-			await putFile(up, f, item);
-			item.key = up.key;
+			item.key = key;
 			item.progress = 100;
 		} catch (e) {
 			item.error = e instanceof Error ? e.message : String(e);
@@ -144,6 +130,7 @@
 				</li>
 			{/each}
 		</ul>
+		<UploadWaits files={uploads} />
 	{/if}
 	{#if note}<p class="text-muted-foreground text-sm">{note}</p>{/if}
 	<input bind:this={input} id={inputId} type="file" accept={TYPES.join(',')} multiple class="sr-only" onchange={choose} />

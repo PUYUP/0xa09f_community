@@ -9,6 +9,8 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import * as Icon from '#lib/icons.js';
+	import UploadWaits from '#lib/components/upload-waits.svelte';
+	import { sendFile, type Sending } from '#lib/client/upload.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
@@ -45,15 +47,15 @@
 	let input: HTMLInputElement | undefined = $state();
 	let file = $state<File | null>(null);
 	let preview = $state<string | null>(null);
-	let progress = $state<number | null>(null);
+	let sending = $state<Sending | null>(null);
 	let error = $state('');
-	const busy = $derived(progress !== null);
+	const busy = $derived(sending !== null);
 
 	function reset() {
 		if (preview) URL.revokeObjectURL(preview);
 		file = null;
 		preview = null;
-		progress = null;
+		sending = null;
 		if (input) input.value = '';
 	}
 
@@ -84,48 +86,20 @@
 		if (input) input.value = '';
 	}
 
-	type Presigned = { url: string; headers: Record<string, string>; key: string };
-
-	async function call<T>(body: Record<string, unknown>): Promise<T> {
-		const res = await fetch(endpoint, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' },
-			body: JSON.stringify(body)
-		});
-		const data = (await res.json().catch(() => ({}))) as T & { message?: string };
-		if (!res.ok) throw new Error(data.message ?? `Saving the ${noun} failed. Please try again.`);
-		return data;
-	}
-
-	function putFile(up: { url: string; headers: Record<string, string> }, f: File) {
-		return new Promise<void>((resolve, reject) => {
-			const xhr = new XMLHttpRequest(); // fetch() cannot report upload progress
-			xhr.open('PUT', up.url);
-			for (const [k, v] of Object.entries(up.headers)) xhr.setRequestHeader(k, v);
-			xhr.upload.onprogress = (e) => {
-				if (e.lengthComputable) progress = Math.round((e.loaded / e.total) * 100);
-			};
-			xhr.onload = () =>
-				xhr.status < 300 ? resolve() : reject(new Error('The upload was refused. Please try again.'));
-			xhr.onerror = () => reject(new Error('Network problem during the upload. Please try again.'));
-			xhr.send(f);
-		});
-	}
-
 	async function save() {
 		if (!file) return;
 		error = '';
-		progress = 0;
+		sending = { progress: 0 };
 		try {
-			const up = await call<Presigned>({ step: 'presign', content_type: file.type, size: file.size });
-			await putFile(up, file);
-			progress = 100;
-			await call<{ ok: boolean }>({ step: 'confirm', key: up.key });
+			await sendFile(file, sending, {
+				ask: { url: endpoint, body: { step: 'presign', content_type: file.type, size: file.size } },
+				take: (key) => ({ url: endpoint, body: { step: 'confirm', key } })
+			});
 			reset();
 			await invalidateAll(); // the new picture everywhere + the toast
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
-			progress = null;
+			sending = null;
 		}
 	}
 </script>
@@ -152,12 +126,12 @@
 		</div>
 	</div>
 
-	{#if busy}
+	{#if sending}
 		<div class="space-y-1" role="status" aria-live="polite">
 			<div class="bg-muted h-3 overflow-hidden rounded-full">
-				<div class="bg-primary h-full transition-[width]" style:width={`${progress}%`}></div>
+				<div class="bg-primary h-full transition-[width]" style:width={`${sending.progress}%`}></div>
 			</div>
-			<p class="text-muted-foreground text-sm">{progress === 100 ? 'Processing…' : `Uploading… ${progress}%`}</p>
+			{#if sending.waiting}<UploadWaits files={[sending]} />{:else}<p class="text-muted-foreground text-sm">{sending.progress >= 95 ? 'Processing…' : `Uploading… ${sending.progress}%`}</p>{/if}
 		</div>
 	{/if}
 

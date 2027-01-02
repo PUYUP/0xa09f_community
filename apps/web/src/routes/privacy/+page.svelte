@@ -24,7 +24,7 @@
 <article class="mx-auto max-w-3xl space-y-8 text-lg leading-relaxed">
 	<header class="space-y-2">
 		<h1 class="text-3xl font-bold sm:text-4xl">Privacy Policy</h1>
-		<p class="text-muted-foreground text-base">Last updated: December 14, 2026</p>
+		<p class="text-muted-foreground text-base">Last updated: January 2, 2027</p>
 		<p>
 			This Privacy Policy explains what information a09f collects when you use our website and
 			services, why we collect it, and the choices you have.
@@ -103,9 +103,16 @@
 	<section id="cookies" class="space-y-3">
 		<h2 class="text-2xl font-semibold">4. Cookies and local storage</h2>
 		<p>
-			We use essential cookies to keep you signed in and remember your theme preference, and
-			browser local storage to preserve unsaved logbook drafts on your device. We do not use
-			third-party tracking cookies.
+			We use essential cookies to keep you signed in and remember your theme preference. We do not
+			use third-party tracking cookies.
+		</p>
+		<p>
+			So that nothing is lost without a connection, your browser keeps on your device what a09f does
+			not have yet: logbook text, and photos and quick logs on their way. Each is removed from the
+			device once it is sent, or when you remove it. While you are logged in the browser also keeps a
+			page to write on without a connection (nothing of yours is in it), and your handle and the names
+			of the workshops you write in, which are removed when you log out. On a shared device, send or remove what is waiting before you
+			log out: only you can send it, but it stays in that browser until then.
 		</p>
 	</section>
 

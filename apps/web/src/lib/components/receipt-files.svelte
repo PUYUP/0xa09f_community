@@ -5,7 +5,7 @@
   receipt as soon as they are there. Needs JavaScript.
 -->
 <script module lang="ts">
-	export type ReceiptUpload = { id: number; name: string; size: number; progress: number; key?: string; error?: string };
+	export type ReceiptUpload = { id: number; name: string; size: number; progress: number; waiting?: boolean; key?: string; error?: string };
 	let nextId = 0;
 </script>
 
@@ -13,6 +13,8 @@
 	import { invalidateAll } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import * as Icon from '#lib/icons.js';
+	import UploadWaits from '#lib/components/upload-waits.svelte';
+	import { sendFile } from '#lib/client/upload.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { MAX_RECEIPT_FILE_BYTES, MAX_RECEIPT_FILES } from '#lib/limits.js';
@@ -36,36 +38,24 @@
 	let note = $state('');
 	const left = $derived(MAX_RECEIPT_FILES - have - uploads.length);
 
-	async function post<T>(url: string, body: Record<string, unknown>): Promise<T> {
-		const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' }, body: JSON.stringify(body) });
-		const data = (await res.json().catch(() => ({}))) as T & { message?: string };
-		if (!res.ok) throw new Error(data.message ?? 'The upload failed. Please try again.');
-		return data;
-	}
-
-	function put(up: { url: string; headers: Record<string, string> }, f: File, item: ReceiptUpload) {
-		return new Promise<void>((resolve, reject) => {
-			const xhr = new XMLHttpRequest(); // fetch() cannot report upload progress
-			xhr.open('PUT', up.url);
-			for (const [k, v] of Object.entries(up.headers)) xhr.setRequestHeader(k, v);
-			xhr.upload.onprogress = (e) => e.lengthComputable && (item.progress = Math.round((e.loaded / e.total) * 95));
-			xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error('The upload was refused. Please try again.')));
-			xhr.onerror = () => reject(new Error('Network problem during the upload. Please try again.'));
-			xhr.send(f);
-		});
-	}
-
 	async function upload(f: File, item: ReceiptUpload) {
+		const had = have;
 		try {
-			const up = await post<{ url: string; headers: Record<string, string>; key: string }>(`/w/${slug}/receipts/upload`, { content_type: f.type, size: f.size });
-			await put(up, f, item);
+			const { key } = await sendFile(f, item, {
+				ask: { url: `/w/${slug}/receipts/upload`, body: { content_type: f.type, size: f.size } },
+				take: receiptId ? (key) => ({ url: `/w/${slug}/receipts/${receiptId}/files`, body: { key, name: f.name } }) : undefined,
+				taken: async () => {
+					await invalidateAll();
+					return have > had;
+				},
+				stop: () => !uploads.some((u) => u.id === item.id)
+			});
 			if (receiptId) {
-				await post(`/w/${slug}/receipts/${receiptId}/files`, { key: up.key, name: f.name });
 				await invalidateAll();
 				uploads = uploads.filter((u) => u.id !== item.id);
 				toast.success(`${f.name} added.`);
 			} else {
-				item.key = up.key;
+				item.key = key;
 			}
 		} catch (e) {
 			item.error = e instanceof Error ? e.message : String(e);
@@ -125,6 +115,7 @@
 				</li>
 			{/each}
 		</ul>
+		<UploadWaits files={uploads} />
 	{/if}
 	<Button id="receipt-files-add" type="button" variant="outline" class="h-11 w-full text-base sm:w-auto" disabled={left <= 0} onclick={() => input?.click()}>
 		<Icon.UploadDocument data-icon="inline-start" class="size-5" aria-hidden="true" /> Add photo or PDF

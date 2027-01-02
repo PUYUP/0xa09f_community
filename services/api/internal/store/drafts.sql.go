@@ -12,6 +12,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addDeviceSend = `-- name: AddDeviceSend :execrows
+INSERT INTO device_sends (user_id, send_id, draft_id) VALUES ($1, $2, $3)
+ON CONFLICT (user_id, send_id) DO NOTHING
+`
+
+type AddDeviceSendParams struct {
+	UserID  int64       `json:"user_id"`
+	SendID  pgtype.UUID `json:"send_id"`
+	DraftID pgtype.Int8 `json:"draft_id"`
+}
+
+// 0: it was sent before (or is being kept right now: this waits for it).
+func (q *Queries) AddDeviceSend(ctx context.Context, arg AddDeviceSendParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addDeviceSend, arg.UserID, arg.SendID, arg.DraftID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const addDraftNote = `-- name: AddDraftNote :one
 WITH photo AS (
     INSERT INTO media (role, key, thumb_key, width, height, created_by, scene)
@@ -60,8 +80,9 @@ const appendDraftLine = `-- name: AppendDraftLine :one
 INSERT INTO log_drafts (asset_id, author_id, workshop_id, body)
 VALUES ($1, $2, (SELECT a.workshop_id FROM assets a WHERE a.id = $1), $3)
 ON CONFLICT (asset_id, author_id) DO UPDATE
-SET body = left(CASE WHEN log_drafts.body = '' THEN EXCLUDED.body ELSE log_drafts.body || E'\n' || EXCLUDED.body END, 5000),
+SET body = CASE WHEN log_drafts.body = '' THEN EXCLUDED.body ELSE log_drafts.body || E'\n' || EXCLUDED.body END,
     updated_at = now()
+WHERE char_length(log_drafts.body) + char_length(EXCLUDED.body) < 20000
 RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone, job_id, finished_job, minutes
 `
 
@@ -71,7 +92,8 @@ type AppendDraftLineParams struct {
 	Line     string      `json:"line"`
 }
 
-// One more line at the end of one's draft on an item (started if none).
+// One more line at the end of one's draft on an item (started if none). No
+// row: it would be longer than an entry can be.
 func (q *Queries) AppendDraftLine(ctx context.Context, arg AppendDraftLineParams) (LogDraft, error) {
 	row := q.db.QueryRow(ctx, appendDraftLine, arg.AssetID, arg.AuthorID, arg.Line)
 	var i LogDraft
@@ -147,7 +169,8 @@ func (q *Queries) CountUnfinished(ctx context.Context, arg CountUnfinishedParams
 
 const createQuickLog = `-- name: CreateQuickLog :one
 
-INSERT INTO log_drafts (workshop_id, author_id, body) VALUES ($1, $2, $3)
+INSERT INTO log_drafts (workshop_id, author_id, body, started_at, worked_on)
+VALUES ($1, $2, $3, least(coalesce($4, now()), now()), $5)
 RETURNING id, asset_id, author_id, started_at, updated_at, body, status, workshop_id, field, title, worked_on, milestone, job_id, finished_job, minutes
 `
 
@@ -155,11 +178,21 @@ type CreateQuickLogParams struct {
 	WorkshopID pgtype.Int8 `json:"workshop_id"`
 	AuthorID   int64       `json:"author_id"`
 	Body       string      `json:"body"`
+	StartedAt  interface{} `json:"started_at"`
+	WorkedOn   pgtype.Date `json:"worked_on"`
 }
 
 // ---- quick logs: drafts not assigned to an item yet --------------------------------
+// started_at: when it was written down, if that was earlier (without a
+// connection); worked_on: the day of it, if not today.
 func (q *Queries) CreateQuickLog(ctx context.Context, arg CreateQuickLogParams) (LogDraft, error) {
-	row := q.db.QueryRow(ctx, createQuickLog, arg.WorkshopID, arg.AuthorID, arg.Body)
+	row := q.db.QueryRow(ctx, createQuickLog,
+		arg.WorkshopID,
+		arg.AuthorID,
+		arg.Body,
+		arg.StartedAt,
+		arg.WorkedOn,
+	)
 	var i LogDraft
 	err := row.Scan(
 		&i.ID,
@@ -209,6 +242,40 @@ DELETE FROM log_drafts WHERE id = $1
 func (q *Queries) DeleteLogDraft(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, deleteLogDraft, id)
 	return err
+}
+
+const forgetOldDeviceSends = `-- name: ForgetOldDeviceSends :exec
+DELETE FROM device_sends WHERE user_id = $1 AND created_at < now() - interval '1 year'
+`
+
+// A year on, no device asks again.
+func (q *Queries) ForgetOldDeviceSends(ctx context.Context, userID int64) error {
+	_, err := q.db.Exec(ctx, forgetOldDeviceSends, userID)
+	return err
+}
+
+const getDeviceSend = `-- name: GetDeviceSend :one
+
+SELECT user_id, send_id, draft_id, note_id, created_at FROM device_sends WHERE user_id = $1 AND send_id = $2
+`
+
+type GetDeviceSendParams struct {
+	UserID int64       `json:"user_id"`
+	SendID pgtype.UUID `json:"send_id"`
+}
+
+// ---- sent later from a device that had no connection -------------------------------
+func (q *Queries) GetDeviceSend(ctx context.Context, arg GetDeviceSendParams) (DeviceSend, error) {
+	row := q.db.QueryRow(ctx, getDeviceSend, arg.UserID, arg.SendID)
+	var i DeviceSend
+	err := row.Scan(
+		&i.UserID,
+		&i.SendID,
+		&i.DraftID,
+		&i.NoteID,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const getDraftNote = `-- name: GetDraftNote :one
@@ -603,7 +670,7 @@ WITH moved AS (
     RETURNING n.id
 )
 UPDATE log_drafts t SET
-    body = left(CASE WHEN f.body = '' THEN t.body WHEN t.body = '' THEN f.body ELSE t.body || f.body END, 20000),
+    body = CASE WHEN f.body = '' THEN t.body WHEN t.body = '' THEN f.body ELSE t.body || f.body END,
     updated_at = now()
 FROM log_drafts f
 WHERE t.id = $1 AND f.id = $2 AND (SELECT count(*) FROM moved) >= 0
@@ -618,6 +685,21 @@ type MergeDraftIntoParams struct {
 // its text below; the quick log is gone (DeleteLogDraft after).
 func (q *Queries) MergeDraftInto(ctx context.Context, arg MergeDraftIntoParams) error {
 	_, err := q.db.Exec(ctx, mergeDraftInto, arg.IntoID, arg.FromID)
+	return err
+}
+
+const moveDeviceSends = `-- name: MoveDeviceSends :exec
+UPDATE device_sends SET draft_id = $1::bigint WHERE draft_id = $2::bigint
+`
+
+type MoveDeviceSendsParams struct {
+	IntoID int64 `json:"into_id"`
+	FromID int64 `json:"from_id"`
+}
+
+// A quick log joined another draft: what is still to come for it goes there.
+func (q *Queries) MoveDeviceSends(ctx context.Context, arg MoveDeviceSendsParams) error {
+	_, err := q.db.Exec(ctx, moveDeviceSends, arg.IntoID, arg.FromID)
 	return err
 }
 
@@ -657,6 +739,21 @@ func (q *Queries) OpenLogDraft(ctx context.Context, arg OpenLogDraftParams) (Log
 		&i.Minutes,
 	)
 	return i, err
+}
+
+const setDeviceSendNote = `-- name: SetDeviceSendNote :exec
+UPDATE device_sends SET note_id = $1 WHERE user_id = $2 AND send_id = $3
+`
+
+type SetDeviceSendNoteParams struct {
+	NoteID pgtype.Int8 `json:"note_id"`
+	UserID int64       `json:"user_id"`
+	SendID pgtype.UUID `json:"send_id"`
+}
+
+func (q *Queries) SetDeviceSendNote(ctx context.Context, arg SetDeviceSendNoteParams) error {
+	_, err := q.db.Exec(ctx, setDeviceSendNote, arg.NoteID, arg.UserID, arg.SendID)
+	return err
 }
 
 const setDraftEntry = `-- name: SetDraftEntry :one

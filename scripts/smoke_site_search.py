@@ -55,7 +55,7 @@ eve.api("POST", "/v1/posts/%d/comments" % post["id"], {"body": f"Lovely {W}postc
 
 # --- what is found -----------------------------------------------------------------
 st, r = search(None, W)
-check("a search answers with counts per kind", st == 200 and set(r["counts"]) == {"items", "entries", "comments", "posts", "workshops", "people"}, (st, r))
+check("a search answers with counts per kind", st == 200 and set(r["counts"]) == {"models", "items", "entries", "comments", "posts", "workshops", "people"}, (st, r))
 st, r = search(None, f"{W}notes")
 check("an item is found by its notes, with a marked snippet", [x["id"] for x in r["items"]] == [dev["id"]] and "⟦" in r["items"][0].get("snippet", ""), r["items"])
 st, r = search(None, f"Philips {W[:5]}")

@@ -7,7 +7,8 @@
     [🕒 Add time] [Photos]                        [Save]
   Notes is a draft while it is written (the item's people see it as in
   progress): saved on the server a moment after typing stops (and on this
-  device at once), its photos kept with it as they are added; any device
+  device at once), its photos kept with it as they are added (without a
+  connection: on this device until there is one, lib/outbox); any device
   can go on with it, New entry lists it. Add time puts the time at the
   cursor ("22:31 "), for notes taken as the work goes. More holds the
   job and the time spent, status (repairs, projects; not set = no change),
@@ -36,10 +37,15 @@
 	import type { PickedPart } from '#lib/picked-parts.js';
 	import ToolsPicker, { type PickedTool } from '#lib/components/tools-picker.svelte';
 	import PickedTools from '#lib/components/picked-tools.svelte';
+	import WaitingPhotos from '#lib/components/waiting-photos.svelte';
+	import { outbox } from '#lib/outbox/outbox.svelte.js';
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import LogAttachmentUploader, { type LogAttachmentUpload } from '#lib/components/log-attachment-uploader.svelte';
 	import QuillEditor from '#lib/components/quill-editor.svelte';
 	import DrawingEditor from '#lib/components/drawing-editor.svelte';
+	import { fetchOr } from '#lib/client/upload.js';
+	import { keepText, keptText, letGo, letGoOther, type Kept } from '#lib/client/kept-text.js';
+	import KeptText from '#lib/components/kept-text.svelte';
 	import { imageStart, sceneStart, uploadTo } from '#lib/drawing/upload.js';
 	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
 	import StatusPicker from '#lib/components/status-picker.svelte';
@@ -50,7 +56,7 @@
 	import { kindOf, statusesFor, statusLabel, statusTitle } from '#lib/assets.js';
 	import type { BomLine, Job, LogDraft, LogPhoto } from '#lib/server/api.js';
 
-	type Item = { id: number; kind: string; status?: string; workshop?: { slug: string }; bom?: BomLine[]; jobs?: Job[] };
+	type Item = { id: number; kind: string; name?: string; status?: string; workshop?: { slug: string }; bom?: BomLine[]; jobs?: Job[] };
 	let {
 		asset: a,
 		form,
@@ -109,8 +115,12 @@
 	let draftId = $state(0);
 	let savedAt = $state('');
 	let savingDraft = $state(false);
+	let unsaved = $state(false); // the last try did not reach the server
 	let lastSaved = '';
-	const storeKey = $derived(`a09f:entry:${a.id}`);
+	// What the server does not have yet is on this device too, for whoever wrote it.
+	const storeKey = $derived(`a09f:entry:${page.data.me?.user_id ?? 0}:${a.id}`);
+	let serverText = ''; // the text the server has
+	let other = $state<Kept<ReturnType<typeof draftBody>> | undefined>();
 	let mounted = $state(false);
 	let formEl: HTMLFormElement | undefined = $state();
 	let bodyEl: QuillEditor | undefined = $state();
@@ -118,17 +128,17 @@
 
 	// Its photos, kept on the server with it (a note each, without text).
 	type DraftPhoto = { id: number; photo: LogPhoto; caption: string };
-	type Uploading = { key: number; preview: string; progress: number; error?: string };
 	let photos = $state<DraftPhoto[]>([]);
-	let uploadingPhotos = $state<Uploading[]>([]);
+	/** in the outbox: being sent, or waiting for a connection */
+	const waiting = $derived(a.workshop ? outbox.mine.filter((p) => p.place.kind === 'item' && p.place.item === a.id) : []);
+	const waitingToGo = $derived(waiting.filter((p) => !p.problem).length);
 	let fileInput: HTMLInputElement | undefined = $state();
-	let nextKey = 0;
-	const busy = $derived(uploadingPhotos.some((u) => !u.error) || newUploads.some((u) => !u.key && !u.error) || attachmentUploads.some((u) => !u.key && !u.error));
+	const busy = $derived(waitingToGo > 0 || newUploads.some((u) => !u.key && !u.error) || attachmentUploads.some((u) => !u.key && !u.error));
 
 	onMount(() => {
 		mounted = true;
 		draftId = draft?.id ?? 0;
-		bodyText = draft?.body || localStorage.getItem(storeKey) || '';
+		bodyText = draft?.body ?? '';
 		statusValue = draft?.status ?? '';
 		photos = (draft?.notes ?? []).filter((n) => n.photo).map((n) => ({ id: n.id, photo: n.photo!, caption: n.body }));
 		title = draft?.title ?? '';
@@ -140,8 +150,13 @@
 		spentHours = draft?.minutes ? Math.floor(draft.minutes / 60) || '' : '';
 		spentMinutes = draft?.minutes ? draft.minutes % 60 || '' : '';
 		// A job chosen by where it was opened from is not worth a draft yet.
-		lastSaved = JSON.stringify({ ...draftBody(), body: draft?.body ?? '' });
+		lastSaved = JSON.stringify(draftBody());
+		serverText = bodyText;
 		if (draft) savedAt = draft.updated_at;
+		letGo(`a09f:entry:${a.id}`); // how it was kept before
+		const kept = keptText<ReturnType<typeof draftBody>>(storeKey, bodyText);
+		other = kept.other;
+		if (kept.mine) fillIn(kept.mine);
 		moreOpen = !!(draft?.status || title || workedOn || milestone || jobId || spent);
 		// From New entry (?write=1): the form in view, the cursor at the end of the text.
 		if (page.url.searchParams.get('write') === '1' && !assetIdField) focusNotes();
@@ -159,28 +174,58 @@
 	afterNavigate(({ from }) => {
 		if (from && page.url.searchParams.get('write') === '1' && !assetIdField) focusNotes();
 	});
+	/** Put a kept version in the form. */
+	function fillIn(b: ReturnType<typeof draftBody>) {
+		bodyText = b.body;
+		statusValue = b.status;
+		title = b.title;
+		workedOn = b.worked_on;
+		milestone = b.milestone;
+		jobId = a.jobs?.some((j) => j.id === b.job_id) ? b.job_id : 0;
+		finishedJob = b.finished_job && !!jobId;
+		spentHours = Math.floor(b.minutes / 60) || '';
+		spentMinutes = b.minutes % 60 || '';
+	}
+	function useOther() {
+		if (other) fillIn(other.now);
+		bodyEl?.reset(bodyText);
+		dropOther();
+	}
+	function dropOther() {
+		other = undefined;
+		letGoOther(storeKey);
+	}
 	$effect(() => {
+		const now = draftBody();
 		if (!mounted) return;
-		if (bodyText) localStorage.setItem(storeKey, bodyText);
-		else localStorage.removeItem(storeKey);
+		if (JSON.stringify(now) === lastSaved) letGo(storeKey);
+		else keepText(storeKey, now, serverText);
 	});
 	async function saveDraft() {
 		const now = JSON.stringify(draftBody());
 		if (now === lastSaved) return;
 		savingDraft = true;
 		try {
-			const res = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/draft`, {
+			const res = await fetchOr(`/w/${a.workshop?.slug}/inventory/${a.id}/draft`, {
 				method: 'PUT',
 				headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
 				body: now
 			});
-			const d = (await res.json().catch(() => ({}))) as { id?: number; updated_at?: string; message?: string };
-			if (!res.ok) throw new Error(d.message ?? 'The draft was not saved.');
+			const d = (await res.json().catch(() => ({}))) as { id?: number; updated_at?: string };
+			if (!res.ok) {
+				// Kept on this device meanwhile: again in a while, when the
+				// connection is back, or with the next change.
+				unsaved = true;
+				clearTimeout(autosave);
+				if (res.status >= 500) autosave = setTimeout(saveDraft, 30_000);
+				return;
+			}
 			lastSaved = now;
+			serverText = (JSON.parse(now) as { body: string }).body;
+			if (JSON.stringify(draftBody()) === now) letGo(storeKey);
+			unsaved = false;
 			if (d.id !== undefined && !(d.id === 0 && photos.length)) draftId = d.id;
 			savedAt = d.updated_at ?? '';
-		} catch {
-			// kept on this device meanwhile; the next change tries again
 		} finally {
 			savingDraft = false;
 		}
@@ -206,63 +251,34 @@
 		bodyText = bodyText ? `${bodyText}\n${stamp}` : stamp;
 	}
 
-	// Photos: straight to the store, then kept with the draft.
+	// Photos: into the outbox, which sends them on and keeps them with the draft.
 	const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 	async function addPhotos() {
 		const files = Array.from(fileInput?.files ?? []);
 		if (fileInput) fileInput.value = '';
-		const room = MAX_PHOTOS - photos.length - uploadingPhotos.filter((u) => !u.error).length;
+		const room = MAX_PHOTOS - photos.length - waiting.length;
 		if (files.length > room) toast.error(room > 0 ? `You can add ${room} more photo${room === 1 ? '' : 's'} (at most ${MAX_PHOTOS}).` : `An entry can have ${MAX_PHOTOS} photos.`);
-		for (const f of files.slice(0, Math.max(0, room))) {
-			uploadingPhotos.push({ key: nextKey++, preview: URL.createObjectURL(f), progress: 0 });
-			const live = uploadingPhotos[uploadingPhotos.length - 1];
-			if (!TYPES.includes(f.type) || f.size > 15 * 1024 * 1024) {
-				live.error = 'A PNG, JPEG or WebP photo up to 15 MB.';
-				continue;
+		if (room <= 0 || !a.workshop) return;
+		const refused = await outbox.add(files.slice(0, room), { kind: 'item', slug: a.workshop.slug, item: a.id, name: a.name ?? 'your entry' });
+		for (const why of refused) toast.error(why);
+	}
+	$effect(() =>
+		outbox.listen(
+			(p) => p.kind === 'item' && p.item === a.id,
+			(n) => {
+				if (!n.photo || photos.some((p) => p.id === n.id)) return;
+				photos.push({ id: n.id, photo: n.photo, caption: n.body });
+				savedCaption.set(n.id, n.body);
+				draftId = n.draft_id;
 			}
-			upload(f, live);
-		}
-	}
-	async function upload(f: File, u: Uploading) {
-		try {
-			const res = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/log-photos`, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' },
-				body: JSON.stringify({ content_type: f.type, size: f.size })
-			});
-			const up = (await res.json().catch(() => ({}))) as { url: string; headers: Record<string, string>; key: string; message?: string };
-			if (!res.ok) throw new Error(up.message ?? 'The upload failed.');
-			await new Promise<void>((resolve, reject) => {
-				const xhr = new XMLHttpRequest();
-				xhr.open('PUT', up.url);
-				for (const [k, v] of Object.entries(up.headers)) xhr.setRequestHeader(k, v);
-				xhr.upload.onprogress = (e) => e.lengthComputable && (u.progress = Math.round((e.loaded / e.total) * 90));
-				xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error('The upload was refused.')));
-				xhr.onerror = () => reject(new Error('Network problem during the upload.'));
-				xhr.send(f);
-			});
-			u.progress = 95;
-			const kept = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/draft-photo`, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
-				body: JSON.stringify({ photo_key: up.key })
-			});
-			const n = (await kept.json().catch(() => ({}))) as { id?: number; draft_id?: number; photo?: LogPhoto; message?: string };
-			if (!kept.ok || !n.photo || !n.id) throw new Error(n.message ?? 'The photo was not kept.');
-			photos.push({ id: n.id, photo: n.photo, caption: '' });
-			if (n.draft_id) draftId = n.draft_id;
-			URL.revokeObjectURL(u.preview);
-			uploadingPhotos = uploadingPhotos.filter((x) => x.key !== u.key);
-		} catch (e) {
-			u.error = e instanceof Error ? e.message : String(e);
-		}
-	}
+		)
+	);
 	// A photo's caption: kept as it is typed (when the field is left).
 	const savedCaption = new Map<number, string>();
 	async function saveCaption(p: DraftPhoto) {
 		const caption = p.caption.trim();
 		if ((savedCaption.get(p.id) ?? p.photo.caption ?? '') === caption) return;
-		const res = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/draft-photo?id=${p.id}`, {
+		const res = await fetchOr(`/w/${a.workshop?.slug}/inventory/${a.id}/draft-photo?id=${p.id}`, {
 			method: 'PATCH',
 			headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
 			body: JSON.stringify({ caption })
@@ -279,7 +295,7 @@
 		const [it] = list.splice(from, 1);
 		list.splice(to, 0, it);
 		photos = list;
-		const res = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/draft-photo`, {
+		const res = await fetchOr(`/w/${a.workshop?.slug}/inventory/${a.id}/draft-photo`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
 			body: JSON.stringify({ ids: list.map((p) => p.id) })
@@ -307,7 +323,7 @@
 		const item = `/w/${a.workshop?.slug}/inventory/${a.id}`;
 		const upload = { 'content-type': 'application/json', 'x-a09f-upload': '1' };
 		const [photoKey, sceneKey] = await Promise.all([uploadTo(`${item}/log-photos`, r.png, upload), uploadTo(`${item}/log-scenes`, r.scene, upload)]);
-		const res = await fetch(`${item}/draft-photo`, {
+		const res = await fetchOr(`${item}/draft-photo`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' },
 			body: JSON.stringify({ photo_key: photoKey, scene_key: sceneKey })
@@ -320,8 +336,8 @@
 		const at = old ? photos.findIndex((x) => x.id === old.id) : -1;
 		if (old && at >= 0) {
 			photos = [...photos.slice(0, at), added, ...photos.slice(at + 1)];
-			await fetch(`${item}/draft-photo?id=${old.id}`, { method: 'DELETE', headers: { 'x-a09f-draft': '1' } });
-			await fetch(`${item}/draft-photo`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' }, body: JSON.stringify({ ids: photos.map((x) => x.id) }) });
+			await fetchOr(`${item}/draft-photo?id=${old.id}`, { method: 'DELETE', headers: { 'x-a09f-draft': '1' } });
+			await fetchOr(`${item}/draft-photo`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-a09f-draft': '1' }, body: JSON.stringify({ ids: photos.map((x) => x.id) }) });
 			if (added.caption) await saveCaption(added);
 		} else photos.push(added);
 		toast.success(old ? 'Drawing updated.' : 'Drawing added.');
@@ -332,7 +348,7 @@
 		const p = removing;
 		removing = null;
 		if (!p) return;
-		const res = await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/draft-photo?id=${p.id}`, { method: 'DELETE', headers: { 'x-a09f-draft': '1' } });
+		const res = await fetchOr(`/w/${a.workshop?.slug}/inventory/${a.id}/draft-photo?id=${p.id}`, { method: 'DELETE', headers: { 'x-a09f-draft': '1' } });
 		if (res.ok) photos = photos.filter((x) => x.id !== p.id);
 		else toast.error('The photo was not removed. Please try again.');
 	}
@@ -342,14 +358,20 @@
 	async function discard() {
 		discarding = false;
 		clearTimeout(autosave);
-		if (draftId) await fetch(`/w/${a.workshop?.slug}/inventory/${a.id}/discard?id=${draftId}`, { method: 'DELETE', headers: { 'x-a09f-draft': '1' } });
+		if (draftId) {
+			const res = await fetchOr(`/w/${a.workshop?.slug}/inventory/${a.id}/discard?id=${draftId}`, { method: 'DELETE', headers: { 'x-a09f-draft': '1' } });
+			if (!res.ok && res.status !== 404) {
+				toast.error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? 'It was not discarded. Please try again.');
+				return;
+			}
+		}
+		for (const p of waiting) await outbox.remove(p.id);
 		reset();
 		toast.success('Draft discarded.');
 	}
 	function reset() {
 		bodyText = '';
 		bodyEl?.reset('');
-		if (mounted) localStorage.removeItem(storeKey);
 		statusValue = title = workedOn = outcome = '';
 		milestone = finishedJob = false;
 		spentHours = spentMinutes = '';
@@ -357,8 +379,10 @@
 		draftId = 0;
 		savedAt = '';
 		lastSaved = JSON.stringify(draftBody());
+		serverText = '';
+		unsaved = false;
+		if (mounted) letGo(storeKey);
 		photos = [];
-		uploadingPhotos = [];
 		picked = [];
 		pickedTools = [];
 		pickedNeeded = [];
@@ -392,6 +416,8 @@
 		'border-input focus-visible:ring-ring/50 bg-background w-full resize-none overflow-hidden rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none';
 </script>
 
+<svelte:window ononline={() => mounted && a.workshop && saveDraft()} />
+
 <form
 	bind:this={formEl}
 	id="log-entry-form"
@@ -401,6 +427,12 @@
 		adding = true;
 		return async ({ result, update }) => {
 			const ok = result.type === 'success' || result.type === 'redirect';
+			if (result.type === 'error') {
+				// Not an error page in its place: what was written is still here.
+				adding = false;
+				toast.error(navigator.onLine ? 'It was not saved: a09f did not answer. What you wrote is still here. Please try again.' : 'No connection. What you wrote is still here: save it when you are connected again.');
+				return;
+			}
 			if (ok) {
 				clearTimeout(autosave);
 				reset();
@@ -420,8 +452,9 @@
 	<div class="space-y-1.5">
 		<div class="flex items-baseline justify-between gap-2">
 			<Label for="log-body" class="text-base">Notes <span class="text-destructive">*</span></Label>
-			{#if a.workshop}<span class="text-muted-foreground text-xs" aria-live="polite">{savingDraft ? 'Saving draft…' : savedAt ? `Draft saved · ${hhmm(new Date(savedAt))}` : ''}</span>{/if}
+			{#if a.workshop}<span class="text-muted-foreground text-xs" aria-live="polite">{savingDraft ? 'Saving draft…' : unsaved ? 'Kept on this device, not saved yet' : savedAt ? `Draft saved · ${hhmm(new Date(savedAt))}` : ''}</span>{/if}
 		</div>
+		{#if other}<KeptText text={other.now.body} at={other.at} onuse={useOther} onremove={dropOther} />{/if}
 		<QuillEditor
 			id="log-body"
 			name="body"
@@ -438,8 +471,7 @@
 
 	<!-- The photos, kept with the draft as they are added. -->
 	{#if a.workshop}
-		{#if photos.length || uploadingPhotos.length}
-			{#if photos.length}
+		{#if photos.length}
 				<!-- One row each: the photo, its caption, ↑ ↓, Remove. The first goes first in the entry. -->
 				<ol class="divide-y rounded-lg border" aria-label="Photos of this entry, in order">
 					{#each photos as p, i (p.id)}
@@ -490,22 +522,7 @@
 					{/each}
 				</ol>
 			{/if}
-			{#if uploadingPhotos.length}
-			<ul class="grid grid-cols-3 gap-2 sm:grid-cols-6" aria-label="Photos uploading">
-				{#each uploadingPhotos as u (u.key)}
-					<li class="bg-muted relative aspect-square overflow-hidden rounded-md border border-dashed">
-						<img src={u.preview} alt="" class="size-full object-cover {u.error ? 'opacity-30' : 'opacity-60'}" />
-						{#if u.error}
-							<button type="button" class="text-destructive bg-background/90 absolute inset-x-1 bottom-1 rounded px-1 text-[11px] leading-tight" onclick={() => (uploadingPhotos = uploadingPhotos.filter((x) => x.key !== u.key))} title={u.error}>Failed · dismiss</button>
-						{:else}
-							<span class="absolute inset-0 grid place-items-center"><span class="border-primary size-5 animate-spin rounded-full border-2 border-t-transparent" aria-label="Uploading"></span></span>
-							<span class="absolute inset-x-1 bottom-1 h-1 overflow-hidden rounded-full bg-black/30"><span class="bg-primary block h-full" style:width={`${u.progress}%`}></span></span>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-			{/if}
-		{/if}
+		<WaitingPhotos photos={waiting} />
 		<input bind:this={fileInput} type="file" accept={TYPES.join(',')} multiple class="sr-only" tabindex="-1" onchange={addPhotos} />
 	{:else}
 		<LogPhotoUploader slug="" assetId={a.id} bind:uploads={newUploads} buttonClass={rowButton} buttonLabel="Add" empty="" />
@@ -579,10 +596,10 @@
 				<Icon.Clock data-icon="inline-start" class="size-4" aria-hidden="true" /> Add time
 			</Button>
 			{#if a.workshop}
-				<Button type="button" variant="outline" class="h-11 px-3 text-base" disabled={photos.length >= MAX_PHOTOS} onclick={() => fileInput?.click()}>
+				<Button type="button" variant="outline" class="h-11 px-3 text-base" disabled={photos.length + waiting.length >= MAX_PHOTOS} onclick={() => fileInput?.click()}>
 					<Icon.AddPhotos data-icon="inline-start" class="size-4" aria-hidden="true" /> Photos
 				</Button>
-				<Button type="button" variant="outline" class="h-11 px-3 text-base" disabled={photos.length >= MAX_PHOTOS} onclick={() => draw()} title="A sketch: the circuit, a waveform, where to measure">
+				<Button type="button" variant="outline" class="h-11 px-3 text-base" disabled={photos.length + waiting.length >= MAX_PHOTOS} onclick={() => draw()} title="A sketch: the circuit, a waveform, where to measure">
 					<Icon.Draw data-icon="inline-start" class="size-4" aria-hidden="true" /> Draw
 				</Button>
 			{/if}
@@ -591,9 +608,12 @@
 			</Button>
 		</div>
 		<Button type="submit" class="h-11 shrink-0 px-5 text-base" disabled={adding || busy} aria-live="polite">
-			<Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> {adding ? 'Saving…' : busy ? 'Uploading…' : 'Save'}
+			<Icon.Save data-icon="inline-start" class="size-5" aria-hidden="true" /> {adding ? 'Saving…' : busy ? (waitingToGo && outbox.state !== 'sending' ? 'Waiting…' : 'Uploading…') : 'Save'}
 		</Button>
 	</div>
+	{#if waitingToGo && outbox.state !== 'sending' && outbox.state !== 'idle'}
+		<p class="text-sm">Save the entry once its photos are sent. Until then the photos and what you wrote stay on this device.</p>
+	{/if}
 	<p class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
 		<span class="inline-flex items-center gap-1"><Icon.Info class="size-3.5" aria-hidden="true" />Anyone who can see this {kindName} can read its logbook.</span>
 		{#if draftId}<button type="button" class="text-destructive underline-offset-2 hover:underline" onclick={() => (discarding = true)}>Discard draft</button>{/if}

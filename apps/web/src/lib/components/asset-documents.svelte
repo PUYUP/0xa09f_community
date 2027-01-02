@@ -11,6 +11,8 @@
 	import { invalidateAll } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import * as Icon from '#lib/icons.js';
+	import UploadWaits from '#lib/components/upload-waits.svelte';
+	import { sendFile } from '#lib/client/upload.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -27,7 +29,7 @@
 	const typed = $derived((form?.docValues as { title?: string; url?: string; public?: boolean } | undefined) ?? {});
 
 	let input: HTMLInputElement | undefined = $state();
-	let uploading = $state<{ name: string; progress: number } | null>(null);
+	let uploading = $state<{ name: string; progress: number; waiting?: boolean } | null>(null);
 	let error = $state('');
 
 	const size = (n = 0) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -41,29 +43,6 @@
 	// "Grundig_5040-service-manual.pdf" -> "Grundig 5040 service manual"
 	const titleFromFile = (name: string) => name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Document';
 
-	async function call<T>(body: Record<string, unknown>): Promise<T> {
-		const res = await fetch(`/w/${slug}/inventory/${a.id}/documents`, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' },
-			body: JSON.stringify(body)
-		});
-		const data = (await res.json().catch(() => ({}))) as T & { message?: string };
-		if (!res.ok) throw new Error(data.message ?? 'The upload failed. Please try again.');
-		return data;
-	}
-
-	function putFile(up: { url: string; headers: Record<string, string> }, f: File) {
-		return new Promise<void>((resolve, reject) => {
-			const xhr = new XMLHttpRequest(); // fetch() cannot report upload progress
-			xhr.open('PUT', up.url);
-			for (const [k, v] of Object.entries(up.headers)) xhr.setRequestHeader(k, v);
-			xhr.upload.onprogress = (e) => e.lengthComputable && uploading && (uploading.progress = Math.round((e.loaded / e.total) * 95));
-			xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error('The upload was refused. Please try again.')));
-			xhr.onerror = () => reject(new Error('Network problem during the upload. Please try again.'));
-			xhr.send(f);
-		});
-	}
-
 	async function upload() {
 		error = '';
 		const f = input?.files?.[0];
@@ -73,10 +52,16 @@
 		if (f.size > MAX_BYTES) return void (error = 'A document can be at most 50 MB.');
 		uploading = { name: f.name, progress: 0 };
 		try {
-			const up = await call<{ url: string; headers: Record<string, string>; key: string }>({ step: 'presign', size: f.size });
-			await putFile(up, f);
-			uploading.progress = 98;
-			await call({ step: 'confirm', key: up.key, file_name: f.name, title: titleFromFile(f.name) });
+			const url = `/w/${slug}/inventory/${a.id}/documents`;
+			const had = docs.length;
+			await sendFile(f, uploading, {
+				ask: { url, body: { step: 'presign', size: f.size } },
+				take: (key) => ({ url, body: { step: 'confirm', key, file_name: f.name, title: titleFromFile(f.name) } }),
+				taken: async () => {
+					await invalidateAll();
+					return docs.length > had;
+				}
+			});
 			await invalidateAll();
 			toast.success('Document added.');
 		} catch (e) {
@@ -154,8 +139,9 @@
 		{#if error}<Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>{/if}
 		{#if uploading}
 			<div class="space-y-1 text-sm" aria-live="polite">
-				<div class="flex justify-between gap-3"><span class="truncate">{uploading.name}</span><span class="text-muted-foreground">{uploading.progress >= 95 ? 'Checking…' : `${uploading.progress}%`}</span></div>
+				<div class="flex justify-between gap-3"><span class="truncate">{uploading.name}</span><span class="text-muted-foreground">{uploading.waiting ? 'Waiting' : uploading.progress >= 95 ? 'Checking…' : `${uploading.progress}%`}</span></div>
 				<div class="bg-muted h-2 overflow-hidden rounded-full"><div class="bg-primary h-full transition-[width]" style:width={`${uploading.progress}%`}></div></div>
+				<UploadWaits files={[uploading]} />
 			</div>
 		{/if}
 		<input bind:this={input} id="document-file" type="file" accept="application/pdf,.pdf" class="sr-only" onchange={upload} disabled={!!uploading} />

@@ -10,6 +10,8 @@
 -->
 <script lang="ts">
 	import * as Icon from '#lib/icons.js';
+	import UploadWaits from '#lib/components/upload-waits.svelte';
+	import { sendFile } from '#lib/client/upload.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -26,7 +28,7 @@
 		existing?: number;
 		/** a new photo once the server has processed it: its id */
 		media?: number;
-		processing?: boolean;
+		waiting?: boolean;
 	};
 
 	let { uploads = $bindable([]), room = 100, inputId = 'post-photos', invalid = false }: { uploads: PostUpload[]; room?: number; inputId?: string; invalid?: boolean } = $props();
@@ -38,18 +40,6 @@
 	let nextId = 1000;
 	const left = $derived(room - uploads.length);
 	const ready = (u: PostUpload) => !!(u.existing || u.media);
-
-	function putFile(up: { url: string; headers: Record<string, string> }, f: File, item: PostUpload) {
-		return new Promise<void>((resolve, reject) => {
-			const xhr = new XMLHttpRequest(); // fetch() cannot report upload progress
-			xhr.open('PUT', up.url);
-			for (const [k, v] of Object.entries(up.headers)) xhr.setRequestHeader(k, v);
-			xhr.upload.onprogress = (e) => e.lengthComputable && (item.progress = Math.round((e.loaded / e.total) * 85));
-			xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error('The upload was refused.')));
-			xhr.onerror = () => reject(new Error('Network problem during the upload.'));
-			xhr.send(f);
-		});
-	}
 
 	// A few at a time: many photos chosen at once wait their turn.
 	const AT_ONCE = 3;
@@ -68,26 +58,15 @@
 
 	async function send(f: File, item: PostUpload) {
 		try {
-			const res = await fetch('/p/new/photo', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' },
-				body: JSON.stringify({ content_type: f.type, size: f.size })
+			const { key, answer } = await sendFile<{ id: number }>(f, item, {
+				ask: { url: '/p/new/photo', body: { content_type: f.type, size: f.size } },
+				take: (key) => ({ url: '/p/new/photo', body: { key } }),
+				stop: () => !uploads.some((u) => u.id === item.id)
 			});
-			const up = (await res.json().catch(() => ({}))) as { url: string; headers: Record<string, string>; key: string; message?: string };
-			if (!res.ok) throw new Error(up.message ?? 'The upload failed.');
-			await putFile(up, f, item);
-			item.key = up.key;
-			item.processing = true;
-			const done = await fetch('/p/new/photo', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' },
-				body: JSON.stringify({ key: up.key })
-			});
-			const p = (await done.json().catch(() => ({}))) as { id?: number; message?: string };
-			if (!done.ok || !p.id) throw new Error(p.message ?? 'The photo could not be processed.');
-			item.media = p.id;
+			if (!answer?.id) throw new Error('The photo could not be processed.');
+			item.key = key;
+			item.media = answer.id;
 			item.progress = 100;
-			item.processing = false;
 		} catch (e) {
 			item.error = e instanceof Error ? e.message : String(e);
 		}
@@ -190,7 +169,7 @@
 						<img src={u.preview} alt="" class="size-full object-cover {u.error ? 'opacity-40' : ''}" />
 						{#if i === 0 && !u.error}<span class="absolute top-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-xs font-medium text-white">Cover</span>{/if}
 						{#if !ready(u) && !u.error}
-							<div class="absolute inset-x-1.5 bottom-1.5 h-1.5 overflow-hidden rounded-full bg-black/40" aria-label={u.processing ? `Processing ${u.name}` : `Uploading ${u.name}: ${u.progress}%`}>
+							<div class="absolute inset-x-1.5 bottom-1.5 h-1.5 overflow-hidden rounded-full bg-black/40" aria-label={u.waiting ? `${u.name} waits for a connection` : u.progress >= 95 ? `Processing ${u.name}` : `Uploading ${u.name}: ${u.progress}%`}>
 								<div class="bg-primary h-full transition-[width]" style:width={`${u.progress}%`}></div>
 							</div>
 						{/if}
@@ -225,6 +204,7 @@
 				</li>
 			{/each}
 		</ol>
+		<UploadWaits files={uploads} />
 		{#if left > 0}
 			<Button type="button" variant="outline" class="h-11 w-full text-base" onclick={open}>
 				<Icon.AddPhotos data-icon="inline-start" class="size-5" aria-hidden="true" /> Add more photos <span class="text-muted-foreground text-sm">({left} left)</span>

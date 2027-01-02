@@ -65,7 +65,9 @@ export default defineConfig(({ command }) => ({
 			},
 			adapter: adapter(),
 			csp: contentSecurityPolicy(command === 'serve'),
-			inlineStyleThreshold: 8192
+			inlineStyleThreshold: 8192,
+			// Registered by the layout, for who is logged in (src/service-worker).
+			serviceWorker: { register: false }
 		})
 	],
 	ssr: {

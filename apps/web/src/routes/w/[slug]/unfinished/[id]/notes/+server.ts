@@ -1,10 +1,11 @@
 /**
- * A quick log's photos (and lines):  POST {photo_key, body, scene_key?} -> the note
- * (scene_key: a drawing's scene);
+ * A quick log's photos (and lines):  POST {photo_key, body, scene_key?, send_id?, by?}
+ * -> the note (scene_key: a drawing's scene; send_id and by: from the outbox, lib/outbox);
  * DELETE ?id=<n>;  PATCH ?id=<n> {caption}.
  */
 import { error, json } from '@sveltejs/kit';
 import { api, tryApi } from '#lib/server/api.js';
+import { sendOf } from '#lib/server/outbox.js';
 import { guard } from '../guard.js';
 import type { RequestHandler } from './$types';
 
@@ -18,7 +19,7 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 	guard(request, locals, params.id);
 	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
 	const r = await tryApi(() =>
-		api(locals, `/v1/drafts/${params.id}/notes`, { method: 'POST', body: { body: String(body.body ?? ''), photo_key: String(body.photo_key ?? ''), scene_key: String(body.scene_key ?? '') } })
+		api(locals, `/v1/drafts/${params.id}/notes`, { method: 'POST', body: { body: String(body.body ?? ''), photo_key: String(body.photo_key ?? ''), scene_key: String(body.scene_key ?? ''), ...sendOf(body) } })
 	);
 	return r.ok ? json(r.value, { status: 201 }) : json({ message: r.message }, { status: r.status });
 };

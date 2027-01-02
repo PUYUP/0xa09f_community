@@ -1,11 +1,13 @@
 /**
  * The photos of the entry being written, kept with its draft (a refresh
- * loses none):  POST {photo_key, scene_key?} -> {id, draft_id, photo} (scene_key:
- * a drawing's scene);  DELETE ?id=<n>;
+ * loses none):  POST {photo_key, scene_key?, caption?, send_id?, by?} -> {id, draft_id,
+ * photo} (scene_key: a drawing's scene; send_id and by: from the outbox, lib/outbox);
+ * DELETE ?id=<n>;
  * PATCH ?id=<n> {caption};  PUT {ids} (their order, as they go into the entry)
  */
 import { error, json } from '@sveltejs/kit';
 import { api, tryApi } from '#lib/server/api.js';
+import { sendOf } from '#lib/server/outbox.js';
 import type { RequestHandler } from './$types';
 
 const guard = (request: Request, locals: App.Locals, id: string) => {
@@ -17,7 +19,7 @@ const guard = (request: Request, locals: App.Locals, id: string) => {
 export const POST: RequestHandler = async ({ request, locals, params }) => {
 	guard(request, locals, params.id);
 	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-	const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/notes`, { method: 'POST', body: { body: '', photo_key: String(body.photo_key ?? ''), scene_key: String(body.scene_key ?? '') } }));
+	const r = await tryApi(() => api(locals, `/v1/assets/${params.id}/notes`, { method: 'POST', body: { body: String(body.caption ?? ''), photo_key: String(body.photo_key ?? ''), scene_key: String(body.scene_key ?? ''), ...sendOf(body) } }));
 	return r.ok ? json(r.value, { status: 201 }) : json({ message: r.message }, { status: r.status });
 };
 

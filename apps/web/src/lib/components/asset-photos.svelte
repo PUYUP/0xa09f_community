@@ -13,6 +13,8 @@
 	import Sortable from 'sortablejs';
 	import { toast } from 'svelte-sonner';
 	import * as Icon from '#lib/icons.js';
+	import UploadWaits from '#lib/components/upload-waits.svelte';
+	import { fetchOr, sendFile } from '#lib/client/upload.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
@@ -48,38 +50,14 @@
 	let input: HTMLInputElement | undefined = $state();
 	// Photos on their way: shown at once where they will be (a preview with
 	// its progress), each replaced by the real photo as soon as it is in.
-	type Pending = { id: number; name: string; preview: string; progress: number; error?: string };
+	type Pending = { id: number; name: string; preview: string; progress: number; waiting?: boolean; error?: string };
 	let queue = $state<Pending[]>([]);
 	let nextId = 0;
 	let error = $state('');
 	const busy = $derived(queue.some((q) => q.progress < 100 && !q.error));
 
-	type Presigned = { url: string; headers: Record<string, string>; key: string };
-
-	async function call<T>(body: Record<string, unknown>): Promise<T> {
-		const res = await fetch(`/w/${slug}/inventory/${a.id}/photos`, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' },
-			body: JSON.stringify(body)
-		});
-		const data = (await res.json().catch(() => ({}))) as T & { message?: string };
-		if (!res.ok) throw new Error(data.message ?? 'The upload failed. Please try again.');
-		return data;
-	}
-
-	function putFile(up: Presigned, f: File, onProgress: (p: number) => void) {
-		return new Promise<void>((resolve, reject) => {
-			const xhr = new XMLHttpRequest(); // fetch() cannot report upload progress
-			xhr.open('PUT', up.url);
-			for (const [k, v] of Object.entries(up.headers)) xhr.setRequestHeader(k, v);
-			xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 95));
-			xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error('The upload was refused. Please try again.')));
-			xhr.onerror = () => reject(new Error('Network problem during the upload. Please try again.'));
-			xhr.send(f);
-		});
-	}
-
 	async function addFiles() {
+		const url = `/w/${slug}/inventory/${a.id}/photos`;
 		error = '';
 		const files = Array.from(input?.files ?? []);
 		if (input) input.value = '';
@@ -96,9 +74,15 @@
 			if (!TYPES.includes(f.type)) { item.error = 'Not a PNG, JPEG or WebP photo.'; continue; }
 			if (f.size > MAX_BYTES) { item.error = 'Larger than 15 MB.'; continue; }
 			try {
-				const up = await call<Presigned>({ step: 'presign', content_type: f.type, size: f.size });
-				await putFile(up, f, (p) => (item.progress = p));
-				await call({ step: 'confirm', key: up.key });
+				const had = photos.length;
+				await sendFile(f, item, {
+					ask: { url, body: { step: 'presign', content_type: f.type, size: f.size } },
+					take: (key) => ({ url, body: { step: 'confirm', key } }),
+					taken: async () => {
+						await invalidateAll();
+						return photos.length > had;
+					}
+				});
 				item.progress = 100;
 				await invalidateAll(); // the real photo takes its place
 				dismiss(item.id);
@@ -121,7 +105,12 @@
 		photos = next;
 		saving = true;
 		try {
-			await call({ step: 'order', ids: next.map((p) => p.id) });
+			const res = await fetchOr(`/w/${slug}/inventory/${a.id}/photos`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', 'x-a09f-upload': '1' },
+				body: JSON.stringify({ step: 'order', ids: next.map((p) => p.id) })
+			});
+			if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? 'The new order was not saved. Please try again.');
 			toast.success(moved);
 			await invalidateAll();
 		} catch (e) {
@@ -233,7 +222,7 @@
 							{:else}
 								<span class="bg-background/90 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium">
 									<span class="border-primary size-4 animate-spin rounded-full border-2 border-t-transparent" aria-hidden="true"></span>
-									{q.progress >= 95 ? 'Processing…' : `Uploading ${q.progress}%`}
+									{q.waiting ? 'Waiting' : q.progress >= 95 ? 'Processing…' : `Uploading ${q.progress}%`}
 								</span>
 							{/if}
 						</div>
@@ -248,6 +237,7 @@
 			{/each}
 		</ul>
 	{/if}
+	<UploadWaits files={queue} />
 
 	<!-- [Add photos] (and the page's actions, if it gives them), what photos are allowed under it. -->
 	<div class="space-y-1.5 border-t pt-4">

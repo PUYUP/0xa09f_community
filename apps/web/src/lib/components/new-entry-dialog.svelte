@@ -9,7 +9,8 @@
     a search for any repair, project or tool.
   Choosing goes to the item's logbook with the form ready (?write=1: in view,
   the cursor in the text). "Note" on a row adds a timed line to its draft
-  first, then goes there the same way.
+  first, then goes there the same way. Without a connection: a quick log
+  that waits on this device (/offline).
 -->
 <script lang="ts">
 	import { plainText } from '#lib/richtext.js';
@@ -245,7 +246,9 @@
 				<Icon.Continue class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
 			</a>
 			{#if failed}
-				<p class="text-destructive text-base">{failed}</p>
+				<p class="text-destructive text-base">{navigator.onLine ? failed : 'No connection.'}</p>
+				<!-- Without a connection: a page this device keeps, where a quick log waits until there is one. -->
+				<Button href="/offline" data-sveltekit-reload variant="outline" class="h-11 w-full text-base"><Icon.QuickLog data-icon="inline-start" class="size-5" aria-hidden="true" /> Write it down for later</Button>
 			{:else if !data}
 				<p class="text-muted-foreground p-2 text-base">Loading…</p>
 			{:else if !data.workshops.length}

@@ -85,12 +85,14 @@ ORDER BY d.updated_at DESC
 LIMIT 30;
 
 -- name: AppendDraftLine :one
--- One more line at the end of one's draft on an item (started if none).
+-- One more line at the end of one's draft on an item (started if none). No
+-- row: it would be longer than an entry can be.
 INSERT INTO log_drafts (asset_id, author_id, workshop_id, body)
 VALUES (@asset_id, @author_id, (SELECT a.workshop_id FROM assets a WHERE a.id = @asset_id), @line)
 ON CONFLICT (asset_id, author_id) DO UPDATE
-SET body = left(CASE WHEN log_drafts.body = '' THEN EXCLUDED.body ELSE log_drafts.body || E'\n' || EXCLUDED.body END, 5000),
+SET body = CASE WHEN log_drafts.body = '' THEN EXCLUDED.body ELSE log_drafts.body || E'\n' || EXCLUDED.body END,
     updated_at = now()
+WHERE char_length(log_drafts.body) + char_length(EXCLUDED.body) < 20000
 RETURNING *;
 
 -- name: SetDraftNoteBody :exec
@@ -110,7 +112,10 @@ SELECT * FROM log_drafts WHERE asset_id = @asset_id AND author_id = @author_id;
 -- ---- quick logs: drafts not assigned to an item yet --------------------------------
 
 -- name: CreateQuickLog :one
-INSERT INTO log_drafts (workshop_id, author_id, body) VALUES (@workshop_id, @author_id, @body)
+-- started_at: when it was written down, if that was earlier (without a
+-- connection); worked_on: the day of it, if not today.
+INSERT INTO log_drafts (workshop_id, author_id, body, started_at, worked_on)
+VALUES (@workshop_id, @author_id, @body, least(coalesce(sqlc.narg(started_at), now()), now()), sqlc.narg(worked_on))
 RETURNING *;
 
 -- name: SetQuickLogBody :one
@@ -160,7 +165,28 @@ WITH moved AS (
     RETURNING n.id
 )
 UPDATE log_drafts t SET
-    body = left(CASE WHEN f.body = '' THEN t.body WHEN t.body = '' THEN f.body ELSE t.body || f.body END, 20000),
+    body = CASE WHEN f.body = '' THEN t.body WHEN t.body = '' THEN f.body ELSE t.body || f.body END,
     updated_at = now()
 FROM log_drafts f
 WHERE t.id = @into_id AND f.id = @from_id AND (SELECT count(*) FROM moved) >= 0;
+
+-- ---- sent later from a device that had no connection -------------------------------
+
+-- name: GetDeviceSend :one
+SELECT * FROM device_sends WHERE user_id = @user_id AND send_id = @send_id;
+
+-- name: AddDeviceSend :execrows
+-- 0: it was sent before (or is being kept right now: this waits for it).
+INSERT INTO device_sends (user_id, send_id, draft_id) VALUES (@user_id, @send_id, @draft_id)
+ON CONFLICT (user_id, send_id) DO NOTHING;
+
+-- name: SetDeviceSendNote :exec
+UPDATE device_sends SET note_id = @note_id WHERE user_id = @user_id AND send_id = @send_id;
+
+-- name: ForgetOldDeviceSends :exec
+-- A year on, no device asks again.
+DELETE FROM device_sends WHERE user_id = $1 AND created_at < now() - interval '1 year';
+
+-- name: MoveDeviceSends :exec
+-- A quick log joined another draft: what is still to come for it goes there.
+UPDATE device_sends SET draft_id = @into_id::bigint WHERE draft_id = @from_id::bigint;

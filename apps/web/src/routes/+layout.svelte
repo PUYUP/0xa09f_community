@@ -3,7 +3,7 @@
 	import * as Icon from '#lib/icons.js';
 	import './layout.css';
 	import './instrument.css';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -19,6 +19,9 @@
 	import { keepQueryOnSubmit } from '#lib/client/keep-query.js';
 	import { autogrowTextareas } from '#lib/client/autogrow.js';
 	import { tagSuggestions } from '#lib/client/tag-suggest.js';
+	import { holdFormsOffline } from '#lib/client/offline-forms.js';
+	import OutboxBar from '#lib/components/outbox-bar.svelte';
+	import { forgetAccount, outbox, rememberAccount } from '#lib/outbox/outbox.svelte.js';
 	import { isTheme, type Theme } from '#lib/theme.js';
 	import PersonAvatar from '#lib/components/person-avatar.svelte';
 	import type { LayoutProps } from './$types';
@@ -89,10 +92,35 @@
 	let lastShown = '';
 	onMount(() => {
 		mounted = true;
-		const stops = [keepQueryOnSubmit(), autogrowTextareas(), tagSuggestions()]; // same tab after a form; textareas grow; #tag suggestions
+		const stops = [keepQueryOnSubmit(), autogrowTextareas(), tagSuggestions(), holdFormsOffline()]; // same tab after a form; textareas grow; #tag suggestions; no form lost without a connection
 		return () => stops.forEach((stop) => stop());
 	});
 	let logoutForm: HTMLFormElement | undefined = $state();
+
+	// What waits on this device (photos, quick logs: lib/outbox) is sent from any
+	// page. The page for when there is no connection starts it itself.
+	const offlinePage = $derived(page.route.id === '/offline');
+	const userId = $derived(data.me?.user_id ?? 0);
+	$effect(() => {
+		if (!mounted || offlinePage) return;
+		const id = userId;
+		return untrack(() => outbox.start(id));
+	});
+	// Signed in: this device keeps the page for when there is no connection
+	// (service-worker), and who writes there and in which workshops.
+	$effect(() => {
+		if (!mounted || offlinePage || !userId) return;
+		const handle = untrack(() => data.me?.handle ?? '');
+		const t = setTimeout(() => rememberAccount(userId, handle), 4000);
+		if (!import.meta.env.DEV) navigator.serviceWorker?.register('/service-worker.js', { type: 'module' }).catch(() => {});
+		return () => clearTimeout(t);
+	});
+	// Logging out: nobody else on this device writes in their name.
+	onMount(() => {
+		const onSubmit = (e: SubmitEvent) => e.target instanceof HTMLFormElement && new URL(e.target.action).pathname === '/logout' && forgetAccount();
+		document.addEventListener('submit', onSubmit);
+		return () => document.removeEventListener('submit', onSubmit);
+	});
 
 	// The header hides while scrolling down (more room to read) and comes back
 	// as soon as one scrolls up, near the top, or tabs into it.
@@ -161,7 +189,8 @@
 			<a href="/" class="flex shrink-0 items-center" aria-label="a09f home">
 				<img src={logo} alt="" width="44" height="44" class="size-11 shrink-0" />
 			</a>
-			<nav class="flex items-center gap-1 sm:gap-2">
+			<!-- (no connection: nowhere to go from here) -->
+			<nav class="flex items-center gap-1 sm:gap-2 {offlinePage ? 'hidden' : ''}">
 				<!-- Signed in on a phone, Search is in the bottom bar. -->
 				<a href="/search" class="hover:bg-muted size-11 items-center justify-center rounded-lg {data.me ? 'hidden md:inline-flex' : 'inline-flex'}" aria-label="Search" title="Search (/)">
 					<Icon.Search class="size-6" aria-hidden="true" />
@@ -260,6 +289,8 @@
 		</div>
 	{/if}
 
+	{#if mounted && !offlinePage}<OutboxBar loggedIn={!!data.me} />{/if}
+
 	<!-- Members without a name are shown as their @handle: invite them to choose one. -->
 	{#if data.me && data.profileNudge && !nudgeHidden && !page.url.pathname.startsWith('/settings/profile')}
 		<aside class="mx-auto mt-4 w-full max-w-5xl px-4 print:hidden" aria-labelledby="nudge-title">
@@ -298,7 +329,7 @@
 	<BackToTop />
 	{#if data.me}<BottomNav me={data.me} />{/if}
 
-	<footer class="text-muted-foreground mx-auto mt-12 w-full max-w-5xl border-t px-4 py-6 text-base print:hidden">
+	<footer class="text-muted-foreground mx-auto mt-12 w-full max-w-5xl border-t px-4 py-6 text-base print:hidden {offlinePage ? 'hidden' : ''}">
 		<div class="flex flex-wrap items-center justify-between gap-4">
 			<nav class="flex flex-wrap gap-x-6 gap-y-2" aria-label="Site">
 				<span>© a09f</span>

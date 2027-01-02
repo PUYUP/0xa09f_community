@@ -1021,7 +1021,7 @@ export type LogDraft = {
 	notes: DraftNote[];
 };
 /** A line or a photo (with its caption) in a draft. */
-export type DraftNote = { id: number; body: string; photo?: LogPhoto; created_at: string };
+export type DraftNote = { id: number; draft_id: number; body: string; photo?: LogPhoto; created_at: string };
 
 /** The header's New entry dialog: where one may write, what, and one's drafts. */
 export type WriteItem = { id: number; kind: string; name: string; status?: string; cover_thumb_url: string | null };
