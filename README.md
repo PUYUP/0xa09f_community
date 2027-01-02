@@ -656,6 +656,25 @@ make smoke        # signup -> OTP -> JWT -> Go, refresh, logout, login (needs al
 make superuser    # Django Admin at http://localhost:8180/admin/
 ```
 
+### Demo workshops
+
+The landing page links to two public workshops, `/w/0xbit` (a bench) and `/w/0xgarage`
+(a garage), so both must exist wherever it is served (`DEMO` in `home-landing.svelte`).
+
+- **The garage** is one car taken through every stage of a restoration (body map, bags,
+  parts sent out, jobs, readings, originality), one motorcycle on the lift, and the car's
+  radio as an electronics repair of its own. What it holds is in
+  `scripts/demo_garage/story.py`; `scripts/seed_demo_garage.py <workshop>` makes it for the
+  owner of that workshop, and its pictures come after, with `cmd/seed-photos -drawings`
+  (`pictures.json`). The story is made up and says so on every item; the photos are CC0
+  (`scripts/demo_garage/CREDITS.md`).
+- **The bench** and the people around it: `scripts/seed_demo_workshop.py`,
+  `scripts/seed_demo_community.py`.
+
+Demo rows carry an invisible mark (`created_at` microseconds 424242), and `--remove`
+takes out those rows only. The body map on the landing page
+(`apps/web/static/landing/body-map*.webp`) is the Beetle's first one: change both together.
+
 ### Google sign-in
 
 Create an OAuth **Web** client in Google Cloud, add `http://localhost:5173` as

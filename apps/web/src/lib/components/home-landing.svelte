@@ -6,13 +6,14 @@
   children, between the features and the questions.
 
   The two fields stand side by side: one example of each, never a mix in one
-  picture. The pictures in /landing are drawings made with a09f's own editor:
+  picture, and what they show is in the demo workshops (DEMO). The pictures in
+  /landing are drawings made with a09f's own editor:
   a public-domain photo with notes added, sketches, and the outline of a car
   with its damage marked.
 -->
 <script module lang="ts">
-	/** The public demo workshop: real-looking repairs and projects to look around in. */
-	export const DEMO = '0xbit';
+	/** The public demo workshops to look around in: a bench (electronics) and a garage (a car, a motorcycle, and the car's radio). */
+	export const DEMO = { bench: '/w/0xbit', garage: '/w/0xgarage' };
 
 	/** The questions people ask before joining; also the page's FAQ schema. */
 	export const FAQ: { q: string; a: string }[] = [
@@ -50,14 +51,14 @@
 
 	let { children }: { children?: Snippet } = $props();
 
-	const demo = `/w/${DEMO}`;
-
-	// Two logbooks side by side: a radio (the demo workshop's Grundig) and a car.
+	// Two logbooks side by side: the bench's Grundig and the garage's Beetle.
 	const logbooks = [
 		{
 			name: 'Grundig 5040',
 			what: 'Electronics · tube radio',
 			icon: Icon.Electronics,
+			href: DEMO.bench,
+			more: 'See the sample bench',
 			entries: [
 				{ date: 'Jan 14', status: 'Received', text: 'Unpacked and photographed. Hum on all bands, FM weak.' },
 				{ date: 'Jan 15', status: 'Diagnosing', text: 'Main supply rail measures 310 V, should be about 280 V.', picture: { src: '/landing/circuit-sketch.webp', width: 1000, height: 633 } },
@@ -65,23 +66,25 @@
 			]
 		},
 		{
-			name: 'BMW 2002',
-			what: 'Vehicle · car, 1972',
+			name: 'VW Beetle 1303',
+			what: 'Vehicle · car, 1973',
 			icon: Icon.Car,
+			href: DEMO.garage,
+			more: 'See the sample garage',
 			entries: [
-				{ date: 'Mar 2', status: 'Received', text: 'Trailered in after eleven years in a barn. 128,400 km on the clock.' },
-				{ date: 'Mar 9', status: 'Diagnosing', text: 'Stripped to the shell. Left sill and floor rusted through, filler over the rear arch.', picture: { src: '/landing/body-map-640.webp', width: 640, height: 424 } },
-				{ date: 'May 18', status: 'In repair', text: 'New sill cut, fitted and welded. 31 h on the body so far.' }
+				{ date: 'Oct 2', status: 'Received', text: 'Comes home on a trailer after nine years outside. 128,400 km on the clock.' },
+				{ date: 'Oct 9', status: 'Diagnosing', text: 'Both sills rusted through, the floor open at the front, filler over an old patch.', picture: { src: '/landing/body-map-640.webp', width: 640, height: 424 } },
+				{ date: 'Dec 15', status: 'In repair', text: 'Left sill cut and welded in three parts. 37 h on the shell so far.' }
 			]
 		}
 	];
 
 	// A vehicle in pieces: what the bags, the parts sent out and the originality list keep.
 	const pieces = [
-		{ icon: Icon.Bag, title: 'Bag 12 · Door hinges, left', text: '8 bolts, 2 shims, photo taken before removal', where: 'Shelf 3' },
-		{ icon: Icon.SentOut, title: 'Bumpers, front and rear', text: 'At the chrome plater since Apr 3', where: 'Back by May 20' },
-		{ icon: Icon.Originality, title: 'Engine', text: 'Original to the car, number matches', where: 'Original' },
-		{ icon: Icon.Bag, title: 'Bag 13 · Window winder', text: 'Clip broken, new one ordered', where: 'Shelf 3' }
+		{ icon: Icon.Bag, title: 'Bag 5 · Door hinges, left', text: '6 bolts, 2 shims behind the upper hinge', where: 'Box A' },
+		{ icon: Icon.SentOut, title: 'Bumpers, front and rear', text: 'At the chrome plater since Feb 7', where: 'Back by Apr 18' },
+		{ icon: Icon.Originality, title: 'Windshield', text: 'Its date code fits the car', where: 'Original' },
+		{ icon: Icon.Bag, title: 'Bag 8 · Cooling tin', text: '31 bolts, two lower pieces missing', where: 'Box C' }
 	];
 </script>
 
@@ -102,7 +105,8 @@
 		</p>
 		<div class="flex flex-wrap gap-3">
 			<Button href="/signup" size="lg" class="h-12 px-5 text-base"><Icon.SignUp data-icon="inline-start" class="size-5" aria-hidden="true" /> Join for free</Button>
-			<Button href={demo} size="lg" variant="outline" class="h-12 px-5 text-base"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> See a sample workshop</Button>
+			<Button href={DEMO.bench} size="lg" variant="outline" class="h-12 px-5 text-base"><Icon.Electronics data-icon="inline-start" class="size-5" aria-hidden="true" /> A sample bench</Button>
+			<Button href={DEMO.garage} size="lg" variant="outline" class="h-12 px-5 text-base"><Icon.Car data-icon="inline-start" class="size-5" aria-hidden="true" /> A sample garage</Button>
 		</div>
 		<p class="text-muted-foreground text-base">Already a member? <a href="/login" class="text-foreground font-medium underline">Log in</a></p>
 	</div>
@@ -161,7 +165,7 @@
 		</div>
 		<div class="grid gap-4 sm:grid-cols-2">
 			{#each logbooks as b (b.name)}
-				<section class="bg-card rounded-xl border" aria-label="Example: the logbook of a {b.name}">
+				<section class="bg-card flex flex-col rounded-xl border" aria-label="Example: the logbook of a {b.name}">
 					<p class="flex items-center gap-2 border-b px-4 py-3 leading-tight">
 						<b.icon class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
 						<span><span class="block font-semibold">{b.name}</span><span class="text-muted-foreground block text-sm">{b.what}</span></span>
@@ -181,6 +185,7 @@
 							</li>
 						{/each}
 					</ol>
+					<a href={b.href} class="hover:bg-muted mt-auto flex min-h-11 items-center gap-2 border-t px-4 py-2 text-base font-medium"><Icon.Workshop class="size-5" aria-hidden="true" />{b.more}</a>
 				</section>
 			{/each}
 		</div>
@@ -206,7 +211,7 @@
 				width="1200"
 				height="795"
 				loading="lazy"
-				alt="Outline of a car from all sides with colored marks on it: rust along the left sill and in the floor, filler over the rear wheel, a dent in the door and a welded arch"
+				alt="Outline of a car from all sides with colored marks on it: rust along both sills and in the floor, filler over an old patch at the rear, a dent in the door"
 				class="w-full rounded-xl border bg-white shadow-sm"
 			/>
 			<img src="/landing/pump-sketch.webp" width="1000" height="628" loading="lazy" alt="Circuit sketch of a pump driver: a logic-level MOSFET switching a 5 V pump, with a flyback diode across it and a handwritten note in red on why the diode is there" class="w-full rounded-xl border bg-white shadow-sm" />
@@ -350,6 +355,8 @@
 	<p class="mx-auto mt-2 max-w-xl text-lg opacity-90">Make a workshop in a minute and start logging. Free.</p>
 	<div class="mt-6 flex flex-wrap justify-center gap-3">
 		<Button href="/signup" size="lg" variant="secondary" class="h-12 px-5 text-base"><Icon.SignUp data-icon="inline-start" class="size-5" aria-hidden="true" /> Join for free</Button>
-		<Button href={demo} size="lg" variant="outline" class="h-12 border-current bg-transparent px-5 text-base text-current hover:bg-white/10 hover:text-current"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> See a sample workshop</Button>
+		{#each [{ href: DEMO.bench, icon: Icon.Electronics, label: 'A sample bench' }, { href: DEMO.garage, icon: Icon.Car, label: 'A sample garage' }] as d (d.href)}
+			<Button href={d.href} size="lg" variant="outline" class="h-12 border-current bg-transparent px-5 text-base text-current hover:bg-white/10 hover:text-current"><d.icon data-icon="inline-start" class="size-5" aria-hidden="true" /> {d.label}</Button>
+		{/each}
 	</div>
 </section>

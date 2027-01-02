@@ -1,0 +1,14 @@
+[
+	{ "item": "Volkswagen Beetle 1303", "match": "", "image": "beetle-finished.jpg", "scene": "", "caption": "Done: orange again (photo: Wikimedia Commons, CC0)" },
+	{ "item": "Volkswagen Beetle 1303", "match": "", "image": "beetle-as-found-rear.jpg", "scene": "", "caption": "As it came (photo: Wikimedia Commons, CC0)" },
+	{ "item": "Volkswagen Beetle 1303", "match": "It comes home on a trailer", "image": "beetle-as-found-front.jpg", "scene": "", "caption": "As it came, from the front (photo: Wikimedia Commons, CC0)" },
+	{ "item": "Volkswagen Beetle 1303", "match": "It comes home on a trailer", "image": "beetle-as-found-rear.jpg", "scene": "", "caption": "As it came, from the rear (photo: Wikimedia Commons, CC0)" },
+	{ "item": "Volkswagen Beetle 1303", "match": "As found: where the rust is", "image": "beetle-map-as-found.jpg", "scene": "beetle-map-as-found.json", "caption": "Rust (R) 5, filler (F) 1, dent (D) 1, paint damage (P) 1, missing (M) 1" },
+	{ "item": "Volkswagen Beetle 1303", "match": "Trial fit, then the last weld", "image": "beetle-map-welded.jpg", "scene": "beetle-map-welded.json", "caption": "Welded (W) 6: what is new on the shell" },
+	{ "item": "Volkswagen Beetle 1303", "match": "Done", "image": "beetle-finished.jpg", "scene": "", "caption": "Finished (photo: Wikimedia Commons, CC0)" },
+	{ "item": "Honda CB750 Four", "match": "", "image": "cb750-engine-left.jpg", "scene": "", "caption": "Engine, left side (photo: Wikimedia Commons, CC0)" },
+	{ "item": "Honda CB750 Four", "match": "", "image": "cb750-tank.jpg", "scene": "", "caption": "The tank in its paint from 1973 (photo: Wikimedia Commons, CC0)" },
+	{ "item": "Honda CB750 Four", "match": "As found", "image": "cb750-map-as-found.jpg", "scene": "cb750-map-as-found.json", "caption": "Rust (R) 1, crack (C) 1, paint damage (P) 1, missing (M) 1" },
+	{ "item": "Honda CB750 Four", "match": "As found", "image": "cb750-headers.jpg", "scene": "", "caption": "All four pipes are there (photo: Wikimedia Commons, CC0)" },
+	{ "item": "Honda CB750 Four", "match": "Engine and tank, cleaned only", "image": "cb750-engine-right.jpg", "scene": "", "caption": "Right side, cleaned only (photo: Wikimedia Commons, CC0)" }
+]

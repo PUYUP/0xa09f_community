@@ -1,0 +1,5559 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "http://localhost:5173",
+  "elements": [
+    {
+      "id": "lbA03MxHIsWMbwMOC57Rs",
+      "type": "ellipse",
+      "x": 30,
+      "y": 126,
+      "width": 100,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "a0",
+      "roundness": null,
+      "seed": 1749757197,
+      "version": 2,
+      "versionNonce": 1923038413,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "aPA2xqyQWEHLSijh6l90Z",
+      "type": "ellipse",
+      "x": 40,
+      "y": 136,
+      "width": 80,
+      "height": 80,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "a1",
+      "roundness": null,
+      "seed": 1997780547,
+      "version": 2,
+      "versionNonce": 2006549123,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "o0UYeX-gPvzWte3HCot6F",
+      "type": "ellipse",
+      "x": 71,
+      "y": 167,
+      "width": 18,
+      "height": 18,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "a2",
+      "roundness": null,
+      "seed": 2111570797,
+      "version": 2,
+      "versionNonce": 177740589,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "wbvE30J2c_Ms1Javq4oc1",
+      "type": "ellipse",
+      "x": 268,
+      "y": 126,
+      "width": 100,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "a3",
+      "roundness": null,
+      "seed": 1617556963,
+      "version": 2,
+      "versionNonce": 518797859,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "7ohRVoQXfxJdeTpwJ9I-d",
+      "type": "ellipse",
+      "x": 278,
+      "y": 136,
+      "width": 80,
+      "height": 80,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "a4",
+      "roundness": null,
+      "seed": 734203341,
+      "version": 2,
+      "versionNonce": 1084632461,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "l-9btr3oeacIzOT_1ESlL",
+      "type": "ellipse",
+      "x": 309,
+      "y": 167,
+      "width": 18,
+      "height": 18,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "a5",
+      "roundness": null,
+      "seed": 806830467,
+      "version": 2,
+      "versionNonce": 642186691,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "xKCVKblbYDF0rW47-t7oz",
+      "type": "line",
+      "x": 250,
+      "y": 172,
+      "width": 68,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "a6",
+      "roundness": null,
+      "seed": 1897516077,
+      "version": 2,
+      "versionNonce": 67302381,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          68,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "xFgNDh9CPQ14X2ES9VQgU",
+      "type": "line",
+      "x": 250,
+      "y": 180,
+      "width": 68,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "a7",
+      "roundness": null,
+      "seed": 525998371,
+      "version": 2,
+      "versionNonce": 1757957475,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          68,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "6IAevyXd7RIgNFm8cKtBS",
+      "type": "line",
+      "x": 250,
+      "y": 172,
+      "width": 0,
+      "height": 8,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "a8",
+      "roundness": null,
+      "seed": 768196237,
+      "version": 2,
+      "versionNonce": 548925005,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          8
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "WbHQm5gOeAQL0MgZY79PW",
+      "type": "line",
+      "x": 76,
+      "y": 176,
+      "width": 52,
+      "height": 114,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "a9",
+      "roundness": null,
+      "seed": 1000406211,
+      "version": 2,
+      "versionNonce": 1505667331,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          52,
+          -114
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "FKb3nHSAhzhzGwfEKzoCT",
+      "type": "line",
+      "x": 84,
+      "y": 176,
+      "width": 51,
+      "height": 112,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aA",
+      "roundness": null,
+      "seed": 143418605,
+      "version": 2,
+      "versionNonce": 631151789,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          51,
+          -112
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "xSkdCq3DCbaAeMkKCiBt7",
+      "type": "line",
+      "x": 30,
+      "y": 150,
+      "width": 94,
+      "height": 29.9,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aB",
+      "roundness": null,
+      "seed": 1619684451,
+      "version": 2,
+      "versionNonce": 2124976291,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          4.4,
+          -8
+        ],
+        [
+          9.7,
+          -14.7
+        ],
+        [
+          15.6,
+          -20.1
+        ],
+        [
+          22.2,
+          -24.4
+        ],
+        [
+          29.4,
+          -27.4
+        ],
+        [
+          37,
+          -29.2
+        ],
+        [
+          45.1,
+          -29.9
+        ],
+        [
+          53.4,
+          -29.5
+        ],
+        [
+          62,
+          -28
+        ],
+        [
+          70.1,
+          -25.1
+        ],
+        [
+          77.6,
+          -21.4
+        ],
+        [
+          84.2,
+          -16.9
+        ],
+        [
+          89.7,
+          -11.7
+        ],
+        [
+          94,
+          -6
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "wUn4Ea3W6T_VgGaudhtae",
+      "type": "line",
+      "x": 262,
+      "y": 140,
+      "width": 112,
+      "height": 40.5,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aC",
+      "roundness": null,
+      "seed": 350961485,
+      "version": 2,
+      "versionNonce": 174096141,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          6,
+          -6.5
+        ],
+        [
+          12.8,
+          -12
+        ],
+        [
+          20.3,
+          -16.5
+        ],
+        [
+          28.4,
+          -20
+        ],
+        [
+          36.8,
+          -22.5
+        ],
+        [
+          45.5,
+          -24
+        ],
+        [
+          54.3,
+          -24.5
+        ],
+        [
+          63,
+          -24
+        ],
+        [
+          71.4,
+          -22.5
+        ],
+        [
+          79.5,
+          -20
+        ],
+        [
+          87.1,
+          -16.5
+        ],
+        [
+          94,
+          -12
+        ],
+        [
+          100.8,
+          -5.7
+        ],
+        [
+          106,
+          1.3
+        ],
+        [
+          109.8,
+          8.5
+        ],
+        [
+          112,
+          16
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "6v8N18kzFA8H6uMM0DuaF",
+      "type": "ellipse",
+      "x": 94,
+      "y": 56,
+      "width": 32,
+      "height": 32,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aD",
+      "roundness": null,
+      "seed": 1910827011,
+      "version": 2,
+      "versionNonce": 691307587,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "ZjAV1DqkPYUM-ckgxxRB5",
+      "type": "line",
+      "x": 110,
+      "y": 56,
+      "width": 56,
+      "height": 14,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aE",
+      "roundness": null,
+      "seed": 960482733,
+      "version": 2,
+      "versionNonce": 360125805,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          5.7,
+          -7.4
+        ],
+        [
+          13.6,
+          -9.9
+        ],
+        [
+          22,
+          -8
+        ],
+        [
+          29.8,
+          -7.5
+        ],
+        [
+          38.3,
+          -8.7
+        ],
+        [
+          47,
+          -11.1
+        ],
+        [
+          56,
+          -14
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "ub4nsNvNhoILxiBOSI4FZ",
+      "type": "line",
+      "x": 140,
+      "y": 92,
+      "width": 92.3,
+      "height": 42.4,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aF",
+      "roundness": null,
+      "seed": 1437527971,
+      "version": 2,
+      "versionNonce": 1900086243,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0.2,
+          -6.8
+        ],
+        [
+          2.7,
+          -13.1
+        ],
+        [
+          7.5,
+          -18.7
+        ],
+        [
+          14.7,
+          -23.6
+        ],
+        [
+          24.2,
+          -27.4
+        ],
+        [
+          36,
+          -30
+        ],
+        [
+          46,
+          -30.4
+        ],
+        [
+          55.5,
+          -29.8
+        ],
+        [
+          64.2,
+          -28.2
+        ],
+        [
+          72.1,
+          -25.6
+        ],
+        [
+          79.1,
+          -22
+        ],
+        [
+          85.1,
+          -17.5
+        ],
+        [
+          90,
+          -12
+        ],
+        [
+          92.3,
+          -0.9
+        ],
+        [
+          88.4,
+          7.6
+        ],
+        [
+          80,
+          12
+        ],
+        [
+          12,
+          12
+        ],
+        [
+          5.3,
+          9.3
+        ],
+        [
+          1.3,
+          5.3
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "Bh0qhgzMkF85UlWhNteAo",
+      "type": "line",
+      "x": 232,
+      "y": 88,
+      "width": 108,
+      "height": 22.3,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aG",
+      "roundness": null,
+      "seed": 1421053965,
+      "version": 2,
+      "versionNonce": 36429773,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          6.3,
+          -1.7
+        ],
+        [
+          13,
+          -3.1
+        ],
+        [
+          20.3,
+          -4.3
+        ],
+        [
+          27.8,
+          -5.2
+        ],
+        [
+          35.7,
+          -5.8
+        ],
+        [
+          43.9,
+          -6.2
+        ],
+        [
+          52.2,
+          -6.3
+        ],
+        [
+          60.6,
+          -6.1
+        ],
+        [
+          69,
+          -5.8
+        ],
+        [
+          77.5,
+          -5.2
+        ],
+        [
+          85.8,
+          -4.3
+        ],
+        [
+          94,
+          -3.3
+        ],
+        [
+          102,
+          -2
+        ],
+        [
+          106.8,
+          2.9
+        ],
+        [
+          105.9,
+          8.1
+        ],
+        [
+          100,
+          11
+        ],
+        [
+          4,
+          16
+        ],
+        [
+          -0.1,
+          11
+        ],
+        [
+          -1.2,
+          5
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "x9CZ918Aw3BZK2KShzWUS",
+      "type": "line",
+      "x": 236,
+      "y": 112,
+      "width": 52,
+      "height": 48,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aH",
+      "roundness": null,
+      "seed": 773260099,
+      "version": 2,
+      "versionNonce": 1859948419,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          52,
+          -4
+        ],
+        [
+          30,
+          44
+        ],
+        [
+          8,
+          44
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "YGfpL3-BfmxfKelLGuKQN",
+      "type": "line",
+      "x": 168,
+      "y": 156,
+      "width": 82,
+      "height": 46.8,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aI",
+      "roundness": null,
+      "seed": 624952941,
+      "version": 2,
+      "versionNonce": 1721261613,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          3,
+          -2.7
+        ],
+        [
+          9.1,
+          -4.8
+        ],
+        [
+          17.5,
+          -6.3
+        ],
+        [
+          27.5,
+          -7.2
+        ],
+        [
+          38.3,
+          -7.5
+        ],
+        [
+          49.1,
+          -7.2
+        ],
+        [
+          59.3,
+          -6.3
+        ],
+        [
+          68,
+          -4.8
+        ],
+        [
+          74.5,
+          -2.7
+        ],
+        [
+          78,
+          0
+        ],
+        [
+          82,
+          30
+        ],
+        [
+          77.7,
+          33.2
+        ],
+        [
+          71,
+          35.8
+        ],
+        [
+          62.6,
+          37.6
+        ],
+        [
+          53.1,
+          38.8
+        ],
+        [
+          43,
+          39.3
+        ],
+        [
+          32.9,
+          39.1
+        ],
+        [
+          23.4,
+          38.2
+        ],
+        [
+          15,
+          36.8
+        ],
+        [
+          8.3,
+          34.7
+        ],
+        [
+          4,
+          32
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "dd0Kjtu9HBmOE0rbadFyQ",
+      "type": "ellipse",
+      "x": 209,
+      "y": 157,
+      "width": 30,
+      "height": 30,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aJ",
+      "roundness": null,
+      "seed": 1400611555,
+      "version": 2,
+      "versionNonce": 876980003,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "oA0jvjYJJtIQ7XHgcRjlf",
+      "type": "rectangle",
+      "x": 180,
+      "y": 110,
+      "width": 40,
+      "height": 38,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aK",
+      "roundness": null,
+      "seed": 1840165069,
+      "version": 2,
+      "versionNonce": 1504055437,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "DlK-31qn5YTinRgZ6O6e2",
+      "type": "line",
+      "x": 176,
+      "y": 117,
+      "width": 48,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aL",
+      "roundness": null,
+      "seed": 241913475,
+      "version": 2,
+      "versionNonce": 132827843,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          48,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "7EUuzeMjoTar-QcdeuiGk",
+      "type": "line",
+      "x": 176,
+      "y": 124,
+      "width": 48,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aM",
+      "roundness": null,
+      "seed": 1536757549,
+      "version": 2,
+      "versionNonce": 1494120173,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          48,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "ZpDpCqcS_i-Av9DKFNJ69",
+      "type": "line",
+      "x": 176,
+      "y": 131,
+      "width": 48,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aN",
+      "roundness": null,
+      "seed": 295994915,
+      "version": 2,
+      "versionNonce": 1584036451,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          48,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "y5Ig2RS7PUpKdCQEZQ3bz",
+      "type": "line",
+      "x": 176,
+      "y": 138,
+      "width": 48,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aO",
+      "roundness": null,
+      "seed": 761831821,
+      "version": 2,
+      "versionNonce": 1868239181,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          48,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "7--4A_CrmpDJhH3-dqj3_",
+      "type": "line",
+      "x": 180,
+      "y": 126,
+      "width": 205.5,
+      "height": 82,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aP",
+      "roundness": null,
+      "seed": 873843139,
+      "version": 2,
+      "versionNonce": 345191939,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -6.6,
+          2.8
+        ],
+        [
+          -11.7,
+          8.2
+        ],
+        [
+          -15.5,
+          15.6
+        ],
+        [
+          -17.8,
+          24.4
+        ],
+        [
+          -18.8,
+          34.2
+        ],
+        [
+          -18.5,
+          44.4
+        ],
+        [
+          -16.9,
+          54.5
+        ],
+        [
+          -14.1,
+          63.9
+        ],
+        [
+          -10,
+          72
+        ],
+        [
+          -5.3,
+          78.1
+        ],
+        [
+          1.3,
+          81.2
+        ],
+        [
+          10,
+          82
+        ],
+        [
+          180,
+          78
+        ],
+        [
+          186.7,
+          73.9
+        ],
+        [
+          186.7,
+          68.1
+        ],
+        [
+          180,
+          64
+        ],
+        [
+          82,
+          66
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "4IA_omRq1b5S_zfd-jAt0",
+      "type": "line",
+      "x": 296,
+      "y": 108,
+      "width": 14,
+      "height": 56,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aQ",
+      "roundness": null,
+      "seed": 408348653,
+      "version": 2,
+      "versionNonce": 434462637,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          14,
+          56
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "fsPSzc1sP9LburMTAb51P",
+      "type": "line",
+      "x": 304,
+      "y": 106,
+      "width": 14,
+      "height": 56,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aR",
+      "roundness": null,
+      "seed": 1792907619,
+      "version": 2,
+      "versionNonce": 1768127907,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          14,
+          56
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "pVlZZbc3_11nCV3TpCLgx",
+      "type": "rectangle",
+      "x": 352,
+      "y": 92,
+      "width": 14,
+      "height": 9,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aS",
+      "roundness": null,
+      "seed": 1852662349,
+      "version": 2,
+      "versionNonce": 1859576333,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "7pP25Rp3hvD4__VO7xuIe",
+      "type": "line",
+      "x": 334,
+      "y": 92,
+      "width": 18,
+      "height": 2,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aT",
+      "roundness": null,
+      "seed": 55211267,
+      "version": 2,
+      "versionNonce": 940167491,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          18,
+          2
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "av4AgaqkwIlRS73t_RAke",
+      "type": "text",
+      "x": 30,
+      "y": 21,
+      "width": 55.4627734375,
+      "height": 17.55,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-left"
+      ],
+      "frameId": null,
+      "index": "aU",
+      "roundness": null,
+      "seed": 75862189,
+      "version": 2,
+      "versionNonce": 53024877,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "text": "Left side",
+      "fontSize": 13,
+      "fontFamily": 6,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "originalText": "Left side",
+      "autoResize": true,
+      "lineHeight": 1.35
+    },
+    {
+      "id": "CYyr21qUxyuDAX5XTdTve",
+      "type": "ellipse",
+      "x": 670,
+      "y": 126,
+      "width": 100,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "aV",
+      "roundness": null,
+      "seed": 484105379,
+      "version": 2,
+      "versionNonce": 1910812899,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "AuJlFpOMU9MUg-xhxXFxE",
+      "type": "ellipse",
+      "x": 680,
+      "y": 136,
+      "width": 80,
+      "height": 80,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "aW",
+      "roundness": null,
+      "seed": 1481175821,
+      "version": 2,
+      "versionNonce": 279282381,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "zTsClrAKCziVg0eIFzgmf",
+      "type": "ellipse",
+      "x": 711,
+      "y": 167,
+      "width": 18,
+      "height": 18,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "aX",
+      "roundness": null,
+      "seed": 1664962627,
+      "version": 2,
+      "versionNonce": 1484954755,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "eNZ9KZRqw2zoCiyR9A8Xo",
+      "type": "ellipse",
+      "x": 432,
+      "y": 126,
+      "width": 100,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "aY",
+      "roundness": null,
+      "seed": 1982925165,
+      "version": 2,
+      "versionNonce": 1541775661,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "QAuechf__Iz2sIki2wzuP",
+      "type": "ellipse",
+      "x": 442,
+      "y": 136,
+      "width": 80,
+      "height": 80,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "aZ",
+      "roundness": null,
+      "seed": 139481059,
+      "version": 2,
+      "versionNonce": 2007110691,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "Z3hdz4t0m48KITmzRj7U9",
+      "type": "ellipse",
+      "x": 473,
+      "y": 167,
+      "width": 18,
+      "height": 18,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "aa",
+      "roundness": null,
+      "seed": 528962509,
+      "version": 2,
+      "versionNonce": 1515385741,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "fVZM4Wu_zhZrNQHZ3SbmL",
+      "type": "line",
+      "x": 550,
+      "y": 172,
+      "width": 68,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "ab",
+      "roundness": null,
+      "seed": 2116180867,
+      "version": 2,
+      "versionNonce": 1597085635,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -68,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "-0AUHQwsgtaCTM7atW6B9",
+      "type": "line",
+      "x": 550,
+      "y": 180,
+      "width": 68,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "ac",
+      "roundness": null,
+      "seed": 811946541,
+      "version": 2,
+      "versionNonce": 405207533,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -68,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "meSAuisCQcZtTBymizoxQ",
+      "type": "line",
+      "x": 550,
+      "y": 172,
+      "width": 0,
+      "height": 8,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "ad",
+      "roundness": null,
+      "seed": 1894904611,
+      "version": 2,
+      "versionNonce": 491759459,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          8
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "6Y4awVnP1hcxKMmzOM3eW",
+      "type": "line",
+      "x": 724,
+      "y": 176,
+      "width": 52,
+      "height": 114,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "ae",
+      "roundness": null,
+      "seed": 1169458317,
+      "version": 2,
+      "versionNonce": 1584084045,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -52,
+          -114
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "MbyTCU3SgpyTXyMM2sXSR",
+      "type": "line",
+      "x": 716,
+      "y": 176,
+      "width": 51,
+      "height": 112,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "af",
+      "roundness": null,
+      "seed": 19764931,
+      "version": 2,
+      "versionNonce": 2018165507,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -51,
+          -112
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "JVHUAtemNiq85qGaNTDyT",
+      "type": "line",
+      "x": 770,
+      "y": 150,
+      "width": 94,
+      "height": 29.9,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "ag",
+      "roundness": null,
+      "seed": 590244589,
+      "version": 2,
+      "versionNonce": 418980525,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -4.4,
+          -8
+        ],
+        [
+          -9.7,
+          -14.7
+        ],
+        [
+          -15.6,
+          -20.1
+        ],
+        [
+          -22.2,
+          -24.4
+        ],
+        [
+          -29.4,
+          -27.4
+        ],
+        [
+          -37,
+          -29.2
+        ],
+        [
+          -45.1,
+          -29.9
+        ],
+        [
+          -53.4,
+          -29.5
+        ],
+        [
+          -62,
+          -28
+        ],
+        [
+          -70.1,
+          -25.1
+        ],
+        [
+          -77.6,
+          -21.4
+        ],
+        [
+          -84.2,
+          -16.9
+        ],
+        [
+          -89.7,
+          -11.7
+        ],
+        [
+          -94,
+          -6
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "4jPKxfyJLve8UApRvt4_9",
+      "type": "line",
+      "x": 538,
+      "y": 140,
+      "width": 112,
+      "height": 40.5,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "ah",
+      "roundness": null,
+      "seed": 1030997603,
+      "version": 2,
+      "versionNonce": 1755409059,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -6,
+          -6.5
+        ],
+        [
+          -12.8,
+          -12
+        ],
+        [
+          -20.3,
+          -16.5
+        ],
+        [
+          -28.4,
+          -20
+        ],
+        [
+          -36.8,
+          -22.5
+        ],
+        [
+          -45.5,
+          -24
+        ],
+        [
+          -54.3,
+          -24.5
+        ],
+        [
+          -63,
+          -24
+        ],
+        [
+          -71.4,
+          -22.5
+        ],
+        [
+          -79.5,
+          -20
+        ],
+        [
+          -87.1,
+          -16.5
+        ],
+        [
+          -94,
+          -12
+        ],
+        [
+          -100.8,
+          -5.7
+        ],
+        [
+          -106,
+          1.3
+        ],
+        [
+          -109.8,
+          8.5
+        ],
+        [
+          -112,
+          16
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "_QHSxYBQUQ-N5ODctjyqt",
+      "type": "ellipse",
+      "x": 674,
+      "y": 56,
+      "width": 32,
+      "height": 32,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "ai",
+      "roundness": null,
+      "seed": 1499235661,
+      "version": 2,
+      "versionNonce": 2088387853,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "R3Z6NVCgsm0m5ZmmhTRVD",
+      "type": "line",
+      "x": 690,
+      "y": 56,
+      "width": 56,
+      "height": 14,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "aj",
+      "roundness": null,
+      "seed": 1553138179,
+      "version": 2,
+      "versionNonce": 1392647747,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -5.7,
+          -7.4
+        ],
+        [
+          -13.6,
+          -9.9
+        ],
+        [
+          -22,
+          -8
+        ],
+        [
+          -29.8,
+          -7.5
+        ],
+        [
+          -38.3,
+          -8.7
+        ],
+        [
+          -47,
+          -11.1
+        ],
+        [
+          -56,
+          -14
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "C58CqM7D32YY1HaFgj2F5",
+      "type": "line",
+      "x": 660,
+      "y": 92,
+      "width": 92.3,
+      "height": 42.4,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "ak",
+      "roundness": null,
+      "seed": 731403181,
+      "version": 2,
+      "versionNonce": 1818762093,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -0.2,
+          -6.8
+        ],
+        [
+          -2.7,
+          -13.1
+        ],
+        [
+          -7.5,
+          -18.7
+        ],
+        [
+          -14.7,
+          -23.6
+        ],
+        [
+          -24.2,
+          -27.4
+        ],
+        [
+          -36,
+          -30
+        ],
+        [
+          -46,
+          -30.4
+        ],
+        [
+          -55.5,
+          -29.8
+        ],
+        [
+          -64.2,
+          -28.2
+        ],
+        [
+          -72.1,
+          -25.6
+        ],
+        [
+          -79.1,
+          -22
+        ],
+        [
+          -85.1,
+          -17.5
+        ],
+        [
+          -90,
+          -12
+        ],
+        [
+          -92.3,
+          -0.9
+        ],
+        [
+          -88.4,
+          7.6
+        ],
+        [
+          -80,
+          12
+        ],
+        [
+          -12,
+          12
+        ],
+        [
+          -5.3,
+          9.3
+        ],
+        [
+          -1.3,
+          5.3
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "_PFuXCXfZ6V4ufOs_K9bV",
+      "type": "line",
+      "x": 568,
+      "y": 88,
+      "width": 108,
+      "height": 22.3,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "al",
+      "roundness": null,
+      "seed": 931776931,
+      "version": 2,
+      "versionNonce": 38493667,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -6.3,
+          -1.7
+        ],
+        [
+          -13,
+          -3.1
+        ],
+        [
+          -20.3,
+          -4.3
+        ],
+        [
+          -27.8,
+          -5.2
+        ],
+        [
+          -35.7,
+          -5.8
+        ],
+        [
+          -43.9,
+          -6.2
+        ],
+        [
+          -52.2,
+          -6.3
+        ],
+        [
+          -60.6,
+          -6.1
+        ],
+        [
+          -69,
+          -5.8
+        ],
+        [
+          -77.5,
+          -5.2
+        ],
+        [
+          -85.8,
+          -4.3
+        ],
+        [
+          -94,
+          -3.3
+        ],
+        [
+          -102,
+          -2
+        ],
+        [
+          -106.8,
+          2.9
+        ],
+        [
+          -105.9,
+          8.1
+        ],
+        [
+          -100,
+          11
+        ],
+        [
+          -4,
+          16
+        ],
+        [
+          0.1,
+          11
+        ],
+        [
+          1.2,
+          5
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "ZNvq0Rvw0yk6tKN0nAmpv",
+      "type": "line",
+      "x": 564,
+      "y": 112,
+      "width": 52,
+      "height": 48,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "am",
+      "roundness": null,
+      "seed": 906712589,
+      "version": 2,
+      "versionNonce": 554444237,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -52,
+          -4
+        ],
+        [
+          -30,
+          44
+        ],
+        [
+          -8,
+          44
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "NEjQ7MGgneDX_kk1BZdAu",
+      "type": "line",
+      "x": 632,
+      "y": 156,
+      "width": 82,
+      "height": 46.8,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "an",
+      "roundness": null,
+      "seed": 59153731,
+      "version": 2,
+      "versionNonce": 1636542851,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -3,
+          -2.7
+        ],
+        [
+          -9.1,
+          -4.8
+        ],
+        [
+          -17.5,
+          -6.3
+        ],
+        [
+          -27.5,
+          -7.2
+        ],
+        [
+          -38.3,
+          -7.5
+        ],
+        [
+          -49.1,
+          -7.2
+        ],
+        [
+          -59.3,
+          -6.3
+        ],
+        [
+          -68,
+          -4.8
+        ],
+        [
+          -74.5,
+          -2.7
+        ],
+        [
+          -78,
+          0
+        ],
+        [
+          -82,
+          30
+        ],
+        [
+          -77.7,
+          33.2
+        ],
+        [
+          -71,
+          35.8
+        ],
+        [
+          -62.6,
+          37.6
+        ],
+        [
+          -53.1,
+          38.8
+        ],
+        [
+          -43,
+          39.3
+        ],
+        [
+          -32.9,
+          39.1
+        ],
+        [
+          -23.4,
+          38.2
+        ],
+        [
+          -15,
+          36.8
+        ],
+        [
+          -8.3,
+          34.7
+        ],
+        [
+          -4,
+          32
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "nSJeoR9T0VROAIf8pJIS2",
+      "type": "ellipse",
+      "x": 561,
+      "y": 157,
+      "width": 30,
+      "height": 30,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "ao",
+      "roundness": null,
+      "seed": 1403980909,
+      "version": 2,
+      "versionNonce": 226485293,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "5OUSgZPAiOboJys4PfBa3",
+      "type": "rectangle",
+      "x": 580,
+      "y": 110,
+      "width": 40,
+      "height": 38,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "ap",
+      "roundness": null,
+      "seed": 1273494755,
+      "version": 2,
+      "versionNonce": 1979810083,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "6y51T_siBOf2NAorwnyeK",
+      "type": "line",
+      "x": 624,
+      "y": 117,
+      "width": 48,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "aq",
+      "roundness": null,
+      "seed": 1145894605,
+      "version": 2,
+      "versionNonce": 95213197,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -48,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "onh_8vobwucDuMduXPYgj",
+      "type": "line",
+      "x": 624,
+      "y": 124,
+      "width": 48,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "ar",
+      "roundness": null,
+      "seed": 742156419,
+      "version": 2,
+      "versionNonce": 421225667,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -48,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "THtbFcKM6inSpFwRxRMB1",
+      "type": "line",
+      "x": 624,
+      "y": 131,
+      "width": 48,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "as",
+      "roundness": null,
+      "seed": 310285613,
+      "version": 2,
+      "versionNonce": 608992493,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -48,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "PMq-VG4_OrPPCNos9EWY8",
+      "type": "line",
+      "x": 624,
+      "y": 138,
+      "width": 48,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "at",
+      "roundness": null,
+      "seed": 1245863971,
+      "version": 2,
+      "versionNonce": 1920455779,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -48,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "fRFr0DqevNX5rX6H6aHwq",
+      "type": "line",
+      "x": 620,
+      "y": 126,
+      "width": 205.5,
+      "height": 82,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "au",
+      "roundness": null,
+      "seed": 967665549,
+      "version": 2,
+      "versionNonce": 1894274893,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          6.6,
+          2.8
+        ],
+        [
+          11.7,
+          8.2
+        ],
+        [
+          15.5,
+          15.6
+        ],
+        [
+          17.8,
+          24.4
+        ],
+        [
+          18.8,
+          34.2
+        ],
+        [
+          18.5,
+          44.4
+        ],
+        [
+          16.9,
+          54.5
+        ],
+        [
+          14.1,
+          63.9
+        ],
+        [
+          10,
+          72
+        ],
+        [
+          5.3,
+          78.1
+        ],
+        [
+          -1.3,
+          81.2
+        ],
+        [
+          -10,
+          82
+        ],
+        [
+          -180,
+          78
+        ],
+        [
+          -186.7,
+          73.9
+        ],
+        [
+          -186.7,
+          68.1
+        ],
+        [
+          -180,
+          64
+        ],
+        [
+          -82,
+          66
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "NrFUer4_csc1xSzy1Vnvl",
+      "type": "line",
+      "x": 504,
+      "y": 108,
+      "width": 14,
+      "height": 56,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "av",
+      "roundness": null,
+      "seed": 266888131,
+      "version": 2,
+      "versionNonce": 837111811,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -14,
+          56
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "Ydfi8kgcnLdszQkEkjgYE",
+      "type": "line",
+      "x": 496,
+      "y": 106,
+      "width": 14,
+      "height": 56,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "aw",
+      "roundness": null,
+      "seed": 202567149,
+      "version": 2,
+      "versionNonce": 1171908013,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -14,
+          56
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "QyuiSnz2ATxYzPg2db_c7",
+      "type": "rectangle",
+      "x": 434,
+      "y": 92,
+      "width": 14,
+      "height": 9,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "ax",
+      "roundness": null,
+      "seed": 625800035,
+      "version": 2,
+      "versionNonce": 157439907,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "3-JrVaOQ-E40c1QipoK_I",
+      "type": "line",
+      "x": 466,
+      "y": 92,
+      "width": 18,
+      "height": 2,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "ay",
+      "roundness": null,
+      "seed": 1488496717,
+      "version": 2,
+      "versionNonce": 1984604173,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -18,
+          2
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "5QBowi4OUu9-mjgJjFXVc",
+      "type": "text",
+      "x": 426,
+      "y": 21,
+      "width": 63.48544921875,
+      "height": 17.55,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-right"
+      ],
+      "frameId": null,
+      "index": "az",
+      "roundness": null,
+      "seed": 717131523,
+      "version": 2,
+      "versionNonce": 1729981251,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "text": "Right side",
+      "fontSize": 13,
+      "fontFamily": 6,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "originalText": "Right side",
+      "autoResize": true,
+      "lineHeight": 1.35
+    },
+    {
+      "id": "KZAzgnj01AZnzPMQU1XQN",
+      "type": "line",
+      "x": 127,
+      "y": 307,
+      "width": 12,
+      "height": 30,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b00",
+      "roundness": null,
+      "seed": 1366824621,
+      "version": 2,
+      "versionNonce": 875830893,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          12,
+          30
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "y35Rr7fw7bhZCE8TOGzXg",
+      "type": "line",
+      "x": 133,
+      "y": 305,
+      "width": 12,
+      "height": 30,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b01",
+      "roundness": null,
+      "seed": 851162787,
+      "version": 2,
+      "versionNonce": 1869941475,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          12,
+          30
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "SZj9iz2X0uHLHUx-rQf8f",
+      "type": "line",
+      "x": 127,
+      "y": 307,
+      "width": 6,
+      "height": 2,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b02",
+      "roundness": null,
+      "seed": 821737741,
+      "version": 2,
+      "versionNonce": 912246989,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          6,
+          -2
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "4cR84H1jy3U2YgSOwTS2S",
+      "type": "line",
+      "x": 139,
+      "y": 337,
+      "width": 6,
+      "height": 2,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b03",
+      "roundness": null,
+      "seed": 2079517251,
+      "version": 2,
+      "versionNonce": 922203779,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          6,
+          -2
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "g2DCvGQdH3a8ETNothYST",
+      "type": "line",
+      "x": 141,
+      "y": 321,
+      "width": 95,
+      "height": 28.3,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b04",
+      "roundness": null,
+      "seed": 549064557,
+      "version": 2,
+      "versionNonce": 510076717,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          7.4,
+          -0.3
+        ],
+        [
+          15,
+          -0.1
+        ],
+        [
+          22.9,
+          0.4
+        ],
+        [
+          30.9,
+          1.5
+        ],
+        [
+          39,
+          3
+        ],
+        [
+          47.1,
+          5
+        ],
+        [
+          55.3,
+          7.5
+        ],
+        [
+          63.5,
+          10.5
+        ],
+        [
+          71.6,
+          14.1
+        ],
+        [
+          79.6,
+          18.1
+        ],
+        [
+          87.4,
+          22.8
+        ],
+        [
+          95,
+          28
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "diQ9rpJGuBrpooGJehflt",
+      "type": "line",
+      "x": 142,
+      "y": 328,
+      "width": 90,
+      "height": 27.3,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b05",
+      "roundness": null,
+      "seed": 1799530979,
+      "version": 2,
+      "versionNonce": 1013181987,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          7.1,
+          -0.3
+        ],
+        [
+          14.4,
+          -0.1
+        ],
+        [
+          21.9,
+          0.6
+        ],
+        [
+          29.6,
+          1.7
+        ],
+        [
+          37.3,
+          3.2
+        ],
+        [
+          45,
+          5.3
+        ],
+        [
+          52.7,
+          7.7
+        ],
+        [
+          60.4,
+          10.7
+        ],
+        [
+          68.1,
+          14.1
+        ],
+        [
+          75.6,
+          17.9
+        ],
+        [
+          82.9,
+          22.2
+        ],
+        [
+          90,
+          27
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "GjQ3BxgxRhxxyywczqR0y",
+      "type": "line",
+      "x": 142,
+      "y": 335,
+      "width": 114.1,
+      "height": 106,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b06",
+      "roundness": null,
+      "seed": 1593809357,
+      "version": 2,
+      "versionNonce": 515094925,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          26,
+          98
+        ],
+        [
+          28.7,
+          102.7
+        ],
+        [
+          32.7,
+          105.3
+        ],
+        [
+          38,
+          106
+        ],
+        [
+          104,
+          106
+        ],
+        [
+          110.6,
+          104.2
+        ],
+        [
+          114.1,
+          99.8
+        ],
+        [
+          114,
+          94
+        ],
+        [
+          94,
+          14
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "ieLbOJ7Wq9siRe2R7p22K",
+      "type": "line",
+      "x": 149,
+      "y": 335,
+      "width": 101.3,
+      "height": 100,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b07",
+      "roundness": null,
+      "seed": 1169782147,
+      "version": 2,
+      "versionNonce": 581448131,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          24,
+          94
+        ],
+        [
+          26.3,
+          97.8
+        ],
+        [
+          29.3,
+          99.6
+        ],
+        [
+          33,
+          100
+        ],
+        [
+          97,
+          100
+        ],
+        [
+          100,
+          99.3
+        ],
+        [
+          101.3,
+          97.3
+        ],
+        [
+          101,
+          94
+        ],
+        [
+          82,
+          20
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "R0luWoLrB2bmB_m0CN_wu",
+      "type": "line",
+      "x": 236,
+      "y": 349,
+      "width": 86,
+      "height": 6,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b08",
+      "roundness": null,
+      "seed": 618977325,
+      "version": 2,
+      "versionNonce": 1618935789,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          86,
+          -6
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "CkA8tOJkAM_EYQfVlX7gW",
+      "type": "line",
+      "x": 234,
+      "y": 355,
+      "width": 88,
+      "height": 6,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b09",
+      "roundness": null,
+      "seed": 714460451,
+      "version": 2,
+      "versionNonce": 719520099,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          88,
+          -6
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "XSDVSf6nYFvbtehRT3zsO",
+      "type": "line",
+      "x": 322,
+      "y": 343,
+      "width": 0,
+      "height": 6,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b0A",
+      "roundness": null,
+      "seed": 1280526989,
+      "version": 2,
+      "versionNonce": 701659725,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "PuDEBIxH2R_9OYoijt4tj",
+      "type": "line",
+      "x": 248,
+      "y": 401,
+      "width": 58,
+      "height": 52,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b0B",
+      "roundness": null,
+      "seed": 1296445635,
+      "version": 2,
+      "versionNonce": 1851972867,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          58,
+          -52
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "ap53Y36IVT8uZ1HaX_sW9",
+      "type": "line",
+      "x": 252,
+      "y": 405,
+      "width": 61,
+      "height": 56,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b0C",
+      "roundness": null,
+      "seed": 906260717,
+      "version": 2,
+      "versionNonce": 1132964013,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          61,
+          -56
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "y2-4_0h0XV3UX6t3X252g",
+      "type": "line",
+      "x": 250,
+      "y": 417,
+      "width": 68,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b0D",
+      "roundness": null,
+      "seed": 1869160547,
+      "version": 2,
+      "versionNonce": 1487291555,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          68,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "cZ78tz2Ve-APuRG1O_6O6",
+      "type": "line",
+      "x": 250,
+      "y": 425,
+      "width": 68,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b0E",
+      "roundness": null,
+      "seed": 1870777165,
+      "version": 2,
+      "versionNonce": 524815117,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          68,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "DQcD39yay8aaqKjSdk4Ll",
+      "type": "line",
+      "x": 250,
+      "y": 417,
+      "width": 0,
+      "height": 8,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b0F",
+      "roundness": null,
+      "seed": 449649667,
+      "version": 2,
+      "versionNonce": 1633400899,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          8
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "C-hVQfKTPg3FDLy0xBnrN",
+      "type": "text",
+      "x": 127,
+      "y": 284,
+      "width": 96.304609375,
+      "height": 17.55,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-frame"
+      ],
+      "frameId": null,
+      "index": "b0G",
+      "roundness": null,
+      "seed": 421845421,
+      "version": 2,
+      "versionNonce": 1032659309,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "text": "Frame, left side",
+      "fontSize": 13,
+      "fontFamily": 6,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "originalText": "Frame, left side",
+      "autoResize": true,
+      "lineHeight": 1.35
+    },
+    {
+      "id": "XFG_amsqj-mG5u_H2yzWq",
+      "type": "line",
+      "x": 600,
+      "y": 313,
+      "width": 120,
+      "height": 120,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-tank"
+      ],
+      "frameId": null,
+      "index": "b0H",
+      "roundness": null,
+      "seed": 460366755,
+      "version": 2,
+      "versionNonce": 107067363,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -10.9,
+          1.1
+        ],
+        [
+          -20.8,
+          3.3
+        ],
+        [
+          -29.7,
+          6.5
+        ],
+        [
+          -37.5,
+          10.7
+        ],
+        [
+          -44.2,
+          15.8
+        ],
+        [
+          -49.8,
+          21.7
+        ],
+        [
+          -54.2,
+          28.6
+        ],
+        [
+          -57.4,
+          36.3
+        ],
+        [
+          -59.3,
+          44.8
+        ],
+        [
+          -60,
+          54
+        ],
+        [
+          -59.2,
+          63.8
+        ],
+        [
+          -57,
+          73
+        ],
+        [
+          -53.5,
+          81.4
+        ],
+        [
+          -49.1,
+          89
+        ],
+        [
+          -44,
+          96
+        ],
+        [
+          -38.4,
+          102.2
+        ],
+        [
+          -32.6,
+          107.8
+        ],
+        [
+          -26.7,
+          112.6
+        ],
+        [
+          -21.1,
+          116.6
+        ],
+        [
+          -16,
+          120
+        ],
+        [
+          16,
+          120
+        ],
+        [
+          21.1,
+          116.6
+        ],
+        [
+          26.7,
+          112.6
+        ],
+        [
+          32.6,
+          107.8
+        ],
+        [
+          38.4,
+          102.2
+        ],
+        [
+          44,
+          96
+        ],
+        [
+          49.1,
+          89
+        ],
+        [
+          53.5,
+          81.4
+        ],
+        [
+          57,
+          73
+        ],
+        [
+          59.2,
+          63.8
+        ],
+        [
+          60,
+          54
+        ],
+        [
+          59.3,
+          44.8
+        ],
+        [
+          57.4,
+          36.3
+        ],
+        [
+          54.2,
+          28.6
+        ],
+        [
+          49.8,
+          21.7
+        ],
+        [
+          44.3,
+          15.8
+        ],
+        [
+          37.5,
+          10.7
+        ],
+        [
+          29.7,
+          6.5
+        ],
+        [
+          20.8,
+          3.3
+        ],
+        [
+          10.9,
+          1.1
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "qEu20Y4YtIaQL2BfKay1N",
+      "type": "line",
+      "x": 600,
+      "y": 313,
+      "width": 0,
+      "height": 38,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-tank"
+      ],
+      "frameId": null,
+      "index": "b0I",
+      "roundness": null,
+      "seed": 202841101,
+      "version": 2,
+      "versionNonce": 1403022285,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          38
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "CaTRZU_x-elNlR9vnMeHy",
+      "type": "line",
+      "x": 600,
+      "y": 383,
+      "width": 0,
+      "height": 50,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-tank"
+      ],
+      "frameId": null,
+      "index": "b0J",
+      "roundness": null,
+      "seed": 964835139,
+      "version": 2,
+      "versionNonce": 96912259,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          50
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "TcBzUaquDdA014ZjIs7Bh",
+      "type": "ellipse",
+      "x": 586,
+      "y": 353,
+      "width": 28,
+      "height": 28,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-tank"
+      ],
+      "frameId": null,
+      "index": "b0K",
+      "roundness": null,
+      "seed": 1079120493,
+      "version": 2,
+      "versionNonce": 832268845,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      }
+    },
+    {
+      "id": "Qp97FQ4ucePBQYHQT78Px",
+      "type": "text",
+      "x": 540,
+      "y": 292,
+      "width": 106.94328125,
+      "height": 17.55,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [
+        "a09f-bike-tank"
+      ],
+      "frameId": null,
+      "index": "b0L",
+      "roundness": null,
+      "seed": 861951715,
+      "version": 2,
+      "versionNonce": 1472813859,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 1798870270738,
+      "link": null,
+      "locked": true,
+      "customData": {
+        "a09f": "outline-motorcycle"
+      },
+      "text": "Tank, from above",
+      "fontSize": 13,
+      "fontFamily": 6,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "originalText": "Tank, from above",
+      "autoResize": true,
+      "lineHeight": 1.35
+    },
+    {
+      "id": "VVv4OOz2AM6ZPCRHj-Tec",
+      "type": "rectangle",
+      "x": 149.0161290322581,
+      "y": 129.38709677419357,
+      "width": 161.11999999999998,
+      "height": 19.85,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "#ffffff",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0wyq983gu"
+      ],
+      "frameId": null,
+      "index": "b0M",
+      "roundness": null,
+      "seed": 1084790531,
+      "version": 3,
+      "versionNonce": 351990339,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870274002,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "a09f": "note"
+      }
+    },
+    {
+      "id": "BaNfFWD1ByjImAdUQdnht",
+      "type": "text",
+      "x": 153.0161290322581,
+      "y": 131.88709677419357,
+      "width": 137.15878967285155,
+      "height": 14.850000000000001,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0wyq983gu"
+      ],
+      "frameId": null,
+      "index": "b0N",
+      "roundness": null,
+      "seed": 1829932717,
+      "version": 3,
+      "versionNonce": 35030893,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870274002,
+      "link": null,
+      "locked": false,
+      "text": "Oil, from the head cover",
+      "fontSize": 11,
+      "fontFamily": 6,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "originalText": "Oil, from the head cover",
+      "autoResize": true,
+      "lineHeight": 1.35
+    },
+    {
+      "id": "nsMNyOsiHo06pjf2e6FXt",
+      "type": "rectangle",
+      "x": 93.4677419354839,
+      "y": 187.6451612903226,
+      "width": 90.94,
+      "height": 19.85,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "#ffffff",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0wz6gc9rz"
+      ],
+      "frameId": null,
+      "index": "b0O",
+      "roundness": null,
+      "seed": 1309479373,
+      "version": 3,
+      "versionNonce": 6472333,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870274584,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "a09f": "note"
+      }
+    },
+    {
+      "id": "48G-Kgj-V1hsK2f0D3bTT",
+      "type": "text",
+      "x": 97.4677419354839,
+      "y": 190.1451612903226,
+      "width": 77.09889343261719,
+      "height": 14.850000000000001,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0wz6gc9rz"
+      ],
+      "frameId": null,
+      "index": "b0P",
+      "roundness": null,
+      "seed": 845118851,
+      "version": 3,
+      "versionNonce": 1040857283,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870274584,
+      "link": null,
+      "locked": false,
+      "text": "Caliper drags",
+      "fontSize": 11,
+      "fontFamily": 6,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "originalText": "Caliper drags",
+      "autoResize": true,
+      "lineHeight": 1.35
+    },
+    {
+      "id": "Sq2MtRAbu0IYGRRbE8aZ5",
+      "type": "line",
+      "x": 276.3709677419355,
+      "y": 203.90322580645162,
+      "width": 100,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#c2410c",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 4,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 70,
+      "groupIds": [
+        "mark-mye0wzh3keiv"
+      ],
+      "frameId": null,
+      "index": "b0Q",
+      "roundness": null,
+      "seed": 980166755,
+      "version": 3,
+      "versionNonce": 1140997955,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870274967,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "a09f": "area-rust"
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          67.74193548387098,
+          -2.7096774193548185
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": null
+    },
+    {
+      "id": "UE7II7w7pQ8jk8o-KjhH_",
+      "type": "ellipse",
+      "x": 302.241935483871,
+      "y": 194.5483870967742,
+      "width": 16,
+      "height": 16,
+      "angle": 0,
+      "strokeColor": "#c2410c",
+      "backgroundColor": "#c2410c",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0wzh3keiv"
+      ],
+      "frameId": null,
+      "index": "b0R",
+      "roundness": null,
+      "seed": 269697869,
+      "version": 3,
+      "versionNonce": 599165549,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870274967,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "a09f": "mark-rust"
+      }
+    },
+    {
+      "id": "gSUvbrB6lZBeSHqGFLRwU",
+      "type": "text",
+      "x": 305.1104355449061,
+      "y": 195.1233870967742,
+      "width": 10.262999877929687,
+      "height": 14.850000000000001,
+      "angle": 0,
+      "strokeColor": "#ffffff",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0wzh3keiv"
+      ],
+      "frameId": null,
+      "index": "b0S",
+      "roundness": null,
+      "seed": 539960323,
+      "version": 3,
+      "versionNonce": 10444515,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870274967,
+      "link": null,
+      "locked": false,
+      "text": "R",
+      "fontSize": 11,
+      "fontFamily": 6,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": null,
+      "originalText": "R",
+      "autoResize": true,
+      "lineHeight": 1.35
+    },
+    {
+      "id": "6zmW268qFsd8CwHOU8qYQ",
+      "type": "ellipse",
+      "x": 275.1451612903226,
+      "y": 83.45161290322582,
+      "width": 16,
+      "height": 16,
+      "angle": 0,
+      "strokeColor": "#be123c",
+      "backgroundColor": "#be123c",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0wzrevynr"
+      ],
+      "frameId": null,
+      "index": "b0T",
+      "roundness": null,
+      "seed": 1471646339,
+      "version": 3,
+      "versionNonce": 209913283,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870275338,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "a09f": "mark-crack"
+      }
+    },
+    {
+      "id": "FRvFq8MAF-yfA0obpXuU4",
+      "type": "text",
+      "x": 278.00266739383824,
+      "y": 84.02661290322582,
+      "width": 10.28498779296875,
+      "height": 14.850000000000001,
+      "angle": 0,
+      "strokeColor": "#ffffff",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0wzrevynr"
+      ],
+      "frameId": null,
+      "index": "b0U",
+      "roundness": null,
+      "seed": 1228837677,
+      "version": 3,
+      "versionNonce": 896232429,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870275338,
+      "link": null,
+      "locked": false,
+      "text": "C",
+      "fontSize": 11,
+      "fontFamily": 6,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": null,
+      "originalText": "C",
+      "autoResize": true,
+      "lineHeight": 1.35
+    },
+    {
+      "id": "f390fiBjC1t0Bbp8mN2Dt",
+      "type": "ellipse",
+      "x": 454.66129032258067,
+      "y": 87.51612903225808,
+      "width": 16,
+      "height": 16,
+      "angle": 0,
+      "strokeColor": "#334155",
+      "backgroundColor": "#334155",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0x00odqml"
+      ],
+      "frameId": null,
+      "index": "b0V",
+      "roundness": null,
+      "seed": 2119263821,
+      "version": 3,
+      "versionNonce": 2046555917,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870275672,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "a09f": "mark-missing"
+      }
+    },
+    {
+      "id": "J_QFrYyVFh9JYDAQehodJ",
+      "type": "text",
+      "x": 456.51229618195566,
+      "y": 88.09112903225808,
+      "width": 12.29798828125,
+      "height": 14.850000000000001,
+      "angle": 0,
+      "strokeColor": "#ffffff",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0x00odqml"
+      ],
+      "frameId": null,
+      "index": "b0W",
+      "roundness": null,
+      "seed": 1452847363,
+      "version": 3,
+      "versionNonce": 757894211,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870275672,
+      "link": null,
+      "locked": false,
+      "text": "M",
+      "fontSize": 11,
+      "fontFamily": 6,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": null,
+      "originalText": "M",
+      "autoResize": true,
+      "lineHeight": 1.35
+    },
+    {
+      "id": "FkroijRcB8dAZfVASbelm",
+      "type": "rectangle",
+      "x": 127.33870967741939,
+      "y": 34.54838709677421,
+      "width": 161.11999999999998,
+      "height": 19.85,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "#ffffff",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0x0hdtnsd"
+      ],
+      "frameId": null,
+      "index": "b0X",
+      "roundness": null,
+      "seed": 1224215523,
+      "version": 3,
+      "versionNonce": 1071296291,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870276274,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "a09f": "note"
+      }
+    },
+    {
+      "id": "-PCEg_OhuXwIZ8qFNC01O",
+      "type": "text",
+      "x": 131.3387096774194,
+      "y": 37.04838709677421,
+      "width": 149.96277526855468,
+      "height": 14.850000000000001,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0x0hdtnsd"
+      ],
+      "frameId": null,
+      "index": "b0Y",
+      "roundness": null,
+      "seed": 1799968717,
+      "version": 3,
+      "versionNonce": 1137019021,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870276274,
+      "link": null,
+      "locked": false,
+      "text": "Needle swings by 20 km/h",
+      "fontSize": 11,
+      "fontFamily": 6,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "originalText": "Needle swings by 20 km/h",
+      "autoResize": true,
+      "lineHeight": 1.35
+    },
+    {
+      "id": "GqMOfwBiv6nKLrOVZ_Laj",
+      "type": "ellipse",
+      "x": 624.016129032258,
+      "y": 384.2258064516129,
+      "width": 16,
+      "height": 16,
+      "angle": 0,
+      "strokeColor": "#a16207",
+      "backgroundColor": "#a16207",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0x0q76j6m"
+      ],
+      "frameId": null,
+      "index": "b0Z",
+      "roundness": null,
+      "seed": 1082060525,
+      "version": 3,
+      "versionNonce": 1234687917,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870276591,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "a09f": "mark-paint"
+      }
+    },
+    {
+      "id": "Ka8Vlup5A342-xcJj_0cG",
+      "type": "text",
+      "x": 627.0826347695628,
+      "y": 384.8008064516129,
+      "width": 9.866988525390624,
+      "height": 14.850000000000001,
+      "angle": 0,
+      "strokeColor": "#ffffff",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0x0q76j6m"
+      ],
+      "frameId": null,
+      "index": "b0a",
+      "roundness": null,
+      "seed": 1046315619,
+      "version": 3,
+      "versionNonce": 506758563,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870276591,
+      "link": null,
+      "locked": false,
+      "text": "P",
+      "fontSize": 11,
+      "fontFamily": 6,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": null,
+      "originalText": "P",
+      "autoResize": true,
+      "lineHeight": 1.35
+    },
+    {
+      "id": "xkZkynfjW9aAwip0Yhnct",
+      "type": "rectangle",
+      "x": 642.1774193548388,
+      "y": 412.5483870967742,
+      "width": 180.26,
+      "height": 19.85,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "#ffffff",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0x166z97t"
+      ],
+      "frameId": null,
+      "index": "b0b",
+      "roundness": null,
+      "seed": 1031395651,
+      "version": 3,
+      "versionNonce": 932226179,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870277167,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "a09f": "note"
+      }
+    },
+    {
+      "id": "VysuUJURAIgpGXFv5wn9i",
+      "type": "text",
+      "x": 646.1774193548388,
+      "y": 415.0483870967742,
+      "width": 144.66076232910157,
+      "height": 14.850000000000001,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [
+        "mark-mye0x166z97t"
+      ],
+      "frameId": null,
+      "index": "b0c",
+      "roundness": null,
+      "seed": 1386057837,
+      "version": 3,
+      "versionNonce": 1117526317,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1798870277167,
+      "link": null,
+      "locked": false,
+      "text": "One scratch, stays as it is",
+      "fontSize": 11,
+      "fontFamily": 6,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "originalText": "One scratch, stays as it is",
+      "autoResize": true,
+      "lineHeight": 1.35
+    }
+  ],
+  "appState": {
+    "gridSize": 20,
+    "gridStep": 5,
+    "gridModeEnabled": false,
+    "viewBackgroundColor": "#ffffff"
+  },
+  "files": {}
+}

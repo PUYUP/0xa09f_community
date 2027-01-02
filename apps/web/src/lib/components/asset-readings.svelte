@@ -73,28 +73,35 @@
 {/snippet}
 
 {#snippet table(s: ReadingSheet)}
+	{@const places = byPlace(s.rows)}
+	<!-- One value a place (a clearance per valve): the place on the line itself, not a heading over each. -->
+	{@const flat = places.length > 1 && places.every((g) => g.place && g.rows.length === 1)}
+	<!-- Nothing in a column, and nobody here to fill it in: left out. -->
+	{@const before = a.can_edit || s.rows.some((r) => r.before) || !s.rows.some((r) => r.after)}
+	{@const after = a.can_edit || s.rows.some((r) => r.after)}
 	<div class="overflow-x-auto">
 		<table class="w-full text-left text-base">
 			<thead class="text-muted-foreground border-y text-sm">
 				<tr>
 					<th class="px-3 py-2 font-medium">Measured</th>
-					<th class="w-1/4 px-2 py-2 text-right font-medium sm:px-3">{cols.before}{#if s.before_on}<span class="block text-xs font-normal tabular-nums">{boughtOn(s.before_on)}</span>{/if}</th>
-					<th class="w-1/4 px-2 py-2 text-right font-medium sm:px-3">{cols.after}{#if s.after_on}<span class="block text-xs font-normal tabular-nums">{boughtOn(s.after_on)}</span>{/if}</th>
+					{#if before}<th class="w-1/4 px-2 py-2 text-right font-medium sm:px-3">{cols.before}{#if s.before_on}<span class="block text-xs font-normal tabular-nums">{boughtOn(s.before_on)}</span>{/if}</th>{/if}
+					{#if after}<th class="w-1/4 px-2 py-2 text-right font-medium sm:px-3">{cols.after}{#if s.after_on}<span class="block text-xs font-normal tabular-nums">{boughtOn(s.after_on)}</span>{/if}</th>{/if}
 				</tr>
 			</thead>
-			{#each byPlace(s.rows) as g, n (n)}
+			{#each places as g, n (n)}
 				<tbody class="divide-y border-b last:border-b-0">
-					{#if g.place}<tr class="bg-muted"><th scope="rowgroup" colspan="3" class="px-3 py-1.5 font-semibold">{g.place}</th></tr>{/if}
+					{#if g.place && !flat}<tr class="bg-muted"><th scope="rowgroup" colspan="3" class="px-3 py-1.5 font-semibold">{g.place}</th></tr>{/if}
 					{#each g.rows as r, i (i)}
 						<tr>
 							<th scope="row" class="px-3 py-2 align-top font-normal">
-								<span class="break-words">{r.label}</span>
+								{#if flat}<span class="block font-medium break-words">{g.place}</span>{/if}
+								<span class="break-words {flat ? 'text-muted-foreground text-sm' : ''}">{r.label}</span>
 								{#if limitsText(r)}<span class="text-muted-foreground block text-sm tabular-nums">{limitsText(r)}</span>{/if}
 								{#if r.reference}<span class="text-muted-foreground block text-sm">{r.reference}</span>{/if}
 								{#if r.note}<span class="mt-0.5 block text-sm break-words">{r.note}</span>{/if}
 							</th>
-							{@render value(r.before, r.before_state, r.unit)}
-							{@render value(r.after, r.after_state, r.unit)}
+							{#if before}{@render value(r.before, r.before_state, r.unit)}{/if}
+							{#if after}{@render value(r.after, r.after_state, r.unit)}{/if}
 						</tr>
 					{/each}
 				</tbody>

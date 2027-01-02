@@ -23,7 +23,10 @@
 // drawings made in the drawing editor (its exported picture and its
 // Excalidraw scene), each added to the first demo logbook entry of that
 // demo item (its name, or brand and model) whose text contains `match`, so they open again in the editor
-// (Edit drawing). -remove-log removes them too.
+// (Edit drawing). -remove-log removes them too. Without a scene it is a photo;
+// without `match` it goes to the item itself (-remove removes it), and `match`
+// may also be the entry's title. The demo garage's pictures are listed like
+// this, in scripts/demo_garage/pictures.json.
 //
 // The logbook manifest lists {match, file, caption}: the photo goes to demo
 // logbook entries whose text contains `match` (a few per photo, each entry at
@@ -67,10 +70,10 @@ type logPhotoEntry struct {
 }
 
 type drawingEntry struct {
-	Item    string `json:"item"` // its name, or brand and model
-	Match   string `json:"match"`
+	Item    string `json:"item"`  // its name, or brand and model
+	Match   string `json:"match"` // text or title of the entry; empty: the item itself
 	Image   string `json:"image"`
-	Scene   string `json:"scene"`
+	Scene   string `json:"scene"` // empty: a photo
 	Caption string `json:"caption"`
 }
 
