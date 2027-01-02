@@ -375,6 +375,7 @@ type ItemHandover struct {
 	ExpiresAt      time.Time          `json:"expires_at"`
 	AnsweredAt     pgtype.Timestamptz `json:"answered_at"`
 	AnsweredBy     pgtype.Int8        `json:"answered_by"`
+	WithIdentity   bool               `json:"with_identity"`
 }
 
 type ItemJob struct {
@@ -647,6 +648,18 @@ type UnitCalibration struct {
 	RemindedAt   pgtype.Timestamptz `json:"reminded_at"`
 	CreatedBy    pgtype.Int8        `json:"created_by"`
 	CreatedAt    time.Time          `json:"created_at"`
+}
+
+type VehicleIdentity struct {
+	AssetID   int64     `json:"asset_id"`
+	Field     string    `json:"field"`
+	Plate     string    `json:"plate"`
+	Vin       string    `json:"vin"`
+	EngineNo  string    `json:"engine_no"`
+	GearboxNo string    `json:"gearbox_no"`
+	BodyNo    string    `json:"body_no"`
+	Other     string    `json:"other"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type Workshop struct {

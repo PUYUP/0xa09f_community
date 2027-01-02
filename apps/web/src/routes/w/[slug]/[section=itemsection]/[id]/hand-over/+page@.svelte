@@ -85,7 +85,7 @@
 			<div class="space-y-1">
 				<h2 id="offer-title" class="text-xl font-semibold break-words">Offered to {p.offer.to}</h2>
 				<p class="text-muted-foreground text-base">By {p.offer.by} on {day(p.offer.created_at)}. They can accept until {day(p.offer.expires_at)}; until then it stays here and you work on as always.</p>
-				<p class="text-muted-foreground text-base">{p.documents ? `${p.offer.documents ? 'With' : 'Without'} its ${docs}, ` : ''}{p.offer.costs ? 'with' : 'without'} what it cost.</p>
+				<p class="text-muted-foreground text-base">{p.documents ? `${p.offer.documents ? 'With' : 'Without'} its ${docs}, ` : ''}{p.offer.costs ? 'with' : 'without'} what it cost{p.identity ? `, ${p.offer.identity ? 'with' : 'without'} its plate and numbers` : ''}.</p>
 				{#if p.offer.note}<blockquote class="mt-2 border-l-2 pl-3 text-base break-words whitespace-pre-line">{p.offer.note}</blockquote>{/if}
 			</div>
 			{#if form?.offerError}<Alert variant="destructive"><AlertDescription>{form.offerError}</AlertDescription></Alert>{/if}
@@ -114,12 +114,13 @@
 					<Textarea id="note" name="note" rows={3} maxlength={1000} value={offer?.note ?? ''} placeholder="What is left to do, what to look out for" class="text-base" />
 				</div>
 				<fieldset class="space-y-3">
-					{#if p.documents || p.costs}<legend class="mb-2 text-base font-medium">Goes along too</legend>{/if}
+					{#if p.documents || p.costs || p.identity}<legend class="mb-2 text-base font-medium">Goes along too</legend>{/if}
 					{#if p.documents}{@render tick('documents', `Its ${docs}`, 'Manuals and schematics. Left out, they are deleted.', offer?.documents ?? true)}{:else}<input type="hidden" name="documents" value="1" />{/if}
 					{#if p.costs}{@render tick('costs', 'What it cost', "Every cost and the budget, without your shops' receipts. Left out, they are deleted when it goes.", offer?.costs ?? false)}{/if}
+					{#if p.identity}{@render tick('identity', 'Its plate and numbers', 'VIN, engine number and the like, for the people of that workshop. Left out, they are deleted when it goes.', offer?.identity ?? true)}{:else}<input type="hidden" name="identity" value="1" />{/if}
 				</fieldset>
 				<ul class="text-muted-foreground space-y-1 text-sm">
-					{#if p.owner}<li class="flex items-start gap-2"><Icon.Private class="mt-0.5 size-4 shrink-0" aria-hidden="true" />The device owner's name, address and contact never go along: they are deleted.</li>{/if}
+					{#if p.owner}<li class="flex items-start gap-2"><Icon.Private class="mt-0.5 size-4 shrink-0" aria-hidden="true" />The {a.vehicle_type ? 'vehicle' : 'device'} owner's name, address and contact never go along: they are deleted.</li>{/if}
 					<li class="flex items-start gap-2"><Icon.Show class="mt-0.5 size-4 shrink-0" aria-hidden="true" />Whoever can see their workshop can then read this logbook. Take out what they should not read first.</li>
 					<li class="flex items-start gap-2"><Icon.Logbook class="mt-0.5 size-4 shrink-0" aria-hidden="true" />The logbook gets an entry saying it came from {w.name} and from you. What was written before it can no longer be changed.</li>
 				</ul>
@@ -147,8 +148,9 @@
 					{#each p.workshops.filter((t) => t.refused) as t (t.slug)}<p class="text-muted-foreground text-sm"><strong>{t.name}</strong>: {t.refused}</p>{/each}
 				</div>
 				<fieldset class="space-y-3">
-					{#if p.owner || p.documents || p.costs}<legend class="mb-2 text-base font-medium">Goes along too</legend>{/if}
-					{#if p.owner}{@render tick('owner', 'The device owner', 'Name, address and contact, for the people of that workshop. Left out, they are deleted.', move?.owner ?? true)}{:else}<input type="hidden" name="owner" value="1" />{/if}
+					{#if p.owner || p.documents || p.costs || p.identity}<legend class="mb-2 text-base font-medium">Goes along too</legend>{/if}
+					{#if p.owner}{@render tick('owner', `The ${a.vehicle_type ? 'vehicle' : 'device'} owner`, 'Name, address and contact, for the people of that workshop. Left out, they are deleted.', move?.owner ?? true)}{:else}<input type="hidden" name="owner" value="1" />{/if}
+					{#if p.identity}{@render tick('identity', 'Its plate and numbers', 'VIN, engine number and the like, for the people of that workshop. Left out, they are deleted.', move?.identity ?? true)}{:else}<input type="hidden" name="identity" value="1" />{/if}
 					{#if p.documents}{@render tick('documents', `Its ${docs}`, 'Left out, they are deleted.', move?.documents ?? true)}{:else}<input type="hidden" name="documents" value="1" />{/if}
 					{#if p.costs}{@render tick('costs', 'What it cost', 'Every cost and the budget. Left out, they are deleted.', move?.costs ?? true)}{:else}<input type="hidden" name="costs" value="1" />{/if}
 				</fieldset>

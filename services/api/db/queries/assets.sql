@@ -62,7 +62,9 @@ WHERE a.workshop_id = @workshop_id
   AND NOT EXISTS (
       SELECT 1 FROM unnest(@words::text[]) w
       WHERE concat_ws(' ', a.name, a.brand, a.model, a.generation, a.engine_code, a.serial, a.part_number, a.spec, a.equivalents, a.location,
-                      (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
+                      (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id),
+                      (SELECT concat_ws(' ', v.plate, replace(v.plate, ' ', ''), v.vin, v.engine_no, v.gearbox_no, v.body_no, v.other)
+                       FROM vehicle_identities v WHERE v.asset_id = a.id AND @members::boolean))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
   AND (@status::text = '' OR a.status = @status::text)
   AND (@outcome::text = '' OR a.outcome = @outcome::text OR (@outcome::text = 'unrecorded' AND a.kind = 'device' AND a.status = 'done' AND a.outcome IS NULL))
@@ -84,7 +86,9 @@ WHERE a.workshop_id = @workshop_id AND (@members::boolean OR (a.kind <> 'part' A
   AND NOT EXISTS (
       SELECT 1 FROM unnest(@words::text[]) w
       WHERE concat_ws(' ', a.name, a.brand, a.model, a.generation, a.engine_code, a.serial, a.part_number, a.spec, a.equivalents, a.location,
-                      (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
+                      (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id),
+                      (SELECT concat_ws(' ', v.plate, replace(v.plate, ' ', ''), v.vin, v.engine_no, v.gearbox_no, v.body_no, v.other)
+                       FROM vehicle_identities v WHERE v.asset_id = a.id AND @members::boolean))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
 GROUP BY a.kind;
 

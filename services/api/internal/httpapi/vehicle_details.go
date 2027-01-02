@@ -66,6 +66,24 @@ func (v *vehicleInput) clean(field, kind string) (string, string) {
 	return "", ""
 }
 
+// cleanVehicle checks all an item's form says that only vehicles have. What was
+// its serial number when it was marked as electronics is its VIN now: a
+// vehicle has no public serial number (vehicle_serial_is_private).
+func (in *assetInput) cleanVehicle(field, kind string) (string, string) {
+	if wrong, msg := in.vehicleInput.clean(field, kind); msg != "" {
+		return wrong, msg
+	}
+	if !isVehicle(field, kind) {
+		in.Identity = vehicleIdentity{}
+		return "", ""
+	}
+	if in.Identity.VIN == "" {
+		in.Identity.VIN = in.Serial
+	}
+	in.Serial = ""
+	return in.Identity.clean()
+}
+
 func vehicleOf(a store.Asset) vehicleInput {
 	return vehicleInput{VehicleType: a.VehicleType.String, Generation: a.Generation, EngineCode: a.EngineCode, DistanceUnit: a.DistanceUnit.String}
 }

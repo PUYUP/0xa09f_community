@@ -41,3 +41,16 @@ export function odometerHint(typed: number | null, unit: string, day: string, la
 	if (day && day < lastDay && typed > last.value) return `Higher than the ${distanceText(last)} of ${when}, which is later. Right if the instrument was replaced or reset.`;
 	return '';
 }
+
+/** The numbers that say which vehicle it is. The API sends them to the workshop's people only. */
+export type VehicleIdentity = { plate: string; vin: string; engine_no: string; gearbox_no: string; body_no: string; other: string };
+
+/** In the order they are asked and shown. A motorcycle's number is on its frame. */
+export const identityFields = (type: string | undefined): { key: keyof VehicleIdentity; label: string; max: number }[] => [
+	{ key: 'plate', label: 'Number plate', max: 30 },
+	{ key: 'vin', label: type === 'motorcycle' ? 'VIN or frame number' : 'VIN or chassis number', max: 80 },
+	{ key: 'engine_no', label: 'Engine number', max: 80 },
+	{ key: 'gearbox_no', label: 'Gearbox number', max: 80 },
+	{ key: 'body_no', label: 'Body number', max: 80 },
+	{ key: 'other', label: 'Other numbers', max: 500 }
+];

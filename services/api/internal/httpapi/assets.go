@@ -102,6 +102,9 @@ type assetInput struct {
 	Condition string `json:"condition"`
 	// Devices: whose it is (shown only to the workshop's people).
 	Owner deviceOwner `json:"owner"`
+	// Vehicles: plate, VIN and the like (also only for them; absent when
+	// editing: unchanged).
+	Identity vehicleIdentity `json:"identity"`
 	// Repairs and projects, when adding: the text of the first logbook entry
 	// (optional; the entry, with the starting status, is made either way).
 	FirstEntry string `json:"first_entry"`
@@ -457,6 +460,8 @@ type assetResponse struct {
 	Links []documentResponse `json:"links,omitempty"`
 	// Devices, and only for the workshop's own people: whose it is.
 	Owner *deviceOwner `json:"owner,omitempty"`
+	// Vehicles, also only for them: plate, VIN and the like.
+	Identity *vehicleIdentity `json:"identity,omitempty"`
 	// Repairs, the workshop's people only: what was billed for it.
 	Invoices  *[]invoiceSummary  `json:"invoices,omitempty"`
 	Estimates *[]estimateSummary `json:"estimates,omitempty"`
@@ -812,7 +817,7 @@ func (s *Server) createAsset(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": "field", "message": msg})
 		return
 	}
-	if wrong, msg := in.vehicleInput.clean(field, in.Kind); msg != "" {
+	if wrong, msg := in.cleanVehicle(field, in.Kind); msg != "" {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": wrong, "message": msg})
 		return
 	}
@@ -862,6 +867,11 @@ func (s *Server) createAsset(c *gin.Context) {
 		})
 		if err != nil {
 			return err
+		}
+		if !in.Identity.empty() {
+			if err := saveIdentity(ctx, q, a.ID, in.Identity); err != nil {
+				return err
+			}
 		}
 		// Its tags: from its notes, and chosen on it.
 		if err := syncTags(ctx, q, a.ContentID, "text", extractTags(in.Notes)); err != nil {
@@ -944,7 +954,12 @@ func (s *Server) createAsset(c *gin.Context) {
 		return
 	}
 	resp.CanEdit, resp.CanDelete = true, true
-	assetCtx{canSeeOwner: true}.withOwner(&resp, a) // its maker is one of the workshop's people
+	maker := assetCtx{canSeeOwner: true} // one of the workshop's people
+	maker.withOwner(&resp, a)
+	if err := s.withIdentity(ctx, maker, &resp, a); err != nil {
+		internalError(c, err)
+		return
+	}
 	if in.Kind == "tool" {
 		n, attention := *in.Units, int32(0)
 		for _, u := range in.UnitList {
@@ -972,6 +987,10 @@ func (s *Server) getAsset(c *gin.Context) {
 	resp := s.toAssetResponse(ac.a)
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
 	ac.withOwner(&resp, ac.a)
+	if err := s.withIdentity(c.Request.Context(), ac, &resp, ac.a); err != nil {
+		internalError(c, err)
+		return
+	}
 	if err := s.withOdometer(c, &resp, ac.a); err != nil {
 		internalError(c, err)
 		return
@@ -1203,7 +1222,12 @@ func (s *Server) updateAsset(c *gin.Context) {
 		return
 	}
 	a := ac.a
-	in := assetInput{Field: a.Field, vehicleInput: vehicleOf(a), PeopleOnly: a.PeopleOnly, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial, Notes: a.Notes,
+	identity, err := identityOf(c.Request.Context(), s.q, a)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	in := assetInput{Field: a.Field, vehicleInput: vehicleOf(a), Identity: identity, PeopleOnly: a.PeopleOnly, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial, Notes: a.Notes,
 		Unit: a.Unit, PartNumber: a.PartNumber, Spec: a.Spec, Equivalents: a.Equivalents, Location: a.Location, Origin: a.Origin.String,
 		Owner: deviceOwner{Name: a.OwnerName, Address: a.OwnerAddress, Contact: a.OwnerContact}}
 	if a.MinStock != nil {
@@ -1247,7 +1271,10 @@ func (s *Server) updateAsset(c *gin.Context) {
 			return
 		}
 	}
-	if wrong, msg := in.vehicleInput.clean(in.Field, a.Kind); msg != "" {
+	if in.Serial == "" && in.Field != a.Field {
+		in.Serial = a.Serial // a form for vehicles asks for no serial number: it becomes the VIN
+	}
+	if wrong, msg := in.cleanVehicle(in.Field, a.Kind); msg != "" {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": wrong, "message": msg})
 		return
 	}
@@ -1265,7 +1292,8 @@ func (s *Server) updateAsset(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": "service_id", "message": msg})
 		return
 	}
-	updated, err := s.q.UpdateAsset(c.Request.Context(), store.UpdateAssetParams{
+	var updated store.Asset
+	save := store.UpdateAssetParams{
 		ServiceID: serviceID, Field: in.Field, PeopleOnly: in.PeopleOnly && a.Kind != "part",
 		ID: a.ID, Name: in.Name, Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year),
 		Serial: assetSerial(in), Notes: in.Notes, Status: optText(in.Status),
@@ -1273,6 +1301,12 @@ func (s *Server) updateAsset(c *gin.Context) {
 		Origin:    pgtype.Text{String: in.Origin, Valid: in.Origin != ""},
 		OwnerName: in.Owner.Name, OwnerAddress: in.Owner.Address, OwnerContact: in.Owner.Contact,
 		VehicleType: text(in.VehicleType), Generation: in.Generation, EngineCode: in.EngineCode, DistanceUnit: text(in.DistanceUnit),
+	}
+	err = s.inTx(c.Request.Context(), func(tx pgx.Tx, q *store.Queries) error {
+		if updated, err = q.UpdateAsset(c.Request.Context(), save); err != nil || in.Identity == identity {
+			return err
+		}
+		return saveIdentity(c.Request.Context(), q, a.ID, in.Identity)
 	})
 	if err != nil {
 		internalError(c, err)
@@ -1300,6 +1334,10 @@ func (s *Server) updateAsset(c *gin.Context) {
 	resp := s.toAssetResponse(updated)
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
 	ac.withOwner(&resp, updated)
+	if err := s.withIdentity(c.Request.Context(), ac, &resp, updated); err != nil {
+		internalError(c, err)
+		return
+	}
 	if err := s.withService(c.Request.Context(), &resp, updated); err != nil {
 		internalError(c, err)
 		return

@@ -20,6 +20,7 @@
 	import PhotoGallery, { galleryRequest } from '#lib/components/photo-gallery.svelte';
 	import AssetLogbook from '#lib/components/asset-logbook.svelte';
 	import AssetDocuments from '#lib/components/asset-documents.svelte';
+	import IdentityCard from '#lib/components/vehicle/identity-card.svelte';
 	import { modelHref } from '#lib/models.js';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
 	import ExpandableText from '#lib/components/expandable-text.svelte';
@@ -861,6 +862,8 @@
 				{/if}
 			</section>
 		{/if}
+
+		{#if a.identity}<IdentityCard identity={a.identity} type={a.vehicle_type} editHref={a.can_edit ? `${self}/edit` : ''} />{/if}
 
 		<!-- Manuals, schematics, datasheets: the API sends them to the workshop's people only. -->
 		{#if a.documents}

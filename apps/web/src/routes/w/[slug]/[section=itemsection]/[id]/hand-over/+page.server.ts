@@ -25,6 +25,7 @@ export const actions: Actions = {
 			documents: ticked(data, 'documents'),
 			costs: ticked(data, 'costs'),
 			owner: ticked(data, 'owner'),
+			identity: ticked(data, 'identity'),
 			people_only: ticked(data, 'people_only')
 		};
 		const r = await tryApi(() => api<Moved>(locals, `/v1/assets/${params.id}/move`, { method: 'POST', body: values }));
@@ -35,7 +36,7 @@ export const actions: Actions = {
 
 	offer: async ({ request, locals, params, cookies, url }) => {
 		const data = await request.formData();
-		const values = { to: String(data.get('to') ?? '').trim(), note: String(data.get('note') ?? ''), documents: ticked(data, 'documents'), costs: ticked(data, 'costs') };
+		const values = { to: String(data.get('to') ?? '').trim(), note: String(data.get('note') ?? ''), documents: ticked(data, 'documents'), costs: ticked(data, 'costs'), identity: ticked(data, 'identity') };
 		const r = await tryApi(() => api<HandoverOffer>(locals, `/v1/assets/${params.id}/handover`, { method: 'POST', body: values }));
 		if (!r.ok) return fail(r.status, { offerError: r.message, offer: values });
 		flash(cookies, `Offered to ${r.value.to}.`);

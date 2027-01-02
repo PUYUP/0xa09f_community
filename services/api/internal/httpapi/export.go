@@ -131,6 +131,9 @@ func (s *Server) itemHistory(c *gin.Context, ac assetCtx, private bool) (itemHis
 		ac = ac.asVisitor()
 	}
 	ac.withOwner(&h.Item, ac.a)
+	if err := s.withIdentity(ctx, ac, &h.Item, ac.a); err != nil {
+		return h, err
+	}
 	if ac.w != nil {
 		h.Item.Workshop = &assetWorkshop{Slug: ac.w.Slug, Name: ac.w.Name, Visibility: ac.w.Visibility}
 	}

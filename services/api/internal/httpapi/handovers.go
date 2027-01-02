@@ -51,6 +51,7 @@ type moveOptions struct {
 	documents bool // manuals and datasheets go along (else they are deleted)
 	costs     bool // what it cost and its budget go along (else deleted)
 	owner     bool // the customer's details go along (only between one's own workshops)
+	identity  bool // a vehicle's plate, VIN and other numbers go along (else deleted)
 	// Only the new workshop's people see it.
 	peopleOnly bool
 	by         int64 // who accepts or moves it
@@ -140,6 +141,11 @@ func moveItem(ctx context.Context, q *store.Queries, a store.Asset, from, to sto
 	}
 	if err := q.ReturnDrafts(ctx, store.ReturnDraftsParams{Item: a.ID, FromWorkshopID: from.ID, ToWorkshopID: to.ID}); err != nil {
 		return nil, err
+	}
+	if !o.identity {
+		if err := q.DropVehicleIdentity(ctx, a.ID); err != nil {
+			return nil, err
+		}
 	}
 	var files []string
 	if !o.documents {
@@ -296,6 +302,7 @@ type pendingOffer struct {
 	Note      string    `json:"note,omitempty"`
 	Documents bool      `json:"documents"`
 	Costs     bool      `json:"costs"`
+	Identity  bool      `json:"identity"` // vehicles: plate, VIN and the like
 	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 
@@ -324,7 +331,7 @@ func (s *Server) pendingOffer(ctx context.Context, item int64) (*pendingOffer, e
 		return nil, err
 	}
 	return &pendingOffer{ID: h.ID, To: offeredTo(h.ToHandle, h.ToName, h.ToEmail), By: byLabel(h.ByName, h.ByHandle), Note: h.Note,
-		Documents: h.WithDocuments, Costs: h.WithCosts, CreatedAt: h.CreatedAt, ExpiresAt: h.ExpiresAt, byEmail: h.ToHandle == "" && h.ToEmail != ""}, nil
+		Documents: h.WithDocuments, Costs: h.WithCosts, Identity: h.WithIdentity, CreatedAt: h.CreatedAt, ExpiresAt: h.ExpiresAt, byEmail: h.ToHandle == "" && h.ToEmail != ""}, nil
 }
 
 // GET /v1/assets/:id/handover: what the page to move or hand over an item
@@ -355,8 +362,14 @@ func (s *Server) getHandover(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	identity, err := identityOf(ctx, s.q, ac.a)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
-		"offer": offer, "workshops": workshops, "documents": docs, "costs": len(totals) > 0 || ac.a.Budget.Valid,
+		"identity": !identity.empty(),
+		"offer":    offer, "workshops": workshops, "documents": docs, "costs": len(totals) > 0 || ac.a.Budget.Valid,
 		"owner": ac.a.OwnerName != "" || ac.a.OwnerAddress != "" || ac.a.OwnerContact != "",
 	})
 }
@@ -379,6 +392,7 @@ func (s *Server) moveAsset(c *gin.Context) {
 		Documents  *bool  `json:"documents"`
 		Costs      *bool  `json:"costs"`
 		Owner      *bool  `json:"owner"`
+		Identity   *bool  `json:"identity"`
 		PeopleOnly *bool  `json:"people_only"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
@@ -394,7 +408,7 @@ func (s *Server) moveAsset(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	o := moveOptions{documents: isSet(in.Documents, true), costs: isSet(in.Costs, true), owner: isSet(in.Owner, true), by: ac.user.UserID}
+	o := moveOptions{documents: isSet(in.Documents, true), costs: isSet(in.Costs, true), owner: isSet(in.Owner, true), identity: isSet(in.Identity, true), by: ac.user.UserID}
 	var files []string
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		a, err := lockToMove(ctx, c, q, ac.a.ID, ac.w.ID)
@@ -409,7 +423,7 @@ func (s *Server) moveAsset(c *gin.Context) {
 			return err
 		}
 		_, err = q.AddMovedHandover(ctx, store.AddMovedHandoverParams{AssetID: pgInt8(a.ID), Item: a.Name, Kind: a.Kind, FromWorkshopID: pgInt8(ac.w.ID),
-			MovedBy: pgInt8(ac.user.UserID), ToWorkshopID: pgInt8(to.ID), WithDocuments: o.documents, WithCosts: o.costs})
+			MovedBy: pgInt8(ac.user.UserID), ToWorkshopID: pgInt8(to.ID), WithDocuments: o.documents, WithCosts: o.costs, WithIdentity: o.identity})
 		return err
 	})
 	s.moved(c, err, files, ac.a, to)
@@ -441,6 +455,7 @@ func (s *Server) offerHandover(c *gin.Context) {
 		Note      string `json:"note"`
 		Documents *bool  `json:"documents"`
 		Costs     *bool  `json:"costs"`
+		Identity  *bool  `json:"identity"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -512,7 +527,7 @@ func (s *Server) offerHandover(c *gin.Context) {
 			return err
 		}
 		offer := store.AddHandoverParams{AssetID: pgInt8(a.ID), Item: a.Name, Kind: a.Kind, FromWorkshopID: pgInt8(ac.w.ID), OfferedBy: pgInt8(ac.user.UserID),
-			ToEmail: email, Note: in.Note, WithDocuments: isSet(in.Documents, true), WithCosts: isSet(in.Costs, false)}
+			ToEmail: email, Note: in.Note, WithDocuments: isSet(in.Documents, true), WithCosts: isSet(in.Costs, false), WithIdentity: isSet(in.Identity, true)}
 		if person != nil {
 			offer.ToUserID = pgInt8(person.UserID)
 		}
@@ -645,6 +660,7 @@ type offerDetail struct {
 	Note      string `json:"note"`
 	Documents int32  `json:"documents"` // how many come with it
 	Costs     bool   `json:"costs"`
+	Identity  bool   `json:"identity"` // its plate, VIN and the like come along
 	Entries   int32  `json:"entries"`
 	Photos    int32  `json:"photos"`
 	CoverURL  string `json:"cover_url,omitempty"`
@@ -691,7 +707,7 @@ func (s *Server) getMyHandover(c *gin.Context) {
 		return
 	}
 	out := offerDetail{offerLine: offerLine{ID: h.ID, Field: h.Field, Item: h.Item, Kind: h.Kind, VehicleType: h.VehicleType, Workshop: h.WorkshopName, By: byLabel(h.ByName, h.ByHandle), ByHandle: h.ByHandle,
-		CreatedAt: h.CreatedAt, ExpiresAt: h.ExpiresAt}, Brand: h.Brand, Model: h.Model, Note: h.Note, Costs: h.WithCosts, Entries: h.Entries, Photos: h.Photos,
+		CreatedAt: h.CreatedAt, ExpiresAt: h.ExpiresAt}, Brand: h.Brand, Model: h.Model, Note: h.Note, Costs: h.WithCosts, Identity: h.WithIdentity, Entries: h.Entries, Photos: h.Photos,
 		PeopleOnly: h.PeopleOnly, Workshops: workshops}
 	if h.WithDocuments {
 		out.Documents = h.Documents
@@ -755,7 +771,7 @@ func (s *Server) acceptHandover(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		if files, err = moveItem(ctx, q, a, from, to, field, moveOptions{documents: h.WithDocuments, costs: h.WithCosts,
+		if files, err = moveItem(ctx, q, a, from, to, field, moveOptions{documents: h.WithDocuments, costs: h.WithCosts, identity: h.WithIdentity,
 			peopleOnly: isSet(in.PeopleOnly, a.PeopleOnly), by: p.UserID, from: &giver}); err != nil {
 			return err
 		}

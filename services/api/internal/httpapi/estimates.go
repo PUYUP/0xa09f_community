@@ -285,7 +285,12 @@ func (s *Server) estimateDraft(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"repair": invoiceRepair{ID: ac.a.ID, Name: ac.a.Name}, "item": deviceText(ac.a), "field": ac.a.Field, "customer": ownerOf(ac.a), "lines": lines, "estimates": before})
+	identity, err := identityOf(ctx, s.q, ac.a)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"repair": invoiceRepair{ID: ac.a.ID, Name: ac.a.Name}, "item": deviceText(ac.a, identity), "field": ac.a.Field, "customer": ownerOf(ac.a), "lines": lines, "estimates": before})
 }
 
 // draftFromEstimate is an invoice as the approved estimate ?estimate= says.

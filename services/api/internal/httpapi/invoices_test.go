@@ -94,7 +94,7 @@ func TestDeviceText(t *testing.T) {
 		{store.Asset{Name: "Kitchen radio", Brand: "Philips", Model: "B5X"}, "Kitchen radio Philips B5X"},
 		{store.Asset{Name: "Amp"}, "Amp"},
 	} {
-		if got := deviceText(tc.a); got != tc.want {
+		if got := deviceText(tc.a, vehicleIdentity{}); got != tc.want {
 			t.Errorf("%q, want %q", got, tc.want)
 		}
 	}

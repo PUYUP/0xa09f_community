@@ -27,7 +27,7 @@
 	const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 	const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 	const comes = $derived(
-		h ? [many(h.entries, 'logbook entry', 'logbook entries'), ...(h.photos ? [many(h.photos, 'photo', 'photos')] : []), ...(h.documents ? [many(h.documents, 'document', 'documents')] : []), ...(h.costs ? ['what it cost'] : [])] : []
+		h ? [many(h.entries, 'logbook entry', 'logbook entries'), ...(h.photos ? [many(h.photos, 'photo', 'photos')] : []), ...(h.documents ? [many(h.documents, 'document', 'documents')] : []), ...(h.identity ? ['its plate and numbers'] : []), ...(h.costs ? ['what it cost'] : [])] : []
 	);
 </script>
 

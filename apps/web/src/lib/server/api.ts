@@ -617,11 +617,11 @@ export type EstimateDraft = Pick<InvoiceDraft, 'repair' | 'item' | 'field' | 'cu
 
 /** A workshop's item: a device, a project, a tool or a part. */
 /** An item on offer to someone else, from its workshop's side. */
-export type HandoverOffer = { id: number; to: string; by: string; note?: string; documents: boolean; costs: boolean; created_at: string; expires_at: string };
+export type HandoverOffer = { id: number; to: string; by: string; note?: string; documents: boolean; costs: boolean; identity: boolean; created_at: string; expires_at: string };
 /** One of one's workshops an item can go to, or why it cannot. */
 export type TakingChoice = { slug: string; name: string; visibility: Visibility; refused?: string };
 /** What the page to move an item or hand it over needs. */
-export type HandoverPage = { offer: HandoverOffer | null; workshops: TakingChoice[]; documents: number; costs: boolean; owner: boolean };
+export type HandoverPage = { offer: HandoverOffer | null; workshops: TakingChoice[]; documents: number; costs: boolean; owner: boolean; /** a vehicle with a plate, a VIN or other numbers */ identity: boolean };
 /** An item offered to the caller. */
 export type Handover = { id: number; field: Asset['field']; item: string; kind: import('#lib/assets.js').AssetKind; vehicle_type?: string; workshop: string; by: string; by_handle: string; created_at: string; expires_at: string };
 export type HandoverDetail = Handover & {
@@ -631,6 +631,8 @@ export type HandoverDetail = Handover & {
 	/** how many manuals come with it */
 	documents: number;
 	costs: boolean;
+	/** its plate, VIN and other numbers come along */
+	identity: boolean;
 	entries: number;
 	photos: number;
 	cover_url?: string;
@@ -703,6 +705,8 @@ export type Asset = {
 	calibration_due?: string;
 	/** devices, and only for the workshop's own people: whose it is */
 	owner?: DeviceOwner;
+	/** vehicles: plate, VIN and the like, sent to the workshop's people only */
+	identity?: import('#lib/vehicle/types.js').VehicleIdentity;
 	/** repairs, the workshop's people only: what was billed for it */
 	invoices?: InvoiceSummary[];
 	/** ...and what it was going to cost */

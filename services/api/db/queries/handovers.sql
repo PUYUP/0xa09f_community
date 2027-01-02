@@ -6,14 +6,14 @@
 SELECT * FROM assets WHERE id = $1 FOR UPDATE;
 
 -- name: AddHandover :one
-INSERT INTO item_handovers (asset_id, item, kind, from_workshop_id, offered_by, to_user_id, to_email, note, with_documents, with_costs)
-VALUES (@asset_id, @item, @kind, @from_workshop_id, @offered_by, sqlc.narg(to_user_id), @to_email, @note, @with_documents, @with_costs)
+INSERT INTO item_handovers (asset_id, item, kind, from_workshop_id, offered_by, to_user_id, to_email, note, with_documents, with_costs, with_identity)
+VALUES (@asset_id, @item, @kind, @from_workshop_id, @offered_by, sqlc.narg(to_user_id), @to_email, @note, @with_documents, @with_costs, @with_identity)
 RETURNING *;
 
 -- name: AddMovedHandover :one
 -- An item its own people moved: done at once.
-INSERT INTO item_handovers (asset_id, item, kind, from_workshop_id, offered_by, to_workshop_id, with_documents, with_costs, status, answered_at, answered_by)
-VALUES (@asset_id, @item, @kind, @from_workshop_id, @moved_by, @to_workshop_id, @with_documents, @with_costs, 'moved', now(), @moved_by)
+INSERT INTO item_handovers (asset_id, item, kind, from_workshop_id, offered_by, to_workshop_id, with_documents, with_costs, with_identity, status, answered_at, answered_by)
+VALUES (@asset_id, @item, @kind, @from_workshop_id, @moved_by, @to_workshop_id, @with_documents, @with_costs, @with_identity, 'moved', now(), @moved_by)
 RETURNING id;
 
 -- name: CountHandoversOfferedSince :one
@@ -41,7 +41,8 @@ WHERE h.asset_id = @asset_id::bigint AND h.status = 'pending' AND h.expires_at >
 -- name: OfferFor :one
 -- An offer as the one it is made to sees it: still open, the item still
 -- where it was offered from, by someone who still may.
-SELECT h.id, h.field, h.item, h.kind, coalesce((SELECT a.vehicle_type FROM assets a WHERE a.id = h.asset_id), '')::text AS vehicle_type, h.note, h.with_documents, h.with_costs, h.created_at, h.expires_at, h.asset_id::bigint AS asset_id,
+SELECT h.id, h.field, h.item, h.kind, coalesce((SELECT a.vehicle_type FROM assets a WHERE a.id = h.asset_id), '')::text AS vehicle_type, h.note, h.with_documents, h.with_costs,
+       (h.with_identity AND EXISTS (SELECT 1 FROM vehicle_identities v WHERE v.asset_id = h.asset_id))::boolean AS with_identity, h.created_at, h.expires_at, h.asset_id::bigint AS asset_id,
        h.from_workshop_id::bigint AS from_workshop_id, h.offered_by,
        a.brand, a.model, a.people_only, a.content_id, w.name AS workshop_name, w.slug AS workshop_slug,
        coalesce(o.handle, '')::text AS by_handle, coalesce(o.display_name, '')::text AS by_name,

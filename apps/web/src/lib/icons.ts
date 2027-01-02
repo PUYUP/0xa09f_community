@@ -90,6 +90,7 @@ export { default as Reorder } from '@lucide/svelte/icons/grip-vertical';
 export { default as Enlarge } from '@lucide/svelte/icons/maximize-2';
 export { default as Gallery } from '@lucide/svelte/icons/images';
 export { default as Private } from '@lucide/svelte/icons/lock';
+export { default as Identity } from '@lucide/svelte/icons/fingerprint';
 export { default as Person } from '@lucide/svelte/icons/user-round';
 export { default as Address } from '@lucide/svelte/icons/map-pin';
 export { default as Contact } from '@lucide/svelte/icons/phone';

@@ -14,9 +14,9 @@ import (
 )
 
 const addHandover = `-- name: AddHandover :one
-INSERT INTO item_handovers (asset_id, item, kind, from_workshop_id, offered_by, to_user_id, to_email, note, with_documents, with_costs)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, asset_id, field, item, kind, from_workshop_id, offered_by, to_user_id, to_email, to_workshop_id, note, with_documents, with_costs, status, created_at, expires_at, answered_at, answered_by
+INSERT INTO item_handovers (asset_id, item, kind, from_workshop_id, offered_by, to_user_id, to_email, note, with_documents, with_costs, with_identity)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id, asset_id, field, item, kind, from_workshop_id, offered_by, to_user_id, to_email, to_workshop_id, note, with_documents, with_costs, status, created_at, expires_at, answered_at, answered_by, with_identity
 `
 
 type AddHandoverParams struct {
@@ -30,6 +30,7 @@ type AddHandoverParams struct {
 	Note           string      `json:"note"`
 	WithDocuments  bool        `json:"with_documents"`
 	WithCosts      bool        `json:"with_costs"`
+	WithIdentity   bool        `json:"with_identity"`
 }
 
 func (q *Queries) AddHandover(ctx context.Context, arg AddHandoverParams) (ItemHandover, error) {
@@ -44,6 +45,7 @@ func (q *Queries) AddHandover(ctx context.Context, arg AddHandoverParams) (ItemH
 		arg.Note,
 		arg.WithDocuments,
 		arg.WithCosts,
+		arg.WithIdentity,
 	)
 	var i ItemHandover
 	err := row.Scan(
@@ -65,13 +67,14 @@ func (q *Queries) AddHandover(ctx context.Context, arg AddHandoverParams) (ItemH
 		&i.ExpiresAt,
 		&i.AnsweredAt,
 		&i.AnsweredBy,
+		&i.WithIdentity,
 	)
 	return i, err
 }
 
 const addMovedHandover = `-- name: AddMovedHandover :one
-INSERT INTO item_handovers (asset_id, item, kind, from_workshop_id, offered_by, to_workshop_id, with_documents, with_costs, status, answered_at, answered_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'moved', now(), $5)
+INSERT INTO item_handovers (asset_id, item, kind, from_workshop_id, offered_by, to_workshop_id, with_documents, with_costs, with_identity, status, answered_at, answered_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'moved', now(), $5)
 RETURNING id
 `
 
@@ -84,6 +87,7 @@ type AddMovedHandoverParams struct {
 	ToWorkshopID   pgtype.Int8 `json:"to_workshop_id"`
 	WithDocuments  bool        `json:"with_documents"`
 	WithCosts      bool        `json:"with_costs"`
+	WithIdentity   bool        `json:"with_identity"`
 }
 
 // An item its own people moved: done at once.
@@ -97,6 +101,7 @@ func (q *Queries) AddMovedHandover(ctx context.Context, arg AddMovedHandoverPara
 		arg.ToWorkshopID,
 		arg.WithDocuments,
 		arg.WithCosts,
+		arg.WithIdentity,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -659,7 +664,7 @@ func (q *Queries) LockAsset(ctx context.Context, id int64) (Asset, error) {
 }
 
 const lockHandover = `-- name: LockHandover :one
-SELECT id, asset_id, field, item, kind, from_workshop_id, offered_by, to_user_id, to_email, to_workshop_id, note, with_documents, with_costs, status, created_at, expires_at, answered_at, answered_by FROM item_handovers WHERE id = $1 AND status = 'pending' FOR UPDATE
+SELECT id, asset_id, field, item, kind, from_workshop_id, offered_by, to_user_id, to_email, to_workshop_id, note, with_documents, with_costs, status, created_at, expires_at, answered_at, answered_by, with_identity FROM item_handovers WHERE id = $1 AND status = 'pending' FOR UPDATE
 `
 
 func (q *Queries) LockHandover(ctx context.Context, id int64) (ItemHandover, error) {
@@ -684,6 +689,7 @@ func (q *Queries) LockHandover(ctx context.Context, id int64) (ItemHandover, err
 		&i.ExpiresAt,
 		&i.AnsweredAt,
 		&i.AnsweredBy,
+		&i.WithIdentity,
 	)
 	return i, err
 }
@@ -777,7 +783,8 @@ func (q *Queries) MoveAsset(ctx context.Context, arg MoveAssetParams) (Asset, er
 }
 
 const offerFor = `-- name: OfferFor :one
-SELECT h.id, h.field, h.item, h.kind, coalesce((SELECT a.vehicle_type FROM assets a WHERE a.id = h.asset_id), '')::text AS vehicle_type, h.note, h.with_documents, h.with_costs, h.created_at, h.expires_at, h.asset_id::bigint AS asset_id,
+SELECT h.id, h.field, h.item, h.kind, coalesce((SELECT a.vehicle_type FROM assets a WHERE a.id = h.asset_id), '')::text AS vehicle_type, h.note, h.with_documents, h.with_costs,
+       (h.with_identity AND EXISTS (SELECT 1 FROM vehicle_identities v WHERE v.asset_id = h.asset_id))::boolean AS with_identity, h.created_at, h.expires_at, h.asset_id::bigint AS asset_id,
        h.from_workshop_id::bigint AS from_workshop_id, h.offered_by,
        a.brand, a.model, a.people_only, a.content_id, w.name AS workshop_name, w.slug AS workshop_slug,
        coalesce(o.handle, '')::text AS by_handle, coalesce(o.display_name, '')::text AS by_name,
@@ -813,6 +820,7 @@ type OfferForRow struct {
 	Note            string      `json:"note"`
 	WithDocuments   bool        `json:"with_documents"`
 	WithCosts       bool        `json:"with_costs"`
+	WithIdentity    bool        `json:"with_identity"`
 	CreatedAt       time.Time   `json:"created_at"`
 	ExpiresAt       time.Time   `json:"expires_at"`
 	AssetID         int64       `json:"asset_id"`
@@ -848,6 +856,7 @@ func (q *Queries) OfferFor(ctx context.Context, arg OfferForParams) (OfferForRow
 		&i.Note,
 		&i.WithDocuments,
 		&i.WithCosts,
+		&i.WithIdentity,
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.AssetID,
@@ -872,7 +881,7 @@ func (q *Queries) OfferFor(ctx context.Context, arg OfferForParams) (OfferForRow
 }
 
 const pendingHandover = `-- name: PendingHandover :one
-SELECT h.id, h.asset_id, h.field, h.item, h.kind, h.from_workshop_id, h.offered_by, h.to_user_id, h.to_email, h.to_workshop_id, h.note, h.with_documents, h.with_costs, h.status, h.created_at, h.expires_at, h.answered_at, h.answered_by, coalesce(t.handle, '')::text AS to_handle, coalesce(t.display_name, '')::text AS to_name,
+SELECT h.id, h.asset_id, h.field, h.item, h.kind, h.from_workshop_id, h.offered_by, h.to_user_id, h.to_email, h.to_workshop_id, h.note, h.with_documents, h.with_costs, h.status, h.created_at, h.expires_at, h.answered_at, h.answered_by, h.with_identity, coalesce(t.handle, '')::text AS to_handle, coalesce(t.display_name, '')::text AS to_name,
        coalesce(o.handle, '')::text AS by_handle, coalesce(o.display_name, '')::text AS by_name
 FROM item_handovers h
 LEFT JOIN profiles t ON t.user_id = h.to_user_id
@@ -899,6 +908,7 @@ type PendingHandoverRow struct {
 	ExpiresAt      time.Time          `json:"expires_at"`
 	AnsweredAt     pgtype.Timestamptz `json:"answered_at"`
 	AnsweredBy     pgtype.Int8        `json:"answered_by"`
+	WithIdentity   bool               `json:"with_identity"`
 	ToHandle       string             `json:"to_handle"`
 	ToName         string             `json:"to_name"`
 	ByHandle       string             `json:"by_handle"`
@@ -928,6 +938,7 @@ func (q *Queries) PendingHandover(ctx context.Context, assetID int64) (PendingHa
 		&i.ExpiresAt,
 		&i.AnsweredAt,
 		&i.AnsweredBy,
+		&i.WithIdentity,
 		&i.ToHandle,
 		&i.ToName,
 		&i.ByHandle,

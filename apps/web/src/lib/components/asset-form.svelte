@@ -23,7 +23,8 @@
 	import RequiredNote from '#lib/components/required-note.svelte';
 	import { fieldOf, type Field } from '#lib/fields.js';
 	import VehicleFields from '#lib/components/vehicle/vehicle-fields.svelte';
-	import type { VehicleType } from '#lib/vehicle/types.js';
+	import IdentityFields from '#lib/components/vehicle/identity-fields.svelte';
+	import type { VehicleIdentity, VehicleType } from '#lib/vehicle/types.js';
 	import { CONDITIONS, conditionOf, hasStatus, KINDS, statusesFor, statusTitle, type AssetKind } from '#lib/assets.js';
 	import type { Asset, Visibility } from '#lib/server/api.js';
 	import { examplesOf } from '#lib/examples.js';
@@ -380,6 +381,8 @@
 			<p class="text-muted-foreground text-sm">Which of this workshop's services the repair is done under. The service's page lists its repairs.</p>
 		</div>
 	{/if}
+
+	{#if vehicle}<IdentityFields type={vehicleType} value={(values?.identity as Partial<VehicleIdentity> | undefined) ?? asset?.identity} />{/if}
 
 	{#if kind === 'device'}
 		<!-- Whose device it is, to return it after the repair. Personal data:

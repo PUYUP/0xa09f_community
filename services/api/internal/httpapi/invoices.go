@@ -255,8 +255,9 @@ type workedHours struct {
 }
 
 // deviceText is a repair in words, for the invoice: "Philips B5X42A, serial
-// 123", "BMW 325i E30, 1988".
-func deviceText(a store.Asset) string {
+// 123", "BMW 325i E30, 1988, plate B 1234 XY". The customer knows their own
+// plate; whoever writes the invoice can take it out.
+func deviceText(a store.Asset, v vehicleIdentity) string {
 	out := a.Name
 	has := func(s string) bool { return strings.Contains(strings.ToLower(out), strings.ToLower(s)) }
 	for _, s := range []string{a.Brand, a.Model, a.Generation} {
@@ -269,6 +270,12 @@ func deviceText(a store.Asset) string {
 	}
 	if a.Serial != "" {
 		out += ", serial " + a.Serial
+	}
+	switch {
+	case v.Plate != "":
+		out += ", plate " + v.Plate
+	case v.VIN != "":
+		out += ", VIN " + v.VIN
 	}
 	if r := []rune(out); len(r) > 300 {
 		out = string(r[:300])
@@ -356,7 +363,12 @@ func (s *Server) invoiceDraft(c *gin.Context) {
 			lines = append(lines, draftLine{Kind: "part", Description: cutText(f.PartName, 200), Quantity: f.Quantity, Unit: invoiceUnit(f.Unit)})
 		}
 	}
-	c.JSON(http.StatusOK, gin.H{"repair": invoiceRepair{ID: ac.a.ID, Name: ac.a.Name}, "item": deviceText(ac.a), "field": ac.a.Field,
+	identity, err := identityOf(ctx, s.q, ac.a)
+	if err != nil {
+		internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"repair": invoiceRepair{ID: ac.a.ID, Name: ac.a.Name}, "item": deviceText(ac.a, identity), "field": ac.a.Field,
 		"customer": ownerOf(ac.a), "lines": lines, "hours": hours, "invoices": before})
 }
 

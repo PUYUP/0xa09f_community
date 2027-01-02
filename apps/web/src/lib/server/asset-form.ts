@@ -38,6 +38,10 @@ export function assetBody(data: FormData) {
 					odometer: odometer === null ? undefined : { value: Number.isNaN(odometer) ? -1 : odometer, unit: text('distance_unit') }
 				}
 			: {}),
+		// vehicles: the numbers only the workshop's people see (absent: unchanged)
+		identity: data.has('vin')
+			? { plate: text('plate'), vin: text('vin'), engine_no: text('engine_no'), gearbox_no: text('gearbox_no'), body_no: text('body_no'), other: text('other_numbers') }
+			: undefined,
 		name: text('name'),
 		brand: text('brand'),
 		model: text('model'),

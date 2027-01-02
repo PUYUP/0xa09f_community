@@ -137,6 +137,14 @@ refuses all of it on electronics.
   vehicle counts in (km or miles); a reading alone is an entry. A lower
   reading than the last one is kept (instruments are replaced and reset): the
   form only points it out. The item shows the latest, by the day of the work.
+- **plate, VIN, engine number and the like are private**
+  (`vehicle_identities`, `vehicle_identity.go`): with them someone can look up
+  whose it is. Only the workshop's people see them, find the vehicle by them
+  and get them in their own export; they are prefilled on an invoice. They
+  have a table of their own that nothing a visitor sees may read, a vehicle
+  has no public serial number (`vehicle_serial_is_private`), and a hand-over
+  says whether they go along. `scripts/smoke_vehicle_identity.py` looks for
+  them everywhere they must not be.
 
 ### Done is not the same as fixed
 

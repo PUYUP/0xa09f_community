@@ -194,6 +194,10 @@ func (s *Server) historyPaper(ctx context.Context, ac assetCtx, h itemHistory) p
 	if a.Owner != nil {
 		p.Only = facts(paper.Fact{Label: "Owner", Text: a.Owner.Name}, paper.Fact{Label: "Contact", Text: a.Owner.Contact}, paper.Fact{Label: "Address", Text: a.Owner.Address})
 	}
+	if v := a.Identity; v != nil {
+		p.Only = append(p.Only, facts(paper.Fact{Label: "Number plate", Text: v.Plate}, paper.Fact{Label: vinLabel(a.VehicleType), Text: v.VIN}, paper.Fact{Label: "Engine number", Text: v.EngineNo},
+			paper.Fact{Label: "Gearbox number", Text: v.GearboxNo}, paper.Fact{Label: "Body number", Text: v.BodyNo}, paper.Fact{Label: "Other numbers", Text: v.Other})...)
+	}
 	for _, j := range a.Jobs {
 		job := paper.HistoryJob{Name: j.Name}
 		took, when := "", ""

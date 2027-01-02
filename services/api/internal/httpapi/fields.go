@@ -137,6 +137,8 @@ func fieldRefused(err error) string {
 		return "Breadboard is a status for electronics only."
 	case "odometer_of_a_vehicle":
 		return "Its logbook has odometer readings, so it stays marked Vehicle. Take the readings out of its entries first."
+	case "identity_of_a_vehicle":
+		return "It has a number plate, a VIN or another number of a vehicle, so it stays marked Vehicle. Empty them first."
 	case "vehicle_details":
 		return "Say what it is: a car, a motorcycle or something else."
 	case "outcome_when_done":
