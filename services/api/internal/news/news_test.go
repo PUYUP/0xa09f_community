@@ -60,3 +60,17 @@ func TestDaily(t *testing.T) {
 		}
 	}
 }
+
+func TestNewsOfAGeneration(t *testing.T) {
+	r := row(1, "model", "entry")
+	r.Brand, r.Model, r.BrandKey, r.ModelKey, r.Field = "BMW", "325i", "bmw", "325i", "vehicle"
+	whole := lines([]store.NewsForRow{r, r})[0].data
+	r.Generation, r.GenerationKey = "E30", "e30"
+	one := lines([]store.NewsForRow{r, r})[0].data
+	if text, url := Text("Budi", whole); text != "2 updates on BMW 325i, the latest by Budi." || url != "/models/vehicles/bmw/325i" {
+		t.Errorf("the model: %q %q", text, url)
+	}
+	if text, url := Text("Budi", one); text != "2 updates on BMW 325i E30, the latest by Budi." || url != "/models/vehicles/bmw/325i/e30" {
+		t.Errorf("its generation: %q %q", text, url)
+	}
+}

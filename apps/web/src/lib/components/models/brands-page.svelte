@@ -1,11 +1,12 @@
 <!--
   The brands people have repairs and tools of, by letter, and the models
-  repaired most. A box narrows the list while typing; without JavaScript it
+  repaired most; electronics and vehicles are two such pages. A box narrows the list while typing; without JavaScript it
   is a search.
 -->
 <script lang="ts">
 	import Seo from '#lib/components/seo.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
+	import FieldTabs from '#lib/components/models/field-tabs.svelte';
 	import ModelRow from '#lib/components/models/model-row.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -18,6 +19,22 @@
 	let { list }: { list: BrandList } = $props();
 	const origin = $derived(siteOrigin(page.url.origin));
 	const path = $derived(modelsHref(list.field));
+	const vehicles = $derived(list.field === 'vehicle');
+	const words = $derived(
+		vehicles
+			? {
+					title: 'Vehicle repairs and restorations by model',
+					description: 'Browse cars and motorcycles by brand, model and generation: what usually fails, the parts people replaced, what healthy ones measure, and where the manuals are.',
+					intro: 'Look up what is in your garage. Each generation has its own page that adds up its repairs: what usually fails, the parts people replaced, what healthy ones measure, and where the manuals are.',
+					empty: 'Give a vehicle its brand, model and generation, and it shows up here with every other one of its kind.'
+				}
+			: {
+					title: 'Repairs by brand and model',
+					description: 'Browse repairs by brand and model: what usually fails, the parts people replaced, what healthy ones measure, and where the manuals are.',
+					intro: "Look up what is on your bench. A model's page adds up its repairs: what usually fails, the parts people replaced, what healthy ones measure, and where the manuals are.",
+					empty: 'Give a repair or a tool its brand and model, and it shows up here with every other one of its kind.'
+				}
+	);
 	let typed = $state('');
 	const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 	const shown = $derived(typed.trim() ? list.brands.filter((b) => b.brand_key.includes(norm(typed))) : list.brands);
@@ -25,12 +42,12 @@
 </script>
 
 <Seo
-	title="Repairs by brand and model"
-	description="Browse repairs by brand and model: what usually fails, the parts people replaced, what healthy ones measure, and where the manuals are."
+	title={words.title}
+	description={words.description}
 	{path}
 	noindex={!list.brands.length}
 	schema={[
-		{ '@type': 'CollectionPage', name: 'Repairs by brand and model', url: `${origin}${path}`, isPartOf: { '@id': `${origin}/#website` } },
+		{ '@type': 'CollectionPage', name: words.title, url: `${origin}${path}`, isPartOf: { '@id': `${origin}/#website` } },
 		breadcrumbs(origin, [
 			{ name: 'a09f', path: '/' },
 			{ name: 'Brands and models', path }
@@ -41,12 +58,14 @@
 <div class="space-y-8">
 	<header class="space-y-2">
 		<h1 class="text-2xl font-bold sm:text-3xl">Brands and models</h1>
-		<p class="text-muted-foreground max-w-prose text-base">Look up what is on your bench. A model's page adds up its repairs: what usually fails, the parts people replaced, what healthy ones measure, and where the manuals are.</p>
+		<p class="text-muted-foreground max-w-prose text-base">{words.intro}</p>
 	</header>
+	<FieldTabs field={list.field} />
 
 	{#if list.brands.length}
 		<form method="GET" action="/search" role="search" class="flex max-w-xl gap-2">
 			<input type="hidden" name="type" value="models" />
+			<input type="hidden" name="field" value={list.field} />
 			<label for="brand-search" class="sr-only">Find a brand or model</label>
 			<div class="relative min-w-0 flex-1">
 				<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
@@ -57,7 +76,7 @@
 
 		{#if list.top.length && !typed.trim()}
 			<section class="space-y-3" aria-labelledby="top-title">
-				<h2 id="top-title" class="text-lg font-semibold sm:text-xl">Repaired most</h2>
+				<h2 id="top-title" class="text-lg font-semibold sm:text-xl">{vehicles ? 'Worked on most' : 'Repaired most'}</h2>
 				<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 					{#each list.top as m (`${m.brand_key}/${m.model_key}`)}<li><ModelRow model={m} withBrand /></li>{/each}
 				</ul>
@@ -84,6 +103,6 @@
 			{/if}
 		</section>
 	{:else}
-		<EmptyState icon={Icon.Model} title="No models yet" text="Give a repair or a tool its brand and model, and it shows up here with every other one of its kind." />
+		<EmptyState icon={Icon.Model} title="No models yet" text={words.empty} />
 	{/if}
 </div>

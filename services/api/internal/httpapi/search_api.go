@@ -46,14 +46,17 @@ type searchItem struct {
 }
 
 type searchModel struct {
-	Brand    string `json:"brand"`
-	Model    string `json:"model"`
-	BrandKey string `json:"brand_key"`
-	ModelKey string `json:"model_key"`
-	Field    string `json:"field"`
-	Repairs  int32  `json:"repairs"`
-	Fixed    int32  `json:"fixed"`
-	Tools    int32  `json:"tools"`
+	Brand         string `json:"brand"`
+	Model         string `json:"model"`
+	Generation    string `json:"generation,omitempty"` // a vehicle's
+	BrandKey      string `json:"brand_key"`
+	ModelKey      string `json:"model_key"`
+	GenerationKey string `json:"generation_key,omitempty"`
+	Field         string `json:"field"`
+	Repairs       int32  `json:"repairs"`
+	Projects      int32  `json:"projects"`
+	Fixed         int32  `json:"fixed"`
+	Tools         int32  `json:"tools"`
 }
 
 type searchAssetRef struct {
@@ -190,7 +193,8 @@ func (s *Server) search(c *gin.Context) {
 			return
 		}
 		for _, r := range rows {
-			out.Models = append(out.Models, searchModel{Brand: r.Brand, Model: r.Model, BrandKey: r.BrandKey, ModelKey: r.ModelKey, Field: r.Field, Repairs: r.Repairs, Fixed: r.Fixed, Tools: r.Tools})
+			out.Models = append(out.Models, searchModel{Brand: r.Brand, Model: r.Model, BrandKey: r.BrandKey, ModelKey: r.ModelKey, Generation: r.Generation, GenerationKey: r.GenerationKey, Field: r.Field,
+				Repairs: r.Repairs, Projects: r.Projects, Fixed: r.Fixed, Tools: r.Tools})
 		}
 		n = len(rows)
 	}

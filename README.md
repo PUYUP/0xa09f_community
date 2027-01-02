@@ -514,7 +514,15 @@ What the editor saved (HTML or Markdown) is read for paper by `internal/richtext
 Repairs and tools with the same brand and model, however they are spelled
 (`brand_key` + `model_key`: lower case, letters and digits), share a page:
 `/models/philips/cd610`; `/models` lists the brands, `/models/philips` a brand's models,
-and Search finds models by name. Vehicles are apart, under `/models/vehicles/…`.
+and Search finds models by name.
+
+Vehicles are apart, under `/models/vehicles/…`, and there the generation is part of the
+model (`generation_key`): `/models/vehicles/bmw/325i/e30` and `…/e36` are two pages that
+never mix. `/models/vehicles/bmw/325i` lists them with their years and engine codes, as the
+vehicles on a09f say them (no catalog behind it), counts them all, and adds up only the
+vehicles that do not say their generation. Projects built on a vehicle count too; any other
+project is someone's own, not a model (`has_model()`, `hasModel`). The form offers the
+generations others wrote for the same brand and model (`vehicle_models.go`).
 
 Nobody writes these pages. They are added up when read, from what each repair says and
 the viewer may see (`model_knowledge.go`, `db/queries/models.sql`):
@@ -528,7 +536,8 @@ the viewer may see (`model_knowledge.go`, `db/queries/models.sql`):
 - **Manuals**: links members chose to show to visitors (`media.public`). Uploaded files are
   never shown: a manual is often someone else's copyright.
 
-Brands with one model are kept out of search engines; the model's own page says it all.
+Brands with one model are kept out of search engines; the model's own page says it all. So
+is the list of a vehicle's generations when there is only one.
 
 ## Who sees an item, and handing it over
 
@@ -603,13 +612,14 @@ something is public; who does, only the one it is about is told (`follow.you`,
 
 - `follows` has one row per person and thing, with one of `asset_id`,
   `workshop_id`, `person_id` or `brand_key` + `model_key`, and the item's or
-  model's `field`.
+  model's `field`. A vehicle's model is followed by generation
+  (`generation_key`), or whatever its generation ('').
 - What happens is in `activities`. Every minute `internal/news` takes the
   rows it did not see yet (`told`) that are two minutes old (what is taken back
   at once reaches nobody) and writes each follower one unread line per
   follow (`follow.news`), counted up until it is read: "4 updates on Kitchen
   radio". Each thing that happened is told once per person, by the closest
-  thing they follow (item, model, person, workshop); never their own doings, a
+  thing they follow (item, generation, model, person, workshop); never their own doings, a
   comment, or what they may not look at.
 - Looking at the thing followed marks its line read. Notifications off keeps it
   on the Following feed (`/?following=1`) only.

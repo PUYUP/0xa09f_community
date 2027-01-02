@@ -32,7 +32,7 @@ function target(data: FormData): string {
 			return key && `/v1/profiles/${key}/follow`;
 		case 'model': {
 			const [brand, model] = [encodeURIComponent(text(data, 'brand')), encodeURIComponent(text(data, 'model'))];
-			return brand && model && `/v1/models/${brand}/${model}/follow?${new URLSearchParams({ field: text(data, 'field') })}`;
+			return brand && model && `/v1/models/${brand}/${model}/follow?${new URLSearchParams({ field: text(data, 'field'), generation: text(data, 'generation') })}`;
 		}
 	}
 	return '';

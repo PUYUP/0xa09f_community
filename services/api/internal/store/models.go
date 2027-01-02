@@ -281,16 +281,17 @@ type EstimateLine struct {
 }
 
 type Follow struct {
-	ID         int64       `json:"id"`
-	UserID     int64       `json:"user_id"`
-	AssetID    pgtype.Int8 `json:"asset_id"`
-	WorkshopID pgtype.Int8 `json:"workshop_id"`
-	PersonID   pgtype.Int8 `json:"person_id"`
-	BrandKey   pgtype.Text `json:"brand_key"`
-	ModelKey   pgtype.Text `json:"model_key"`
-	Field      pgtype.Text `json:"field"`
-	Notify     bool        `json:"notify"`
-	CreatedAt  time.Time   `json:"created_at"`
+	ID            int64       `json:"id"`
+	UserID        int64       `json:"user_id"`
+	AssetID       pgtype.Int8 `json:"asset_id"`
+	WorkshopID    pgtype.Int8 `json:"workshop_id"`
+	PersonID      pgtype.Int8 `json:"person_id"`
+	BrandKey      pgtype.Text `json:"brand_key"`
+	ModelKey      pgtype.Text `json:"model_key"`
+	Field         pgtype.Text `json:"field"`
+	Notify        bool        `json:"notify"`
+	CreatedAt     time.Time   `json:"created_at"`
+	GenerationKey string      `json:"generation_key"`
 }
 
 type HelpRequest struct {

@@ -25,7 +25,7 @@
 	import Pieces from '#lib/components/vehicle/pieces.svelte';
 	import Originality from '#lib/components/vehicle/originality.svelte';
 	import IdentityCard from '#lib/components/vehicle/identity-card.svelte';
-	import { modelHref } from '#lib/models.js';
+	import { modelHref, modelName } from '#lib/models.js';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
 	import ExpandableText from '#lib/components/expandable-text.svelte';
 	import DevicePicker from '#lib/components/device-picker.svelte';
@@ -497,7 +497,7 @@
 		<a href={modelPage} class="hover:bg-muted flex items-center gap-3 rounded-lg border px-3 py-2.5 no-underline">
 			<Icon.Discover class="text-primary size-5 shrink-0" aria-hidden="true" />
 			<span class="min-w-0 flex-1 text-sm">
-				<span class="text-foreground font-medium">{a.model_page.others} more {a.model_page.brand} {a.model_page.model} to compare</span>
+				<span class="text-foreground font-medium">{a.model_page.others} more {modelName(a.model_page)} to compare</span>
 				<span class="text-muted-foreground block">What usually fails, the parts people replaced and what healthy ones measure</span>
 			</span>
 			<Icon.Next class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />

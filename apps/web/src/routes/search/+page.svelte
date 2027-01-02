@@ -17,7 +17,7 @@
 	import { timeAgo } from '#lib/format.js';
 	import { smallUrl } from '#lib/photo-sizes.js';
 	import { personName } from '#lib/people.js';
-	import { modelFacts, modelHref } from '#lib/models.js';
+	import { modelFacts, modelHref, modelName } from '#lib/models.js';
 	import type { SearchResults, SearchType } from '#lib/server/api.js';
 	import type { PageProps } from './$types';
 
@@ -118,12 +118,12 @@
 					<section class="space-y-3">
 						{@render heading('models')}
 						<ul class="divide-y rounded-lg border">
-							{#each r.models as m (`${m.field}/${m.brand_key}/${m.model_key}`)}
+							{#each r.models as m (modelHref(m))}
 								<li>
 									<a href={modelHref(m)} class="hover:bg-muted flex items-center gap-3 p-4 no-underline">
 										<span class="bg-muted grid size-10 shrink-0 place-items-center rounded-md" aria-hidden="true"><Icon.Model class="text-muted-foreground size-5" /></span>
 										<div class="min-w-0 flex-1">
-											<p class="text-foreground text-lg font-semibold break-words">{m.brand} {m.model}</p>
+											<p class="text-foreground text-lg font-semibold break-words">{modelName(m)}</p>
 											<p class="text-muted-foreground text-sm tabular-nums">{modelFacts(m)}</p>
 										</div>
 									</a>

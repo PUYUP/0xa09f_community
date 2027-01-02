@@ -272,7 +272,7 @@ export type NotificationSetting = {
 /** How many follow something, and the viewer's own follow of it (id absent: none). */
 export type FollowState = { followers: number; id?: number; notify?: boolean };
 /** What a Follow button follows, as its form sends it (/following?/follow). */
-export type FollowTarget = { of: 'item'; key: number } | { of: 'workshop' | 'person'; key: string } | { of: 'model'; brand: string; model: string; field: string };
+export type FollowTarget = { of: 'item'; key: number } | { of: 'workshop' | 'person'; key: string } | { of: 'model'; brand: string; model: string; generation: string; field: string };
 /** A line of GET /v1/follows; not seen: it may not be looked at any more (no name). */
 export type Follow = {
 	id: number;
@@ -780,7 +780,7 @@ export type Asset = {
 	/** repairs, projects and tools (detail) */
 	follow?: FollowState;
 	/** devices and tools with a brand and model: its page across a09f, and how many others */
-	model_page?: { brand: string; model: string; brand_key: string; model_key: string; field: string; others: number };
+	model_page?: { brand: string; model: string; generation?: string; brand_key: string; model_key: string; generation_key?: string; field: string; others: number };
 	/** items with a logbook: working notes still open (detail), whether there are any (lists) */
 	drafts?: LogDraft[];
 	notes_open?: boolean;
@@ -982,13 +982,37 @@ export type FeedItem = {
 };
 export type FeedPage = { items: FeedItem[]; has_more: boolean; before?: string };
 
-/** A device model across workshops (/models/<brand>/<model>). */
+/** One generation of a vehicle's model, in the list on the model's page. */
+export type ModelGeneration = {
+	generation: string;
+	generation_key: string;
+	repairs: number;
+	projects: number;
+	fixed: number;
+	year_from?: number;
+	year_to?: number;
+	engines: ModelEngine[];
+	updated_at: string;
+	cover_thumb_url: string | null;
+};
+export type ModelEngine = { code: string; vehicles: number };
+
+/** A model across workshops (/models/<brand>/<model>, /models/vehicles/<brand>/<model>/<generation>). */
 export type DeviceModel = {
 	brand: string;
 	model: string;
 	brand_key: string;
 	model_key: string;
+	/** a vehicle's: the one the page is about; absent: it lists them all, and adds up those that do not say */
+	generation?: string;
+	generation_key?: string;
+	generations?: ModelGeneration[];
+	year_from?: number;
+	year_to?: number;
+	engines?: ModelEngine[];
 	repairs: number;
+	/** built on one (vehicles) */
+	projects: number;
 	fixed: number;
 	/** done, and recorded as ending otherwise */
 	not_fixed: number;
@@ -1012,6 +1036,9 @@ export type DeviceModel = {
 		field: string;
 		vehicle_type?: string;
 		name: string;
+		year?: number;
+		/** a vehicle's */
+		engine_code?: string;
 		status?: string;
 		outcome?: string;
 		updated_at: string;
@@ -1041,9 +1068,9 @@ export type ModelItemRef = { id: number; kind: string; vehicle_type?: string; na
 export type Measured = { low: number; middle: number; high: number; repairs: number };
 
 /** A model in a list (a brand's page, the models repaired most). */
-export type ModelSummary = { brand: string; model: string; brand_key: string; model_key: string; field: string; repairs: number; fixed: number; tools: number; updated_at: string; cover_thumb_url: string | null };
-export type Brand = { brand: string; brand_key: string; field: string; models: ModelSummary[]; repairs: number; fixed: number; tools: number; updated_at: string };
-export type BrandList = { field: string; brands: { brand: string; brand_key: string; models: number; repairs: number; updated_at: string }[]; top: ModelSummary[] };
+export type ModelSummary = { brand: string; model: string; brand_key: string; model_key: string; field: string; repairs: number; projects: number; fixed: number; tools: number; generations?: number; updated_at: string; cover_thumb_url: string | null };
+export type Brand = { brand: string; brand_key: string; field: string; models: ModelSummary[]; repairs: number; projects: number; fixed: number; tools: number; updated_at: string };
+export type BrandList = { field: string; brands: { brand: string; brand_key: string; models: number; repairs: number; projects: number; updated_at: string }[]; top: ModelSummary[] };
 
 /** Someone's working notes on an item, open until posted to its logbook. */
 export type LogDraft = {
@@ -1167,7 +1194,7 @@ export type SearchResults = {
 	type: SearchType;
 	page: number;
 	counts: Record<Exclude<SearchType, 'all'>, number>;
-	models: { brand: string; model: string; brand_key: string; model_key: string; field: string; repairs: number; fixed: number; tools: number }[];
+	models: { brand: string; model: string; generation?: string; brand_key: string; model_key: string; generation_key?: string; field: string; repairs: number; projects: number; fixed: number; tools: number }[];
 	items: { id: number; kind: string; field: string; vehicle_type?: string; name: string; brand?: string; model?: string; status?: string; outcome?: string; workshop: SearchWorkshopRef; cover_thumb_url: string | null; snippet?: string }[];
 	entries: { id: number; title?: string; created_at: string; asset: { id: number; kind: string; field?: string; vehicle_type?: string; name: string }; workshop: SearchWorkshopRef; author?: CommentAuthor; snippet: string }[];
 	comments: { id: number; created_at: string; is_reply: boolean; author?: CommentAuthor; asset?: { id: number; kind: string; name: string }; entry_id?: number; post_id?: number; workshop?: SearchWorkshopRef; snippet: string }[];

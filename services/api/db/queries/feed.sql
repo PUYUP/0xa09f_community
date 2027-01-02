@@ -48,7 +48,7 @@ WHERE (CASE WHEN @workshop_id::bigint = 0
   AND (NOT @following::boolean OR EXISTS (
       SELECT 1 FROM follows f WHERE f.user_id = @viewer
         AND (f.asset_id = a.id OR f.workshop_id = ct.workshop_id OR f.person_id = act.actor_id
-             OR (f.brand_key = a.brand_key AND f.model_key = a.model_key AND in_field(a.field, f.field) AND a.kind IN ('device', 'tool')))))
+             OR (f.brand_key = a.brand_key AND f.model_key = a.model_key AND f.generation_key IN ('', a.generation_key) AND in_field(a.field, f.field) AND has_model(a.kind, a.field)))))
   AND (@before::bigint = 0 OR (act.created_at, act.id) < (SELECT b.created_at, b.id FROM activities b WHERE b.id = @before))
 ORDER BY act.created_at DESC, act.id DESC
 LIMIT @max_rows;

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -136,7 +137,7 @@ func describe(r store.NewsForRow) map[string]string {
 	case "person":
 		d["name"], d["home"] = cmp.Or(r.ActorName, "@"+r.ActorHandle), "/u/"+r.ActorHandle
 	case "model":
-		d["name"], d["home"] = r.Brand+" "+r.Model, paths.Model(r.Field, r.BrandKey, r.ModelKey)
+		d["name"], d["home"] = strings.TrimSpace(r.Brand+" "+r.Model+" "+r.Generation), paths.Model(r.Field, r.BrandKey, r.ModelKey, r.GenerationKey)
 	}
 	for k, v := range d {
 		if v == "" {

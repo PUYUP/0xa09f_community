@@ -109,10 +109,10 @@ SELECT
   (SELECT count(*) FROM assets a, q
    WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model || ' ' || a.generation || ' ' || a.engine_code, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
      AND a.content_id IN (SELECT id FROM visible_contents($1::bigint, $2::text)))::int AS items,
-  (SELECT count(DISTINCT (a.brand_key, a.model_key, a.field = 'vehicle')) FROM assets a, q
-   WHERE a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
+  (SELECT count(DISTINCT (a.brand_key, a.model_key, a.generation_key, a.field = 'vehicle')) FROM assets a, q
+   WHERE has_model(a.kind, a.field) AND a.brand_key <> '' AND a.model_key <> ''
      AND asset_search_doc(a.name, a.brand, a.model || ' ' || a.generation || ' ' || a.engine_code, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
-     AND text_search_doc(a.brand || ' ' || a.model) @@ q.q
+     AND text_search_doc(a.brand || ' ' || a.model || ' ' || a.generation) @@ q.q
      AND a.content_id IN (SELECT id FROM visible_contents($1::bigint, $2::text)))::int AS models,
   (SELECT count(*) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id, q
    WHERE a.kind <> 'part' AND html_search_doc(e.title || E'\n' || e.body || E'\n' || e.parts_text) @@ q.q
@@ -333,16 +333,16 @@ func (q *Queries) SearchItems(ctx context.Context, arg SearchItemsParams) ([]Sea
 
 const searchModels = `-- name: SearchModels :many
 WITH q AS (SELECT to_tsquery('english', $5::text) AS q)
-SELECT a.brand_key::text AS brand_key, a.model_key::text AS model_key, (CASE WHEN a.field = 'vehicle' THEN 'vehicle' ELSE 'electronics' END)::text AS field,
+SELECT a.brand_key::text AS brand_key, a.model_key::text AS model_key, a.generation_key::text AS generation_key, substr(mode() WITHIN GROUP (ORDER BY model_vote(a.generation)), 2)::text AS generation, (CASE WHEN a.field = 'vehicle' THEN 'vehicle' ELSE 'electronics' END)::text AS field,
        substr(mode() WITHIN GROUP (ORDER BY brand_vote(a.brand)), 2)::text AS brand, substr(mode() WITHIN GROUP (ORDER BY model_vote(a.model)), 2)::text AS model,
-       (count(*) FILTER (WHERE a.kind = 'device'))::int AS repairs, (count(*) FILTER (WHERE a.outcome = 'fixed'))::int AS fixed, (count(*) FILTER (WHERE a.kind = 'tool'))::int AS tools
+       (count(*) FILTER (WHERE a.kind = 'device'))::int AS repairs, (count(*) FILTER (WHERE a.outcome = 'fixed'))::int AS fixed, (count(*) FILTER (WHERE a.kind = 'project'))::int AS projects, (count(*) FILTER (WHERE a.kind = 'tool'))::int AS tools
 FROM assets a, q
-WHERE a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
+WHERE has_model(a.kind, a.field) AND a.brand_key <> '' AND a.model_key <> ''
   AND asset_search_doc(a.name, a.brand, a.model || ' ' || a.generation || ' ' || a.engine_code, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
-  AND text_search_doc(a.brand || ' ' || a.model) @@ q.q
+  AND text_search_doc(a.brand || ' ' || a.model || ' ' || a.generation) @@ q.q
   AND a.content_id IN (SELECT id FROM visible_contents($1::bigint, $2::text))
-GROUP BY a.brand_key, a.model_key, 3
-ORDER BY count(*) FILTER (WHERE a.kind = 'device') DESC, count(*) DESC, a.brand_key, a.model_key, 3
+GROUP BY a.brand_key, a.model_key, a.generation_key, 5
+ORDER BY count(*) FILTER (WHERE a.kind <> 'tool') DESC, count(*) DESC, a.brand_key, a.model_key, a.generation_key, 5
 LIMIT $4 OFFSET $3
 `
 
@@ -355,17 +355,21 @@ type SearchModelsParams struct {
 }
 
 type SearchModelsRow struct {
-	BrandKey string `json:"brand_key"`
-	ModelKey string `json:"model_key"`
-	Field    string `json:"field"`
-	Brand    string `json:"brand"`
-	Model    string `json:"model"`
-	Repairs  int32  `json:"repairs"`
-	Fixed    int32  `json:"fixed"`
-	Tools    int32  `json:"tools"`
+	BrandKey      string `json:"brand_key"`
+	ModelKey      string `json:"model_key"`
+	GenerationKey string `json:"generation_key"`
+	Generation    string `json:"generation"`
+	Field         string `json:"field"`
+	Brand         string `json:"brand"`
+	Model         string `json:"model"`
+	Repairs       int32  `json:"repairs"`
+	Fixed         int32  `json:"fixed"`
+	Projects      int32  `json:"projects"`
+	Tools         int32  `json:"tools"`
 }
 
-// Models whose brand and model say it, the most repaired first. (The items'
+// Models whose brand and model (a vehicle's: and generation) say it, the most
+// repaired first. (The items'
 // own search document comes first: it is the one with an index.)
 func (q *Queries) SearchModels(ctx context.Context, arg SearchModelsParams) ([]SearchModelsRow, error) {
 	rows, err := q.db.Query(ctx, searchModels,
@@ -385,11 +389,14 @@ func (q *Queries) SearchModels(ctx context.Context, arg SearchModelsParams) ([]S
 		if err := rows.Scan(
 			&i.BrandKey,
 			&i.ModelKey,
+			&i.GenerationKey,
+			&i.Generation,
 			&i.Field,
 			&i.Brand,
 			&i.Model,
 			&i.Repairs,
 			&i.Fixed,
+			&i.Projects,
 			&i.Tools,
 		); err != nil {
 			return nil, err

@@ -29,10 +29,10 @@
 		'': 'You do not follow anything yet',
 		item: 'You do not follow any repair, project or tool',
 		workshop: 'You do not follow any workshop',
-		model: 'You do not follow any device model',
+		model: 'You do not follow any model',
 		person: 'You do not follow anyone'
 	};
-	const GONE = { item: 'An item', workshop: 'A workshop', model: 'A device model', person: 'Someone' };
+	const GONE = { item: 'An item', workshop: 'A workshop', model: 'A model', person: 'Someone' };
 	const back = $derived(page.url.pathname + page.url.search);
 	const address = (of: string, before = 0) => {
 		const qs = new URLSearchParams();
@@ -42,12 +42,12 @@
 	};
 	const what = (f: Follow) => {
 		if (f.of === 'item') return `${jobLabel(f.kind ?? '')} · ${f.about}`;
-		if (f.of === 'model') return `Device model · ${f.items} ${f.items === 1 ? 'item' : 'items'}`;
+		if (f.of === 'model') return `${f.field === 'vehicle' ? 'Vehicle' : 'Device'} model · ${f.items} ${f.items === 1 ? 'item' : 'items'}`;
 		return f.of === 'person' ? (f.about ?? '') : 'Workshop';
 	};
 </script>
 
-<Seo title="Following" description="The repairs, projects, workshops, device models and people you follow on a09f." noindex />
+<Seo title="Following" description="The repairs, projects, workshops, models and people you follow on a09f." noindex />
 
 <div class="space-y-6">
 	<div class="flex flex-wrap items-center justify-between gap-4">

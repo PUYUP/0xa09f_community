@@ -4,6 +4,10 @@
   ones measure, and manuals on public websites; then the questions people
   asked about it, every repair (and tool) of it the reader may see, and the
   latest logbook entries. All of it is added up from the repairs.
+
+  A vehicle's model has such a page per generation, and this one without a
+  generation lists them: what fails on an E30 is never mixed with an E36's.
+  Below the list come only the vehicles that do not say which one they are.
 -->
 <script lang="ts">
 	import Seo from '#lib/components/seo.svelte';
@@ -12,44 +16,60 @@
 	import * as Icon from '#lib/icons.js';
 	import FollowButton from '#lib/components/follow-button.svelte';
 	import LogEntryCard from '#lib/components/log-entry-card.svelte';
+	import Generations from '#lib/components/vehicle/generations.svelte';
 	import ItemTile from '#lib/components/item-tile.svelte';
 	import StatusBadge from '#lib/components/status-badge.svelte';
 	import { itemHref } from '#lib/assets.js';
 	import { timeAgo } from '#lib/format.js';
-	import { brandHref, measuredText, modelHref, modelsHref, repairsText } from '#lib/models.js';
+	import { brandHref, generationsText, measuredText, modelHref, modelName, modelsHref, repairsText, yearsText } from '#lib/models.js';
 	import { byPlace, limitsText } from '#lib/readings.js';
 	import type { DeviceModel } from '#lib/server/api.js';
 
 	let { model: m }: { model: DeviceModel } = $props();
-	const title = $derived(`${m.brand} ${m.model}`);
+	const title = $derived(modelName(m));
+	const vehicle = $derived(m.field === 'vehicle');
+	// A vehicle's model whatever its generation, with generations to choose from.
+	const overview = $derived(!m.generation_key && !!m.generations?.length);
+	const others = $derived(m.generation_key ? (m.generations ?? []).filter((g) => g.generation_key !== m.generation_key) : []);
+	const loose = $derived(m.items.length); // those that do not say their generation
+	const brands = $derived(vehicle ? 'Vehicle brands and models' : 'Brands and models');
 	const origin = $derived(siteOrigin(page.url.origin));
 	const path = $derived(modelHref(m));
+	const modelPage = $derived(modelHref({ ...m, generation_key: '' }));
 	const stats = $derived(
 		[
 			{ label: m.repairs === 1 ? 'repair' : 'repairs', n: m.repairs },
+			{ label: m.projects === 1 ? 'project' : 'projects', n: m.projects },
 			{ label: 'fixed', n: m.fixed },
 			{ label: 'not fixed', n: m.not_fixed },
 			{ label: m.tools === 1 ? 'in a workshop as a tool' : 'in workshops as tools', n: m.tools },
 			{ label: m.workshops === 1 ? 'workshop' : 'workshops', n: m.workshops }
 		].filter((s) => s.n > 0)
 	);
+	const itemsTitle = $derived(overview ? 'Generation not given' : ['Repairs', m.projects && 'projects', m.tools && 'tools'].filter(Boolean).join(m.projects && m.tools ? ', ' : ' and '));
 	const readingLines = $derived(m.readings.reduce((n, s) => n + s.rows.length, 0));
 	// What the page has, as links into it and for its title in search results.
 	const sections = $derived(
 		[
+			{ id: 'generations', label: 'Generations', n: overview ? (m.generations ?? []).length : 0 },
 			{ id: 'faults', label: 'Common faults', n: m.faults.length },
 			{ id: 'parts', label: 'Parts replaced', n: m.parts.length },
 			{ id: 'readings', label: 'Readings', n: readingLines },
 			{ id: 'manuals', label: 'Manuals', n: m.links.length },
 			{ id: 'questions', label: 'Questions', n: m.problems.length },
-			{ id: 'items', label: m.tools ? 'Repairs and tools' : 'Repairs', n: m.items.length }
+			{ id: 'items', label: itemsTitle, n: m.items.length }
 		].filter((s) => s.n > 0)
 	);
 	const has = $derived([m.faults.length && 'common faults', m.parts.length && 'parts replaced', m.readings.length && 'readings', m.links.length && 'manuals'].filter(Boolean) as string[]);
 	const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 	const description = $derived(
 		summarize(
-			m.faults.length
+			overview
+				? `${title} by generation: ${(m.generations ?? [])
+						.slice(0, 6)
+						.map((g) => `${g.generation}${yearsText(g) ? ` (${yearsText(g)})` : ''}`)
+						.join(', ')}. What usually fails on each, the parts people replaced and what healthy ones measure.`
+			: m.faults.length
 				? `${title}: ${m.faults
 						.slice(0, 3)
 						.map((f) => f.what.replace(/\s+/g, ' ').replace(/[.\s]+$/, ''))
@@ -64,15 +84,17 @@
 </script>
 
 <Seo
-	title={has.length ? `${title}: ${list(has)}` : `${title} repairs`}
+	title={overview ? `${title} repairs and restorations by generation` : has.length ? `${title}: ${list(has)}` : `${title} ${vehicle ? 'repairs and restorations' : 'repairs'}`}
 	{description}
 	{path}
+	noindex={overview && (m.generations ?? []).length < 2 && !loose}
 	schema={[
 		{ '@type': 'CollectionPage', name: `${title} repairs`, url: `${origin}${path}`, isPartOf: { '@id': `${origin}/#website` }, dateModified: m.updated_at },
 		breadcrumbs(origin, [
 			{ name: 'a09f', path: '/' },
-			{ name: 'Brands and models', path: modelsHref(m.field) },
+			{ name: brands, path: modelsHref(m.field) },
 			{ name: m.brand, path: brandHref(m.field, m.brand_key) },
+			...(m.generation_key ? [{ name: `${m.brand} ${m.model}`, path: modelPage }] : []),
 			{ name: title, path }
 		])
 	]}
@@ -98,7 +120,7 @@
 <div class="space-y-8">
 	<header class="space-y-2">
 		<nav aria-label="Breadcrumb" class="text-muted-foreground flex flex-wrap items-center gap-1.5 text-sm">
-			<a href={modelsHref(m.field)}>Brands and models</a><Icon.Next class="size-3.5" aria-hidden="true" /><a href={brandHref(m.field, m.brand_key)}>{m.brand}</a>
+			<a href={modelsHref(m.field)}>{brands}</a><Icon.Next class="size-3.5" aria-hidden="true" /><a href={brandHref(m.field, m.brand_key)}>{m.brand}</a>{#if m.generation_key}<Icon.Next class="size-3.5" aria-hidden="true" /><a href={modelPage}>{m.model}</a>{/if}
 		</nav>
 		<h1 class="text-2xl font-bold sm:text-3xl">{title}</h1>
 		{#if stats.length}
@@ -106,13 +128,32 @@
 				{#each stats as s (s.label)}<span><span class="text-foreground font-semibold tabular-nums">{s.n}</span> {s.label}</span>{/each}
 			</p>
 		{/if}
-		<FollowButton follow={m.follow} what={{ of: 'model', brand: m.brand_key, model: m.model_key, field: m.field }} name={title} class="pt-1" />
+		{#if vehicle && (m.year_from || m.engines?.length)}
+			<dl class="flex flex-wrap gap-x-6 gap-y-1 text-base">
+				{#if yearsText(m)}<div class="flex items-baseline gap-2"><dt class="text-muted-foreground text-sm">{m.year_from === m.year_to ? 'Year' : 'Years'}</dt><dd class="font-medium tabular-nums">{yearsText(m)}</dd></div>{/if}
+				{#if m.engines?.length}
+					<div class="flex min-w-0 flex-wrap items-baseline gap-x-2"><dt class="text-muted-foreground text-sm">{m.engines.length === 1 ? 'Engine' : 'Engines'}</dt>
+						{#each m.engines as e (e.code)}<dd class="font-mono font-medium break-all">{e.code}{#if e.vehicles > 1}<span class="text-muted-foreground ml-1 font-sans text-sm font-normal tabular-nums">×{e.vehicles}</span>{/if}</dd>{/each}
+					</div>
+				{/if}
+			</dl>
+			<p class="text-muted-foreground text-sm">As the vehicles on a09f say it, not from a catalog.</p>
+		{/if}
+		<FollowButton follow={m.follow} what={{ of: 'model', brand: m.brand_key, model: m.model_key, generation: m.generation_key ?? '', field: m.field }} name={title} class="pt-1" />
 		{#if sections.length > 2}
 			<nav aria-label="On this page" class="flex flex-wrap gap-x-4 gap-y-1 pt-2 text-base">
 				{#each sections as s (s.id)}<a href={`#${s.id}`} class="underline">{s.label} <span class="text-muted-foreground tabular-nums">{s.n}</span></a>{/each}
 			</nav>
 		{/if}
 	</header>
+
+	{#if overview}
+		<section class="space-y-3" aria-labelledby="generations">
+			<h2 id="generations" class={heading}><Icon.Model class="text-primary size-5" aria-hidden="true" />{generationsText((m.generations ?? []).length)}</h2>
+			<p class="text-muted-foreground max-w-prose text-base">What fails on one says little about the next, so each has its own page.</p>
+			<Generations model={m} />
+		</section>
+	{/if}
 
 	{#if m.faults.length}
 		<section class="space-y-3" aria-labelledby="faults">
@@ -250,17 +291,27 @@
 		</section>
 	{/if}
 
+	{#if m.items.length}
 	<section class="space-y-3" aria-labelledby="items">
-		<h2 id="items" class={heading}>{m.tools ? 'Repairs and tools' : 'Repairs'}</h2>
-		<ul class="grid gap-3 sm:grid-cols-2">
+		<h2 id="items" class={heading}>{itemsTitle}</h2>
+		{#if overview}<p class="text-muted-foreground max-w-prose text-base">{loose === 1 ? 'This one does' : 'These do'} not say which generation {loose === 1 ? 'it is' : 'they are'}. Yours? Choose Edit on its page and fill in Generation: it is then counted with its own kind.</p>{/if}
+		<ul class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 			{#each m.items as it (it.id)}
 				<li><ItemTile item={it} /></li>
 			{/each}
 		</ul>
-		{#if !m.faults.length && m.repairs}
+		{#if !m.faults.length && m.repairs && !overview}
 			<p class="text-muted-foreground max-w-prose text-base">Repairs that say their symptom, cause and fix add up to the common faults of this model. Have one on the bench? Write those three lines in its repair summary.</p>
 		{/if}
 	</section>
+	{/if}
+
+	{#if others.length}
+		<section class="space-y-3" aria-labelledby="others">
+			<h2 id="others" class={heading}>Other generations of the {m.brand} {m.model}</h2>
+			<Generations model={{ ...m, generations: others }} />
+		</section>
+	{/if}
 
 	{#if m.entries.length}
 		<section class="space-y-3" aria-labelledby="entries">

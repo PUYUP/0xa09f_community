@@ -32,8 +32,7 @@ const (
 // followOf is the one thing followed (the others 0 or "").
 type followOf struct {
 	item, workshop, person int64
-	brandKey, modelKey     string
-	field                  string // a model's
+	model                  modelOf
 }
 
 // followState goes with what can be followed.
@@ -47,7 +46,8 @@ type followState struct {
 // followed is how many follow something and whether the viewer does. Looking
 // at it is also having seen what was new there.
 func (s *Server) followed(ctx context.Context, viewer int64, of followOf) (*followState, error) {
-	st, err := s.q.FollowState(ctx, store.FollowStateParams{Viewer: viewer, AssetID: of.item, WorkshopID: of.workshop, PersonID: of.person, BrandKey: of.brandKey, ModelKey: of.modelKey, Field: of.field})
+	m := of.model
+	st, err := s.q.FollowState(ctx, store.FollowStateParams{Viewer: viewer, AssetID: of.item, WorkshopID: of.workshop, PersonID: of.person, BrandKey: m.brand, ModelKey: m.model, GenerationKey: m.generation, Field: m.field})
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +73,8 @@ func (s *Server) follow(c *gin.Context, of followOf, told notify.Input) {
 		return
 	}
 	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
-		_, err := q.AddFollow(ctx, store.AddFollowParams{UserID: me.UserID, AssetID: of.item, WorkshopID: of.workshop, PersonID: of.person, BrandKey: of.brandKey, ModelKey: of.modelKey, Field: of.field})
+		m := of.model
+		_, err := q.AddFollow(ctx, store.AddFollowParams{UserID: me.UserID, AssetID: of.item, WorkshopID: of.workshop, PersonID: of.person, BrandKey: m.brand, ModelKey: m.model, GenerationKey: m.generation, Field: m.field})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // followed already
 		}
@@ -156,14 +157,14 @@ func (s *Server) followPerson(c *gin.Context) {
 	s.follow(c, followOf{person: prof.UserID}, notify.Input{Recipient: prof.UserID, Kind: notify.FollowsYou, Data: map[string]string{"handle": mine.Handle}})
 }
 
-// POST /v1/models/:brand/:model/follow?field=
+// POST /v1/models/:brand/:model/follow?field=&generation=
 func (s *Server) followModel(c *gin.Context) {
 	me, _ := authn.FromContext(c)
-	bk, mk, field, ok := modelParams(c)
+	of, ok := modelParams(c)
 	if !ok {
 		return
 	}
-	sum, err := s.q.ModelSummary(c.Request.Context(), store.ModelSummaryParams{BrandKey: pgText(bk), ModelKey: pgText(mk), Field: field, Viewer: me.UserID})
+	sum, err := s.modelSummary(c.Request.Context(), of, me.UserID)
 	if err != nil {
 		internalError(c, err)
 		return
@@ -172,7 +173,7 @@ func (s *Server) followModel(c *gin.Context) {
 		apiError(c, http.StatusNotFound, "not_found", "No repairs of that model yet.")
 		return
 	}
-	s.follow(c, followOf{brandKey: bk, modelKey: mk, field: field}, notify.Input{})
+	s.follow(c, followOf{model: of}, notify.Input{})
 }
 
 // ---- what one follows -------------------------------------------------------------------
@@ -233,8 +234,8 @@ func (s *Server) listFollows(c *gin.Context) {
 					f.ImageURL = &small
 				}
 			case "model":
-				f.Name = cmp.Or(strings.TrimSpace(r.Brand+" "+r.Model), r.BrandKey+" "+r.ModelKey)
-				f.Items, f.URL = r.Items, paths.Model(r.Field, r.BrandKey, r.ModelKey)
+				f.Name = cmp.Or(said(" ", r.Brand, r.Model, r.Generation), said(" ", r.BrandKey, r.ModelKey, r.GenerationKey))
+				f.Items, f.URL = r.Items, paths.Model(r.Field, r.BrandKey, r.ModelKey, r.GenerationKey)
 			}
 			if image != "" {
 				u := s.store.URL(image)

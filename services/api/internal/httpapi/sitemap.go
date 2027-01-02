@@ -133,7 +133,7 @@ func (s *Server) sitemapFile(c *gin.Context) {
 			return
 		}
 		for _, m := range rows {
-			out = append(out, sitemapEntry{Path: modelPath(m.Field, m.BrandKey, m.ModelKey), UpdatedAt: m.UpdatedAt})
+			out = append(out, sitemapEntry{Path: paths.Model(m.Field, m.BrandKey, m.ModelKey, m.GenerationKey), UpdatedAt: m.UpdatedAt})
 		}
 	case "brands":
 		rows, err := s.q.ListSitemapBrands(ctx, store.ListSitemapBrandsParams{MaxRows: limit, SkipRows: offset})

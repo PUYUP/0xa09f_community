@@ -7,6 +7,7 @@
 	import { untrack } from 'svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import GenerationField from '#lib/components/vehicle/generation-field.svelte';
 	import OdometerField from '#lib/components/vehicle/odometer-field.svelte';
 	import { VEHICLE_TYPES, type VehicleType } from '#lib/vehicle/types.js';
 
@@ -25,6 +26,7 @@
 	} = $props();
 	let unit = $state(untrack(() => value('distance_unit', 'km') || 'km'));
 	let reading = $state(untrack(() => odometer));
+	let generation = $state(untrack(() => value('generation')));
 	const example = $derived(
 		type === 'motorcycle' ? { generation: 'K1', engine: 'CB750E' } : type === 'other' ? { generation: 'Series II', engine: 'AD3.152' } : { generation: 'E30, Mk1, Series II', engine: 'M20B25' }
 	);
@@ -46,11 +48,7 @@
 </fieldset>
 
 <div class="grid gap-4 sm:grid-cols-2">
-	<div class="space-y-2">
-		<Label for="generation" class="text-base" optional>Generation</Label>
-		<Input id="generation" name="generation" maxlength={60} value={value('generation')} placeholder={example.generation} autocomplete="off" class="h-11 text-base" />
-		<p class="text-muted-foreground text-sm">Keeps it apart from others with the same model name.</p>
-	</div>
+	<GenerationField bind:value={generation} placeholder={example.generation} />
 	<div class="space-y-2">
 		<Label for="engine_code" class="text-base" optional>Engine code</Label>
 		<Input id="engine_code" name="engine_code" maxlength={40} value={value('engine_code')} placeholder={example.engine} autocomplete="off" class="h-11 font-mono text-base" />

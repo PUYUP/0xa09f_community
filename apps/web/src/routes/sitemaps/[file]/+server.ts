@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { api, tryApi } from '#lib/server/api.js';
+import { api, tryApi, type BrandList } from '#lib/server/api.js';
 import { siteOrigin } from '#lib/seo.js';
 import type { RequestHandler } from './$types';
 
@@ -15,7 +15,9 @@ export const GET: RequestHandler = async ({ url, locals, params }) => {
 	const origin = siteOrigin(url.origin);
 	let entries: string[];
 	if (params.file === 'pages.xml') {
-		entries = STATIC.map((p) => `<url><loc>${xml(origin + p)}</loc></url>`);
+		// Without a vehicle on it, that page is not for search engines yet.
+		const cars = await tryApi(() => api<BrandList>({ ...locals, accessToken: undefined }, '/v1/models?field=vehicle'));
+		entries = [...STATIC, ...(cars.ok && cars.value.brands.length ? ['/models/vehicles'] : [])].map((p) => `<url><loc>${xml(origin + p)}</loc></url>`);
 	} else {
 		const m = /^(workshops|profiles|items|models|brands|posts)-(\d{1,5})\.xml$/.exec(params.file);
 		if (!m) error(404, 'Not found');

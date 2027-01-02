@@ -29,9 +29,14 @@ func Entry(slug, kind string, item, entry int64) string {
 }
 
 // Model is a model's page: vehicles have their own, so a radio and a car of
-// the same name are two models.
-func Model(field, brandKey, modelKey string) string {
-	return Brand(field, brandKey) + "/" + modelKey
+// the same name are two models, and so are two generations of a car
+// (generationKey "": the page that lists them).
+func Model(field, brandKey, modelKey, generationKey string) string {
+	page := Brand(field, brandKey) + "/" + modelKey
+	if generationKey != "" {
+		page += "/" + generationKey
+	}
+	return page
 }
 
 // Brand is the page with a brand's models.

@@ -25,6 +25,7 @@ type brandSummary struct {
 	BrandKey  string    `json:"brand_key"`
 	Models    int32     `json:"models"`
 	Repairs   int32     `json:"repairs"`
+	Projects  int32     `json:"projects"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
@@ -35,8 +36,10 @@ type modelSummary struct {
 	ModelKey      string    `json:"model_key"`
 	Field         string    `json:"field"`
 	Repairs       int32     `json:"repairs"`
+	Projects      int32     `json:"projects"` // built on one (vehicles)
 	Fixed         int32     `json:"fixed"`
 	Tools         int32     `json:"tools"`
+	Generations   int32     `json:"generations,omitempty"` // a vehicle's
 	UpdatedAt     time.Time `json:"updated_at"`
 	CoverThumbURL *string   `json:"cover_thumb_url"`
 }
@@ -49,7 +52,7 @@ func (s *Server) listModels(c *gin.Context, brandKey, field string, most int32) 
 	}
 	out := make([]modelSummary, 0, len(rows))
 	for _, r := range rows {
-		m := modelSummary{Brand: r.Brand, Model: r.Model, BrandKey: r.BrandKey, ModelKey: r.ModelKey, Field: field, Repairs: r.Repairs, Fixed: r.Fixed, Tools: r.Tools, UpdatedAt: r.UpdatedAt}
+		m := modelSummary{Brand: r.Brand, Model: r.Model, BrandKey: r.BrandKey, ModelKey: r.ModelKey, Field: field, Repairs: r.Repairs, Projects: r.Projects, Fixed: r.Fixed, Tools: r.Tools, Generations: r.Generations, UpdatedAt: r.UpdatedAt}
 		if r.CoverThumbKey != "" {
 			u := s.store.URL(r.CoverThumbKey)
 			m.CoverThumbURL = &u
@@ -79,7 +82,7 @@ func (s *Server) listBrands(c *gin.Context) {
 	}
 	brands := make([]brandSummary, 0, len(rows))
 	for _, r := range rows {
-		brands = append(brands, brandSummary{Brand: r.Brand, BrandKey: r.BrandKey, Models: r.Models, Repairs: r.Repairs, UpdatedAt: r.UpdatedAt})
+		brands = append(brands, brandSummary{Brand: r.Brand, BrandKey: r.BrandKey, Models: r.Models, Repairs: r.Repairs, Projects: r.Projects, UpdatedAt: r.UpdatedAt})
 	}
 	c.JSON(http.StatusOK, gin.H{"field": field, "brands": brands, "top": top})
 }
@@ -106,16 +109,16 @@ func (s *Server) getBrand(c *gin.Context) {
 	}
 	// The brand is spelled as with the model repaired most.
 	most, name := int32(-1), ""
-	var repairs, fixed, tools int32
+	var repairs, projects, fixed, tools int32
 	updated := time.Time{}
 	for _, m := range models {
-		if n := m.Repairs + m.Tools; n > most {
+		if n := m.Repairs + m.Projects + m.Tools; n > most {
 			most, name = n, m.Brand
 		}
-		repairs, fixed, tools = repairs+m.Repairs, fixed+m.Fixed, tools+m.Tools
+		repairs, projects, fixed, tools = repairs+m.Repairs, projects+m.Projects, fixed+m.Fixed, tools+m.Tools
 		if m.UpdatedAt.After(updated) {
 			updated = m.UpdatedAt
 		}
 	}
-	c.JSON(http.StatusOK, gin.H{"brand": name, "brand_key": key, "field": field, "models": models, "repairs": repairs, "fixed": fixed, "tools": tools, "updated_at": updated})
+	c.JSON(http.StatusOK, gin.H{"brand": name, "brand_key": key, "field": field, "models": models, "repairs": repairs, "projects": projects, "fixed": fixed, "tools": tools, "updated_at": updated})
 }
