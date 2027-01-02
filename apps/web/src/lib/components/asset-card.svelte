@@ -6,6 +6,7 @@
 	import { thumbSrcset } from '#lib/photo-sizes.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Icon from '#lib/icons.js';
+	import FieldMark from '#lib/components/field-mark.svelte';
 	import StockBadge from '#lib/components/stock-badge.svelte';
 	import StatusBadge from '#lib/components/status-badge.svelte';
 	import { assetSubtitle, kindOf } from '#lib/assets.js';
@@ -13,8 +14,8 @@
 	import { boughtOn } from '#lib/receipts.js';
 	import type { Asset } from '#lib/server/api.js';
 
-	let { asset: a, href, id }: { asset: Asset; href: string; /** anchor for coming back to this card */ id?: string } = $props();
-	const kind = $derived(kindOf(a.kind));
+	let { asset: a, href, id, mark = false }: { asset: Asset; href: string; /** a tool or part says which field it is for (a workshop that does both) */ mark?: boolean; /** anchor for coming back to this card */ id?: string } = $props();
+	const kind = $derived(kindOf(a.kind, a.vehicle_type));
 	const subtitle = $derived(assetSubtitle(a));
 </script>
 
@@ -39,6 +40,7 @@
 		</div>
 		<div class="mt-auto flex flex-wrap items-center gap-2 text-sm">
 			<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
+			{#if mark && (a.kind === 'tool' || a.kind === 'part')}<FieldMark field={a.field} />{/if}
 			{#if a.people_only}<Badge variant="secondary" title="Only the workshop's people see it"><Icon.Private class="size-3.5" aria-hidden="true" />Workshop only</Badge>{/if}
 			{#if (a.kind === 'device' || a.kind === 'project') && a.status}
 				<StatusBadge kind={a.kind} status={a.status} outcome={a.outcome} />

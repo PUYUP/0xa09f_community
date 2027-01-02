@@ -11,6 +11,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import RequiredNote from '#lib/components/required-note.svelte';
+	import WorkFields from '#lib/components/work-fields.svelte';
 	import HandleField from '#lib/components/handle-field.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { currencies } from '#lib/money.js';
@@ -68,6 +69,7 @@
 					<Label for="description" class="text-base" optional>Description</Label>
 					<Textarea id="description" name="description" maxlength={2000} rows={4} value={w.description} class="text-base" />
 				</div>
+				<WorkFields chosen={w.fields} />
 				<fieldset class="space-y-2">
 					<legend class="mb-2 text-base font-medium">Who can see this workshop?</legend>
 					{#each VISIBILITY as v (v.value)}

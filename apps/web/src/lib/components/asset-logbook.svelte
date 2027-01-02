@@ -28,6 +28,7 @@
 	import LogPhotoUploader, { type LogUpload } from '#lib/components/log-photo-uploader.svelte';
 	import LogAttachmentUploader, { type LogAttachmentUpload } from '#lib/components/log-attachment-uploader.svelte';
 	import QuillEditor from '#lib/components/quill-editor.svelte';
+	import OdometerField from '#lib/components/vehicle/odometer-field.svelte';
 	import EntryJobFields from '#lib/components/entry-job-fields.svelte';
 	import EntryHeadingFields from '#lib/components/entry-heading-fields.svelte';
 	import { dayOf, entryWhen, isBackDated } from '#lib/work-date.js';
@@ -51,7 +52,7 @@
 	import { imageStart, sceneStart, uploadTo } from '#lib/drawing/upload.js';
 	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
 	import { hoursText } from '#lib/jobs.js';
-	import { itemHref, kindOf, statusLabel, statusesFor, statusTitle } from '#lib/assets.js';
+	import { itemHref, itemWord, statusLabel, statusesFor, statusTitle } from '#lib/assets.js';
 	import type { Asset, LogEntry } from '#lib/server/api.js';
 
 	let {
@@ -139,9 +140,9 @@
 	let editHeading = $state<Record<number, Heading>>({});
 	const headingOf = (e: LogEntry): Heading => ({ title: e.title ?? '', workedOn: isBackDated(e) ? dayOf(e.worked_at!) : '', milestone: !!e.milestone });
 	// The job it was for, whether that finished it, and the time it took.
-	type Work = { job: number; finished: boolean; hours: string | number; minutes: string | number };
+	type Work = { job: number; finished: boolean; hours: string | number; minutes: string | number; /** vehicles */ odometer: string; unit: string };
 	let editWork = $state<Record<number, Work>>({});
-	const workOf = (e: LogEntry): Work => ({ job: e.job?.id ?? 0, finished: !!e.finished_job, hours: Math.floor((e.minutes ?? 0) / 60) || '', minutes: (e.minutes ?? 0) % 60 || '' });
+	const workOf = (e: LogEntry): Work => ({ job: e.job?.id ?? 0, finished: !!e.finished_job, hours: Math.floor((e.minutes ?? 0) / 60) || '', minutes: (e.minutes ?? 0) % 60 || '', odometer: e.odometer ? String(e.odometer.value) : '', unit: e.odometer?.unit ?? a.distance_unit ?? 'km' });
 	let editUploads = $state<Record<number, LogUpload[]>>({});
 	let editAttachmentUploads = $state<Record<number, LogAttachmentUpload[]>>({});
 	// Parts of entries being edited, per entry: start from what the entry used.
@@ -166,7 +167,7 @@
 	// Saving can take a few seconds (photos are processed then): say so.
 	let adding = $state(false);
 	let savingEntry = $state<number | null>(null);
-	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
+	const kindName = $derived(itemWord(a.kind, a.vehicle_type));
 	const edited = (e: LogEntry) => new Date(e.updated_at).getTime() - new Date(e.created_at).getTime() > 60_000;
 
 	const textareaClass =
@@ -223,7 +224,7 @@
 		<p class="text-muted-foreground text-sm">
 			<time datetime={e.worked_at ?? e.created_at} title={isBackDated(e) ? `Written ${new Date(e.created_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}` : undefined}>{entryWhen(e)}</time>{#if e.by}{' '}<span class="look-dot">·</span> {e.by}{/if}{#if edited(e)}{' '}· edited{/if}
 		</p>
-		{#if e.status || e.job || e.minutes}
+		{#if e.status || e.job || e.minutes || e.odometer}
 			<div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 group-has-[details[open]]/entry:hidden">
 				{#if e.status}<Badge variant="secondary">Status: {statusLabel(e.status)}</Badge>{/if}
 				<EntryWork entry={e} href={e.job ? `${self}?job=${e.job.id}#log-title` : ''} />
@@ -336,20 +337,21 @@
 					{#if a.jobs && editWork[e.id]}
 						<input type="hidden" name="work_edited" value="1" />
 						<EntryJobFields id={String(e.id)} {jobs} bind:job={editWork[e.id].job} bind:finished={editWork[e.id].finished} bind:hours={editWork[e.id].hours} bind:minutes={editWork[e.id].minutes} />
+						{#if a.vehicle_type}<OdometerField id={String(e.id)} bind:value={editWork[e.id].odometer} bind:unit={editWork[e.id].unit} />{/if}
 					{/if}
 					<label for={`log-body-${e.id}`} class="sr-only">Entry text</label>
 					<QuillEditor id={`log-body-${e.id}`} name="body" bind:value={editBody[e.id]} maxlength={20000} minHeight="4.5rem" />
 					<!-- As when writing: one row each, [label]   [button]. The device's
 					     status follows the latest entry that has one. -->
-					{#if statusesFor(a.kind).length}
-						<div class="pt-2"><StatusPicker statuses={statusesFor(a.kind)} title={statusTitle(a.kind)} current={a.status ?? ''} value={e.status ?? ''} id={`log-status-${e.id}`} buttonClass={rowButton} /></div>
+					{#if statusesFor(a.kind, a.vehicle_type).length}
+						<div class="pt-2"><StatusPicker statuses={statusesFor(a.kind, a.vehicle_type)} title={statusTitle(a.kind)} current={a.status ?? ''} value={e.status ?? ''} id={`log-status-${e.id}`} buttonClass={rowButton} /></div>
 					{/if}
 					{#if a.workshop && editPicked[e.id]}
 						<div class="space-y-2 pt-2">
 							<input type="hidden" name="parts_edited" value="1" />
 							<div class="flex items-center justify-between gap-2">
 								<Label for={`parts-select-${e.id}`} class="text-base" optional>Parts used</Label>
-								<PartsPicker slug={a.workshop.slug} bind:picked={editPicked[e.id]} buttonId={`parts-select-${e.id}`} buttonClass={rowButton} buttonLabel="Add" needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} max={MAX_ENTRY_PARTS} />
+								<PartsPicker slug={a.workshop.slug} field={a.field} bind:picked={editPicked[e.id]} buttonId={`parts-select-${e.id}`} buttonClass={rowButton} buttonLabel="Add" needed={a.bom ?? []} job={a.kind === 'project' ? 'project' : 'repair'} max={MAX_ENTRY_PARTS} />
 							</div>
 							{#if !editPicked[e.id].length}<p class="text-muted-foreground text-sm">No parts. The ones you pick come off the stock.</p>{/if}
 							<UsedParts bind:picked={editPicked[e.id]} id={`e${e.id}`} />
@@ -360,7 +362,7 @@
 							<input type="hidden" name="needed_edited" value="1" />
 							<div class="flex items-center justify-between gap-2">
 								<Label for={`needed-select-${e.id}`} class="text-base" optional>Parts needed</Label>
-								<PartsPicker slug={a.workshop.slug} bind:picked={editNeeded[e.id]} buttonId={`needed-select-${e.id}`} buttonClass={rowButton} buttonLabel="Add" purpose="needed" />
+								<PartsPicker slug={a.workshop.slug} field={a.field} bind:picked={editNeeded[e.id]} buttonId={`needed-select-${e.id}`} buttonClass={rowButton} buttonLabel="Add" purpose="needed" />
 							</div>
 							{#if !editNeeded[e.id].length}<p class="text-muted-foreground text-sm">None. Parts found broken or missing go onto its parts needed.</p>{/if}
 							<PickedParts bind:picked={editNeeded[e.id]} field="needed" where />
@@ -371,7 +373,7 @@
 							<input type="hidden" name="tools_edited" value="1" />
 							<div class="flex items-center justify-between gap-2">
 								<Label for={`tools-select-${e.id}`} class="text-base" optional>Tools used</Label>
-								<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={editTools[e.id]} buttonId={`tools-select-${e.id}`} buttonClass={rowButton} buttonLabel="Select" />
+								<ToolsPicker slug={a.workshop.slug} self={a.id} field={a.field} bind:picked={editTools[e.id]} buttonId={`tools-select-${e.id}`} buttonClass={rowButton} buttonLabel="Select" />
 							</div>
 							{#if !editTools[e.id].length}<p class="text-muted-foreground text-sm">No tools. Each tool you pick keeps this job in its history.</p>{/if}
 							<PickedTools bind:picked={editTools[e.id]} />

@@ -72,6 +72,13 @@ export { default as MoveDown } from '@lucide/svelte/icons/arrow-down';
 export { default as DragHandle } from '@lucide/svelte/icons/grip-vertical';
 export { default as Inventory } from '@lucide/svelte/icons/package';
 export { default as Device } from '@lucide/svelte/icons/radio';
+// The two fields of work, and the kinds of vehicle.
+export { default as Electronics } from '@lucide/svelte/icons/circuit-board';
+export { default as BothFields } from '@lucide/svelte/icons/layers-2';
+export { default as Car } from '@lucide/svelte/icons/car-front';
+export { default as Motorcycle } from '@lucide/svelte/icons/motorbike';
+export { default as OtherVehicle } from '@lucide/svelte/icons/truck';
+export { default as Odometer } from '@lucide/svelte/icons/gauge';
 export { default as Model } from '@lucide/svelte/icons/layers';
 export { default as Fault } from '@lucide/svelte/icons/triangle-alert';
 export { default as Tool } from '@lucide/svelte/icons/wrench';

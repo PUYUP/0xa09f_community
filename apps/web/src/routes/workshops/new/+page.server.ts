@@ -23,12 +23,13 @@ export const actions: Actions = {
 		const visibility = VISIBILITIES.includes(picked) ? picked : 'private';
 		// Its handle (a09f.com/w/…): empty lets the API make one from the name.
 		const slug = field(data, 'slug').toLowerCase();
-		if (!name) return fail(400, { name, description, visibility, slug, error: 'Please give the workshop a name.' });
+		const fields = data.getAll('fields').map(String);
+		if (!name) return fail(400, { name, description, visibility, slug, fields, error: 'Please give the workshop a name.' });
 
 		const r = await tryApi(() =>
-			api<Workshop>(locals, '/v1/workshops', { method: 'POST', body: { name, description, visibility, slug } })
+			api<Workshop>(locals, '/v1/workshops', { method: 'POST', body: { name, description, visibility, slug, fields } })
 		);
-		if (!r.ok) return fail(r.status, { name, description, visibility, slug, error: r.message });
+		if (!r.ok) return fail(r.status, { name, description, visibility, slug, fields, error: r.message });
 		flash(cookies, `Workshop "${r.value.name}" created. You can add a logo and invite people now.`);
 		redirect(303, `/w/${r.value.slug}`);
 	}

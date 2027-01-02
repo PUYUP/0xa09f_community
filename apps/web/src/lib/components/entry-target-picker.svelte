@@ -15,7 +15,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { jobLabel, kindOf, statusLabel } from '#lib/assets.js';
 
-	type Item = { id: number; name: string; kind: string; status?: string; cover_thumb_url?: string | null };
+	type Item = { id: number; name: string; kind: string; vehicle_type?: string; status?: string; cover_thumb_url?: string | null };
 	type Kind = '' | 'device' | 'project' | 'tool';
 	let {
 		slug,
@@ -99,7 +99,7 @@
 		try {
 			const get = async (what: 'devices' | 'tools', kind: string) => {
 				const res = await fetch(`/w/${slug}/inventory/${what}?q=${encodeURIComponent(term)}`);
-				const data = (await res.json()) as Record<string, { id: number; name: string; status?: string; kind?: string }[]> & { message?: string };
+				const data = (await res.json()) as Record<string, { id: number; name: string; status?: string; kind?: string; vehicle_type?: string }[]> & { message?: string };
 				if (!res.ok) throw new Error((data.message as unknown as string) ?? 'That did not load.');
 				return (data[what] ?? []).map((x) => ({ ...x, kind: x.kind ?? kind })); // devices come with projects
 			};
@@ -124,7 +124,7 @@
 </script>
 
 {#snippet row(it: Item)}
-	{@const k = kindOf(it.kind)}
+	{@const k = kindOf(it.kind, it.vehicle_type)}
 	<li>
 		<button type="button" class="hover:bg-muted flex w-full items-center gap-3 p-3 text-left" onclick={() => choose(it)}>
 			<span class="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border">

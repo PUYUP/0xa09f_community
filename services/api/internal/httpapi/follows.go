@@ -184,15 +184,16 @@ type followItem struct {
 	Notify    bool      `json:"notify"`
 	CreatedAt time.Time `json:"created_at"`
 	// Nothing below when it may not be looked at any more.
-	Seen     bool    `json:"seen"`
-	Name     string  `json:"name,omitempty"`
-	About    string  `json:"about,omitempty"` // an item's workshop, a person's handle
-	Items    int32   `json:"items,omitempty"` // a model's
-	URL      string  `json:"url,omitempty"`
-	ImageURL *string `json:"image_url,omitempty"`
-	Kind     string  `json:"kind,omitempty"` // an item's kind, status and outcome
-	Status   string  `json:"status,omitempty"`
-	Outcome  string  `json:"outcome,omitempty"`
+	Seen        bool    `json:"seen"`
+	Name        string  `json:"name,omitempty"`
+	About       string  `json:"about,omitempty"` // an item's workshop, a person's handle
+	Items       int32   `json:"items,omitempty"` // a model's
+	URL         string  `json:"url,omitempty"`
+	ImageURL    *string `json:"image_url,omitempty"`
+	Kind        string  `json:"kind,omitempty"` // an item's kind, status and outcome
+	VehicleType string  `json:"vehicle_type,omitempty"`
+	Status      string  `json:"status,omitempty"`
+	Outcome     string  `json:"outcome,omitempty"`
 }
 
 // GET /v1/follows?of=item|workshop|model|person&before=<id>
@@ -222,7 +223,7 @@ func (s *Server) listFollows(c *gin.Context) {
 			switch r.Of {
 			case "item":
 				f.Name, f.About, f.URL, image = r.AssetName, r.WorkshopName, paths.Item(r.WorkshopSlug, r.AssetKind, r.AssetID), r.CoverThumbKey
-				f.Kind, f.Status, f.Outcome = r.AssetKind, r.AssetStatus, r.AssetOutcome
+				f.Kind, f.VehicleType, f.Status, f.Outcome = r.AssetKind, r.VehicleType, r.AssetStatus, r.AssetOutcome
 			case "workshop":
 				f.Name, f.URL, image = r.WorkshopName, "/w/"+r.WorkshopSlug, r.WorkshopLogoKey
 			case "person":

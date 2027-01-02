@@ -320,9 +320,10 @@ func (s *Server) setItemBudget(c *gin.Context) {
 
 // boughtFor is the repair or project a receipt's parts were bought for.
 type boughtFor struct {
-	ID   int64  `json:"id"`
-	Kind string `json:"kind"`
-	Name string `json:"name"`
+	ID          int64  `json:"id"`
+	Kind        string `json:"kind"`
+	VehicleType string `json:"vehicle_type,omitempty"`
+	Name        string `json:"name"`
 }
 
 // receiptItem checks the item a receipt names (0: none).

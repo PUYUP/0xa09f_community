@@ -10,6 +10,7 @@
 	import * as Icon from '#lib/icons.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { fieldOf } from '#lib/fields.js';
 	import { itemHref } from '#lib/assets.js';
 	import BillLines from '#lib/components/bill-lines.svelte';
 	import { boughtOn as dayText, localDay, warrantyText } from '#lib/receipts.js';
@@ -67,9 +68,9 @@
 		{/if}
 		{#if v.item || v.repair}
 			<div class="space-y-0.5">
-				<dt class="text-muted-foreground text-sm">Device</dt>
+				<dt class="text-muted-foreground text-sm">{v.field === 'vehicle' ? 'Vehicle' : 'Device'}</dt>
 				{#if v.item}<dd class="text-base font-medium break-words">{v.item}</dd>{/if}
-				{#if v.repair}<dd><a href={itemHref(w.slug, 'device', v.repair.id)} class="inline-flex items-center gap-1.5 text-base underline"><Icon.Device class="size-4" aria-hidden="true" />Open the repair</a></dd>{/if}
+				{#if v.repair}{@const F = fieldOf(v.field)}<dd><a href={itemHref(w.slug, 'device', v.repair.id)} class="inline-flex items-center gap-1.5 text-base underline"><F.icon class="size-4" aria-hidden="true" />Open the repair</a></dd>{/if}
 			</div>
 		{/if}
 	</dl>

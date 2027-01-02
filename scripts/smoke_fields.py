@@ -56,12 +56,12 @@ check("an unknown field is refused", add(bo, kind="tool", name="x", field="boats
 
 word = f"zq{tag}"
 model = f"Scout {tag}"
-st, car = add(bo, kind="device", name=f"Car {word}", brand="Meridian", model=model, field="vehicle", first_entry=f"Rust in both sills. {word} #rust{tag}")
+st, car = add(bo, kind="device", name=f"Car {word}", brand="Meridian", model=model, field="vehicle", vehicle_type="car", first_entry=f"Rust in both sills. {word} #rust{tag}")
 check("a vehicle", st == 201 and car["field"] == "vehicle", (st, car))
 st, amp = add(bo, kind="device", name=f"Amplifier {word}", brand="Meridian", model=model, field="electronics", first_entry=f"Hum on both channels. {word} #rust{tag}")
 check("an electronics repair beside it", st == 201 and amp["field"] == "electronics", (st, amp))
-check("no breadboard for a vehicle project", add(bo, kind="project", name="Trailer", field="vehicle", status="breadboard")[0] == 400)
-st, trailer = add(bo, kind="project", name="Trailer", field="vehicle", status="building")
+check("no breadboard for a vehicle project", add(bo, kind="project", name="Trailer", field="vehicle", vehicle_type="other", status="breadboard")[0] == 400)
+st, trailer = add(bo, kind="project", name="Trailer", field="vehicle", vehicle_type="other", status="building")
 check("...building is fine", st == 201, (st, trailer))
 st, r = a.api("POST", f"/v1/assets/{trailer['id']}/log", {"body": "On a breadboard", "status": "breadboard"})
 check("...nor in its logbook", st == 400, (st, r))

@@ -3,6 +3,7 @@
  * on the site): labels and icons shared by the pages. The rules live in the Go API.
  */
 import * as Icon from '#lib/icons.js';
+import { vehicleTypeOf } from '#lib/vehicle/types.js';
 
 export type AssetKind = 'device' | 'project' | 'tool' | 'part';
 export type DeviceStatus = 'received' | 'diagnosing' | 'waiting_parts' | 'in_repair' | 'testing' | 'done';
@@ -15,7 +16,15 @@ export const KINDS: { value: AssetKind; label: string; plural: string; hint: str
 	{ value: 'part', label: 'Part', plural: 'Parts', hint: 'Components in stock (only members see these)', icon: Icon.Part }
 ];
 
-export const kindOf = (k: string) => KINDS.find((x) => x.value === k) ?? KINDS[0];
+/** A vehicle (its vehicle_type given) has its own name and icon: "Car", not "Device". */
+export function kindOf(k: string, vehicle?: string) {
+	const kind = KINDS.find((x) => x.value === k) ?? KINDS[0];
+	if (!vehicle) return kind;
+	const v = vehicleTypeOf(vehicle);
+	return { ...kind, label: v.label, icon: v.icon };
+}
+/** An item in a sentence ("this car", "this device", "this tool"). */
+export const itemWord = (k: string, vehicle?: string) => (vehicle === 'other' ? 'vehicle' : kindOf(k, vehicle).label.toLowerCase());
 /** The Logbook's ?kind= (the sections' names) and the kind of item each keeps. */
 export const LOG_KINDS = { repairs: 'device', projects: 'project', tools: 'tool' } as const;
 export type LogKind = keyof typeof LOG_KINDS;
@@ -43,8 +52,11 @@ export const PROJECT_STATUSES: { value: ProjectStatus; label: string }[] = [
 ];
 
 /** The statuses of a kind (devices: repair, projects: build; others none). */
-export const statusesFor = (kind: string): { value: string; label: string }[] =>
-	kind === 'device' ? STATUSES : kind === 'project' ? PROJECT_STATUSES : [];
+export const statusesFor = (kind: string, vehicle?: string): { value: string; label: string }[] =>
+	kind === 'device' ? STATUSES : kind !== 'project' ? [] : vehicle ? PROJECT_STATUSES.filter((s) => s.value !== 'breadboard') : PROJECT_STATUSES;
+
+/** Repairs and projects have one; tools and parts do not. */
+export const hasStatus = (kind: string) => kind === 'device' || kind === 'project';
 
 /** "Repair status" or "Build status". */
 export const statusTitle = (kind: string) => (kind === 'project' ? 'Build status' : 'Repair status');
@@ -54,9 +66,9 @@ export const isFinished = (status: string | undefined) => status === 'done' || s
 
 export const statusLabel = (s: string | undefined) => [...STATUSES, ...PROJECT_STATUSES].find((x) => x.value === s)?.label ?? '';
 
-/** "Grundig · 5040 W/3D · 1957" */
-export function assetSubtitle(a: { brand: string; model: string; year: number | null }): string {
-	return [a.brand, a.model, a.year ? String(a.year) : ''].filter(Boolean).join(' · ');
+/** "Grundig · 5040 W/3D · 1957", "BMW · 325i · E30 · 1988" */
+export function assetSubtitle(a: { brand: string; model: string; generation?: string; year: number | null }): string {
+	return [a.brand, a.model, a.generation, a.year ? String(a.year) : ''].filter(Boolean).join(' · ');
 }
 
 /** The condition of one physical unit of a tool. */

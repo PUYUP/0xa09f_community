@@ -35,7 +35,7 @@
 	{#if list.handovers.length}
 		<ul class="divide-y rounded-lg border">
 			{#each list.handovers as h (h.id)}
-				{@const kind = kindOf(h.kind)}
+				{@const kind = kindOf(h.kind, h.vehicle_type)}
 				<li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-3">
 					<div class="min-w-0 space-y-0.5">
 						<p class="flex items-center gap-2 text-base font-medium"><kind.icon class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />{#if h.url}<a href={h.url} class="min-w-0 break-words underline">{h.item}</a>{:else}<span class="min-w-0 break-words">{h.item}</span>{/if}</p>

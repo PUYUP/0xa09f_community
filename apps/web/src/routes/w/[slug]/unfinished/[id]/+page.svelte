@@ -33,6 +33,8 @@
 	import { timeAgo } from '#lib/format.js';
 	import type { DraftNote } from '#lib/server/api.js';
 	import type { PageProps } from './$types';
+	import { examplesOf } from '#lib/examples.js';
+	import { vehiclesOnly } from '#lib/fields.js';
 
 	let { data }: PageProps = $props();
 	const w = $derived(data.workshop);
@@ -278,7 +280,7 @@
 				<span class="text-muted-foreground text-sm" aria-live="polite">{saving ? 'Saving…' : unsaved ? 'Kept on this device, not saved yet' : saveError ? '' : savedAt ? 'Saved' : ''}</span>
 			</div>
 			{#if other}<KeptText text={other.now.body} at={other.at} onuse={useOther} onremove={dropOther} />{/if}
-			<QuillEditor id="quick-log-body" name="body" bind:this={editor} bind:value={body} maxlength={20000} minHeight="8rem" placeholder="22:31 C12 bulging, ripple 2 V p-p on the B+ rail…" />
+			<QuillEditor id="quick-log-body" name="body" bind:this={editor} bind:value={body} maxlength={20000} minHeight="8rem" placeholder={`${examplesOf(vehiclesOnly(w.fields) ? 'vehicle' : '').note}…`} />
 			{#if saveError}<p class="text-destructive text-sm" role="alert">{saveError}</p>{/if}
 		</section>
 	{:else if q.body}

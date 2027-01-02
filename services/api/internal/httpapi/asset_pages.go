@@ -227,6 +227,7 @@ type toolUse struct {
 	AssetID        int64     `json:"asset_id"`
 	AssetName      string    `json:"asset_name"`
 	AssetKind      string    `json:"asset_kind"`
+	VehicleType    string    `json:"vehicle_type,omitempty"`
 }
 
 func (s *Server) toolUsesPage(c *gin.Context, ac assetCtx, before int64, size int32) ([]toolUse, bool, error) {
@@ -248,7 +249,7 @@ func (s *Server) toolUsesPage(c *gin.Context, ac assetCtx, before int64, size in
 			ex = string(rs[:159]) + "…"
 		}
 		out = append(out, toolUse{ID: r.ID, EntryID: r.EntryID, EntryCreatedAt: r.EntryCreatedAt, Excerpt: ex,
-			AssetID: r.AssetID, AssetName: r.AssetName, AssetKind: r.AssetKind})
+			AssetID: r.AssetID, AssetName: r.AssetName, AssetKind: r.AssetKind, VehicleType: r.VehicleType})
 	}
 	return out, more, nil
 }

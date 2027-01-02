@@ -13,7 +13,7 @@ import (
 )
 
 const listBench = `-- name: ListBench :many
-SELECT a.id, a.kind, a.name, coalesce(a.status, '')::text AS status,
+SELECT a.id, a.kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.name, coalesce(a.status, '')::text AS status,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key
 FROM assets a
 WHERE a.workshop_id = $1 AND a.kind IN ('device', 'project') AND coalesce(a.status, '') NOT IN ('done', 'working')
@@ -24,6 +24,7 @@ LIMIT 12
 type ListBenchRow struct {
 	ID            int64  `json:"id"`
 	Kind          string `json:"kind"`
+	VehicleType   string `json:"vehicle_type"`
 	Name          string `json:"name"`
 	Status        string `json:"status"`
 	CoverThumbKey string `json:"cover_thumb_key"`
@@ -42,6 +43,7 @@ func (q *Queries) ListBench(ctx context.Context, workshopID pgtype.Int8) ([]List
 		if err := rows.Scan(
 			&i.ID,
 			&i.Kind,
+			&i.VehicleType,
 			&i.Name,
 			&i.Status,
 			&i.CoverThumbKey,
@@ -57,7 +59,7 @@ func (q *Queries) ListBench(ctx context.Context, workshopID pgtype.Int8) ([]List
 }
 
 const listMyRecentItems = `-- name: ListMyRecentItems :many
-SELECT a.id, a.kind, a.name, coalesce(a.status, '')::text AS status,
+SELECT a.id, a.kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.name, coalesce(a.status, '')::text AS status,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        max(e.created_at)::timestamptz AS last_at
 FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
@@ -75,6 +77,7 @@ type ListMyRecentItemsParams struct {
 type ListMyRecentItemsRow struct {
 	ID            int64     `json:"id"`
 	Kind          string    `json:"kind"`
+	VehicleType   string    `json:"vehicle_type"`
 	Name          string    `json:"name"`
 	Status        string    `json:"status"`
 	CoverThumbKey string    `json:"cover_thumb_key"`
@@ -94,6 +97,7 @@ func (q *Queries) ListMyRecentItems(ctx context.Context, arg ListMyRecentItemsPa
 		if err := rows.Scan(
 			&i.ID,
 			&i.Kind,
+			&i.VehicleType,
 			&i.Name,
 			&i.Status,
 			&i.CoverThumbKey,

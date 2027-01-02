@@ -76,7 +76,7 @@ LIMIT @max_rows;
 
 -- name: ListEntriesByContent :many
 -- Logbook entries by their content ids (for lists across items: a tag's page).
-SELECT e.content_id, e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
+SELECT e.content_id, e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.field AS asset_field, a.name AS asset_name,
        coalesce(a.status, '')::text AS asset_status, coalesce(a.outcome, '')::text AS asset_outcome, w.slug AS workshop_slug,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
@@ -85,7 +85,7 @@ LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE e.content_id = ANY(@ids::bigint[]);
 
 -- name: ListAssetsByContent :many
-SELECT a.content_id, a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome, a.brand, a.model, w.slug AS workshop_slug, w.name AS workshop_name,
+SELECT a.content_id, a.id, a.kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.field, a.name, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome, a.brand, a.model, w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.content_id = ANY(@ids::bigint[]);
@@ -94,7 +94,7 @@ WHERE a.content_id = ANY(@ids::bigint[]);
 -- (on an item or entry: asset columns; on a post: post_id)
 SELECT c.content_id, c.id, coalesce(t.asset_id, 0)::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id,
        coalesce(t.post_id, 0)::bigint AS post_id, c.body, c.created_at,
-       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.name, '')::text AS asset_name, coalesce(w.slug, '')::text AS workshop_slug,
+       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, coalesce(a.name, '')::text AS asset_name, coalesce(w.slug, '')::text AS workshop_slug,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
 FROM comments c JOIN threads t ON t.content_id = c.on_content_id
 LEFT JOIN assets a ON a.id = t.asset_id LEFT JOIN workshops w ON w.id = a.workshop_id

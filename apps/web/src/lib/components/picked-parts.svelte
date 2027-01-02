@@ -11,6 +11,7 @@
 	import QuantityBox from '#lib/components/quantity-box.svelte';
 	import type { PickedPart } from '#lib/picked-parts.js';
 	import { quantityText } from '#lib/units.js';
+	import { examples } from '#lib/examples.js';
 
 	let {
 		picked = $bindable([]),
@@ -25,6 +26,8 @@
 		where?: boolean;
 		label?: string;
 	} = $props();
+
+	const eg = examples();
 
 	let removing = $state<PickedPart | null>(null);
 	function remove() {
@@ -44,7 +47,7 @@
 					<span class="text-muted-foreground block text-sm">{quantityText(p.stock, p.unit)} in stock</span>
 					{#if where}
 						<label for={`${field}-where-${p.key}`} class="sr-only">Where {p.name} goes</label>
-						<input id={`${field}-where-${p.key}`} name={`${field}_note`} bind:value={p.note} maxlength="200" placeholder="Where: C12, C13 (optional)" autocomplete="off" class="border-input mt-1 h-9 w-full max-w-60 rounded-md border bg-transparent px-2.5 text-sm" />
+						<input id={`${field}-where-${p.key}`} name={`${field}_note`} bind:value={p.note} maxlength="200" placeholder={`Where: ${eg.is.place} (optional)`} autocomplete="off" class="border-input mt-1 h-9 w-full max-w-60 rounded-md border bg-transparent px-2.5 text-sm" />
 					{/if}
 				</div>
 				<div class="flex shrink-0 flex-col items-end gap-1">

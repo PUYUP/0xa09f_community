@@ -60,6 +60,7 @@
 
 {#snippet hidden()}<input type="hidden" name="back" value={back} />{/snippet}
 
+{#if !own || follow.followers}
 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 {cls}">
 	{#if own}
 		<!-- only the count -->
@@ -124,3 +125,4 @@
 		<span class="text-muted-foreground {small ? 'text-sm' : 'text-base'}"><span class="text-foreground font-medium tabular-nums">{compactCount(follow.followers)}</span> {follow.followers === 1 ? 'follower' : 'followers'}</span>
 	{/if}
 </div>
+{/if}

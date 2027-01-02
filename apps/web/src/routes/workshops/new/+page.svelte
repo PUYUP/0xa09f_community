@@ -8,6 +8,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import RequiredNote from '#lib/components/required-note.svelte';
+	import WorkFields from '#lib/components/work-fields.svelte';
 	import HandleField from '#lib/components/handle-field.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { VISIBILITY } from '#lib/workshop-roles.js';
@@ -50,6 +51,8 @@
 				</div>
 
 				<HandleField bind:value={handle} name={nameValue} />
+
+				<WorkFields chosen={form?.fields ?? ['electronics']} />
 
 				<div class="space-y-2">
 					<Label for="description" class="text-base" optional>Description</Label>

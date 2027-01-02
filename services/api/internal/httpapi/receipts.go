@@ -216,7 +216,7 @@ func (s *Server) receiptDetail(c *gin.Context, wc workshopCtx, id int64) (receip
 		Files: make([]receiptFile, 0, len(files)), By: byLabel(r.ByName, r.ByHandle), CreatedAt: r.CreatedAt,
 		CanEdit: wc.role.Can(workshop.EditContent)}
 	if r.AssetID.Valid {
-		out.For = &boughtFor{ID: r.AssetID.Int64, Kind: r.AssetKind, Name: r.AssetName}
+		out.For = &boughtFor{ID: r.AssetID.Int64, Kind: r.AssetKind, VehicleType: r.VehicleType, Name: r.AssetName}
 	}
 	if r.GoneCost > 0 {
 		out.GoneCost = toMoney(pgtype.Int8{Int64: r.GoneCost, Valid: true}, r.Currency)

@@ -27,7 +27,11 @@ export async function loadItemList(locals: App.Locals, slug: string, url: URL, s
 	const outcome = kind === 'device' && (outcomeParam === 'unrecorded' || outcomeOf(outcomeParam)) ? outcomeParam : '';
 	// Repairs: those done under one of the workshop's services (?service=<id>).
 	const serviceId = kind === 'device' ? Number(url.searchParams.get('service')) || 0 : 0;
+	// A workshop that does both: electronics or vehicles only (?field=).
+	const fieldParam = url.searchParams.get('field');
+	const field = fieldParam === 'electronics' || fieldParam === 'vehicle' ? fieldParam : '';
 	const qs = new URLSearchParams({ page: String(page), kind });
+	if (field) qs.set('field', field);
 	if (q) qs.set('q', q);
 	if (status) qs.set('status', status);
 	if (outcome) qs.set('outcome', outcome);
@@ -42,7 +46,7 @@ export async function loadItemList(locals: App.Locals, slug: string, url: URL, s
 		]);
 		const found = services?.services.find((s) => s.id === serviceId);
 		const service = found ? { id: found.id, name: found.name } : null;
-		return { list, section, kind, q, status, outcome, attention, due, low, service, pages: Math.max(1, Math.ceil(list.total / list.per_page)) };
+		return { list, section, kind, q, field, status, outcome, attention, due, low, service, pages: Math.max(1, Math.ceil(list.total / list.per_page)) };
 	} catch (err) {
 		rethrowAsPageError(err);
 	}

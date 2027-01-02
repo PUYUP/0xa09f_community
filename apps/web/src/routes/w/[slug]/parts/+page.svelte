@@ -9,4 +9,4 @@
 
 <Seo title={`Parts · ${w.name}`} description={`The parts in stock at ${w.name} on a09f.`} noindex />
 
-<ItemList {data} slug={w.slug} />
+<ItemList {data} slug={w.slug} fields={w.fields} />

@@ -132,6 +132,7 @@
 		<DevicePicker {slug} id="receipt-for" name="for_id" title="Bought for" description="Which repair or project was this bought for? Its costs then count the shipping; each part counts once it is used." bind:chosen={item} />
 		<input type="hidden" name="for_name" value={item?.name ?? ''} />
 		<input type="hidden" name="for_kind" value={item?.kind ?? ''} />
+		<input type="hidden" name="for_vehicle" value={item?.vehicle_type ?? ''} />
 	</div>
 
 	<section class="space-y-3" aria-labelledby="receipt-parts-title">

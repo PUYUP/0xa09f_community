@@ -10,7 +10,7 @@ WHERE id = @id;
 
 -- name: GetReceipt :one
 SELECT r.*, coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle,
-       coalesce(a.name, '')::text AS asset_name, coalesce(a.kind, '')::text AS asset_kind
+       coalesce(a.name, '')::text AS asset_name, coalesce(a.kind, '')::text AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type
 FROM receipts r LEFT JOIN profiles p ON p.user_id = r.created_by LEFT JOIN assets a ON a.id = r.asset_id
 WHERE r.id = @id AND r.workshop_id = @workshop_id;
 

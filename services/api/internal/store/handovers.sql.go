@@ -276,7 +276,7 @@ func (q *Queries) KeepMissingLines(ctx context.Context, item int64) error {
 }
 
 const listMissingParts = `-- name: ListMissingParts :many
-SELECT p.id, p.workshop_id, p.kind, p.name, p.brand, p.model, p.year, p.serial, p.notes, p.status, p.quantity, p.created_by, p.created_at, p.updated_at, p.owner_name, p.owner_address, p.owner_contact, p.brand_key, p.model_key, p.content_id, p.service_id, p.field, p.outcome, p.outcome_reason, p.symptom, p.cause, p.fix, p.unit, p.part_number, p.spec, p.equivalents, p.location, p.min_stock, p.origin, p.budget, p.budget_currency, p.people_only, p.handed_over_at FROM assets p WHERE p.id IN (SELECT b.part_id FROM asset_bom b WHERE b.asset_id = $1::bigint) ORDER BY p.id
+SELECT p.id, p.workshop_id, p.kind, p.name, p.brand, p.model, p.year, p.serial, p.notes, p.status, p.quantity, p.created_by, p.created_at, p.updated_at, p.owner_name, p.owner_address, p.owner_contact, p.brand_key, p.model_key, p.content_id, p.service_id, p.field, p.outcome, p.outcome_reason, p.symptom, p.cause, p.fix, p.unit, p.part_number, p.spec, p.equivalents, p.location, p.min_stock, p.origin, p.budget, p.budget_currency, p.people_only, p.handed_over_at, p.vehicle_type, p.distance_unit, p.generation, p.generation_key, p.engine_code FROM assets p WHERE p.id IN (SELECT b.part_id FROM asset_bom b WHERE b.asset_id = $1::bigint) ORDER BY p.id
 `
 
 // The parts behind those lines.
@@ -328,6 +328,11 @@ func (q *Queries) ListMissingParts(ctx context.Context, item int64) ([]Asset, er
 			&i.BudgetCurrency,
 			&i.PeopleOnly,
 			&i.HandedOverAt,
+			&i.VehicleType,
+			&i.DistanceUnit,
+			&i.Generation,
+			&i.GenerationKey,
+			&i.EngineCode,
 		); err != nil {
 			return nil, err
 		}
@@ -340,7 +345,7 @@ func (q *Queries) ListMissingParts(ctx context.Context, item int64) ([]Asset, er
 }
 
 const listOffersFor = `-- name: ListOffersFor :many
-SELECT h.id, h.field, h.item, h.kind, h.created_at, h.expires_at, w.name AS workshop_name,
+SELECT h.id, h.field, h.item, h.kind, coalesce((SELECT a.vehicle_type FROM assets a WHERE a.id = h.asset_id), '')::text AS vehicle_type, h.created_at, h.expires_at, w.name AS workshop_name,
        coalesce(o.handle, '')::text AS by_handle, coalesce(o.display_name, '')::text AS by_name
 FROM item_handovers h
 JOIN assets a ON a.id = h.asset_id AND a.workshop_id = h.from_workshop_id
@@ -364,6 +369,7 @@ type ListOffersForRow struct {
 	Field        string    `json:"field"`
 	Item         string    `json:"item"`
 	Kind         string    `json:"kind"`
+	VehicleType  string    `json:"vehicle_type"`
 	CreatedAt    time.Time `json:"created_at"`
 	ExpiresAt    time.Time `json:"expires_at"`
 	WorkshopName string    `json:"workshop_name"`
@@ -386,6 +392,7 @@ func (q *Queries) ListOffersFor(ctx context.Context, arg ListOffersForParams) ([
 			&i.Field,
 			&i.Item,
 			&i.Kind,
+			&i.VehicleType,
 			&i.CreatedAt,
 			&i.ExpiresAt,
 			&i.WorkshopName,
@@ -451,7 +458,7 @@ func (q *Queries) ListUnwrittenParts(ctx context.Context, item int64) ([]ListUnw
 }
 
 const listWorkshopHandovers = `-- name: ListWorkshopHandovers :many
-SELECT h.id, h.field, h.item, h.kind, h.status, h.created_at, h.expires_at, h.answered_at, h.with_documents, h.with_costs, h.to_email,
+SELECT h.id, h.field, h.item, h.kind, coalesce((SELECT a.vehicle_type FROM assets a WHERE a.id = h.asset_id), '')::text AS vehicle_type, h.status, h.created_at, h.expires_at, h.answered_at, h.with_documents, h.with_costs, h.to_email,
        coalesce(o.handle, '')::text AS by_handle, coalesce(o.display_name, '')::text AS by_name,
        coalesce(t.handle, '')::text AS to_handle, coalesce(t.display_name, '')::text AS to_name,
        coalesce(tw.name, '')::text AS to_workshop,
@@ -481,6 +488,7 @@ type ListWorkshopHandoversRow struct {
 	Field         string             `json:"field"`
 	Item          string             `json:"item"`
 	Kind          string             `json:"kind"`
+	VehicleType   string             `json:"vehicle_type"`
 	Status        string             `json:"status"`
 	CreatedAt     time.Time          `json:"created_at"`
 	ExpiresAt     time.Time          `json:"expires_at"`
@@ -518,6 +526,7 @@ func (q *Queries) ListWorkshopHandovers(ctx context.Context, arg ListWorkshopHan
 			&i.Field,
 			&i.Item,
 			&i.Kind,
+			&i.VehicleType,
 			&i.Status,
 			&i.CreatedAt,
 			&i.ExpiresAt,
@@ -593,7 +602,7 @@ func (q *Queries) ListWorkshopsToMoveTo(ctx context.Context, arg ListWorkshopsTo
 const lockAsset = `-- name: LockAsset :one
 
 
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency, people_only, handed_over_at FROM assets WHERE id = $1 FOR UPDATE
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency, people_only, handed_over_at, vehicle_type, distance_unit, generation, generation_key, engine_code FROM assets WHERE id = $1 FOR UPDATE
 `
 
 // Handing an item over to another workshop, with its history (handovers.go).
@@ -640,6 +649,11 @@ func (q *Queries) LockAsset(ctx context.Context, id int64) (Asset, error) {
 		&i.BudgetCurrency,
 		&i.PeopleOnly,
 		&i.HandedOverAt,
+		&i.VehicleType,
+		&i.DistanceUnit,
+		&i.Generation,
+		&i.GenerationKey,
+		&i.EngineCode,
 	)
 	return i, err
 }
@@ -686,7 +700,7 @@ UPDATE assets a SET workshop_id = $1::bigint, field = $2, people_only = $3, serv
     handed_over_at = CASE WHEN $6::boolean THEN now() ELSE a.handed_over_at END,
     updated_at = now()
 WHERE a.id = $8
-RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency, people_only, handed_over_at
+RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency, people_only, handed_over_at, vehicle_type, distance_unit, generation, generation_key, engine_code
 `
 
 type MoveAssetParams struct {
@@ -753,12 +767,17 @@ func (q *Queries) MoveAsset(ctx context.Context, arg MoveAssetParams) (Asset, er
 		&i.BudgetCurrency,
 		&i.PeopleOnly,
 		&i.HandedOverAt,
+		&i.VehicleType,
+		&i.DistanceUnit,
+		&i.Generation,
+		&i.GenerationKey,
+		&i.EngineCode,
 	)
 	return i, err
 }
 
 const offerFor = `-- name: OfferFor :one
-SELECT h.id, h.field, h.item, h.kind, h.note, h.with_documents, h.with_costs, h.created_at, h.expires_at, h.asset_id::bigint AS asset_id,
+SELECT h.id, h.field, h.item, h.kind, coalesce((SELECT a.vehicle_type FROM assets a WHERE a.id = h.asset_id), '')::text AS vehicle_type, h.note, h.with_documents, h.with_costs, h.created_at, h.expires_at, h.asset_id::bigint AS asset_id,
        h.from_workshop_id::bigint AS from_workshop_id, h.offered_by,
        a.brand, a.model, a.people_only, a.content_id, w.name AS workshop_name, w.slug AS workshop_slug,
        coalesce(o.handle, '')::text AS by_handle, coalesce(o.display_name, '')::text AS by_name,
@@ -790,6 +809,7 @@ type OfferForRow struct {
 	Field           string      `json:"field"`
 	Item            string      `json:"item"`
 	Kind            string      `json:"kind"`
+	VehicleType     string      `json:"vehicle_type"`
 	Note            string      `json:"note"`
 	WithDocuments   bool        `json:"with_documents"`
 	WithCosts       bool        `json:"with_costs"`
@@ -824,6 +844,7 @@ func (q *Queries) OfferFor(ctx context.Context, arg OfferForParams) (OfferForRow
 		&i.Field,
 		&i.Item,
 		&i.Kind,
+		&i.VehicleType,
 		&i.Note,
 		&i.WithDocuments,
 		&i.WithCosts,

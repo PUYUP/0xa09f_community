@@ -10,23 +10,24 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { jobLabel, statusLabel } from '#lib/assets.js';
+	import { jobLabel, kindOf, statusLabel } from '#lib/assets.js';
 
-	type Device = { id: number; name: string; status: string; kind?: string };
+	type Device = { id: number; name: string; status: string; kind?: string; vehicle_type?: string };
 	let {
 		slug,
 		id = 'device-select',
 		name = 'device_id',
 		title = 'Used for',
 		description = 'Which repair or project did these parts go into? It shows on its page, and a project’s BOM counts them as used.',
+		field = '',
 		chosen = $bindable(null)
-	}: { slug: string; id?: string; /** the field it sends */ name?: string; title?: string; description?: string; chosen?: Device | null } = $props();
+	}: { slug: string; /** only items of this field ('' or both: all) */ field?: string; id?: string; /** the field it sends */ name?: string; title?: string; description?: string; chosen?: Device | null } = $props();
 
 	let open = $state(false);
 	let q = $state('');
 	let found = $state<Device[]>([]);
 	const NONE = 'No repair or project';
-	const ChosenIcon = $derived(chosen?.kind === 'project' ? Icon.Project : Icon.Device);
+	const ChosenIcon = $derived(kindOf(chosen?.kind ?? 'device', chosen?.vehicle_type).icon);
 	let total = $state(0);
 	let loading = $state(false);
 	let failed = $state('');
@@ -38,7 +39,7 @@
 		loading = true;
 		failed = '';
 		try {
-			const res = await fetch(`/w/${slug}/inventory/devices?q=${encodeURIComponent(q.trim())}`);
+			const res = await fetch(`/w/${slug}/inventory/devices?q=${encodeURIComponent(q.trim())}${field && field !== 'both' ? `&field=${field}` : ''}`);
 			const data = (await res.json()) as { devices?: Device[]; total?: number; message?: string };
 			if (mine !== latest) return;
 			if (!res.ok) throw new Error(data.message ?? 'The repairs and projects could not be loaded.');
@@ -86,7 +87,7 @@
 		<div class="relative">
 			<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
 			<label for={`${id}-search`} class="sr-only">Search repairs and projects</label>
-			<Input id={`${id}-search`} type="search" bind:value={q} oninput={typed} placeholder="Search: Grundig, weather station…" autocomplete="off" class="h-11 pl-10 text-base" />
+			<Input id={`${id}-search`} type="search" bind:value={q} oninput={typed} placeholder="Name, brand or model" autocomplete="off" class="h-11 pl-10 text-base" />
 		</div>
 		<div class="min-h-40 flex-1 overflow-y-auto rounded-lg border" aria-busy={loading}>
 			<ul class="divide-y">
@@ -99,12 +100,13 @@
 				{#if failed}
 					<li class="text-destructive p-4 text-base">{failed}</li>
 				{:else if !found.length && !loading}
-					<li class="text-muted-foreground p-4 text-base">{q.trim() ? 'Nothing matches.' : 'This workshop has no devices or projects yet.'}</li>
+					<li class="text-muted-foreground p-4 text-base">{q.trim() ? 'Nothing matches.' : 'This workshop has no repairs or projects yet.'}</li>
 				{/if}
 				{#each found as d (d.id)}
 					<li>
 						<button type="button" class="hover:bg-muted flex w-full items-center gap-3 p-3 text-left" onclick={() => pick(d)}>
 							<Icon.Selected class="size-5 shrink-0 {chosen?.id === d.id ? '' : 'invisible'}" aria-hidden="true" />
+							{#if d.vehicle_type}{@const V = kindOf('device', d.vehicle_type).icon}<V class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />{/if}
 							<span class="min-w-0">
 								<span class="block text-base break-words">{d.name}</span>
 								<span class="text-muted-foreground block text-sm">{jobLabel(d.kind ?? 'device')}{#if d.status}{' '}· {statusLabel(d.status)}{/if}</span>

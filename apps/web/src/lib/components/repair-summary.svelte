@@ -12,8 +12,11 @@
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { NOT_RECORDED, OUTCOMES, outcomeOf } from '#lib/outcomes.js';
 	import type { Asset } from '#lib/server/api.js';
+	import { examples } from '#lib/examples.js';
 
 	let { asset: a, error = '' }: { asset: Asset; error?: string } = $props();
+
+	const eg = examples();
 
 	const done = $derived(a.status === 'done');
 	const outcome = $derived(outcomeOf(a.outcome));
@@ -103,11 +106,11 @@
 					{#if picked && picked !== 'fixed'}
 						<div class="space-y-1.5">
 							<Label for="outcome_reason" class="text-base" optional>{picked === 'partly_fixed' ? 'What is left' : 'Why not'}</Label>
-							<Textarea id="outcome_reason" name="reason" maxlength={1000} rows={2} value={a.outcome_reason ?? ''} placeholder={picked === 'partly_fixed' ? 'FM still weak above 100 MHz' : 'No spare part to be found, or not worth the cost'} class={areaClass} />
+							<Textarea id="outcome_reason" name="reason" maxlength={1000} rows={2} value={a.outcome_reason ?? ''} placeholder={picked === 'partly_fixed' ? eg.is.left : 'No spare part to be found, or not worth the cost'} class={areaClass} />
 						</div>
 					{/if}
 				{/if}
-				{#each [['symptom', 'Symptom', a.symptom, 'No sound, dial lamp out'], ['cause', 'Cause', a.cause, 'C12 shorted, took R14 with it'], ['fix', 'Fix', a.fix, 'Replaced C12 and R14, set the bias to 35 mA']] as [name, label, value, hint] (name)}
+				{#each [['symptom', 'Symptom', a.symptom, eg.is.symptom], ['cause', 'Cause', a.cause, eg.is.cause], ['fix', 'Fix', a.fix, eg.is.fix]] as [name, label, value, hint] (name)}
 					<div class="space-y-1.5">
 						<Label for={name} class="text-base" optional>{label}</Label>
 						<Textarea id={name} {name} maxlength={1000} rows={2} value={value ?? ''} placeholder={hint} class={areaClass} />

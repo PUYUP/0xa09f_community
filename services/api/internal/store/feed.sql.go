@@ -64,7 +64,7 @@ SELECT act.id AS activity_id, x.type::text AS type, act.created_at, coalesce(a.i
        coalesce(hp.handle, '')::text AS helper_handle, coalesce(hp.display_name, '')::text AS helper_name,
        coalesce(CASE WHEN x.type = 'entry' THEN e.status END, '')::text AS status,
        coalesce(c.parent_id, 0)::bigint AS parent_id,
-       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.name, '')::text AS asset_name, coalesce(a.status, '')::text AS asset_status, coalesce(a.outcome, '')::text AS asset_outcome, coalesce(a.field, '')::text AS asset_field,
+       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, coalesce(a.name, '')::text AS asset_name, coalesce(a.status, '')::text AS asset_status, coalesce(a.outcome, '')::text AS asset_outcome, coalesce(a.field, '')::text AS asset_field,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(w.slug, '')::text AS workshop_slug, coalesce(w.name, '')::text AS workshop_name, coalesce(w.logo_key, '')::text AS workshop_logo_key,
        coalesce(p.handle, '')::text AS actor_handle, coalesce(p.display_name, '')::text AS actor_name
@@ -129,6 +129,7 @@ type ListFeedRow struct {
 	Status          string    `json:"status"`
 	ParentID        int64     `json:"parent_id"`
 	AssetKind       string    `json:"asset_kind"`
+	VehicleType     string    `json:"vehicle_type"`
 	AssetName       string    `json:"asset_name"`
 	AssetStatus     string    `json:"asset_status"`
 	AssetOutcome    string    `json:"asset_outcome"`
@@ -189,6 +190,7 @@ func (q *Queries) ListFeed(ctx context.Context, arg ListFeedParams) ([]ListFeedR
 			&i.Status,
 			&i.ParentID,
 			&i.AssetKind,
+			&i.VehicleType,
 			&i.AssetName,
 			&i.AssetStatus,
 			&i.AssetOutcome,

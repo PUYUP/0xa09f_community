@@ -22,7 +22,7 @@
 	import type { WorkshopLogbookEntry } from '#lib/server/api.js';
 
 	let { entry: e, slug }: { entry: WorkshopLogbookEntry; slug: string } = $props();
-	const kind = $derived(kindOf(e.asset_kind));
+	const kind = $derived(kindOf(e.asset_kind, e.vehicle_type));
 	const item = $derived(itemHref(slug, e.asset_kind, e.asset_id));
 </script>
 
@@ -39,7 +39,7 @@
 			<Icon.Next class="size-4" aria-hidden="true" />Open
 		</a>
 	</header>
-	{#if e.status || e.job || e.minutes}
+	{#if e.status || e.job || e.minutes || e.odometer}
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 			{#if e.status}<Badge variant="secondary">{statusTitle(e.asset_kind)}: {statusLabel(e.status)}</Badge>{/if}
 			<EntryWork entry={e} href={e.job ? `${item}?job=${e.job.id}#log-title` : ''} />

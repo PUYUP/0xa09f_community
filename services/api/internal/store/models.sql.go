@@ -257,7 +257,7 @@ func (q *Queries) ListSitemapModels(ctx context.Context, arg ListSitemapModelsPa
 }
 
 const modelEntries = `-- name: ModelEntries :many
-SELECT e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
+SELECT e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.field AS asset_field, a.name AS asset_name,
        coalesce(a.status, '')::text AS asset_status, w.slug AS workshop_slug,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
@@ -285,6 +285,7 @@ type ModelEntriesRow struct {
 	UpdatedAt     time.Time   `json:"updated_at"`
 	AssetID       int64       `json:"asset_id"`
 	AssetKind     string      `json:"asset_kind"`
+	VehicleType   string      `json:"vehicle_type"`
 	AssetField    string      `json:"asset_field"`
 	AssetName     string      `json:"asset_name"`
 	AssetStatus   string      `json:"asset_status"`
@@ -317,6 +318,7 @@ func (q *Queries) ModelEntries(ctx context.Context, arg ModelEntriesParams) ([]M
 			&i.UpdatedAt,
 			&i.AssetID,
 			&i.AssetKind,
+			&i.VehicleType,
 			&i.AssetField,
 			&i.AssetName,
 			&i.AssetStatus,
@@ -409,7 +411,7 @@ SELECT h.id, h.note, h.asked_at, (h.closed_at IS NULL)::boolean AS open, coalesc
        coalesce(h.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(ht.entry_id, 0)::bigint AS helped_entry_id,
        coalesce(CASE WHEN c.deleted_at IS NULL AND c.hidden_at IS NULL THEN c.body END, '')::text AS helped_body,
        coalesce(hp.handle, '')::text AS helper_handle, coalesce(hp.display_name, '')::text AS helper_name,
-       a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name
+       a.id AS asset_id, a.kind AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name
 FROM help_requests h
 JOIN assets a ON a.id = h.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN comments c ON c.id = h.helped_comment_id
@@ -442,6 +444,7 @@ type ModelHelpRow struct {
 	HelperName      string    `json:"helper_name"`
 	AssetID         int64     `json:"asset_id"`
 	AssetKind       string    `json:"asset_kind"`
+	VehicleType     string    `json:"vehicle_type"`
 	AssetName       string    `json:"asset_name"`
 	WorkshopSlug    string    `json:"workshop_slug"`
 	WorkshopName    string    `json:"workshop_name"`
@@ -476,6 +479,7 @@ func (q *Queries) ModelHelp(ctx context.Context, arg ModelHelpParams) ([]ModelHe
 			&i.HelperName,
 			&i.AssetID,
 			&i.AssetKind,
+			&i.VehicleType,
 			&i.AssetName,
 			&i.WorkshopSlug,
 			&i.WorkshopName,
@@ -491,7 +495,7 @@ func (q *Queries) ModelHelp(ctx context.Context, arg ModelHelpParams) ([]ModelHe
 }
 
 const modelItems = `-- name: ModelItems :many
-SELECT a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome, a.updated_at, w.slug AS workshop_slug, w.name AS workshop_name,
+SELECT a.id, a.kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.field, a.name, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome, a.updated_at, w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce((SELECT e.body FROM asset_log_entries e WHERE e.asset_id = a.id AND e.body <> '' ORDER BY e.worked_at DESC, e.id DESC LIMIT 1), '')::text AS last_entry,
        (SELECT count(*) FROM asset_log_entries e WHERE e.asset_id = a.id)::int AS entries
@@ -512,6 +516,7 @@ type ModelItemsParams struct {
 type ModelItemsRow struct {
 	ID            int64     `json:"id"`
 	Kind          string    `json:"kind"`
+	VehicleType   string    `json:"vehicle_type"`
 	Field         string    `json:"field"`
 	Name          string    `json:"name"`
 	Status        string    `json:"status"`
@@ -543,6 +548,7 @@ func (q *Queries) ModelItems(ctx context.Context, arg ModelItemsParams) ([]Model
 		if err := rows.Scan(
 			&i.ID,
 			&i.Kind,
+			&i.VehicleType,
 			&i.Field,
 			&i.Name,
 			&i.Status,
@@ -565,8 +571,8 @@ func (q *Queries) ModelItems(ctx context.Context, arg ModelItemsParams) ([]Model
 }
 
 const modelLinks = `-- name: ModelLinks :many
-SELECT x.title, x.url, x.asset_id, x.asset_kind, x.asset_name, x.workshop_slug, x.workshop_name FROM (
-    SELECT DISTINCT ON (m.url) m.caption AS title, m.url::text AS url, m.created_at, a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name
+SELECT x.title, x.url, x.asset_id, x.asset_kind, x.vehicle_type, x.asset_name, x.workshop_slug, x.workshop_name FROM (
+    SELECT DISTINCT ON (m.url) m.caption AS title, m.url::text AS url, m.created_at, a.id AS asset_id, a.kind AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name
     FROM media m JOIN assets a ON a.content_id = m.content_id JOIN workshops w ON w.id = a.workshop_id
     WHERE m.role = 'document' AND m.public AND a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind IN ('device', 'tool')
       AND w.id IN (SELECT id FROM visible_workshops($4::bigint)) AND shown_to(a.people_only, a.workshop_id, $4)
@@ -586,6 +592,7 @@ type ModelLinksRow struct {
 	Url          string `json:"url"`
 	AssetID      int64  `json:"asset_id"`
 	AssetKind    string `json:"asset_kind"`
+	VehicleType  string `json:"vehicle_type"`
 	AssetName    string `json:"asset_name"`
 	WorkshopSlug string `json:"workshop_slug"`
 	WorkshopName string `json:"workshop_name"`
@@ -611,6 +618,7 @@ func (q *Queries) ModelLinks(ctx context.Context, arg ModelLinksParams) ([]Model
 			&i.Url,
 			&i.AssetID,
 			&i.AssetKind,
+			&i.VehicleType,
 			&i.AssetName,
 			&i.WorkshopSlug,
 			&i.WorkshopName,
@@ -789,7 +797,7 @@ func (q *Queries) ModelReadings(ctx context.Context, arg ModelReadingsParams) ([
 const modelSummary = `-- name: ModelSummary :one
 
 WITH m AS (
-    SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id, a.service_id, a.field, a.outcome, a.outcome_reason, a.symptom, a.cause, a.fix, a.unit, a.part_number, a.spec, a.equivalents, a.location, a.min_stock, a.origin, a.budget, a.budget_currency, a.people_only, a.handed_over_at FROM assets a JOIN workshops w ON w.id = a.workshop_id
+    SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id, a.service_id, a.field, a.outcome, a.outcome_reason, a.symptom, a.cause, a.fix, a.unit, a.part_number, a.spec, a.equivalents, a.location, a.min_stock, a.origin, a.budget, a.budget_currency, a.people_only, a.handed_over_at, a.vehicle_type, a.distance_unit, a.generation, a.generation_key, a.engine_code FROM assets a JOIN workshops w ON w.id = a.workshop_id
     WHERE a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind IN ('device', 'tool')
       AND w.id IN (SELECT id FROM visible_workshops($4::bigint)) AND shown_to(a.people_only, a.workshop_id, $4)
 )

@@ -78,6 +78,7 @@ type modelItem struct {
 	ID            int64        `json:"id"`
 	Kind          string       `json:"kind"`
 	Field         string       `json:"field"`
+	VehicleType   string       `json:"vehicle_type,omitempty"`
 	Name          string       `json:"name"`
 	Status        string       `json:"status,omitempty"`
 	Outcome       string       `json:"outcome,omitempty"`
@@ -99,10 +100,11 @@ type modelProblem struct {
 }
 
 type modelItemRef struct {
-	ID       int64        `json:"id"`
-	Kind     string       `json:"kind"`
-	Name     string       `json:"name"`
-	Workshop feedWorkshop `json:"workshop"`
+	ID          int64        `json:"id"`
+	Kind        string       `json:"kind"`
+	VehicleType string       `json:"vehicle_type,omitempty"`
+	Name        string       `json:"name"`
+	Workshop    feedWorkshop `json:"workshop"`
 }
 
 // modelLink is a manual or schematic on a public website.
@@ -198,7 +200,7 @@ func (s *Server) getModel(c *gin.Context) {
 	out.Faults, out.Readings, out.Links = modelFaults(faults), modelReadings(readings), []modelLink{}
 	out.Parts, out.PartsFrom = modelParts(parts)
 	for _, l := range links {
-		out.Links = append(out.Links, modelLink{Title: l.Title, URL: l.Url, Item: modelItemRef{ID: l.AssetID, Kind: l.AssetKind, Name: l.AssetName, Workshop: feedWorkshop{Slug: l.WorkshopSlug, Name: l.WorkshopName}}})
+		out.Links = append(out.Links, modelLink{Title: l.Title, URL: l.Url, Item: modelItemRef{ID: l.AssetID, Kind: l.AssetKind, VehicleType: l.VehicleType, Name: l.AssetName, Workshop: feedWorkshop{Slug: l.WorkshopSlug, Name: l.WorkshopName}}})
 	}
 
 	help, err := s.q.ModelHelp(ctx, store.ModelHelpParams{BrandKey: b, ModelKey: m, Field: field, Viewer: viewer.UserID})
@@ -213,7 +215,7 @@ func (s *Server) getModel(c *gin.Context) {
 		}
 		out.Problems = append(out.Problems, modelProblem{
 			ID: h.ID, Note: h.Note, AskedAt: h.AskedAt, Open: h.Open, URL: thread,
-			Item:   modelItemRef{ID: h.AssetID, Kind: h.AssetKind, Name: h.AssetName, Workshop: feedWorkshop{Slug: h.WorkshopSlug, Name: h.WorkshopName}},
+			Item:   modelItemRef{ID: h.AssetID, Kind: h.AssetKind, VehicleType: h.VehicleType, Name: h.AssetName, Workshop: feedWorkshop{Slug: h.WorkshopSlug, Name: h.WorkshopName}},
 			Helped: helpAnswerOf(h.WorkshopSlug, h.AssetKind, h.AssetID, h.HelpedCommentID, h.HelpedEntryID, h.HelpedBody, h.HelperHandle, h.HelperName),
 		})
 	}
@@ -224,7 +226,7 @@ func (s *Server) getModel(c *gin.Context) {
 		return
 	}
 	for _, it := range items {
-		mi := modelItem{ID: it.ID, Kind: it.Kind, Field: it.Field, Name: it.Name, Status: it.Status, Outcome: it.Outcome, UpdatedAt: it.UpdatedAt,
+		mi := modelItem{ID: it.ID, Kind: it.Kind, Field: it.Field, VehicleType: it.VehicleType, Name: it.Name, Status: it.Status, Outcome: it.Outcome, UpdatedAt: it.UpdatedAt,
 			Workshop: feedWorkshop{Slug: it.WorkshopSlug, Name: it.WorkshopName}, LastEntry: excerpt(it.LastEntry, 200), Entries: it.Entries}
 		if it.CoverThumbKey != "" {
 			u := s.store.URL(it.CoverThumbKey)
@@ -253,7 +255,7 @@ func (s *Server) getModel(c *gin.Context) {
 		return
 	}
 	for i, r := range rows {
-		we := workshopLogEntry{logEntryResponse: entries[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetField: r.AssetField, AssetName: r.AssetName, AssetStatus: r.AssetStatus, WorkshopSlug: r.WorkshopSlug}
+		we := workshopLogEntry{logEntryResponse: entries[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetField: r.AssetField, VehicleType: r.VehicleType, AssetName: r.AssetName, AssetStatus: r.AssetStatus, WorkshopSlug: r.WorkshopSlug}
 		if r.CoverThumbKey != "" {
 			u := s.store.URL(r.CoverThumbKey)
 			we.CoverThumbURL = &u

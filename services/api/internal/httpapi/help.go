@@ -287,6 +287,7 @@ type helpItem struct {
 	ID            int64        `json:"id"`
 	Kind          string       `json:"kind"`
 	Field         string       `json:"field"`
+	VehicleType   string       `json:"vehicle_type,omitempty"`
 	Name          string       `json:"name"`
 	Status        string       `json:"status,omitempty"`
 	CoverThumbURL *string      `json:"cover_thumb_url"`
@@ -343,7 +344,7 @@ func (s *Server) listHelpWanted(c *gin.Context) {
 	out := make([]helpItem, 0, len(rows))
 	for _, r := range rows {
 		it := helpItem{
-			RequestID: r.RequestID, ID: r.ID, Kind: r.Kind, Field: r.Field, Name: r.Name, Status: r.Status,
+			RequestID: r.RequestID, ID: r.ID, Kind: r.Kind, Field: r.Field, VehicleType: r.VehicleType, Name: r.Name, Status: r.Status,
 			Workshop: feedWorkshop{Slug: r.WorkshopSlug, Name: r.WorkshopName},
 			Help:     helpWanted{ID: r.RequestID, Note: r.Note, Since: r.AskedAt, By: byLabel(r.AskedByName, r.AskedByHandle), CommentID: r.CommentID, Answers: r.Answers},
 			Answers:  r.Answers,

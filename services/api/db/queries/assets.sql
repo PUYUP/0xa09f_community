@@ -1,10 +1,12 @@
 -- name: CreateAsset :one
 INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, status, quantity,
                     owner_name, owner_address, owner_contact, created_by, service_id, field,
-                    unit, part_number, spec, equivalents, location, min_stock, origin, people_only)
+                    unit, part_number, spec, equivalents, location, min_stock, origin, people_only,
+                    vehicle_type, generation, engine_code, distance_unit)
 VALUES (@workshop_id, @kind, @name, @brand, @model, sqlc.narg(year), @serial, @notes, sqlc.narg(status), sqlc.narg(quantity),
         @owner_name, @owner_address, @owner_contact, @created_by, sqlc.narg(service_id), @field,
-        @unit, @part_number, @spec, @equivalents, @location, sqlc.narg(min_stock), sqlc.narg(origin), @people_only)
+        @unit, @part_number, @spec, @equivalents, @location, sqlc.narg(min_stock), sqlc.narg(origin), @people_only,
+        sqlc.narg(vehicle_type), @generation, @engine_code, sqlc.narg(distance_unit))
 RETURNING *;
 
 -- name: GetAsset :one
@@ -21,7 +23,8 @@ SET name = @name, brand = @brand, model = @model, year = sqlc.narg(year), serial
     owner_name = @owner_name, owner_address = @owner_address, owner_contact = @owner_contact,
     service_id = sqlc.narg(service_id), field = @field, people_only = @people_only,
     unit = @unit, part_number = @part_number, spec = @spec, equivalents = @equivalents, location = @location,
-    min_stock = sqlc.narg(min_stock), origin = sqlc.narg(origin), updated_at = now()
+    min_stock = sqlc.narg(min_stock), origin = sqlc.narg(origin),
+    vehicle_type = sqlc.narg(vehicle_type), generation = @generation, engine_code = @engine_code, distance_unit = sqlc.narg(distance_unit), updated_at = now()
 WHERE id = @id
 RETURNING *;
 
@@ -58,7 +61,7 @@ WHERE a.workshop_id = @workshop_id
   AND (@members::boolean OR (a.kind <> 'part' AND NOT a.people_only))
   AND NOT EXISTS (
       SELECT 1 FROM unnest(@words::text[]) w
-      WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial, a.part_number, a.spec, a.equivalents, a.location,
+      WHERE concat_ws(' ', a.name, a.brand, a.model, a.generation, a.engine_code, a.serial, a.part_number, a.spec, a.equivalents, a.location,
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
   AND (@status::text = '' OR a.status = @status::text)
@@ -80,7 +83,7 @@ SELECT a.kind, count(*)::int AS n FROM assets a
 WHERE a.workshop_id = @workshop_id AND (@members::boolean OR (a.kind <> 'part' AND NOT a.people_only)) AND in_field(a.field, @field::text)
   AND NOT EXISTS (
       SELECT 1 FROM unnest(@words::text[]) w
-      WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial, a.part_number, a.spec, a.equivalents, a.location,
+      WHERE concat_ws(' ', a.name, a.brand, a.model, a.generation, a.engine_code, a.serial, a.part_number, a.spec, a.equivalents, a.location,
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
 GROUP BY a.kind;
@@ -223,8 +226,8 @@ SELECT count(*)::int FROM asset_units WHERE asset_id = $1;
 
 -- name: AddAssetLogEntry :one
 -- worked_at NULL: now.
-INSERT INTO asset_log_entries (asset_id, body, status, created_by, title, milestone, worked_at, job_id, finished_job, minutes)
-VALUES (@asset_id, @body, sqlc.narg(status), @created_by, @title, @milestone, sqlc.narg(worked_at), sqlc.narg(job_id), @finished_job, sqlc.narg(minutes))
+INSERT INTO asset_log_entries (asset_id, body, status, created_by, title, milestone, worked_at, job_id, finished_job, minutes, odometer, odometer_unit)
+VALUES (@asset_id, @body, sqlc.narg(status), @created_by, @title, @milestone, sqlc.narg(worked_at), sqlc.narg(job_id), @finished_job, sqlc.narg(minutes), sqlc.narg(odometer), sqlc.narg(odometer_unit))
 RETURNING *;
 
 -- name: MoveEntryParts :exec
@@ -235,10 +238,15 @@ UPDATE stock_movements SET created_at = @worked_at WHERE log_entry_id = @entry_i
 -- What every list of entries shows beside the text. hours_shown: visitors may
 -- see how long it took.
 SELECT e.id, e.title, e.milestone, e.worked_at, coalesce(e.job_id, 0)::bigint AS job_id, coalesce(j.name, '')::text AS job_name,
-       e.finished_job, coalesce(e.minutes, 0)::int AS minutes, coalesce(w.show_hours, false)::boolean AS hours_shown
+       e.finished_job, coalesce(e.minutes, 0)::int AS minutes, e.odometer, e.odometer_unit, coalesce(w.show_hours, false)::boolean AS hours_shown
 FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
 LEFT JOIN item_jobs j ON j.id = e.job_id LEFT JOIN workshops w ON w.id = a.workshop_id
 WHERE e.id = ANY(@ids::bigint[]);
+
+-- name: LatestOdometer :one
+-- What a vehicle's odometer showed last, by when the work was done.
+SELECT e.odometer::int AS value, e.odometer_unit::text AS unit, e.worked_at FROM asset_log_entries e
+WHERE e.asset_id = $1 AND e.odometer IS NOT NULL ORDER BY e.worked_at DESC, e.id DESC LIMIT 1;
 
 -- name: SetOutcome :one
 -- How a repair ended and its three lines. outcome NULL: not recorded.
@@ -251,7 +259,8 @@ SELECT * FROM asset_log_entries WHERE id = @id AND asset_id = @asset_id;
 
 -- name: UpdateAssetLogEntry :one
 UPDATE asset_log_entries SET body = @body, title = @title, milestone = @milestone, worked_at = @worked_at,
-    job_id = sqlc.narg(job_id), finished_job = @finished_job, minutes = sqlc.narg(minutes), updated_at = now()
+    job_id = sqlc.narg(job_id), finished_job = @finished_job, minutes = sqlc.narg(minutes),
+    odometer = sqlc.narg(odometer), odometer_unit = sqlc.narg(odometer_unit), updated_at = now()
 WHERE id = @id AND asset_id = @asset_id
 RETURNING *;
 
@@ -264,7 +273,7 @@ UPDATE assets SET status = @status, updated_at = now() WHERE id = @id AND kind I
 -- name: ListWorkshopLog :many
 -- The latest logbook entries of a workshop's devices and tools, for its feed.
 SELECT e.id, e.body, e.status, e.created_at,
-       a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name,
+       a.id AS asset_id, a.kind AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.name AS asset_name,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
 FROM asset_log_entries e
@@ -574,7 +583,7 @@ SELECT count(*)::int FROM asset_log_tools WHERE entry_id = $1;
 -- The jobs a tool was used on (logbook entries of other items), newest first;
 -- for visitors not those on what is only for the workshop's people.
 SELECT t.id, e.id AS entry_id, e.worked_at AS entry_created_at, e.body AS entry_body,
-       a.id AS asset_id, a.name AS asset_name, a.kind AS asset_kind
+       a.id AS asset_id, a.name AS asset_name, a.kind AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type
 FROM asset_log_tools t
 JOIN asset_log_entries e ON e.id = t.entry_id
 JOIN assets a ON a.id = t.asset_id
@@ -596,7 +605,7 @@ SELECT count(*)::int FROM asset_log_tools t JOIN assets a ON a.id = t.asset_id W
 -- done and projects not working yet, with_photos entries that have photos. `before`: the last entry already shown.
 SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle,
-       a.id AS asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name, coalesce(a.status, '')::text AS asset_status,
+       a.id AS asset_id, a.kind AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.field AS asset_field, a.name AS asset_name, coalesce(a.status, '')::text AS asset_status,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
@@ -709,7 +718,7 @@ SELECT a.id AS part_id, a.name AS part_name, a.unit, a.part_number, a.spec, a.eq
 FROM assets a
 LEFT JOIN (
     SELECT s.part_id, sum(s.short) AS needed,
-           json_agg(json_build_object('id', pr.id, 'kind', pr.kind, 'name', pr.name, 'short', s.short) ORDER BY pr.name)::text AS for_items
+           json_agg(json_build_object('id', pr.id, 'kind', pr.kind, 'vehicle_type', coalesce(pr.vehicle_type, ''), 'name', pr.name, 'short', s.short) ORDER BY pr.name)::text AS for_items
     FROM still s JOIN assets pr ON pr.id = s.asset_id WHERE s.short > 0 GROUP BY s.part_id
 ) j ON j.part_id = a.id
 WHERE a.workshop_id = @workshop_id AND a.kind = 'part'

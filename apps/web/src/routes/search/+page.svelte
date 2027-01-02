@@ -138,7 +138,7 @@
 						{@render heading('items')}
 						<ul class="divide-y rounded-lg border">
 							{#each r.items as it (it.id)}
-								{@const kind = kindOf(it.kind)}
+								{@const kind = kindOf(it.kind, it.vehicle_type)}
 								<li>
 									<a href={itemHref(it.workshop.slug, it.kind, it.id)} class="hover:bg-muted flex gap-3 p-4 no-underline">
 										{#if it.cover_thumb_url}

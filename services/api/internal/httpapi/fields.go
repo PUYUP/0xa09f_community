@@ -135,6 +135,10 @@ func fieldRefused(err error) string {
 		return "Electronics and vehicles are kept apart: a part or tool is used on items of its own field. Mark it \"Both\" if it is for either."
 	case "breadboard_is_electronics":
 		return "Breadboard is a status for electronics only."
+	case "odometer_of_a_vehicle":
+		return "Its logbook has odometer readings, so it stays marked Vehicle. Take the readings out of its entries first."
+	case "vehicle_details":
+		return "Say what it is: a car, a motorcycle or something else."
 	case "outcome_when_done":
 		return "The status changed meanwhile: an outcome is for a repair that is done."
 	}

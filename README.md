@@ -118,9 +118,25 @@ and the database keeps the two apart (`00060_fields.sql`):
   by triggers. A device model belongs to a field too: two things that share a
   brand and model name are two pages.
 - code for one field only lives in files named after it (`vehicle_*.go`,
-  `lib/vehicle/`).
+  `lib/vehicle/`). The example texts in empty boxes are kept per field in
+  `lib/examples.ts`: someone restoring a car is not shown capacitors.
 
 A car radio is an electronics item, also when it came out of a car.
+
+### What only vehicles have
+
+`00071_vehicles.sql`, `vehicle_details.go`, `lib/vehicle/`. The database
+refuses all of it on electronics.
+
+- a repair or project on a vehicle says whether it is a car, a motorcycle or
+  another vehicle (`assets.vehicle_type`): it decides the icon, the words and
+  later the templates. Its statuses leave out Breadboard.
+- **generation** ("E30", "Mk1") keeps vehicles with the same model name
+  apart; **engine code** is the type of engine, not the number stamped on it.
+- **the odometer** is read in the logbook, entry by entry, in the unit the
+  vehicle counts in (km or miles); a reading alone is an entry. A lower
+  reading than the last one is kept (instruments are replaced and reset): the
+  form only points it out. The item shows the latest, by the day of the work.
 
 ### Done is not the same as fixed
 

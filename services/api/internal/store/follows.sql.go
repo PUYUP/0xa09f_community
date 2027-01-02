@@ -196,7 +196,7 @@ SELECT f.id, f.notify, f.created_at, coalesce(f.field, '')::text AS field,
        (CASE WHEN f.asset_id IS NOT NULL THEN can_see(f.user_id, a.content_id)
              WHEN f.workshop_id IS NOT NULL THEN f.workshop_id IN (SELECT v.id FROM visible_workshops(f.user_id) v)
              ELSE true END)::boolean AS seen,
-       coalesce(a.id, 0)::bigint AS asset_id, coalesce(a.kind, '')::text AS asset_kind, coalesce(a.name, '')::text AS asset_name,
+       coalesce(a.id, 0)::bigint AS asset_id, coalesce(a.kind, '')::text AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, coalesce(a.name, '')::text AS asset_name,
        coalesce(a.brand, '')::text AS asset_brand, coalesce(a.model, '')::text AS asset_model, coalesce(a.status, '')::text AS asset_status, coalesce(a.outcome, '')::text AS asset_outcome,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(w.slug, iw.slug, '')::text AS workshop_slug, coalesce(w.name, iw.name, '')::text AS workshop_name, coalesce(w.logo_key, '')::text AS workshop_logo_key,
@@ -242,6 +242,7 @@ type ListFollowsRow struct {
 	Seen            bool      `json:"seen"`
 	AssetID         int64     `json:"asset_id"`
 	AssetKind       string    `json:"asset_kind"`
+	VehicleType     string    `json:"vehicle_type"`
 	AssetName       string    `json:"asset_name"`
 	AssetBrand      string    `json:"asset_brand"`
 	AssetModel      string    `json:"asset_model"`
@@ -286,6 +287,7 @@ func (q *Queries) ListFollows(ctx context.Context, arg ListFollowsParams) ([]Lis
 			&i.Seen,
 			&i.AssetID,
 			&i.AssetKind,
+			&i.VehicleType,
 			&i.AssetName,
 			&i.AssetBrand,
 			&i.AssetModel,

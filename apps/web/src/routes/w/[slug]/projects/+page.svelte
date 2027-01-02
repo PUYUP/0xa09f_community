@@ -13,4 +13,4 @@
 
 <Seo title={`Projects · ${w.name}`} description={`What is being built at ${w.name} on a09f.`} {noindex} />
 
-<ItemList {data} slug={w.slug} />
+<ItemList {data} slug={w.slug} fields={w.fields} />

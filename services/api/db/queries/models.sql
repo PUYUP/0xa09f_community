@@ -26,7 +26,7 @@ SELECT (SELECT count(*) FROM m)::int AS items,
 -- name: ModelItems :many
 -- The repairs and tools of a model, the latest changed first, with their
 -- latest logbook entry.
-SELECT a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome, a.updated_at, w.slug AS workshop_slug, w.name AS workshop_name,
+SELECT a.id, a.kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.field, a.name, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome, a.updated_at, w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce((SELECT e.body FROM asset_log_entries e WHERE e.asset_id = a.id AND e.body <> '' ORDER BY e.worked_at DESC, e.id DESC LIMIT 1), '')::text AS last_entry,
        (SELECT count(*) FROM asset_log_entries e WHERE e.asset_id = a.id)::int AS entries
@@ -43,7 +43,7 @@ SELECT h.id, h.note, h.asked_at, (h.closed_at IS NULL)::boolean AS open, coalesc
        coalesce(h.helped_comment_id, 0)::bigint AS helped_comment_id, coalesce(ht.entry_id, 0)::bigint AS helped_entry_id,
        coalesce(CASE WHEN c.deleted_at IS NULL AND c.hidden_at IS NULL THEN c.body END, '')::text AS helped_body,
        coalesce(hp.handle, '')::text AS helper_handle, coalesce(hp.display_name, '')::text AS helper_name,
-       a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name
+       a.id AS asset_id, a.kind AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name
 FROM help_requests h
 JOIN assets a ON a.id = h.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN comments c ON c.id = h.helped_comment_id
@@ -57,7 +57,7 @@ LIMIT 20;
 
 -- name: ModelEntries :many
 -- The latest logbook entries about a model.
-SELECT e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
+SELECT e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.field AS asset_field, a.name AS asset_name,
        coalesce(a.status, '')::text AS asset_status, w.slug AS workshop_slug,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
@@ -108,8 +108,8 @@ LIMIT 5000;
 
 -- name: ModelLinks :many
 -- Manuals and schematics on public websites, each address once.
-SELECT x.title, x.url, x.asset_id, x.asset_kind, x.asset_name, x.workshop_slug, x.workshop_name FROM (
-    SELECT DISTINCT ON (m.url) m.caption AS title, m.url::text AS url, m.created_at, a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name
+SELECT x.title, x.url, x.asset_id, x.asset_kind, x.vehicle_type, x.asset_name, x.workshop_slug, x.workshop_name FROM (
+    SELECT DISTINCT ON (m.url) m.caption AS title, m.url::text AS url, m.created_at, a.id AS asset_id, a.kind AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name
     FROM media m JOIN assets a ON a.content_id = m.content_id JOIN workshops w ON w.id = a.workshop_id
     WHERE m.role = 'document' AND m.public AND a.brand_key = @brand_key AND a.model_key = @model_key AND in_field(a.field, @field::text) AND a.kind IN ('device', 'tool')
       AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint)) AND shown_to(a.people_only, a.workshop_id, @viewer)

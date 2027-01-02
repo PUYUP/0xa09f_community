@@ -13,6 +13,8 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 	const qs = new URLSearchParams({ kind: 'tool', page: '1' });
 	const q = (url.searchParams.get('q') ?? '').trim().slice(0, 200);
 	if (q) qs.set('q', q);
+	const field = url.searchParams.get('field');
+	if (field === 'electronics' || field === 'vehicle') qs.set('field', field);
 	const r = await tryApi(() => api<AssetList>(locals, `${workshopApi(params.slug)}/assets?${qs}`));
 	if (!r.ok) return json({ message: r.message }, { status: r.status });
 	return json(

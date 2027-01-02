@@ -8,12 +8,15 @@
   (without it, use parts from the part's page).
 -->
 <script lang="ts">
+	import { page } from '$app/state';
+	import { fieldOf, worksOnBoth } from '#lib/fields.js';
 	import * as Icon from '#lib/icons.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { pickedPart, type NeededPart, type PickedPart } from '#lib/picked-parts.js';
 	import { quantityText, round3 } from '#lib/units.js';
+	import { examples } from '#lib/examples.js';
 
 	type Found = { id: number; name: string; quantity: number; unit: string; part_number: string; location: string };
 
@@ -27,7 +30,8 @@
 		purpose = 'used',
 		buttonLabel = '',
 		neededLabel = '',
-		max = 20
+		max = 20,
+		field = ''
 	}: {
 		slug: string;
 		picked: PickedPart[];
@@ -46,7 +50,11 @@
 		max?: number;
 		/** the button's text (default: Select parts / Select more) */
 		buttonLabel?: string;
+		/** what the parts are for: only those of this field, or for both ('' all) */
+		field?: string;
 	} = $props();
+
+	const eg = examples();
 
 	let open = $state(false);
 	let q = $state('');
@@ -62,7 +70,7 @@
 		loading = true;
 		failed = '';
 		try {
-			const res = await fetch(`/w/${slug}/inventory/parts?q=${encodeURIComponent(q.trim())}`);
+			const res = await fetch(`/w/${slug}/inventory/parts?q=${encodeURIComponent(q.trim())}${field ? `&field=${field}` : ''}`);
 			const data = (await res.json()) as { parts?: Found[]; total?: number; message?: string };
 			if (mine !== latest) return; // a newer search is on its way
 			if (!res.ok) throw new Error(data.message ?? 'The parts could not be loaded.');
@@ -122,7 +130,9 @@
 	const term = $derived(q.trim());
 	const canCreate = $derived(!!term && !found.some((f) => f.name.toLowerCase() === term.toLowerCase()));
 	let creating = $state(false);
-	async function createPart() {
+	// In a workshop that does both, a new part says what it is for (an entry's is for that item's field).
+	const ask = $derived(!field && worksOnBoth(page.data.workshop?.fields));
+	async function createPart(mark = field) {
 		if (creating) return;
 		creating = true;
 		failed = '';
@@ -135,7 +145,7 @@
 				add(same);
 				return;
 			}
-			const res = await fetch(`/w/${slug}/inventory/parts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: term }) });
+			const res = await fetch(`/w/${slug}/inventory/parts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: term, field: mark }) });
 			const data = (await res.json()) as Found & { message?: string };
 			if (!res.ok) throw new Error(data.message ?? 'The part could not be added.');
 			add(data);
@@ -165,12 +175,22 @@
 		<div class="relative">
 			<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
 			<label for={`${buttonId}-search`} class="sr-only">Search parts</label>
-			<Input id={`${buttonId}-search`} type="search" bind:value={q} oninput={typed} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (canCreate) createPart(); } }} placeholder={purpose !== 'used' ? 'Search or name a new part: BC550C…' : 'Name, number or place: ECC83, Drawer 2…'} autocomplete="off" class="h-11 pl-10 text-base" />
+			<Input id={`${buttonId}-search`} type="search" bind:value={q} oninput={typed} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (canCreate && !ask) createPart(); } }} placeholder={purpose !== 'used' ? `Search or name a new part: ${eg.is.newPart}…` : `Name, number or place: ${eg.is.findPart}…`} autocomplete="off" class="h-11 pl-10 text-base" />
 		</div>
 		<div class="min-h-40 flex-1 overflow-y-auto rounded-lg border" aria-busy={loading}>
 			<!-- A part the workshop does not have: as soon as its name is typed (Enter adds it too); the matches below guard against a second one. -->
-			{#if canCreate}
-				<button type="button" class="hover:bg-muted flex w-full items-center gap-3 border-b p-3 text-left disabled:opacity-50" disabled={creating || picked.length >= max} onclick={createPart}>
+			{#if canCreate && ask}
+				<div class="space-y-2 border-b p-3">
+					<p class="text-base font-medium break-words">{creating ? 'Adding…' : `Add “${term}” as a new part for`}</p>
+					<div class="flex flex-wrap gap-2">
+						{#each ['electronics', 'vehicle', 'both'] as f (f)}
+							{@const m = fieldOf(f)}
+							<Button type="button" variant="outline" class="h-10 text-base" disabled={creating || picked.length >= max} onclick={() => createPart(f)}><m.icon data-icon="inline-start" class="size-4" aria-hidden="true" /> {m.label}</Button>
+						{/each}
+					</div>
+				</div>
+			{:else if canCreate}
+				<button type="button" class="hover:bg-muted flex w-full items-center gap-3 border-b p-3 text-left disabled:opacity-50" disabled={creating || picked.length >= max} onclick={() => createPart()}>
 					<span class="bg-primary/10 text-primary grid size-9 shrink-0 place-items-center rounded-full"><Icon.Create class="size-5" aria-hidden="true" /></span>
 					<span class="min-w-0">
 						<span class="block text-base font-medium break-words">{creating ? 'Adding…' : `Add “${term}” as a new part`}</span>

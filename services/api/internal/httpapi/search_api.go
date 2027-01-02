@@ -34,6 +34,7 @@ type searchItem struct {
 	ID            int64             `json:"id"`
 	Kind          string            `json:"kind"`
 	Field         string            `json:"field"`
+	VehicleType   string            `json:"vehicle_type,omitempty"`
 	Name          string            `json:"name"`
 	Brand         string            `json:"brand,omitempty"`
 	Model         string            `json:"model,omitempty"`
@@ -56,10 +57,11 @@ type searchModel struct {
 }
 
 type searchAssetRef struct {
-	ID    int64  `json:"id"`
-	Kind  string `json:"kind"`
-	Field string `json:"field,omitempty"`
-	Name  string `json:"name"`
+	ID          int64  `json:"id"`
+	Kind        string `json:"kind"`
+	Field       string `json:"field,omitempty"`
+	VehicleType string `json:"vehicle_type,omitempty"`
+	Name        string `json:"name"`
 }
 
 type searchEntry struct {
@@ -199,7 +201,7 @@ func (s *Server) search(c *gin.Context) {
 			return
 		}
 		for _, r := range rows {
-			out.Items = append(out.Items, searchItem{ID: r.ID, Kind: r.Kind, Field: r.Field, Name: r.Name, Brand: r.Brand, Model: r.Model, Status: r.Status, Outcome: r.Outcome,
+			out.Items = append(out.Items, searchItem{ID: r.ID, Kind: r.Kind, Field: r.Field, VehicleType: r.VehicleType, Name: r.Name, Brand: r.Brand, Model: r.Model, Status: r.Status, Outcome: r.Outcome,
 				Workshop: searchWorkshopRef{Slug: r.WorkshopSlug, Name: r.WorkshopName}, CoverThumbURL: url(r.CoverThumbKey), Snippet: r.Snippet})
 		}
 		n = len(rows)
@@ -212,7 +214,7 @@ func (s *Server) search(c *gin.Context) {
 		}
 		for _, r := range rows {
 			out.Entries = append(out.Entries, searchEntry{ID: r.ID, Title: r.Title, CreatedAt: r.CreatedAt,
-				Asset: searchAssetRef{ID: r.AssetID, Kind: r.AssetKind, Field: r.AssetField, Name: r.AssetName}, Workshop: searchWorkshopRef{Slug: r.WorkshopSlug, Name: r.WorkshopName},
+				Asset: searchAssetRef{ID: r.AssetID, Kind: r.AssetKind, Field: r.AssetField, VehicleType: r.VehicleType, Name: r.AssetName}, Workshop: searchWorkshopRef{Slug: r.WorkshopSlug, Name: r.WorkshopName},
 				Author: authorOf(r.AuthorHandle, r.AuthorName), Snippet: r.Snippet})
 		}
 		n = len(rows)
@@ -227,7 +229,7 @@ func (s *Server) search(c *gin.Context) {
 			sc := searchComment{ID: r.ID, CreatedAt: r.CreatedAt, IsReply: r.IsReply, Author: authorOf(r.AuthorHandle, r.AuthorName),
 				EntryID: r.EntryID, PostID: r.PostID, Snippet: r.Snippet}
 			if r.AssetID != 0 {
-				sc.Asset = &searchAssetRef{ID: r.AssetID, Kind: r.AssetKind, Name: r.AssetName}
+				sc.Asset = &searchAssetRef{ID: r.AssetID, Kind: r.AssetKind, VehicleType: r.VehicleType, Name: r.AssetName}
 			}
 			if r.WorkshopSlug != "" {
 				sc.Workshop = &searchWorkshopRef{Slug: r.WorkshopSlug, Name: r.WorkshopName}

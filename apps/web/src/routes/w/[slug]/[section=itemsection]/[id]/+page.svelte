@@ -47,12 +47,17 @@
 	import StockBadge from '#lib/components/stock-badge.svelte';
 	import { countText, numberBox, originLabel, perUnit, quantityText, stepped, unitLabel } from '#lib/units.js';
 	import type { PageProps } from './$types';
+	import FieldMark from '#lib/components/field-mark.svelte';
+	import { distanceText } from '#lib/vehicle/types.js';
 	import type { LogPhoto, PartUsed, StockMovement, ToolUse } from '#lib/server/api.js';
+	import { examplesOf, showExamplesOf } from '#lib/examples.js';
 
 	let { data, form }: PageProps = $props();
 	const w = $derived(data.workshop);
 	const a = $derived(data.asset);
-	const kind = $derived(kindOf(a.kind));
+	showExamplesOf(() => a.field);
+	const eg = $derived(examplesOf(a.field));
+	const kind = $derived(kindOf(a.kind, a.vehicle_type));
 	const photos = $derived(a.photos ?? []);
 	// The item's section (Repairs, Projects, Tools or Parts): its list and its
 	// own address.
@@ -106,7 +111,7 @@
 	}
 	const fmt = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 	// The status steps of this kind (devices: repair, projects: build).
-	const STEPS = $derived(statusesFor(a.kind));
+	const STEPS = $derived(statusesFor(a.kind, a.vehicle_type));
 	/** A phone number or an email address as a link (call / write); anything else stays text. */
 	function contactHref(c: string): string {
 		const t = c.trim();
@@ -197,13 +202,16 @@
 				: 'grid-cols-1'
 	);
 	// Brand/model and badges run under the cover on phones.
-	const textSpan = $derived(photos[0] ? 'col-span-2 col-start-1 lg:col-span-1' : 'col-start-1');
+	const textSpan = $derived(photos[0] ? 'col-span-2 col-start-1 sm:col-span-full lg:col-span-1' : 'col-span-full');
 	// Brand, model, year and serial run under the name, each with its label.
 	const make = $derived(
 		[
 			['Brand', a.brand],
 			['Model', a.model],
+			['Generation', a.generation],
 			['Year', a.year ? String(a.year) : ''],
+			['Engine', a.engine_code],
+			['Odometer', a.odometer ? distanceText(a.odometer) : ''],
 			['Serial', a.serial],
 			// a part: what to look for, and where it is
 			['Part number', a.part_number],
@@ -269,7 +277,7 @@
 	</div>
 	<div class="space-y-1">
 		<Label for={`unit-note-${id}`} class="text-sm" optional>Note on its condition</Label>
-		<textarea id={`unit-note-${id}`} name="condition_note" rows="1" maxlength="500" placeholder="CH2 noisy, trigger fine" value={u?.condition_note ?? ''} defaultValue={u?.condition_note ?? ''} oninput={(e) => grow(e.currentTarget)} class="border-input focus-visible:ring-ring/50 w-full resize-none overflow-hidden rounded-md border bg-transparent px-3 py-2 text-base focus-visible:ring-3 focus-visible:outline-none"></textarea>
+		<textarea id={`unit-note-${id}`} name="condition_note" rows="1" maxlength="500" placeholder={eg.toolCondition} value={u?.condition_note ?? ''} defaultValue={u?.condition_note ?? ''} oninput={(e) => grow(e.currentTarget)} class="border-input focus-visible:ring-ring/50 w-full resize-none overflow-hidden rounded-md border bg-transparent px-3 py-2 text-base focus-visible:ring-3 focus-visible:outline-none"></textarea>
 	</div>
 {/snippet}
 
@@ -348,6 +356,8 @@
 	</details>
 {/snippet}
 
+{#snippet usedIcon(u: ToolUse)}{@const K = kindOf(u.asset_kind, u.vehicle_type).icon}<K class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />{/snippet}
+
 {#snippet itemActions()}
 	{#if a.estimates && !a.estimates.length && !a.invoices?.length}<Button href={`/w/${w.slug}/estimates/new?repair=${a.id}`} variant="outline" class="h-10 justify-center px-3 text-sm sm:h-11 sm:px-4 sm:text-base"><Icon.Estimate data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Create estimate</Button>{/if}
 	{#if a.invoices && !a.invoices.length}<Button href={`/w/${w.slug}/invoices/new?repair=${a.id}${approved ? `&estimate=${approved.id}` : ''}`} variant="outline" class="{a.estimates?.length ? 'col-span-2' : ''} h-10 justify-center px-3 text-sm sm:h-11 sm:px-4 sm:text-base"><Icon.Invoice data-icon="inline-start" class="size-4 sm:size-5" aria-hidden="true" /> Create invoice</Button>{/if}
@@ -382,6 +392,7 @@
 		{/if}
 		<div class="row-start-3 flex flex-wrap items-center gap-x-3 gap-y-2 {textSpan}">
 				<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
+				{#if a.kind === 'tool' || a.kind === 'part'}<FieldMark field={a.field} />{/if}
 				{#if a.people_only}<Badge variant="secondary" title="Only the workshop's people see it"><Icon.Private class="size-3.5" aria-hidden="true" />Workshop only</Badge>{/if}
 				{#if STEPS.length && a.status}<StatusChip steps={STEPS} status={a.status} since={statusSince} title={statusTitle(a.kind)} outcome={a.outcome} repair={a.kind === 'device'} />{/if}
 				{#if a.service}
@@ -396,7 +407,7 @@
 			</div>
 		{#if a.can_edit}
 			<!-- With a cover, wider screens show these under it (the name keeps the room). -->
-			<div class="col-span-full row-start-4 grid shrink-0 grid-cols-2 gap-2 sm:col-span-1 sm:row-span-3 sm:row-start-1 sm:flex {photos[0] ? 'sm:col-start-3 lg:hidden' : 'sm:col-start-2'}">
+			<div class="col-span-full row-start-4 grid shrink-0 grid-cols-2 gap-2 sm:col-span-1 sm:row-start-1 sm:flex {photos[0] ? 'sm:col-start-3 lg:hidden' : 'sm:col-start-2'}">
 				{@render itemActions()}
 			</div>
 		{/if}
@@ -579,7 +590,7 @@
 								{#each usedPages.items as u (u.id)}
 									<li class="p-3">
 										<a href={`${itemHref(w.slug, u.asset_kind, u.asset_id)}?log_from=${u.entry_id}#log-entry-${u.entry_id}`} class="block space-y-0.5 hover:underline">
-											<span class="flex items-center gap-2 text-base font-medium">{#if u.asset_kind === 'tool'}<Icon.Tool class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />{:else}<Icon.Device class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />{/if}<span class="break-words">{u.asset_name}</span></span>
+											<span class="flex items-center gap-2 text-base font-medium">{@render usedIcon(u)}<span class="break-words">{u.asset_name}</span></span>
 											{#if u.excerpt}<span class="block text-sm break-words">{u.excerpt}</span>{/if}
 											<span class="text-muted-foreground block text-sm">{fmt(u.entry_created_at)}</span>
 										</a>
@@ -691,7 +702,7 @@
 										name="reason"
 										rows="1"
 										maxlength="200"
-										placeholder="Used in the Grundig"
+										placeholder={eg.stockWhy}
 										oninput={(e) => grow(e.currentTarget)}
 										class="border-input focus-visible:ring-ring/50 w-full resize-none overflow-hidden rounded-md border bg-transparent px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none"
 									></textarea>
@@ -700,7 +711,7 @@
 									<!-- Using parts: say which device they went into (shown on its page), found by searching. -->
 									<div class="space-y-1.5">
 										<Label for="device-select" class="text-sm" optional>Used for</Label>
-										<DevicePicker slug={a.workshop.slug} bind:chosen={usedFor} />
+										<DevicePicker slug={a.workshop.slug} field={a.field} bind:chosen={usedFor} />
 										<p class="text-muted-foreground text-xs">Only when you use parts.</p>
 									</div>
 								{/if}
@@ -812,7 +823,7 @@
 		<AssetCosts asset={a} slug={w.slug} {self} {form} />
 	{:else if tab === 'discussion'}
 		{#if data.thread}
-			<CommentThread thread={data.thread} assetId={a.id} entryId={0} {form} title="Discussion" placeholder={a.kind === 'project' ? 'Ask about it, suggest a part, share your build…' : 'Ask about it, share a tip, point to a schematic…'} />
+			<CommentThread thread={data.thread} assetId={a.id} entryId={0} {form} title="Discussion" placeholder={a.kind === 'project' ? 'Ask about it, suggest a part, share your build…' : eg.discuss} />
 		{/if}
 	{:else if tab === 'details'}
 		<!-- Rarely needed: whose device it is, its documents, removing it. -->
@@ -822,7 +833,7 @@
 			{@const o = a.owner}
 			<section class="space-y-3 rounded-lg border p-4" aria-labelledby="owner-title">
 				<div class="space-y-1">
-					<h3 id="owner-title" class="flex items-center gap-2 text-lg font-semibold"><Icon.Person class="size-5" aria-hidden="true" />Device owner</h3>
+					<h3 id="owner-title" class="flex items-center gap-2 text-lg font-semibold"><Icon.Person class="size-5" aria-hidden="true" />{a.vehicle_type ? 'Vehicle' : 'Device'} owner</h3>
 					<p class="text-muted-foreground flex items-center gap-1.5 text-sm"><Icon.Private class="size-4 shrink-0" aria-hidden="true" />Only people in this workshop see this.</p>
 				</div>
 				{#if o.name || o.contact || o.address}

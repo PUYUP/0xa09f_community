@@ -41,7 +41,7 @@ WHERE h.asset_id = @asset_id::bigint AND h.status = 'pending' AND h.expires_at >
 -- name: OfferFor :one
 -- An offer as the one it is made to sees it: still open, the item still
 -- where it was offered from, by someone who still may.
-SELECT h.id, h.field, h.item, h.kind, h.note, h.with_documents, h.with_costs, h.created_at, h.expires_at, h.asset_id::bigint AS asset_id,
+SELECT h.id, h.field, h.item, h.kind, coalesce((SELECT a.vehicle_type FROM assets a WHERE a.id = h.asset_id), '')::text AS vehicle_type, h.note, h.with_documents, h.with_costs, h.created_at, h.expires_at, h.asset_id::bigint AS asset_id,
        h.from_workshop_id::bigint AS from_workshop_id, h.offered_by,
        a.brand, a.model, a.people_only, a.content_id, w.name AS workshop_name, w.slug AS workshop_slug,
        coalesce(o.handle, '')::text AS by_handle, coalesce(o.display_name, '')::text AS by_name,
@@ -63,7 +63,7 @@ WHERE h.id = @id AND h.status = 'pending' AND h.expires_at > now()
 
 -- name: ListOffersFor :many
 -- What is offered to someone, the newest first; not by people they blocked.
-SELECT h.id, h.field, h.item, h.kind, h.created_at, h.expires_at, w.name AS workshop_name,
+SELECT h.id, h.field, h.item, h.kind, coalesce((SELECT a.vehicle_type FROM assets a WHERE a.id = h.asset_id), '')::text AS vehicle_type, h.created_at, h.expires_at, w.name AS workshop_name,
        coalesce(o.handle, '')::text AS by_handle, coalesce(o.display_name, '')::text AS by_name
 FROM item_handovers h
 JOIN assets a ON a.id = h.asset_id AND a.workshop_id = h.from_workshop_id
@@ -87,7 +87,7 @@ WHERE id = @id;
 -- name: ListWorkshopHandovers :many
 -- What went from a workshop to another, and what is on offer: the newest
 -- first. Where it is now only when the viewer may look there.
-SELECT h.id, h.field, h.item, h.kind, h.status, h.created_at, h.expires_at, h.answered_at, h.with_documents, h.with_costs, h.to_email,
+SELECT h.id, h.field, h.item, h.kind, coalesce((SELECT a.vehicle_type FROM assets a WHERE a.id = h.asset_id), '')::text AS vehicle_type, h.status, h.created_at, h.expires_at, h.answered_at, h.with_documents, h.with_costs, h.to_email,
        coalesce(o.handle, '')::text AS by_handle, coalesce(o.display_name, '')::text AS by_name,
        coalesce(t.handle, '')::text AS to_handle, coalesce(t.display_name, '')::text AS to_name,
        coalesce(tw.name, '')::text AS to_workshop,

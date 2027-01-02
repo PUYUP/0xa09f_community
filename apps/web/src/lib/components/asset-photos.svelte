@@ -20,6 +20,7 @@
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import type { Asset } from '#lib/server/api.js';
+	import { examples } from '#lib/examples.js';
 
 	let {
 		asset: a,
@@ -36,6 +37,8 @@
 		/** the page's Cancel and Save, at the end beside Add photos */
 		actions?: Snippet;
 	} = $props();
+
+	const eg = examples();
 
 	const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 	const MAX_BYTES = 15 * 1024 * 1024;
@@ -190,7 +193,7 @@
 					<div class="space-y-2">
 						<input type="hidden" form={formId} name={`caption_was:${p.id}`} value={p.caption} />
 						<label for={`caption-${p.id}`} class="text-sm font-medium">Caption <span class="text-muted-foreground font-normal">(optional)</span></label>
-						<Textarea id={`caption-${p.id}`} form={formId} name={`caption:${p.id}`} rows={2} maxlength={500} value={p.caption} placeholder="Rear panel: 2× BNC in, GPIB, fused power inlet" class="text-base" />
+						<Textarea id={`caption-${p.id}`} form={formId} name={`caption:${p.id}`} rows={2} maxlength={500} value={p.caption} placeholder={eg.is.photo} class="text-base" />
 					</div>
 					<div class="flex flex-wrap gap-2 border-t pt-3">
 						{#if i > 0}

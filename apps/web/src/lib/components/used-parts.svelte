@@ -18,8 +18,11 @@
 	import { pickedPart, type PickedPart } from '#lib/picked-parts.js';
 	import { ORIGINS, quantityText, round3, UNIT_GROUPS } from '#lib/units.js';
 	import { MAX_ENTRY_PARTS } from '#lib/limits.js';
+	import { examples } from '#lib/examples.js';
 
 	let { picked = $bindable([]), id = 'new' }: { picked: PickedPart[]; /** makes the fields' ids unique on the page */ id?: string } = $props();
+
+	const eg = examples();
 
 	const selectClass = 'border-input bg-background h-10 w-full rounded-md border px-2 text-base';
 	// What the stock has after all lines of that part.
@@ -61,7 +64,7 @@
 				{:else}
 					<div class="space-y-1.5">
 						<Label for={`${f}-name`} class="text-sm" required={!p.removed?.trim()} optional={!!p.removed?.trim()}>Part that went in</Label>
-						<Input id={`${f}-name`} name="part_name" bind:value={p.name} required={!p.removed?.trim()} maxlength={120} placeholder="Knob, brown bakelite" autocomplete="off" aria-describedby={`${f}-hint`} class="h-10 text-base" />
+						<Input id={`${f}-name`} name="part_name" bind:value={p.name} required={!p.removed?.trim()} maxlength={120} placeholder={eg.is.looseIn} autocomplete="off" aria-describedby={`${f}-hint`} class="h-10 text-base" />
 						<p id={`${f}-hint`} class="text-muted-foreground text-sm">Not from the stock. Only taking something out? Leave this empty and fill in Taken out.</p>
 					</div>
 					<div class="grid grid-cols-2 gap-3 sm:grid-cols-[auto_8rem_1fr]">
@@ -87,11 +90,11 @@
 				<div class="grid gap-3 sm:grid-cols-2">
 					<div class="space-y-1.5">
 						<Label for={`${f}-place`} class="text-sm" optional>Where it goes</Label>
-						<Input id={`${f}-place`} name="part_place" bind:value={p.place} maxlength={200} placeholder="C12, C13" autocomplete="off" class="h-10 text-base" />
+						<Input id={`${f}-place`} name="part_place" bind:value={p.place} maxlength={200} placeholder={eg.is.place} autocomplete="off" class="h-10 text-base" />
 					</div>
 					<div class="space-y-1.5">
 						<Label for={`${f}-removed`} class="text-sm" optional={!!p.id || !!p.name.trim()} required={!p.id && !p.name.trim()}>Taken out</Label>
-						<Input id={`${f}-removed`} name="part_removed" bind:value={p.removed} maxlength={200} placeholder="50 µF, bulging" autocomplete="off" class="h-10 text-base" />
+						<Input id={`${f}-removed`} name="part_removed" bind:value={p.removed} maxlength={200} placeholder={eg.is.takenOut} autocomplete="off" class="h-10 text-base" />
 					</div>
 				</div>
 				<div class="flex flex-wrap items-center justify-between gap-2">

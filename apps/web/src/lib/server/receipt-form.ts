@@ -17,7 +17,7 @@ export function receiptOf(data: FormData) {
 	const fileNames = all(data, 'file_name');
 	const files = all(data, 'file_key').map((key, i) => ({ key, name: fileNames[i] ?? '' }));
 	const forId = text(data, 'for_id');
-	const item: BoughtFor | null = /^\d{1,18}$/.test(forId) ? { id: Number(forId), name: text(data, 'for_name'), kind: text(data, 'for_kind'), status: '' } : null;
+	const item: BoughtFor | null = /^\d{1,18}$/.test(forId) ? { id: Number(forId), name: text(data, 'for_name'), kind: text(data, 'for_kind'), vehicle_type: text(data, 'for_vehicle'), status: '' } : null;
 	const values = { for: item, shop: text(data, 'shop'), bought_on: text(data, 'bought_on'), note: text(data, 'note'), shipping: text(data, 'shipping'), currency: text(data, 'currency'), lines, files };
 
 	const shipping = parseAmount(values.shipping);
@@ -42,5 +42,5 @@ export function receiptOf(data: FormData) {
 	return { error, values, body };
 }
 /** The repair or project a receipt was bought for, as <DevicePicker> shows it. */
-export type BoughtFor = { id: number; name: string; kind?: string; status: string };
+export type BoughtFor = { id: number; name: string; kind?: string; vehicle_type?: string; status: string };
 export type ReceiptValues = ReturnType<typeof receiptOf>['values'];

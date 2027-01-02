@@ -11,8 +11,11 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { outbox } from '#lib/outbox/outbox.svelte.js';
 	import type { WaitingPhoto } from '#lib/outbox/store.js';
+	import { examples } from '#lib/examples.js';
 
 	let { photos, where = false, label = 'Photos on their way' }: { photos: WaitingPhoto[]; /** say which item each is for */ where?: boolean; label?: string } = $props();
+
+	const eg = examples();
 
 	const WHY = { idle: 'Waiting', sending: 'Waiting for the others', connection: 'Waiting for a connection', server: 'Waiting: a09f does not answer', login: 'Waiting until you log in' };
 	let removing = $state<WaitingPhoto | null>(null);
@@ -49,7 +52,7 @@
 							oninput={(e: Event & { currentTarget: HTMLTextAreaElement }) => outbox.caption(p.id, e.currentTarget.value)}
 							onblur={() => outbox.release(p.id)}
 							maxlength={500}
-							placeholder="Caption (optional): R14, burnt"
+							placeholder={`Caption (optional): ${eg.is.caption}`}
 							rows={1}
 							class="min-h-10 resize-none py-2 text-base"
 						/>

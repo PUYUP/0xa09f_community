@@ -27,7 +27,8 @@ type Invoice struct {
 	PaidOn   *time.Time // nil: to be paid
 
 	Customer, Address, Contact string
-	Item                       string // the device
+	Item                       string // the device, or (Vehicle) the car or motorcycle
+	Vehicle                    bool
 
 	Currency    string
 	Work, Parts []InvoiceLine
@@ -123,7 +124,11 @@ func WriteInvoice(v Invoice) ([]byte, error) {
 	y := max(left, d.GetY()) + 8
 	end := d.block(margin, y, half-6, "For", v.Customer, v.Address, v.Contact)
 	if v.Item != "" {
-		end = max(end, d.block(margin+half, y, half, "Device", v.Item))
+		what := "Device"
+		if v.Vehicle {
+			what = "Vehicle"
+		}
+		end = max(end, d.block(margin+half, y, half, what, v.Item))
 	}
 	d.SetXY(margin, end+8)
 

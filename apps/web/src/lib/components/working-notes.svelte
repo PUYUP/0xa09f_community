@@ -16,6 +16,7 @@
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { timeAgo } from '#lib/format.js';
 	import type { LogDraft } from '#lib/server/api.js';
+	import { examples } from '#lib/examples.js';
 
 	let {
 		assetId,
@@ -30,6 +31,8 @@
 		canEdit: boolean;
 		form?: { noteError?: string } | null;
 	} = $props();
+
+	const eg = examples();
 
 	const mine = $derived(drafts.find((d) => d.mine));
 	const others = $derived(drafts.filter((d) => !d.mine));
@@ -178,7 +181,7 @@
 				maxlength="2000"
 				bind:value={text}
 				onkeydown={onKey}
-				placeholder={mine ? 'What now? (Enter adds it)' : 'What are you starting on? e.g. Tracing the power supply'}
+				placeholder={mine ? 'What now? (Enter adds it)' : `What are you starting on? e.g. ${eg.is.startingOn}`}
 				class="border-input focus-visible:ring-ring/50 bg-background w-full resize-none rounded-md border px-3 py-2.5 text-base focus-visible:ring-3 focus-visible:outline-none"
 			></textarea>
 			{#if photo}

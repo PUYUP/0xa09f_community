@@ -266,7 +266,7 @@ check("...not once they have left", taker.api("POST", f"/v1/handovers/{h['id']}/
 
 # ---- vehicles only go where vehicles are worked on -----------------------------------------------------------------------------
 both = shop(giver, "Both", fields=["electronics", "vehicle"])
-st, car = giver.api("POST", f"/v1/workshops/{both['slug']}/assets", {"kind": "device", "field": "vehicle", "name": f"Beetle {tag}"})
+st, car = giver.api("POST", f"/v1/workshops/{both['slug']}/assets", {"kind": "device", "field": "vehicle", "vehicle_type": "car", "name": f"Beetle {tag}"})
 refused("a vehicle into an electronics workshop", giver.api("POST", f"/v1/assets/{car['id']}/move", {"workshop": home["slug"]}), 400, "does not work on vehicles")
 st, h = giver.api("POST", f"/v1/assets/{car['id']}/handover", {"to": f"@{handle(taker)}"})
 o = get(taker, f"/v1/handovers/{h['id']}")

@@ -61,6 +61,11 @@ type Asset struct {
 	BudgetCurrency pgtype.Text        `json:"budget_currency"`
 	PeopleOnly     bool               `json:"people_only"`
 	HandedOverAt   pgtype.Timestamptz `json:"handed_over_at"`
+	VehicleType    pgtype.Text        `json:"vehicle_type"`
+	DistanceUnit   pgtype.Text        `json:"distance_unit"`
+	Generation     string             `json:"generation"`
+	GenerationKey  pgtype.Text        `json:"generation_key"`
+	EngineCode     string             `json:"engine_code"`
 }
 
 type AssetBom struct {
@@ -75,22 +80,24 @@ type AssetBom struct {
 }
 
 type AssetLogEntry struct {
-	ID          int64       `json:"id"`
-	AssetID     int64       `json:"asset_id"`
-	Body        string      `json:"body"`
-	Status      pgtype.Text `json:"status"`
-	CreatedBy   pgtype.Int8 `json:"created_by"`
-	CreatedAt   time.Time   `json:"created_at"`
-	UpdatedAt   time.Time   `json:"updated_at"`
-	ContentID   int64       `json:"content_id"`
-	Field       string      `json:"field"`
-	WorkedAt    time.Time   `json:"worked_at"`
-	Title       string      `json:"title"`
-	Milestone   bool        `json:"milestone"`
-	PartsText   string      `json:"parts_text"`
-	JobID       pgtype.Int8 `json:"job_id"`
-	FinishedJob bool        `json:"finished_job"`
-	Minutes     pgtype.Int4 `json:"minutes"`
+	ID           int64       `json:"id"`
+	AssetID      int64       `json:"asset_id"`
+	Body         string      `json:"body"`
+	Status       pgtype.Text `json:"status"`
+	CreatedBy    pgtype.Int8 `json:"created_by"`
+	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+	ContentID    int64       `json:"content_id"`
+	Field        string      `json:"field"`
+	WorkedAt     time.Time   `json:"worked_at"`
+	Title        string      `json:"title"`
+	Milestone    bool        `json:"milestone"`
+	PartsText    string      `json:"parts_text"`
+	JobID        pgtype.Int8 `json:"job_id"`
+	FinishedJob  bool        `json:"finished_job"`
+	Minutes      pgtype.Int4 `json:"minutes"`
+	Odometer     pgtype.Int4 `json:"odometer"`
+	OdometerUnit pgtype.Text `json:"odometer_unit"`
 }
 
 type AssetLogNeeded struct {
@@ -402,21 +409,23 @@ type Like struct {
 }
 
 type LogDraft struct {
-	ID          int64       `json:"id"`
-	AssetID     pgtype.Int8 `json:"asset_id"`
-	AuthorID    int64       `json:"author_id"`
-	StartedAt   time.Time   `json:"started_at"`
-	UpdatedAt   time.Time   `json:"updated_at"`
-	Body        string      `json:"body"`
-	Status      string      `json:"status"`
-	WorkshopID  pgtype.Int8 `json:"workshop_id"`
-	Field       pgtype.Text `json:"field"`
-	Title       string      `json:"title"`
-	WorkedOn    pgtype.Date `json:"worked_on"`
-	Milestone   bool        `json:"milestone"`
-	JobID       pgtype.Int8 `json:"job_id"`
-	FinishedJob bool        `json:"finished_job"`
-	Minutes     pgtype.Int4 `json:"minutes"`
+	ID           int64       `json:"id"`
+	AssetID      pgtype.Int8 `json:"asset_id"`
+	AuthorID     int64       `json:"author_id"`
+	StartedAt    time.Time   `json:"started_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+	Body         string      `json:"body"`
+	Status       string      `json:"status"`
+	WorkshopID   pgtype.Int8 `json:"workshop_id"`
+	Field        pgtype.Text `json:"field"`
+	Title        string      `json:"title"`
+	WorkedOn     pgtype.Date `json:"worked_on"`
+	Milestone    bool        `json:"milestone"`
+	JobID        pgtype.Int8 `json:"job_id"`
+	FinishedJob  bool        `json:"finished_job"`
+	Minutes      pgtype.Int4 `json:"minutes"`
+	Odometer     pgtype.Int4 `json:"odometer"`
+	OdometerUnit pgtype.Text `json:"odometer_unit"`
 }
 
 type LogDraftNote struct {

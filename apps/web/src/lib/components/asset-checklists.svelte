@@ -22,8 +22,11 @@
 	import { openFirst } from '#lib/jobs.js';
 	import { bySection, countsText, listText, RESULTS } from '#lib/readings.js';
 	import type { Asset, CheckItem, CheckResult, Checklist, ChecklistStarts } from '#lib/server/api.js';
+	import { examples } from '#lib/examples.js';
 
 	let { asset: a, lists, starts, self, form }: { asset: Asset; lists: Checklist[]; starts: ChecklistStarts | null; /** the item's address */ self: string; form: Record<string, unknown> | null } = $props();
+
+	const eg = examples();
 	const word = $derived(jobLabel(a.kind).toLowerCase());
 	const jobs = $derived(a.jobs ?? []);
 	const open = $derived(lists.filter((k) => !k.finished_at));
@@ -233,7 +236,7 @@
 				{#key start}
 					<div class="space-y-1.5">
 						<Label for="check-name" class="text-base" required>Name</Label>
-						<Input id="check-name" name="name" required maxlength={120} value={ready?.name ?? own?.name ?? ''} placeholder="Final test" autocomplete="off" class="h-11 text-base" />
+						<Input id="check-name" name="name" required maxlength={120} value={ready?.name ?? own?.name ?? ''} placeholder={eg.is.checklist} autocomplete="off" class="h-11 text-base" />
 					</div>
 				{/key}
 				{#if start === 'empty'}{@render itemsField('check-items', '')}{/if}
@@ -247,7 +250,7 @@
 {#snippet itemsField(id: string, text: string)}
 	<div class="space-y-1.5">
 		<Label for={id} class="text-base" required>What to check, one per line</Label>
-		<Textarea {id} name="items" required rows={8} maxlength={60000} value={text} placeholder={'Sound:\nBoth channels\nNo hum\n\nInputs:\nPhono'} class="text-base" />
+		<Textarea {id} name="items" required rows={8} maxlength={60000} value={text} placeholder={eg.is.checks} class="text-base" />
 		<p class="text-muted-foreground text-sm">A line that ends with a colon starts a section.</p>
 	</div>
 {/snippet}

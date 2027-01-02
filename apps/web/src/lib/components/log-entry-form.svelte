@@ -50,13 +50,16 @@
 	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
 	import StatusPicker from '#lib/components/status-picker.svelte';
 	import EntryJobFields from '#lib/components/entry-job-fields.svelte';
+	import OdometerField from '#lib/components/vehicle/odometer-field.svelte';
 	import EntryHeadingFields from '#lib/components/entry-heading-fields.svelte';
 	import { OUTCOMES } from '#lib/outcomes.js';
 	import { hoursText, minutesOf } from '#lib/jobs.js';
-	import { kindOf, statusesFor, statusLabel, statusTitle } from '#lib/assets.js';
+	import { itemWord, statusesFor, statusLabel, statusTitle } from '#lib/assets.js';
+	import { distanceText, parseOdometer, type Distance } from '#lib/vehicle/types.js';
 	import type { BomLine, Job, LogDraft, LogPhoto } from '#lib/server/api.js';
+	import { examplesOf, showExamplesOf } from '#lib/examples.js';
 
-	type Item = { id: number; kind: string; name?: string; status?: string; workshop?: { slug: string }; bom?: BomLine[]; jobs?: Job[] };
+	type Item = { id: number; kind: string; field?: string; /** a vehicle's: what it is, what its odometer counts and showed last */ vehicle_type?: string; distance_unit?: string; odometer?: Distance & { on: string }; name?: string; status?: string; workshop?: { slug: string }; bom?: BomLine[]; jobs?: Job[] };
 	let {
 		asset: a,
 		form,
@@ -78,6 +81,9 @@
 		onsaved?: () => void;
 	} = $props();
 
+	showExamplesOf(() => a.field);
+	const eg = $derived(examplesOf(a.field));
+
 	let picked = $state<PickedPart[]>([]); // parts used
 	let pickedTools = $state<PickedTool[]>([]);
 	let pickedNeeded = $state<PickedPart[]>([]); // parts found needed (repairs, projects)
@@ -86,8 +92,8 @@
 	let attachmentUploads = $state<LogAttachmentUpload[]>([]);
 	let attachmentUploader: LogAttachmentUploader | undefined = $state();
 	let adding = $state(false);
-	const kindName = $derived(kindOf(a.kind).label.toLowerCase());
-	const statuses = $derived(statusesFor(a.kind));
+	const kindName = $derived(itemWord(a.kind, a.vehicle_type));
+	const statuses = $derived(statusesFor(a.kind, a.vehicle_type));
 	const rowButton = 'h-9 w-24 shrink-0 justify-center px-2 text-sm';
 	const MAX_PHOTOS = MAX_ENTRY_PHOTOS;
 
@@ -103,6 +109,10 @@
 	let spentHours = $state<string | number>('');
 	let spentMinutes = $state<string | number>('');
 	const spent = $derived(Math.max(0, minutesOf(spentHours, spentMinutes)));
+	// Vehicles: what the odometer showed, as typed.
+	let odometer = $state('');
+	let odometerUnit = $state('km');
+	const odometerValue = $derived(((v) => (Number.isNaN(v) ? null : v))(parseOdometer(odometer)));
 	// Parts to pick from first: those this job needs, else all the item needs.
 	const neededParts = $derived.by(() => {
 		const own = (a.bom ?? []).filter((l) => l.job_id === jobId);
@@ -110,7 +120,7 @@
 	});
 	const jobName = $derived(a.jobs?.find((j) => j.id === jobId)?.name ?? '');
 	// What the server keeps of it, to tell whether anything changed.
-	const draftBody = () => ({ body: bodyText, status: statusValue, title, worked_on: workedOn, milestone, job_id: jobId, finished_job: !!jobId && finishedJob, minutes: spent });
+	const draftBody = () => ({ body: bodyText, status: statusValue, title, worked_on: workedOn, milestone, job_id: jobId, finished_job: !!jobId && finishedJob, minutes: spent, ...(odometerValue === null ? {} : { odometer: { value: odometerValue, unit: odometerUnit } }) });
 	let outcome = $state(''); // with the status Done: how the repair ended
 	let draftId = $state(0);
 	let savedAt = $state('');
@@ -149,6 +159,8 @@
 		finishedJob = !!draft?.finished_job && jobId === draft.job_id;
 		spentHours = draft?.minutes ? Math.floor(draft.minutes / 60) || '' : '';
 		spentMinutes = draft?.minutes ? draft.minutes % 60 || '' : '';
+		odometer = draft?.odometer ? String(draft.odometer.value) : '';
+		odometerUnit = draft?.odometer?.unit ?? a.distance_unit ?? 'km';
 		// A job chosen by where it was opened from is not worth a draft yet.
 		lastSaved = JSON.stringify(draftBody());
 		serverText = bodyText;
@@ -157,7 +169,7 @@
 		const kept = keptText<ReturnType<typeof draftBody>>(storeKey, bodyText);
 		other = kept.other;
 		if (kept.mine) fillIn(kept.mine);
-		moreOpen = !!(draft?.status || title || workedOn || milestone || jobId || spent);
+		moreOpen = !!(draft?.status || title || workedOn || milestone || jobId || spent || odometer);
 		// From New entry (?write=1): the form in view, the cursor at the end of the text.
 		if (page.url.searchParams.get('write') === '1' && !assetIdField) focusNotes();
 	});
@@ -185,6 +197,8 @@
 		finishedJob = b.finished_job && !!jobId;
 		spentHours = Math.floor(b.minutes / 60) || '';
 		spentMinutes = b.minutes % 60 || '';
+		odometer = b.odometer ? String(b.odometer.value) : '';
+		if (b.odometer) odometerUnit = b.odometer.unit;
 	}
 	function useOther() {
 		if (other) fillIn(other.now);
@@ -237,7 +251,7 @@
 		void title;
 		void workedOn;
 		void milestone;
-		void [jobId, finishedJob, spent];
+		void [jobId, finishedJob, spent, odometerValue, odometerUnit];
 		if (!mounted || !a.workshop) return;
 		clearTimeout(autosave);
 		autosave = setTimeout(() => saveDraft(), 1500);
@@ -374,7 +388,7 @@
 		bodyEl?.reset('');
 		statusValue = title = workedOn = outcome = '';
 		milestone = finishedJob = false;
-		spentHours = spentMinutes = '';
+		spentHours = spentMinutes = odometer = '';
 		jobId = job; // the next one is likely for the same job, when its entries are shown
 		draftId = 0;
 		savedAt = '';
@@ -396,6 +410,7 @@
 		[
 			jobName ? `${jobName}${finishedJob ? ' (finished)' : ''}` : '',
 			spent ? hoursText(spent) : '',
+			odometerValue !== null ? distanceText({ value: odometerValue, unit: odometerUnit as Distance['unit'] }) : '',
 			title.trim() ? `“${title.trim()}”` : '',
 			workedOn ? `done on ${new Date(`${workedOn}T12:00`).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}` : '',
 			milestone ? 'milestone' : '',
@@ -408,7 +423,7 @@
 			.join(' · ')
 	);
 	const moreLabel = $derived(
-		[a.jobs?.length ? 'job' : '', a.jobs ? 'time spent' : '', 'title, date', statuses.length ? statusTitle(a.kind).toLowerCase() : '', a.workshop ? 'parts used' : '', withNeeded ? 'parts needed' : '', a.workshop ? 'tools' : '']
+		[a.jobs?.length ? 'job' : '', a.jobs ? 'time spent' : '', a.vehicle_type ? 'odometer' : '', 'title, date', statuses.length ? statusTitle(a.kind).toLowerCase() : '', a.workshop ? 'parts used' : '', withNeeded ? 'parts needed' : '', a.workshop ? 'tools' : '']
 			.filter(Boolean)
 			.join(', ')
 	);
@@ -461,11 +476,11 @@
 			bind:this={bodyEl}
 			bind:value={bodyText}
 			maxlength={20000}
-			required={!title.trim() && !photos.length && !newUploads.some((u) => u.key) && !attachmentUploads.some((u) => u.key)}
-			placeholder={{ device: 'What did you do or find? Replaced C12 and C13. Hum gone, FM still weak.', project: 'What did you do or find? Wired the DHT22 to D2: reads 23.5 °C.', tool: 'What did you do or find? Calibrated against the reference.' }[a.kind] ?? 'What did you do or find?'}
+			required={!title.trim() && !photos.length && !newUploads.some((u) => u.key) && !attachmentUploads.some((u) => u.key) && odometerValue === null}
+			placeholder={a.vehicle_type ? 'What did you do or find? Left sill cut out: the inner sill is rusted through too.' : ({ device: 'What did you do or find? Replaced C12 and C13. Hum gone, FM still weak.', project: 'What did you do or find? Wired the DHT22 to D2: reads 23.5 °C.', tool: 'What did you do or find? Calibrated against the reference.' }[a.kind] ?? 'What did you do or find?')}
 		/>
 		<p class="text-muted-foreground text-xs">
-			{#if a.workshop}Saved as a draft while you write: come back to it any time.{/if}{#if a.kind === 'project'}{' '}Code: put it between two lines of ```.{/if}
+			{#if a.workshop}Saved as a draft while you write: come back to it any time.{/if}{#if a.kind === 'project' && !a.vehicle_type}{' '}Code: put it between two lines of ```.{/if}
 		</p>
 	</div>
 
@@ -506,7 +521,7 @@
 									onblur={() => saveCaption(p)}
 									onkeydown={(e: KeyboardEvent) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && (e.preventDefault(), saveCaption(p))}
 									maxlength={500}
-									placeholder="Caption (optional): R14, burnt"
+									placeholder={`Caption (optional): ${eg.caption}`}
 									rows={1} class="min-h-10 resize-none py-2 text-base"
 								/>
 								<div class="flex flex-wrap items-center gap-1">
@@ -540,6 +555,7 @@
 			</summary>
 			<div class="space-y-3 border-t px-3 pt-2 pb-3">
 				{#if a.jobs}<EntryJobFields id="new" jobs={a.jobs} bind:job={jobId} bind:finished={finishedJob} bind:hours={spentHours} bind:minutes={spentMinutes} />{/if}
+				{#if a.vehicle_type}<OdometerField id="entry" bind:value={odometer} bind:unit={odometerUnit} last={a.odometer} day={workedOn} />{/if}
 				<EntryHeadingFields id="new" bind:title bind:workedOn bind:milestone />
 				{#if statuses.length}
 					<StatusPicker {statuses} title={statusTitle(a.kind)} current={a.status ?? ''} value={draft?.status ?? ''} buttonClass={rowButton} onchange={(v) => (statusValue = v)} />
@@ -561,7 +577,7 @@
 					<div class="space-y-2">
 						<div class="flex items-center justify-between gap-2">
 							<Label for="parts-select" class="text-base" optional>Parts used</Label>
-							<PartsPicker slug={a.workshop.slug} bind:picked buttonClass={rowButton} buttonLabel="Add" needed={neededParts} job={a.kind === 'project' ? 'project' : 'repair'} max={MAX_ENTRY_PARTS} />
+							<PartsPicker slug={a.workshop.slug} bind:picked buttonClass={rowButton} buttonLabel="Add" field={a.field} needed={neededParts} job={a.kind === 'project' ? 'project' : 'repair'} max={MAX_ENTRY_PARTS} />
 						</div>
 						{#if !picked.length}<p class="text-muted-foreground text-sm">The ones you pick come off the stock. Say where each went and what came out.</p>{/if}
 						<UsedParts bind:picked />
@@ -570,7 +586,7 @@
 						<div class="space-y-2">
 							<div class="flex items-center justify-between gap-2">
 								<Label for="needed-select" class="text-base" optional>Parts needed</Label>
-								<PartsPicker slug={a.workshop.slug} bind:picked={pickedNeeded} buttonId="needed-select" buttonClass={rowButton} buttonLabel="Add" purpose="needed" />
+								<PartsPicker slug={a.workshop.slug} field={a.field} bind:picked={pickedNeeded} buttonId="needed-select" buttonClass={rowButton} buttonLabel="Add" purpose="needed" />
 							</div>
 							{#if !pickedNeeded.length}<p class="text-muted-foreground text-sm">Found broken or missing: they go onto its parts needed, and the shopping list.</p>{/if}
 							<PickedParts bind:picked={pickedNeeded} field="needed" where />
@@ -579,7 +595,7 @@
 					<div class="space-y-2">
 						<div class="flex items-center justify-between gap-2">
 							<Label for="tools-select" class="text-base" optional>Tools used</Label>
-							<ToolsPicker slug={a.workshop.slug} self={a.id} bind:picked={pickedTools} buttonClass={rowButton} buttonLabel="Select" />
+							<ToolsPicker slug={a.workshop.slug} self={a.id} field={a.field} bind:picked={pickedTools} buttonClass={rowButton} buttonLabel="Select" />
 						</div>
 						{#if !pickedTools.length}<p class="text-muted-foreground text-sm">Each tool you pick keeps this job in its history.</p>{/if}
 						<PickedTools bind:picked={pickedTools} />

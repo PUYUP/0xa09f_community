@@ -5,7 +5,7 @@
  *   GET ?q=ecc83 -> {parts: [{id, name, quantity, unit, part_number, location}]}
  * And a new part, none in stock yet, named in the same dialog when the search
  * finds nothing (those who may add to the inventory; the API decides):
- *   POST {name} -> the same, for the new part
+ *   POST {name, field} -> the same, for the new part
  */
 import { error, json } from '@sveltejs/kit';
 import { api, tryApi, workshopApi, type Asset, type AssetList } from '#lib/server/api.js';
@@ -18,6 +18,8 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 	const qs = new URLSearchParams({ kind: 'part', page: '1' });
 	const q = (url.searchParams.get('q') ?? '').trim().slice(0, 200);
 	if (q) qs.set('q', q);
+	const field = url.searchParams.get('field');
+	if (field === 'electronics' || field === 'vehicle') qs.set('field', field);
 	const r = await tryApi(() => api<AssetList>(locals, `${workshopApi(params.slug)}/assets?${qs}`));
 	if (!r.ok) return json({ message: r.message }, { status: r.status });
 	return json(
@@ -28,11 +30,12 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 
 export const POST: RequestHandler = async ({ locals, params, request }) => {
 	if (!locals.accessToken) error(401, 'Please log in again.');
-	const name = String(((await request.json().catch(() => ({}))) as { name?: unknown }).name ?? '')
+	const sent = (await request.json().catch(() => ({}))) as { name?: unknown; field?: unknown };
+	const name = String(sent.name ?? '')
 		.trim()
 		.slice(0, 200);
 	if (!name) return json({ message: 'Give the part a name.' }, { status: 400 });
-	const r = await tryApi(() => api<Asset>(locals, `${workshopApi(params.slug)}/assets`, { method: 'POST', body: { kind: 'part', name, quantity: 0 } }));
+	const r = await tryApi(() => api<Asset>(locals, `${workshopApi(params.slug)}/assets`, { method: 'POST', body: { kind: 'part', name, quantity: 0, field: String(sent.field ?? '') } }));
 	if (!r.ok) return json({ message: r.message }, { status: r.status });
 	return json(found(r.value), { status: 201 });
 };

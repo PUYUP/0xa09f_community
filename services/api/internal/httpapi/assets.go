@@ -72,6 +72,9 @@ type assetInput struct {
 	// electronics or vehicle; tools and parts may be for both (see fields.go).
 	// Absent when adding: the workshop's only field; when editing: unchanged.
 	Field string `json:"field"`
+	vehicleInput
+	// Vehicles, when adding: what the odometer showed (on the first entry).
+	Odometer *odometerInput `json:"odometer"`
 	// Only for the workshop's people, also where others may look at the
 	// workshop (absent when editing: unchanged). Parts are so anyway.
 	PeopleOnly bool    `json:"people_only"`
@@ -284,6 +287,9 @@ func optInt4(v *int32) pgtype.Int4 {
 	return pgtype.Int4{Int32: *v, Valid: true}
 }
 
+// text stores "" as nothing.
+func text(v string) pgtype.Text { return pgtype.Text{String: v, Valid: v != ""} }
+
 func optText(v *string) pgtype.Text {
 	if v == nil {
 		return pgtype.Text{}
@@ -380,6 +386,13 @@ type assetResponse struct {
 	MinStock      *qty.Qty `json:"min_stock,omitempty"`
 	Origin        string   `json:"origin,omitempty"`
 	CoverThumbURL *string  `json:"cover_thumb_url"`
+	// Vehicles (repairs, projects): what kind, and (detail) what the odometer
+	// showed last.
+	VehicleType  string           `json:"vehicle_type,omitempty"`
+	Generation   string           `json:"generation,omitempty"`
+	EngineCode   string           `json:"engine_code,omitempty"`
+	DistanceUnit string           `json:"distance_unit,omitempty"`
+	Odometer     *odometerReading `json:"odometer,omitempty"`
 	// Only the workshop's people see it (handy to know for those who do).
 	PeopleOnly bool `json:"people_only,omitempty"`
 	// Repairs: how it ended (absent: not recorded), why it was not fixed, and
@@ -536,6 +549,7 @@ func (s *Server) toAssetResponse(a store.Asset) assetResponse {
 		ID: a.ID, Kind: a.Kind, Field: a.Field, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial,
 		Notes: a.Notes, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, PeopleOnly: a.PeopleOnly,
 		Outcome: a.Outcome.String, OutcomeReason: a.OutcomeReason, Symptom: a.Symptom, Cause: a.Cause, Fix: a.Fix,
+		VehicleType: a.VehicleType.String, Generation: a.Generation, EngineCode: a.EngineCode, DistanceUnit: a.DistanceUnit.String,
 	}
 	if a.Year.Valid {
 		r.Year = &a.Year.Int32
@@ -737,6 +751,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	for _, r := range rows {
 		resp := s.toAssetResponse(store.Asset{
 			ID: r.ID, WorkshopID: r.WorkshopID, Kind: r.Kind, Field: r.Field, Name: r.Name, Brand: r.Brand, Model: r.Model,
+			VehicleType: r.VehicleType, Generation: r.Generation, EngineCode: r.EngineCode, DistanceUnit: r.DistanceUnit,
 			Year: r.Year, Serial: r.Serial, Notes: r.Notes, Status: r.Status, Quantity: r.Quantity,
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Outcome: r.Outcome, PeopleOnly: r.PeopleOnly,
 			Unit: r.Unit, PartNumber: r.PartNumber, Spec: r.Spec, Equivalents: r.Equivalents, Location: r.Location, MinStock: r.MinStock, Origin: r.Origin,
@@ -797,6 +812,14 @@ func (s *Server) createAsset(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": "field", "message": msg})
 		return
 	}
+	if wrong, msg := in.vehicleInput.clean(field, in.Kind); msg != "" {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": wrong, "message": msg})
+		return
+	}
+	odo, ok := odometerOf(c, store.Asset{Field: field, Kind: in.Kind, DistanceUnit: text(in.DistanceUnit)}, in.Odometer)
+	if !ok {
+		return
+	}
 	firstEntry, msg := cleanLogBody(in.FirstEntry)
 	if msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
@@ -834,7 +857,8 @@ func (s *Server) createAsset(c *gin.Context) {
 			Unit: in.Unit, PartNumber: in.PartNumber, Spec: in.Spec, Equivalents: in.Equivalents, Location: in.Location, MinStock: in.MinStock,
 			Origin:    pgtype.Text{String: in.Origin, Valid: in.Origin != ""},
 			OwnerName: in.Owner.Name, OwnerAddress: in.Owner.Address, OwnerContact: in.Owner.Contact,
-			CreatedBy: pgtype.Int8{Int64: wc.user.UserID, Valid: true},
+			CreatedBy:   pgtype.Int8{Int64: wc.user.UserID, Valid: true},
+			VehicleType: text(in.VehicleType), Generation: in.Generation, EngineCode: in.EngineCode, DistanceUnit: text(in.DistanceUnit),
 		})
 		if err != nil {
 			return err
@@ -851,7 +875,7 @@ func (s *Server) createAsset(c *gin.Context) {
 		if hasStatus(in.Kind) && a.Status.Valid {
 			first, err := q.AddAssetLogEntry(ctx, store.AddAssetLogEntryParams{
 				AssetID: a.ID, Body: firstEntry, Status: a.Status, CreatedBy: pgtype.Int8{Int64: wc.user.UserID, Valid: true},
-				WorkedAt: pgtype.Timestamptz{Time: started, Valid: true},
+				WorkedAt: pgtype.Timestamptz{Time: started, Valid: true}, Odometer: odo.value, OdometerUnit: odo.unit,
 			})
 			if err != nil {
 				return err
@@ -948,6 +972,10 @@ func (s *Server) getAsset(c *gin.Context) {
 	resp := s.toAssetResponse(ac.a)
 	resp.CanEdit, resp.CanDelete = ac.canEdit, ac.canDelete
 	ac.withOwner(&resp, ac.a)
+	if err := s.withOdometer(c, &resp, ac.a); err != nil {
+		internalError(c, err)
+		return
+	}
 	if err := s.withService(ctx, &resp, ac.a); err != nil {
 		internalError(c, err)
 		return
@@ -1175,7 +1203,7 @@ func (s *Server) updateAsset(c *gin.Context) {
 		return
 	}
 	a := ac.a
-	in := assetInput{Field: a.Field, PeopleOnly: a.PeopleOnly, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial, Notes: a.Notes,
+	in := assetInput{Field: a.Field, vehicleInput: vehicleOf(a), PeopleOnly: a.PeopleOnly, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial, Notes: a.Notes,
 		Unit: a.Unit, PartNumber: a.PartNumber, Spec: a.Spec, Equivalents: a.Equivalents, Location: a.Location, Origin: a.Origin.String,
 		Owner: deviceOwner{Name: a.OwnerName, Address: a.OwnerAddress, Contact: a.OwnerContact}}
 	if a.MinStock != nil {
@@ -1219,6 +1247,10 @@ func (s *Server) updateAsset(c *gin.Context) {
 			return
 		}
 	}
+	if wrong, msg := in.vehicleInput.clean(in.Field, a.Kind); msg != "" {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": wrong, "message": msg})
+		return
+	}
 	manual, msg := in.manualTags()
 	if msg != "" {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
@@ -1240,6 +1272,7 @@ func (s *Server) updateAsset(c *gin.Context) {
 		Unit: in.Unit, PartNumber: in.PartNumber, Spec: in.Spec, Equivalents: in.Equivalents, Location: in.Location, MinStock: in.MinStock,
 		Origin:    pgtype.Text{String: in.Origin, Valid: in.Origin != ""},
 		OwnerName: in.Owner.Name, OwnerAddress: in.Owner.Address, OwnerContact: in.Owner.Contact,
+		VehicleType: text(in.VehicleType), Generation: in.Generation, EngineCode: in.EngineCode, DistanceUnit: text(in.DistanceUnit),
 	})
 	if err != nil {
 		internalError(c, err)

@@ -4,7 +4,7 @@ import { loadAsset } from '#lib/server/asset-load.js';
 import { flash } from '#lib/server/flash.js';
 import { BAD_QUANTITY, dialogStock, moveStock, priceOf } from '#lib/server/stock-form.js';
 import { parseQuantity, quantityText, stepped } from '#lib/units.js';
-import { headingOf, logEntryBody, neededOf, partLinesOf, workOf } from '#lib/server/log-form.js';
+import { headingOf, logEntryBody, neededOf, odometerOf, partLinesOf, workOf } from '#lib/server/log-form.js';
 import { jobActions } from '#lib/server/job-actions.js';
 import { sheetActions } from '#lib/server/sheet-actions.js';
 import { calibrationActions } from '#lib/server/calibration-actions.js';
@@ -314,6 +314,7 @@ export const actions: Actions = {
 					body: String(data.get('body') ?? '').trim(),
 					...(data.has('heading_edited') ? headingOf(data) : {}),
 					...(data.has('work_edited') ? workOf(data) : {}),
+					...odometerOf(data),
 					photo_keys: data.getAll('photo_key').map(String),
 					photo_captions: data.getAll('photo_caption').map(String),
 					attachment_keys: data.getAll('attachment_key').map(String),

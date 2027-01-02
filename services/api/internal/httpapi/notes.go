@@ -55,6 +55,7 @@ type logDraft struct {
 	JobID     int64       `json:"job_id,omitempty"`
 	Finished  bool        `json:"finished_job,omitempty"`
 	Minutes   int32       `json:"minutes,omitempty"`
+	Odometer  *distance   `json:"odometer,omitempty"`
 	StartedAt time.Time   `json:"started_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
 	Notes     []draftNote `json:"notes"`
@@ -82,7 +83,7 @@ func (s *Server) withDrafts(ctx context.Context, r *assetResponse, ac assetCtx) 
 		r.Drafts = append(r.Drafts, logDraft{
 			ID: d.ID, Author: &commentAuthor{Handle: d.AuthorHandle, Name: d.AuthorName}, Mine: d.AuthorID == ac.user.UserID,
 			Body: d.Body, Status: d.Status, Title: d.Title, WorkedOn: dayText(d.WorkedOn), Milestone: d.Milestone,
-			JobID: d.JobID.Int64, Finished: d.FinishedJob, Minutes: d.Minutes.Int32,
+			JobID: d.JobID.Int64, Finished: d.FinishedJob, Minutes: d.Minutes.Int32, Odometer: toDistance(d.Odometer, d.OdometerUnit.String),
 			StartedAt: d.StartedAt, UpdatedAt: d.UpdatedAt, Notes: []draftNote{},
 		})
 		if !r.Drafts[i].Mine && !ac.seesHours() {
@@ -290,6 +291,8 @@ func (s *Server) saveDraftEntry(c *gin.Context) {
 		JobID       int64 `json:"job_id"`
 		FinishedJob bool  `json:"finished_job"`
 		Minutes     int32 `json:"minutes"`
+
+		Odometer *odometerInput `json:"odometer"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -320,14 +323,18 @@ func (s *Server) saveDraftEntry(c *gin.Context) {
 	if !ok {
 		return
 	}
+	odo, ok := odometerOf(c, ac.a, in.Odometer)
+	if !ok {
+		return
+	}
 	ctx := c.Request.Context()
 	d, err := s.q.SetDraftEntry(ctx, store.SetDraftEntryParams{AssetID: pgInt8(ac.a.ID), AuthorID: ac.user.UserID, Body: body, Status: in.Status, Title: title, WorkedOn: workedOn, Milestone: in.Milestone,
-		JobID: work.job, FinishedJob: work.finished, Minutes: work.minutes})
+		JobID: work.job, FinishedJob: work.finished, Minutes: work.minutes, Odometer: odo.value, OdometerUnit: odo.unit})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
-	if body == "" && in.Status == "" && title == "" {
+	if body == "" && in.Status == "" && title == "" && !odo.value.Valid {
 		if err := s.q.DeleteEmptyDraft(ctx, d.ID); err != nil {
 			internalError(c, err)
 			return

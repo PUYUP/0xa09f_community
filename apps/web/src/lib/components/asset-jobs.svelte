@@ -23,8 +23,11 @@
 	import { hoursText, JOB_STATUSES, jobsDone, jobStatusOf, spentOf } from '#lib/jobs.js';
 	import { money, sum } from '#lib/money.js';
 	import type { Asset, Job, JobTemplate } from '#lib/server/api.js';
+	import { examples } from '#lib/examples.js';
 
 	let { asset: a, templates = [], self, form }: { asset: Asset; /** lists to start from */ templates?: JobTemplate[]; /** the item's address */ self: string; form: Record<string, unknown> | null } = $props();
+
+	const eg = examples();
 	const jobs = $derived(a.jobs ?? []);
 	const member = $derived(a.costs !== undefined);
 	const word = $derived(jobLabel(a.kind).toLowerCase());
@@ -156,7 +159,7 @@
 						<form method="POST" action="?tab=jobs&/addTasks" use:enhance={() => async ({ result, update }) => update({ reset: result.type === 'success' })} class="mt-1 flex items-start gap-2">
 							<input type="hidden" name="job_id" value={j.id} />
 							<label for={`task-${j.id}`} class="sr-only">New task for {j.name}</label>
-							<Input id={`task-${j.id}`} name="text" required maxlength={200} placeholder="A task: Replace the filter capacitors" autocomplete="off" class="h-10 text-base" />
+							<Input id={`task-${j.id}`} name="text" required maxlength={200} placeholder={`A task: ${eg.is.task}`} autocomplete="off" class="h-10 text-base" />
 							<Button type="submit" variant="outline" class="h-10 shrink-0 px-3 text-sm"><Icon.Create data-icon="inline-start" class="size-4" aria-hidden="true" /> Add</Button>
 						</form>
 					{/if}
@@ -201,11 +204,11 @@
 				{#if errorFor === 'add'}<Alert variant="destructive"><AlertDescription>{formError}</AlertDescription></Alert>{/if}
 				<div class="space-y-1.5">
 					<Label for="job-name" class="text-base" required>Name</Label>
-					<Input id="job-name" name="name" required maxlength={120} placeholder="Power supply" autocomplete="off" class="h-11 text-base" />
+					<Input id="job-name" name="name" required maxlength={120} placeholder={eg.is.job} autocomplete="off" class="h-11 text-base" />
 				</div>
 				<div class="space-y-1.5">
 					<Label for="job-tasks" class="text-base" optional>Tasks, one per line</Label>
-					<Textarea id="job-tasks" name="tasks" rows={3} maxlength={12000} placeholder={'Replace the filter capacitors\nCheck the rectifier'} class="text-base" />
+					<Textarea id="job-tasks" name="tasks" rows={3} maxlength={12000} placeholder={eg.is.tasks} class="text-base" />
 				</div>
 				<div class="space-y-1.5">
 					<Label for="job-note" class="text-base" optional>Note</Label>

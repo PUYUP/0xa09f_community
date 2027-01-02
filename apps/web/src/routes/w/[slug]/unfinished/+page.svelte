@@ -84,7 +84,7 @@
 		{#if u.drafts.length}
 			<ul class="divide-y overflow-hidden rounded-lg border">
 				{#each u.drafts as d (d.id)}
-					{@const k = kindOf(d.item.kind)}
+					{@const k = kindOf(d.item.kind, d.item.vehicle_type)}
 					<li>
 						<a href={`${itemHref(w.slug, d.item.kind, d.item.id)}?write=1#log-entry-form`} class="hover:bg-muted flex items-start gap-3 p-3 no-underline">
 							<span class="bg-muted text-muted-foreground flex size-12 shrink-0 items-center justify-center rounded-md border"><k.icon class="size-5" aria-hidden="true" /></span>

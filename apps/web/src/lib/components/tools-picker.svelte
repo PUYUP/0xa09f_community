@@ -9,6 +9,7 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { examples } from '#lib/examples.js';
 
 	export type PickedTool = { id: number; name: string };
 
@@ -20,6 +21,7 @@
 		buttonClass = 'h-11 w-full text-base',
 		buttonLabel = '',
 		max = 20,
+		field = '',
 		title = 'Select tools',
 		description = 'Which tools did you use? Each tool keeps a list of the jobs it was used on.'
 	}: {
@@ -34,9 +36,13 @@
 		buttonLabel?: string;
 		/** 1: choosing one takes the place of the other and closes the dialog */
 		max?: number;
+		/** the item's field: only tools for it, or for both ('' all) */
+		field?: string;
 		title?: string;
 		description?: string;
 	} = $props();
+
+	const eg = examples();
 
 	let open = $state(false);
 	let q = $state('');
@@ -53,7 +59,7 @@
 		loading = true;
 		failed = '';
 		try {
-			const res = await fetch(`/w/${slug}/inventory/tools?q=${encodeURIComponent(q.trim())}`);
+			const res = await fetch(`/w/${slug}/inventory/tools?q=${encodeURIComponent(q.trim())}${field ? `&field=${field}` : ''}`);
 			const data = (await res.json()) as { tools?: Found[]; total?: number; message?: string };
 			if (mine !== latest) return;
 			if (!res.ok) throw new Error(data.message ?? 'The tools could not be loaded.');
@@ -101,7 +107,7 @@
 		<div class="relative">
 			<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
 			<label for={`${buttonId}-search`} class="sr-only">Search tools</label>
-			<Input id={`${buttonId}-search`} type="search" bind:value={q} oninput={typed} placeholder="Search tools: Fluke, scope…" autocomplete="off" class="h-11 pl-10 text-base" />
+			<Input id={`${buttonId}-search`} type="search" bind:value={q} oninput={typed} placeholder={`Search tools: ${eg.is.findTool}…`} autocomplete="off" class="h-11 pl-10 text-base" />
 		</div>
 		<div class="min-h-40 flex-1 overflow-y-auto rounded-lg border" aria-busy={loading}>
 			{#if failed}

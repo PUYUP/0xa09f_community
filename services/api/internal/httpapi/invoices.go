@@ -57,6 +57,7 @@ type invoiceResponse struct {
 	PaidOn   string         `json:"paid_on"`   // "": not paid yet
 	Customer deviceOwner    `json:"customer"`
 	Item     string         `json:"item"`
+	Field    string         `json:"field"`            // what the item is: electronics, vehicle
 	Repair   *invoiceRepair `json:"repair,omitempty"` // while it is still there
 	Currency string         `json:"currency"`
 	Lines    []invoiceLine  `json:"lines"`
@@ -202,7 +203,7 @@ func (s *Server) invoiceDetail(c *gin.Context, wc workshopCtx, id int64) (invoic
 		return invoiceResponse{}, false
 	}
 	out := invoiceResponse{ID: v.ID, Number: invoiceNumber(v.Number), IssuedOn: dayText(v.IssuedOn), PaidOn: dayText(v.PaidOn),
-		Customer: deviceOwner{Name: v.CustomerName, Address: v.CustomerAddress, Contact: v.CustomerContact}, Item: v.Item, Currency: v.Currency,
+		Customer: deviceOwner{Name: v.CustomerName, Address: v.CustomerAddress, Contact: v.CustomerContact}, Item: v.Item, Field: v.Field, Currency: v.Currency,
 		Lines: make([]invoiceLine, 0, len(lines)), Discount: v.Discount, Note: v.Note, WarrantyUntil: dayText(v.WarrantyUntil), WarrantyNote: v.WarrantyNote, CreatedAt: v.CreatedAt, CanEdit: wc.role.Can(workshop.EditContent)}
 	if v.AssetID.Valid {
 		out.Repair = &invoiceRepair{ID: v.AssetID.Int64, Name: v.AssetName}
@@ -253,14 +254,18 @@ type workedHours struct {
 	Hours qty.Qty `json:"hours"`
 }
 
-// deviceText is a device in words, for the invoice: "Philips B5X42A, serial 123".
+// deviceText is a repair in words, for the invoice: "Philips B5X42A, serial
+// 123", "BMW 325i E30, 1988".
 func deviceText(a store.Asset) string {
 	out := a.Name
 	has := func(s string) bool { return strings.Contains(strings.ToLower(out), strings.ToLower(s)) }
-	for _, s := range []string{a.Brand, a.Model} {
+	for _, s := range []string{a.Brand, a.Model, a.Generation} {
 		if s != "" && !has(s) {
 			out += " " + s
 		}
+	}
+	if isVehicle(a.Field, a.Kind) && a.Year.Valid && !has(fmt.Sprint(a.Year.Int32)) {
+		out += fmt.Sprintf(", %d", a.Year.Int32)
 	}
 	if a.Serial != "" {
 		out += ", serial " + a.Serial
@@ -351,7 +356,7 @@ func (s *Server) invoiceDraft(c *gin.Context) {
 			lines = append(lines, draftLine{Kind: "part", Description: cutText(f.PartName, 200), Quantity: f.Quantity, Unit: invoiceUnit(f.Unit)})
 		}
 	}
-	c.JSON(http.StatusOK, gin.H{"repair": invoiceRepair{ID: ac.a.ID, Name: ac.a.Name}, "item": deviceText(ac.a),
+	c.JSON(http.StatusOK, gin.H{"repair": invoiceRepair{ID: ac.a.ID, Name: ac.a.Name}, "item": deviceText(ac.a), "field": ac.a.Field,
 		"customer": ownerOf(ac.a), "lines": lines, "hours": hours, "invoices": before})
 }
 
@@ -709,7 +714,7 @@ func (s *Server) invoicePDF(c *gin.Context) {
 		return
 	}
 	p := paper.Invoice{Number: v.Number, Workshop: wc.w.Name, IssuedOn: issued, Customer: v.Customer.Name, Address: v.Customer.Address, Contact: v.Customer.Contact,
-		Item: v.Item, Currency: v.Currency, Discount: v.Discount, Note: v.Note, WarrantyNote: v.WarrantyNote, LogoPNG: s.paperLogo(c.Request.Context(), wc), ExportedAt: time.Now()}
+		Item: v.Item, Vehicle: v.Field == fieldVehicle, Currency: v.Currency, Discount: v.Discount, Note: v.Note, WarrantyNote: v.WarrantyNote, LogoPNG: s.paperLogo(c.Request.Context(), wc), ExportedAt: time.Now()}
 	p.PaidOn, p.WarrantyUntil = dayOf(v.PaidOn), dayOf(v.WarrantyUntil)
 	p.Work, p.Parts = paperLines(v.Lines)
 	out, err := paper.WriteInvoice(p)

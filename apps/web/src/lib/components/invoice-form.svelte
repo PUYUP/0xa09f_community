@@ -26,6 +26,7 @@
 	import { dayAfter, localDay } from '#lib/receipts.js';
 	import type { Estimate, EstimateDraft, Invoice, InvoiceDraft } from '#lib/server/api.js';
 	import type { InvoiceValues } from '#lib/server/invoice.js';
+	import { examplesOf } from '#lib/examples.js';
 
 	let {
 		kind: what = 'invoice',
@@ -206,7 +207,7 @@
 			<Textarea id="customer-address" name="customer_address" rows={2} maxlength={500} value={start.address} class="text-base" />
 		</div>
 		<div class="space-y-1.5">
-			<Label for="invoice-item" class="text-base" optional>Device</Label>
+			<Label for="invoice-item" class="text-base" optional>{(invoice ?? draft)?.field === 'vehicle' ? 'Vehicle' : 'Device'}</Label>
 			<Input id="invoice-item" name="item" value={start.item} maxlength={300} autocomplete="off" class="h-11 text-base" />
 		</div>
 		<div class="space-y-1.5">
@@ -287,7 +288,7 @@
 			<DayPicks id="warranty-until" name="warranty_until" label="Until" from={issuedOn} bind:value={warrantyUntil} lengths={[{ label: '30 days', days: 30 }, { label: '3 months', months: 3 }, { label: '6 months', months: 6 }, { label: '1 year', months: 12 }]} />
 			<div class="space-y-1.5">
 				<Label for="warranty-note" class="text-base" optional>What it covers</Label>
-				<Textarea id="warranty-note" name="warranty_note" rows={2} maxlength={500} value={start.warranty_note} placeholder="The work done and the parts fitted, not the tubes…" class="text-base" />
+				<Textarea id="warranty-note" name="warranty_note" rows={2} maxlength={500} value={start.warranty_note} placeholder={examplesOf((invoice ?? draft)?.field).invoiceLeftOut} class="text-base" />
 			</div>
 		</fieldset>
 	{/if}

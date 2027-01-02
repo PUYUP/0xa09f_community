@@ -7,10 +7,12 @@
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PageProps } from './$types';
+	import { showExamplesOf } from '#lib/examples.js';
 
 	let { data, form }: PageProps = $props();
 	const w = $derived(data.workshop);
 	const a = $derived(data.asset);
+	showExamplesOf(() => a.field);
 	const back = $derived(itemHref(w.slug, a.kind, a.id));
 </script>
 
@@ -21,7 +23,7 @@
 		<h2 id="details-title" class="text-xl font-semibold sm:text-2xl">Edit {a.name}</h2>
 		<Card.Root>
 			<Card.Content>
-				<AssetForm visibility={a.workshop?.visibility ?? 'private'} asset={a} services={data.services} error={form?.error ?? ''} values={form?.values} submitLabel="Save" cancelHref={back} actions={false} />
+				<AssetForm visibility={a.workshop?.visibility ?? 'private'} asset={a} fields={w.fields} services={data.services} error={form?.error ?? ''} values={form?.values} submitLabel="Save" cancelHref={back} actions={false} />
 			</Card.Content>
 		</Card.Root>
 	</section>

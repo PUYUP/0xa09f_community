@@ -137,6 +137,9 @@ func (s *Server) itemHistory(c *gin.Context, ac assetCtx, private bool) (itemHis
 	if err := s.withService(ctx, &h.Item, ac.a); err != nil {
 		return h, err
 	}
+	if err := s.withOdometer(c, &h.Item, ac.a); err != nil {
+		return h, err
+	}
 	if hasJobs(ac.a.Kind) {
 		if err := s.withJobs(ctx, &h.Item, ac); err != nil {
 			return h, err
@@ -433,7 +436,7 @@ func (h itemHistory) readme(tables []textFile) []byte {
 		b.WriteString("This export has what visitors see.\n\n")
 	}
 	b.WriteString("history.pdf      all of it in one document, to read or print\ndata.json        the same as data, for other programs\n")
-	about := map[string]string{"readings.csv": "what was measured, for a spreadsheet", "parts.csv": "what was taken out and fitted", "calibrations.csv": "when it was calibrated, and how it was found", "costs.csv": "what it cost"}
+	about := map[string]string{"readings.csv": "what was measured, for a spreadsheet", "parts.csv": "what was taken out and fitted", "calibrations.csv": "when it was calibrated, and how it was found", "costs.csv": "what it cost", "odometer.csv": "what the odometer showed"}
 	for _, t := range tables {
 		fmt.Fprintf(&b, "%-16s %s\n", t.name, about[t.name])
 	}
@@ -496,6 +499,15 @@ func (h itemHistory) tables() []textFile {
 	}
 	if len(rows) > 1 {
 		out = append(out, table("readings.csv", rows))
+	}
+	rows = [][]string{{"day", "odometer", "unit", "entry"}}
+	for _, e := range h.Log {
+		if e.Odometer != nil {
+			rows = append(rows, []string{e.WorkedAt.UTC().Format(day), fmt.Sprint(e.Odometer.Value), e.Odometer.Unit, e.Title})
+		}
+	}
+	if len(rows) > 1 {
+		out = append(out, table("odometer.csv", rows))
 	}
 	rows = [][]string{{"day", "part", "part_number", "quantity", "unit", "place", "origin", "taken_out"}}
 	for i := len(h.Item.Fitted) - 1; i >= 0; i-- { // the oldest first

@@ -59,6 +59,7 @@ type estimateResponse struct {
 	AnsweredOn string         `json:"answered_on"` // approved or refused
 	Customer   deviceOwner    `json:"customer"`
 	Item       string         `json:"item"`
+	Field      string         `json:"field"`
 	Repair     *invoiceRepair `json:"repair,omitempty"`
 	Currency   string         `json:"currency"`
 	Lines      []invoiceLine  `json:"lines"`
@@ -177,7 +178,7 @@ func (s *Server) estimateDetail(c *gin.Context, wc workshopCtx, id int64) (estim
 	}
 	out := estimateResponse{ID: v.ID, Number: estimateNumber(v.Number), Status: v.Status, Expired: expired(v.Status, v.ValidUntil, time.Now()),
 		IssuedOn: dayText(v.IssuedOn), ValidUntil: dayText(v.ValidUntil), SentOn: dayText(v.SentOn), AnsweredOn: dayText(v.AnsweredOn),
-		Customer: deviceOwner{Name: v.CustomerName, Address: v.CustomerAddress, Contact: v.CustomerContact}, Item: v.Item, Currency: v.Currency,
+		Customer: deviceOwner{Name: v.CustomerName, Address: v.CustomerAddress, Contact: v.CustomerContact}, Item: v.Item, Field: v.Field, Currency: v.Currency,
 		Lines: make([]invoiceLine, 0, len(lines)), Discount: v.Discount, Note: v.Note, Invoices: make([]invoiceRef, 0, len(invoices)),
 		CreatedAt: v.CreatedAt, CanEdit: wc.role.Can(workshop.EditContent)}
 	if v.AssetID.Valid {
@@ -215,7 +216,7 @@ func (s *Server) estimatePDF(c *gin.Context) {
 		return
 	}
 	p := paper.Invoice{Estimate: true, Number: v.Number, Workshop: wc.w.Name, IssuedOn: issued, Customer: v.Customer.Name, Address: v.Customer.Address, Contact: v.Customer.Contact,
-		Item: v.Item, Currency: v.Currency, Discount: v.Discount, Note: v.Note, LogoPNG: s.paperLogo(c.Request.Context(), wc), ExportedAt: time.Now(), ValidUntil: dayOf(v.ValidUntil)}
+		Item: v.Item, Vehicle: v.Field == fieldVehicle, Currency: v.Currency, Discount: v.Discount, Note: v.Note, LogoPNG: s.paperLogo(c.Request.Context(), wc), ExportedAt: time.Now(), ValidUntil: dayOf(v.ValidUntil)}
 	p.Work, p.Parts = paperLines(v.Lines)
 	switch v.Status {
 	case "approved":
@@ -284,7 +285,7 @@ func (s *Server) estimateDraft(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"repair": invoiceRepair{ID: ac.a.ID, Name: ac.a.Name}, "item": deviceText(ac.a), "customer": ownerOf(ac.a), "lines": lines, "estimates": before})
+	c.JSON(http.StatusOK, gin.H{"repair": invoiceRepair{ID: ac.a.ID, Name: ac.a.Name}, "item": deviceText(ac.a), "field": ac.a.Field, "customer": ownerOf(ac.a), "lines": lines, "estimates": before})
 }
 
 // draftFromEstimate is an invoice as the approved estimate ?estimate= says.
@@ -307,7 +308,7 @@ func (s *Server) draftFromEstimate(c *gin.Context, ac assetCtx, before []invoice
 		internalError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"repair": e.Repair, "item": e.Item, "customer": e.Customer, "lines": lines, "hours": hours, "invoices": before,
+	c.JSON(http.StatusOK, gin.H{"repair": e.Repair, "item": e.Item, "field": ac.a.Field, "customer": e.Customer, "lines": lines, "hours": hours, "invoices": before,
 		"estimate": estimateRef{ID: e.ID, Number: e.Number}, "discount": e.Discount, "note": e.Note, "currency": e.Currency})
 }
 

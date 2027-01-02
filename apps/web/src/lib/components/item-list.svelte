@@ -16,6 +16,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import AssetCard from '#lib/components/asset-card.svelte';
 	import { itemHref, SECTION_LABEL, statusesFor, statusLabel, statusTitle, type Section } from '#lib/assets.js';
+	import { vehiclesOnly, WORK_FIELDS, worksOnBoth } from '#lib/fields.js';
 	import { compactCount } from '#lib/format.js';
 	import { NOT_RECORDED, OUTCOMES, outcomeOf } from '#lib/outcomes.js';
 	import { rememberInventoryList } from '#lib/inventory-back.js';
@@ -26,6 +27,8 @@
 		section: Section;
 		kind: string;
 		q: string;
+		/** electronics or vehicles only ('' both) */
+		field: string;
 		status: string;
 		/** repairs that ended so, or 'unrecorded' */
 		outcome: string;
@@ -38,26 +41,30 @@
 		service?: { id: number; name: string } | null;
 		pages: number;
 	};
-	let { data, slug }: { data: ListData; slug: string } = $props();
+	let { data, slug, fields = ['electronics'] }: { data: ListData; slug: string; /** what the workshop works on */ fields?: string[] } = $props();
+	const both = $derived(worksOnBoth(fields));
+	const vehicles = $derived(vehiclesOnly(fields));
 
 	const section = $derived(data.section);
 	const base = $derived(`/w/${slug}/${section}`);
 	const counts = $derived(data.list.counts);
-	const statuses = $derived(statusesFor(data.kind));
+	const statuses = $derived(statusesFor(data.kind, vehicles || data.field === 'vehicle' ? 'other' : ''));
 	const outcomes = [...OUTCOMES, { value: 'unrecorded', label: NOT_RECORDED }];
 	// Per section: its icon, one of it (and several), what the empty list says.
-	const SECTIONS: Record<Section, { icon: typeof Icon.Device; one: string; many: string; empty: string; emptyHint: string }> = {
-		repairs: { icon: Icon.Device, one: 'repair', many: 'repairs', empty: 'No repairs yet', emptyHint: 'Add a device you are repairing or restoring: its logbook keeps every step, and others can help when you are stuck.' },
-		projects: { icon: Icon.Project, one: 'project', many: 'projects', empty: 'No projects yet', emptyHint: 'Add what you are building, an Arduino gadget or a kit: its parts list, its logbook and its photos in one place.' },
+	const SECTIONS = $derived<Record<Section, { icon: typeof Icon.Device; one: string; many: string; empty: string; emptyHint: string }>>({
+		repairs: { icon: vehicles ? Icon.Car : Icon.Device, one: 'repair', many: 'repairs', empty: 'No repairs yet', emptyHint: vehicles ? 'Add a car or motorcycle you are restoring or repairing: its logbook keeps every step, and others can help when you are stuck.' : 'Add a device you are repairing or restoring: its logbook keeps every step, and others can help when you are stuck.' },
+		projects: { icon: Icon.Project, one: 'project', many: 'projects', empty: 'No projects yet', emptyHint: vehicles ? 'Add what you are building, a café racer or an engine on the stand: its parts list, its logbook and its photos in one place.' : 'Add what you are building, an Arduino gadget or a kit: its parts list, its logbook and its photos in one place.' },
 		tools: { icon: Icon.Tool, one: 'tool', many: 'tools', empty: 'No tools yet', emptyHint: 'Add your instruments and tools: each keeps its own logbook, condition and the jobs it was used on.' },
 		parts: { icon: Icon.Part, one: 'part', many: 'parts', empty: 'No parts yet', emptyHint: 'Add the parts you keep: repairs and projects take them from stock, and the shopping list fills itself.' }
-	};
+	});
 	const about = $derived(SECTIONS[section]);
-	const addHref = $derived(`${base}/new`);
+	const addHref = $derived(`${base}/new${data.field ? `?field=${data.field}` : ''}`);
 
 	// A list address, with the search kept unless said otherwise.
-	const href = (pageNo = 1, o: { status?: string; outcome?: string; attention?: boolean; due?: boolean; low?: boolean; q?: string; service?: number } = {}) => {
+	const href = (pageNo = 1, o: { status?: string; outcome?: string; attention?: boolean; due?: boolean; low?: boolean; q?: string; service?: number; field?: string } = {}) => {
 		const p = new URLSearchParams();
+		const field = o.field ?? data.field; // stays until another is chosen
+		if (field) p.set('field', field);
 		const q = o.q ?? data.q;
 		if (q) p.set('q', q);
 		if (o.service) p.set('service', String(o.service));
@@ -109,10 +116,20 @@
 		{/if}
 	</div>
 
+	{#if both}
+		<!-- A workshop that does both: the two are never mixed up, and can be looked at apart. -->
+		<nav class="flex flex-wrap gap-2" aria-label="Electronics or vehicles">
+			{#each [{ value: '', label: 'All', icon: Icon.BothFields }, ...WORK_FIELDS] as f (f.value)}
+				<a href={href(1, { ...current, field: f.value })} class={chip(data.field === f.value)} aria-current={data.field === f.value ? 'true' : undefined} data-sveltekit-reset="false"><f.icon class="size-4" aria-hidden="true" />{f.label}</a>
+			{/each}
+		</nav>
+	{/if}
+
 	<!-- Search (a plain GET form: works without JavaScript; it keeps the
 	     filter), then the Filter menu. -->
 	<div class="flex gap-2">
 		<form method="GET" action={base} role="search" class="flex min-w-0 flex-1 gap-2" data-sveltekit-reset="false">
+			{#if data.field}<input type="hidden" name="field" value={data.field} />{/if}
 			{#if data.status}<input type="hidden" name="status" value={data.status} />{/if}
 			{#if data.outcome}<input type="hidden" name="outcome" value={data.outcome} />{/if}
 			{#if data.service}<input type="hidden" name="service" value={data.service.id} />{/if}
@@ -230,7 +247,7 @@
 	{:else}
 		<section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label={SECTION_LABEL[section]}>
 			{#each data.list.assets as a (a.id)}
-				<AssetCard asset={a} href={itemHref(slug, a.kind, a.id)} id={`asset-${a.id}`} />
+				<AssetCard asset={a} href={itemHref(slug, a.kind, a.id)} id={`asset-${a.id}`} mark={both} />
 			{/each}
 		</section>
 		<div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">

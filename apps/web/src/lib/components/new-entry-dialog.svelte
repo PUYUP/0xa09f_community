@@ -182,7 +182,7 @@
 </script>
 
 {#snippet row(it: WriteItem)}
-	{@const k = kindOf(it.kind)}
+	{@const k = kindOf(it.kind, it.vehicle_type)}
 	<li>
 		<div class="flex items-center gap-1 pr-2">
 			<button type="button" class="hover:bg-muted flex min-w-0 flex-1 items-center gap-3 p-3 text-left" onclick={() => write(data!.workshop, it)}>

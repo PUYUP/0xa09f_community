@@ -21,8 +21,12 @@
 	import { numberBox, ORIGINS, unitLabel, UNIT_GROUPS } from '#lib/units.js';
 	import WhoSees from '#lib/components/who-sees.svelte';
 	import RequiredNote from '#lib/components/required-note.svelte';
-	import { CONDITIONS, conditionOf, KINDS, statusesFor, statusTitle, type AssetKind } from '#lib/assets.js';
+	import { fieldOf, type Field } from '#lib/fields.js';
+	import VehicleFields from '#lib/components/vehicle/vehicle-fields.svelte';
+	import type { VehicleType } from '#lib/vehicle/types.js';
+	import { CONDITIONS, conditionOf, hasStatus, KINDS, statusesFor, statusTitle, type AssetKind } from '#lib/assets.js';
 	import type { Asset, Visibility } from '#lib/server/api.js';
+	import { examplesOf } from '#lib/examples.js';
 
 	let {
 		asset,
@@ -37,8 +41,14 @@
 		actions = true,
 		services = [],
 		serviceId = 0,
-		visibility
+		visibility,
+		fields = ['electronics'],
+		field: startField = ''
 	}: {
+		/** what the workshop works on; with one, it is not asked */
+		fields?: string[];
+		/** adding: what to start with (from a list of one field) */
+		field?: string;
 		/** its workshop's: who sees it unless it is kept to the workshop's people */
 		visibility: Visibility;
 		/** repairs: the workshop's services, one of which it may be done under */
@@ -79,6 +89,21 @@
 	};
 	// Set from the start, so the page as sent (and without JavaScript) has this kind's fields.
 	let kind = $state<AssetKind>(untrack(() => asset?.kind ?? ((values?.kind as AssetKind) || initialKind)));
+	// Electronics or a vehicle: asked in a workshop that does both (tools and
+	// parts may be for either); what only vehicles have shows for vehicles.
+	const fieldChoices = $derived<Field[]>(fields.length < 2 ? [] : hasStatus(kind) ? ['electronics', 'vehicle'] : ['electronics', 'vehicle', 'both']);
+	const firstField = untrack(() => String(values?.field ?? asset?.field ?? (startField || (fields.length === 1 ? fields[0] : ''))));
+	let field = $state(firstField);
+	const vehicle = $derived(field === 'vehicle' && hasStatus(kind));
+	let vehicleType = $state<VehicleType | ''>(untrack(() => (v('vehicle_type') as VehicleType) || ''));
+	const eg = $derived(examplesOf(field));
+	const example = $derived(
+		vehicle
+			? { name: vehicleType === 'motorcycle' ? 'Honda CB750, barn find' : 'BMW 325i, body-off', brand: vehicleType === 'motorcycle' ? 'Honda' : 'BMW', model: vehicleType === 'motorcycle' ? 'CB750' : '325i', year: vehicleType === 'motorcycle' ? '1971' : '1988' }
+			: field === 'vehicle'
+				? { name: kind === 'tool' ? 'Engine hoist' : 'Door seal, front left', brand: kind === 'tool' ? 'Torin' : 'Bosch', model: '', year: '' }
+				: { name: { part: 'Capacitor 47µF 400V', tool: 'Oscilloscope', project: 'Weather station', device: 'Valve radio' }[kind], brand: kind === 'tool' ? 'Tektronix' : 'Grundig', model: kind === 'tool' ? '465' : '5040 W/3D', year: '1957' }
+	);
 	const choices = $derived(KINDS.filter((k) => kinds.includes(k.value) && (k.value !== 'part' || canAddParts)));
 
 	// Adding a tool: its physical units, at least one. Each row is the same
@@ -118,6 +143,9 @@
 	let unit = $state(untrack(() => v('unit', 'pcs') || 'pcs'));
 	const typedPrice = $derived((values?.price_typed ?? {}) as { price?: string; shop?: string; currency?: string });
 	const thisYear = new Date().getFullYear();
+	const statuses = $derived(statusesFor(kind, vehicle ? 'other' : ''));
+	// What the odometer showed, as typed before a refusal.
+	const typedOdometer = untrack(() => { const o = values?.odometer as { value?: number } | undefined; return o?.value !== undefined && o.value >= 0 ? String(o.value) : ''; });
 	const selectClass =
 		'border-input bg-background h-11 w-full rounded-md border px-3 text-base focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none';
 </script>
@@ -147,27 +175,49 @@
 		</fieldset>
 	{/if}
 
+	{#if fieldChoices.length}
+		<fieldset class="space-y-3">
+			<legend class="text-base font-medium">What is it for? <span class="text-destructive" aria-hidden="true">*</span></legend>
+			<div class="grid gap-3 sm:grid-cols-3">
+				{#each fieldChoices as f (f)}
+					{@const m = fieldOf(f)}
+					<label class="has-checked:border-primary has-checked:bg-primary/5 flex cursor-pointer items-center gap-3 rounded-lg border p-3">
+						<input type="radio" name="field" value={f} bind:group={field} required class="size-5 shrink-0" />
+						<span class="flex items-center gap-1.5 text-base font-medium"><m.icon class="size-4 shrink-0" aria-hidden="true" />{f === 'vehicle' && hasStatus(kind) ? 'A vehicle' : m.label}</span>
+					</label>
+				{/each}
+			</div>
+			{#if !hasStatus(kind)}<p class="text-muted-foreground text-sm">It is offered for work of that field only. Choose both for what you use on either, like a multimeter or an M6 bolt.</p>{/if}
+		</fieldset>
+	{:else if !asset}
+		<input type="hidden" name="field" value={field} />
+	{/if}
+
 	<div class="space-y-2">
 		<Label for="name" class="text-base" required>Name</Label>
-		<Input id="name" name="name" required maxlength={120} value={v('name')} placeholder={{ part: 'Capacitor 47µF 400V', tool: 'Oscilloscope', project: 'Weather station', device: 'Valve radio' }[kind]} class="h-11 text-base" />
+		<Input id="name" name="name" required maxlength={120} value={v('name')} placeholder={example.name} class="h-11 text-base" />
 	</div>
 
-	<!-- Brand, model and year: things made by someone (not a project of your own). -->
-	{#if kind !== 'project'}
+	<!-- Brand, model and year: things made by someone (not a project of your own, unless it is built on a vehicle). -->
+	{#if kind !== 'project' || vehicle}
 	<div class="grid gap-4 sm:grid-cols-3">
 		<div class="space-y-2">
 			<Label for="brand" class="text-base" optional>Brand</Label>
-			<Input id="brand" name="brand" maxlength={80} value={v('brand')} placeholder={kind === 'tool' ? 'Tektronix' : 'Grundig'} class="h-11 text-base" />
+			<Input id="brand" name="brand" maxlength={80} value={v('brand')} placeholder={example.brand} class="h-11 text-base" />
 		</div>
 		<div class="space-y-2">
 			<Label for="model" class="text-base" optional>Model</Label>
-			<Input id="model" name="model" maxlength={80} value={v('model')} placeholder={kind === 'tool' ? '465' : '5040 W/3D'} class="h-11 text-base" />
+			<Input id="model" name="model" maxlength={80} value={v('model')} placeholder={example.model} class="h-11 text-base" />
 		</div>
 		<div class="space-y-2">
 			<Label for="year" class="text-base" optional>Year</Label>
-			<Input id="year" name="year" type="number" min={1800} max={thisYear + 1} value={v('year')} placeholder="1957" class="h-11 text-base" />
+			<Input id="year" name="year" type="number" min={1800} max={thisYear + 1} value={v('year')} placeholder={example.year} class="h-11 text-base" />
 		</div>
 	</div>
+	{/if}
+
+	{#if vehicle}
+		<VehicleFields bind:type={vehicleType} value={v} adding={!asset} odometer={typedOdometer} />
 	{/if}
 
 	{#if kind === 'tool' && !asset}
@@ -218,7 +268,7 @@
 								rows="1"
 								maxlength="500"
 								bind:value={u.condition_note}
-								placeholder="CH2 noisy, trigger fine"
+								placeholder={eg.toolCondition}
 								oninput={(e) => grow(e.currentTarget)}
 								class="border-input focus-visible:ring-ring/50 w-full resize-none overflow-hidden rounded-md border bg-transparent px-3 py-2 text-base focus-visible:ring-3 focus-visible:outline-none"
 							></textarea>
@@ -249,18 +299,18 @@
 	{/if}
 
 	<div class="grid gap-4 sm:grid-cols-2">
-		{#if kind !== 'tool' && kind !== 'project'}
+		{#if kind !== 'tool' && kind !== 'project' && !vehicle}
 			<div class="space-y-2">
 				<Label for="serial" class="text-base" optional>Serial number</Label>
 				<Input id="serial" name="serial" maxlength={80} value={v('serial')} class="h-11 text-base" />
 			</div>
 		{/if}
-		{#if statusesFor(kind).length}
+		{#if statuses.length}
 			<div class="space-y-2">
 				<Label for="status" class="text-base">{statusTitle(kind)}</Label>
 				<select id="status" name="status" class={selectClass}>
-					{#each statusesFor(kind) as s (s.value)}
-						<option value={s.value} selected={v('status', statusesFor(kind)[0].value) === s.value}>{s.label}</option>
+					{#each statuses as s (s.value)}
+						<option value={s.value} selected={v('status', statuses[0].value) === s.value}>{s.label}</option>
 					{/each}
 				</select>
 			</div>
@@ -272,7 +322,7 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<div class="space-y-2">
 				<Label for="part_number" class="text-base" optional>Part number</Label>
-				<Input id="part_number" name="part_number" maxlength={80} value={v('part_number')} placeholder="UVR2W470MHD" autocomplete="off" class="h-11 font-mono text-base" />
+				<Input id="part_number" name="part_number" maxlength={80} value={v('part_number')} placeholder={eg.partNumber} autocomplete="off" class="h-11 font-mono text-base" />
 			</div>
 			<div class="space-y-2">
 				<Label for="origin" class="text-base" optional>Where it comes from</Label>
@@ -283,11 +333,11 @@
 			</div>
 			<div class="space-y-2">
 				<Label for="spec" class="text-base" optional>Specification</Label>
-				<Input id="spec" name="spec" maxlength={300} value={v('spec')} placeholder="450 V, 105 °C, 10 mm pitch" autocomplete="off" class="h-11 text-base" />
+				<Input id="spec" name="spec" maxlength={300} value={v('spec')} placeholder={eg.spec} autocomplete="off" class="h-11 text-base" />
 			</div>
 			<div class="space-y-2">
 				<Label for="equivalents" class="text-base" optional>Equivalents</Label>
-				<Input id="equivalents" name="equivalents" maxlength={300} value={v('equivalents')} placeholder="EEU-EE2W470, 6P1P for 6V6" autocomplete="off" class="h-11 text-base" />
+				<Input id="equivalents" name="equivalents" maxlength={300} value={v('equivalents')} placeholder={eg.equivalents} autocomplete="off" class="h-11 text-base" />
 			</div>
 			<div class="space-y-2">
 				<Label for="location" class="text-base" optional>Kept in</Label>
@@ -335,9 +385,9 @@
 		<!-- Whose device it is, to return it after the repair. Personal data:
 		     only the workshop's people see it. -->
 		<fieldset id="owner" class="bg-muted/40 scroll-mt-24 space-y-4 rounded-lg border p-4">
-			<legend class="sr-only">Device owner</legend>
+			<legend class="sr-only">{vehicle ? 'Vehicle' : 'Device'} owner</legend>
 			<div class="space-y-1">
-				<p class="flex items-center gap-2 text-base font-semibold" aria-hidden="true"><Icon.Person class="size-5" />Device owner</p>
+				<p class="flex items-center gap-2 text-base font-semibold" aria-hidden="true"><Icon.Person class="size-5" />{vehicle ? 'Vehicle' : 'Device'} owner</p>
 				<p class="text-muted-foreground flex items-start gap-1.5 text-sm"><Icon.Private class="mt-0.5 size-4 shrink-0" aria-hidden="true" />Only people in this workshop can see this. Visitors never do.</p>
 			</div>
 			<div class="grid gap-4 sm:grid-cols-2">
@@ -359,12 +409,12 @@
 
 	<div class="space-y-2">
 		<Label for="notes" class="text-base" optional>Notes</Label>
-		<Textarea id="notes" name="notes" rows={5} maxlength={5000} value={v('notes')} placeholder={kind === 'device' ? 'Its story: where it comes from, its past repairs…' : kind === 'project' ? 'What it does, the board, the pins, a link to the code…' : 'Anything worth knowing'} class="text-base" />
+		<Textarea id="notes" name="notes" rows={5} maxlength={5000} value={v('notes')} placeholder={kind === 'device' ? 'Its story: where it comes from, its past repairs…' : vehicle ? 'What it is going to be, and what it is built from…' : kind === 'project' ? 'What it does, the board, the pins, a link to the code…' : 'Anything worth knowing'} class="text-base" />
 	</div>
 
 	<div class="space-y-2">
 		<Label for="tags" class="text-base" optional>Tags</Label>
-		<Input id="tags" name="tags" maxlength={400} value={tagsValue} placeholder="smps, audio, vintage" autocomplete="off" data-tags class="text-base" />
+		<Input id="tags" name="tags" maxlength={400} value={tagsValue} placeholder={field === 'vehicle' ? 'welding, carburetor, rust' : 'smps, audio, vintage'} autocomplete="off" data-tags class="text-base" />
 		<p class="text-muted-foreground text-sm">Separate with spaces or commas. A #tag written in the notes or logbook counts too.</p>
 	</div>
 
@@ -389,10 +439,10 @@
 				rows={3}
 				maxlength={20000}
 				value={v('first_entry')}
-				placeholder={kind === 'device' ? 'How it came in: no sound, dial lamp out. The owner says it worked last year.' : 'Where it starts: ESP32 and a BME280, readings on an OLED.'}
+				placeholder={vehicle ? 'How it came in: engine seized, both sills rusted, seats missing. Last driven in 1998.' : kind === 'device' ? 'How it came in: no sound, dial lamp out. The owner says it worked last year.' : 'Where it starts: ESP32 and a BME280, readings on an OLED.'}
 				class="text-base"
 			/>
-			<p class="text-muted-foreground text-sm">The logbook starts with the status chosen above, and this text with it. Anyone who can see this {kind === 'device' ? 'device' : 'project'} can read it, so leave out the owner's details.</p>
+			<p class="text-muted-foreground text-sm">The logbook starts with the status chosen above, and this text with it. Anyone who can see this {vehicle ? 'vehicle' : kind === 'device' ? 'device' : 'project'} can read it, so leave out the owner's details{vehicle ? ', the plate and the chassis number' : ''}.</p>
 		</div>
 	{/if}
 

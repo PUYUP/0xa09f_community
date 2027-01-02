@@ -13,4 +13,4 @@
 
 <Seo title={`Tools · ${w.name}`} description={`The tools and instruments of ${w.name} on a09f.`} {noindex} />
 
-<ItemList {data} slug={w.slug} />
+<ItemList {data} slug={w.slug} fields={w.fields} />

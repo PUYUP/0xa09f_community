@@ -80,7 +80,7 @@
 	<!-- Writing: the form for the item chosen (?for=), the same as on its page. -->
 	{#if data.target}
 		{@const t = data.target}
-		{@const k = kindOf(t.kind)}
+		{@const k = kindOf(t.kind, t.vehicle_type)}
 		<section class="space-y-3" aria-labelledby="new-entry-title">
 			<div class="flex items-center justify-between gap-3">
 				<h3 id="new-entry-title" class="flex min-w-0 items-center gap-2 text-lg font-semibold">
@@ -101,7 +101,7 @@
 					<li class="flex items-center gap-3 rounded-lg border p-2">
 						<a href={itemHref(w.slug, d.kind, d.id)} class="flex min-w-0 flex-1 items-center gap-3">
 							<span class="bg-muted text-muted-foreground flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md border">
-								{#if d.cover_thumb_url}<img src={smallUrl(d.cover_thumb_url)} alt="" loading="lazy" class="size-full object-cover" />{:else}{@const K = kindOf(d.kind).icon}<K class="size-5" aria-hidden="true" />{/if}
+								{#if d.cover_thumb_url}<img src={smallUrl(d.cover_thumb_url)} alt="" loading="lazy" class="size-full object-cover" />{:else}{@const K = kindOf(d.kind, d.vehicle_type).icon}<K class="size-5" aria-hidden="true" />{/if}
 							</span>
 							<span class="min-w-0">
 								<span class="block truncate text-sm font-medium">{d.name}</span>

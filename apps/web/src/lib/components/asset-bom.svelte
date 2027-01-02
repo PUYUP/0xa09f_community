@@ -31,8 +31,11 @@
 	import { sectionOf } from '#lib/assets.js';
 	import { openFirst } from '#lib/jobs.js';
 	import { money, sum, unpriced } from '#lib/money.js';
+	import { examples } from '#lib/examples.js';
 
 	let { asset: a, form }: { asset: Asset; form: Record<string, unknown> | null } = $props();
+
+	const eg = examples();
 	const lines = $derived(a.bom ?? []);
 	const slug = $derived(a.workshop?.slug ?? '');
 	const missingParts = $derived(lines.filter((l) => l.missing > 0).length);
@@ -79,7 +82,7 @@
 							name="note"
 							value={l.note}
 							maxlength="200"
-							placeholder="Where: C12, C13"
+							placeholder={`Where: ${eg.is.place}`}
 							autocomplete="off"
 							onchange={(e) => e.currentTarget.form?.requestSubmit()}
 							class="text-muted-foreground hover:border-input focus:border-input focus:text-foreground -ml-1.5 h-8 w-full max-w-60 rounded-md border border-transparent bg-transparent px-1.5 text-sm"
@@ -296,7 +299,7 @@
 			class="bg-muted/40 space-y-3 rounded-lg border p-4"
 		>
 			<p class="text-base font-medium">Add parts it needs</p>
-			<PartsPicker {slug} bind:picked buttonId="bom-parts-select" />
+			<PartsPicker {slug} field={a.field} bind:picked buttonId="bom-parts-select" />
 			<PickedParts bind:picked />
 			{#if picked.length && jobs.length}
 				<div class="space-y-1.5">

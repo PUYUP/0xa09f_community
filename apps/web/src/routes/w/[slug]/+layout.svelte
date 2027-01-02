@@ -3,6 +3,8 @@
 	import { compactCount } from '#lib/format.js';
 	import FollowButton from '#lib/components/follow-button.svelte';
 	import WorkshopLogo from '#lib/components/workshop-logo.svelte';
+	import FieldMark from '#lib/components/field-mark.svelte';
+	import { vehiclesOnly, worksOnBoth } from '#lib/fields.js';
 	import * as Icon from '#lib/icons.js';
 	import { page } from '$app/state';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -31,7 +33,7 @@
 			// Written but not in the logbook yet: quick logs to assign, one's own drafts (its people).
 			{ href: `${base}/unfinished`, label: 'Unfinished', icon: Icon.UnfinishedLogs, count: w.unfinished_count, show: !!w.my_role },
 			// The work: devices being repaired and things being built (updated often)...
-			{ href: `${base}/repairs`, label: 'Repairs', icon: Icon.Device, show: true },
+			{ href: `${base}/repairs`, label: 'Repairs', icon: vehiclesOnly(w.fields) ? Icon.Car : Icon.Device, show: true },
 			{ href: `${base}/projects`, label: 'Projects', icon: Icon.Project, show: true },
 			// ...and what it uses: its parts (members only) and tools.
 			{ href: `${base}/parts`, label: 'Parts', icon: Icon.Part, show: !!w.my_role },
@@ -100,6 +102,7 @@
 				<Badge variant="secondary">You are visiting</Badge>
 			{/if}
 			<Badge variant="outline">{visibilityLabel(w.visibility)}</Badge>
+			<FieldMark field={worksOnBoth(w.fields) ? 'both' : w.fields[0]} />
 			{#each w.service_categories ?? [] as c (c)}
 				<a href={`${base}/services`} class="hover:underline">
 					<Badge variant="secondary" class="gap-1"><Icon.Service class="size-3.5" aria-hidden="true" />{serviceCategoryLabel(c)}</Badge>

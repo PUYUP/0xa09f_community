@@ -100,7 +100,7 @@ func (q *Queries) GetTag(ctx context.Context, name string) (Tag, error) {
 }
 
 const listAssetsByContent = `-- name: ListAssetsByContent :many
-SELECT a.content_id, a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome, a.brand, a.model, w.slug AS workshop_slug, w.name AS workshop_name,
+SELECT a.content_id, a.id, a.kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.field, a.name, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome, a.brand, a.model, w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.content_id = ANY($1::bigint[])
@@ -110,6 +110,7 @@ type ListAssetsByContentRow struct {
 	ContentID     int64  `json:"content_id"`
 	ID            int64  `json:"id"`
 	Kind          string `json:"kind"`
+	VehicleType   string `json:"vehicle_type"`
 	Field         string `json:"field"`
 	Name          string `json:"name"`
 	Status        string `json:"status"`
@@ -134,6 +135,7 @@ func (q *Queries) ListAssetsByContent(ctx context.Context, ids []int64) ([]ListA
 			&i.ContentID,
 			&i.ID,
 			&i.Kind,
+			&i.VehicleType,
 			&i.Field,
 			&i.Name,
 			&i.Status,
@@ -157,7 +159,7 @@ func (q *Queries) ListAssetsByContent(ctx context.Context, ids []int64) ([]ListA
 const listCommentsByContent = `-- name: ListCommentsByContent :many
 SELECT c.content_id, c.id, coalesce(t.asset_id, 0)::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id,
        coalesce(t.post_id, 0)::bigint AS post_id, c.body, c.created_at,
-       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.name, '')::text AS asset_name, coalesce(w.slug, '')::text AS workshop_slug,
+       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, coalesce(a.name, '')::text AS asset_name, coalesce(w.slug, '')::text AS workshop_slug,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
 FROM comments c JOIN threads t ON t.content_id = c.on_content_id
 LEFT JOIN assets a ON a.id = t.asset_id LEFT JOIN workshops w ON w.id = a.workshop_id
@@ -174,6 +176,7 @@ type ListCommentsByContentRow struct {
 	Body         string    `json:"body"`
 	CreatedAt    time.Time `json:"created_at"`
 	AssetKind    string    `json:"asset_kind"`
+	VehicleType  string    `json:"vehicle_type"`
 	AssetName    string    `json:"asset_name"`
 	WorkshopSlug string    `json:"workshop_slug"`
 	AuthorHandle string    `json:"author_handle"`
@@ -199,6 +202,7 @@ func (q *Queries) ListCommentsByContent(ctx context.Context, ids []int64) ([]Lis
 			&i.Body,
 			&i.CreatedAt,
 			&i.AssetKind,
+			&i.VehicleType,
 			&i.AssetName,
 			&i.WorkshopSlug,
 			&i.AuthorHandle,
@@ -250,7 +254,7 @@ func (q *Queries) ListContentTags(ctx context.Context, contentID int64) ([]ListC
 }
 
 const listEntriesByContent = `-- name: ListEntriesByContent :many
-SELECT e.content_id, e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
+SELECT e.content_id, e.id, e.body, e.status, e.created_at, e.updated_at, e.asset_id, a.kind AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.field AS asset_field, a.name AS asset_name,
        coalesce(a.status, '')::text AS asset_status, coalesce(a.outcome, '')::text AS asset_outcome, w.slug AS workshop_slug,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle
@@ -268,6 +272,7 @@ type ListEntriesByContentRow struct {
 	UpdatedAt     time.Time   `json:"updated_at"`
 	AssetID       int64       `json:"asset_id"`
 	AssetKind     string      `json:"asset_kind"`
+	VehicleType   string      `json:"vehicle_type"`
 	AssetField    string      `json:"asset_field"`
 	AssetName     string      `json:"asset_name"`
 	AssetStatus   string      `json:"asset_status"`
@@ -297,6 +302,7 @@ func (q *Queries) ListEntriesByContent(ctx context.Context, ids []int64) ([]List
 			&i.UpdatedAt,
 			&i.AssetID,
 			&i.AssetKind,
+			&i.VehicleType,
 			&i.AssetField,
 			&i.AssetName,
 			&i.AssetStatus,

@@ -76,7 +76,7 @@
 		<section class="space-y-3" aria-labelledby="handovers-heading">
 			<h2 id="handovers-heading" class="text-xl font-semibold">Handed over to you</h2>
 			{#each data.handovers as h (h.id)}
-				{@const kind = kindOf(h.kind)}
+				{@const kind = kindOf(h.kind, h.vehicle_type)}
 				<Card.Root class="border-primary/40">
 					<Card.Content class="flex flex-wrap items-center justify-between gap-4">
 						<div class="min-w-0 space-y-1">

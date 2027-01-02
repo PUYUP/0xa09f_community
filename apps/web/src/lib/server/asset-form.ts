@@ -1,4 +1,5 @@
 import { parseQuantity } from '#lib/units.js';
+import { parseOdometer } from '#lib/vehicle/types.js';
 
 /**
  * Reading the item form (new and edit pages) into the API's JSON. The
@@ -10,6 +11,7 @@ export function assetBody(data: FormData) {
 	// A quantity; undefined: left empty. One that is none is refused by the API, with its reason.
 	const amount = (k: string) => (text(k) === '' ? undefined : Number(text(k)) === 0 ? 0 : parseQuantity(text(k)) || -1);
 	const units = text('units');
+	const odometer = parseOdometer(data.get('odometer'));
 	// Adding a tool: one row of fields per physical unit (repeated names).
 	const all = (k: string) => data.getAll(k).map((v) => String(v).trim());
 	const labels = all('unit_label');
@@ -24,6 +26,18 @@ export function assetBody(data: FormData) {
 	}));
 	return {
 		kind: text('kind'),
+		// what it is for: electronics, vehicle or both (absent: the workshop's only field, or unchanged)
+		field: text('field') || undefined,
+		// vehicles
+		...(data.has('generation')
+			? {
+					vehicle_type: text('vehicle_type'),
+					generation: text('generation'),
+					engine_code: text('engine_code'),
+					distance_unit: text('distance_unit'),
+					odometer: odometer === null ? undefined : { value: Number.isNaN(odometer) ? -1 : odometer, unit: text('distance_unit') }
+				}
+			: {}),
 		name: text('name'),
 		brand: text('brand'),
 		model: text('model'),

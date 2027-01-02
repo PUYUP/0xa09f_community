@@ -6,14 +6,14 @@
 	import Seo from '#lib/components/seo.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { itemHref, kindOf } from '#lib/assets.js';
+	import { itemHref, itemWord } from '#lib/assets.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const a = $derived(data.asset);
 	const w = $derived(a.workshop!);
 	const self = $derived(itemHref(w.slug, a.kind, a.id));
-	const word = $derived(kindOf(a.kind).label.toLowerCase());
+	const word = $derived(itemWord(a.kind, a.vehicle_type));
 	const WITH = $derived([
 		{ value: 'public', icon: Icon.Show, label: 'What visitors see', hint: 'Its details, logbook, photos and readings. Nothing about owners, prices or documents: safe to hand on.' },
 		{

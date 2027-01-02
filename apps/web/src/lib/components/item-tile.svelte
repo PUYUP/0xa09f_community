@@ -9,7 +9,7 @@
 	import type { DeviceModel } from '#lib/server/api.js';
 
 	let { item: it }: { item: DeviceModel['items'][number] } = $props();
-	const kind = $derived(kindOf(it.kind));
+	const kind = $derived(kindOf(it.kind, it.vehicle_type));
 </script>
 
 <a href={itemHref(it.workshop.slug, it.kind, it.id)} class="hover:bg-muted flex h-full gap-3 rounded-lg border p-3 no-underline">

@@ -42,7 +42,7 @@ UPDATE help_requests SET note = @note WHERE id = @id AND closed_at IS NULL;
 -- may see (public ones, "a09f members" ones when signed in, their own).
 -- kind: '' or 'device' or 'project'. before: the last request shown.
 SELECT h.id AS request_id, h.note, h.asked_at, coalesce(h.closed_at, h.asked_at)::timestamptz AS closed_at, coalesce(h.comment_id, 0)::bigint AS comment_id,
-       a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, h.field,
+       a.id, a.kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.name, coalesce(a.status, '')::text AS status, h.field,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce(ap.handle, '')::text AS asked_by_handle, coalesce(ap.display_name, '')::text AS asked_by_name,

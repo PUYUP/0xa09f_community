@@ -36,6 +36,7 @@ type feedAsset struct {
 	ID            int64   `json:"id"`
 	Kind          string  `json:"kind"`
 	Field         string  `json:"field,omitempty"`
+	VehicleType   string  `json:"vehicle_type,omitempty"`
 	Name          string  `json:"name"`
 	Status        string  `json:"status,omitempty"`
 	Outcome       string  `json:"outcome,omitempty"` // repairs that are done
@@ -222,7 +223,7 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 		}
 		it := feedItem{
 			Type: r.Type, At: r.CreatedAt, Actor: actor, First: r.First,
-			Asset:    feedAsset{ID: r.AssetID, Kind: r.AssetKind, Field: r.AssetField, Name: r.AssetName, Status: r.AssetStatus, Outcome: r.AssetOutcome},
+			Asset:    feedAsset{ID: r.AssetID, Kind: r.AssetKind, Field: r.AssetField, VehicleType: r.VehicleType, Name: r.AssetName, Status: r.AssetStatus, Outcome: r.AssetOutcome},
 			Workshop: feedWorkshop{Slug: r.WorkshopSlug, Name: r.WorkshopName},
 		}
 		if it.Actor == nil {
@@ -239,7 +240,7 @@ func (s *Server) feed(c *gin.Context, workshopID int64, member bool) {
 		switch r.Type {
 		case "entry":
 			it.Key = "entry-" + strconv.FormatInt(r.EntryID, 10)
-			we := workshopLogEntry{logEntryResponse: entries[entryAt[r.EntryID]], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetField: r.AssetField, AssetName: r.AssetName, AssetStatus: r.AssetStatus, CoverThumbURL: it.Asset.CoverThumbURL}
+			we := workshopLogEntry{logEntryResponse: entries[entryAt[r.EntryID]], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetField: r.AssetField, VehicleType: r.VehicleType, AssetName: r.AssetName, AssetStatus: r.AssetStatus, CoverThumbURL: it.Asset.CoverThumbURL}
 			it.Entry = &we
 		case "comment":
 			it.Key = "comment-" + strconv.FormatInt(r.CommentID, 10)

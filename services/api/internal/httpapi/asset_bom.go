@@ -292,10 +292,11 @@ type shoppingItem struct {
 }
 
 type shoppingFor struct {
-	ID    int64   `json:"id"`
-	Kind  string  `json:"kind"` // device or project
-	Name  string  `json:"name"`
-	Short qty.Qty `json:"short"` // how many it still needs
+	ID          int64   `json:"id"`
+	Kind        string  `json:"kind"` // device or project
+	VehicleType string  `json:"vehicle_type,omitempty"`
+	Name        string  `json:"name"`
+	Short       qty.Qty `json:"short"` // how many it still needs
 }
 
 // GET /v1/workshops/:slug/shopping: the parts the open repairs and projects still need

@@ -20,8 +20,11 @@
 	import { money, sum, unpriced } from '#lib/money.js';
 	import { boughtOn, localDay } from '#lib/receipts.js';
 	import type { Asset, CostLine } from '#lib/server/api.js';
+	import { examples } from '#lib/examples.js';
 
 	let { asset: a, slug, self, form }: { asset: Asset; slug: string; /** the item's address */ self: string; form: Record<string, unknown> | null } = $props();
+
+	const eg = examples();
 	const c = $derived(a.costs!);
 	const jobs = $derived(a.jobs ?? []);
 	const word = $derived(jobLabel(a.kind).toLowerCase());
@@ -51,7 +54,7 @@
 		</div>
 		<div class="space-y-1.5">
 			<Label for={`${id}-what`} class="text-base" required>What for</Label>
-			<Input id={`${id}-what`} name="description" required maxlength={200} value={l?.description ?? ''} autocomplete="off" placeholder="Cabinet lacquer, 400 ml" class="h-11 text-base" />
+			<Input id={`${id}-what`} name="description" required maxlength={200} value={l?.description ?? ''} autocomplete="off" placeholder={eg.is.cost} class="h-11 text-base" />
 		</div>
 		<AmountField id={`${id}-amount`} label="Amount" amount={l?.cost} required />
 		<div class="space-y-1.5">

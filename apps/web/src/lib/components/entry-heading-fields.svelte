@@ -11,13 +11,13 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import TzField from '#lib/components/tz-field.svelte';
 	import { dayOf } from '#lib/work-date.js';
+	import { examples } from '#lib/examples.js';
 
 	let {
 		id,
 		title = $bindable(''),
 		workedOn = $bindable(''),
-		milestone = $bindable(false),
-		placeholder = 'Engine back in, Recapped the supply'
+		milestone = $bindable(false)
 	}: {
 		/** tells its fields apart on a page with several entries */
 		id: string;
@@ -25,8 +25,9 @@
 		/** "2019-06-01"; empty: today */
 		workedOn?: string;
 		milestone?: boolean;
-		placeholder?: string;
 	} = $props();
+
+	const eg = examples();
 
 	let today = $state('');
 	onMount(() => (today = dayOf(new Date())));
@@ -36,7 +37,7 @@
 	<TzField />
 	<div class="space-y-1.5">
 		<Label for={`title-${id}`} class="text-base" optional>Title</Label>
-		<Input id={`title-${id}`} name="title" maxlength={120} bind:value={title} {placeholder} autocomplete="off" class="h-11 text-base" />
+		<Input id={`title-${id}`} name="title" maxlength={120} bind:value={title} placeholder={eg.is.entryTitle} autocomplete="off" class="h-11 text-base" />
 	</div>
 	<div class="grid items-end gap-3 sm:grid-cols-2">
 		<div class="space-y-1.5">

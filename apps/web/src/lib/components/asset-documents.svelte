@@ -20,8 +20,11 @@
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import RequiredNote from '#lib/components/required-note.svelte';
 	import type { Asset } from '#lib/server/api.js';
+	import { examples } from '#lib/examples.js';
 
 	let { asset: a, slug, form }: { asset: Asset; slug: string; form: Record<string, unknown> | null } = $props();
+
+	const eg = examples();
 
 	const MAX_BYTES = 50 * 1024 * 1024;
 	const MAX_DOCS = 20;
@@ -159,7 +162,7 @@
 				{#if form?.docError && form?.docValues}<Alert variant="destructive"><AlertDescription>{form.docError}</AlertDescription></Alert>{/if}
 				<div class="space-y-1.5">
 					<Label for="doc-title" class="text-sm" required>Title</Label>
-					<Input id="doc-title" name="title" required maxlength={200} value={typed.title ?? ''} placeholder="Service manual" class="h-10 text-base" />
+					<Input id="doc-title" name="title" required maxlength={200} value={typed.title ?? ''} placeholder={eg.is.document} class="h-10 text-base" />
 				</div>
 				<div class="space-y-1.5">
 					<Label for="doc-url" class="text-sm" required>Web address</Label>

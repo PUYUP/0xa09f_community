@@ -20,7 +20,7 @@
 	const a = $derived(data.asset);
 	const e = $derived(data.entry);
 	const item = $derived(itemHref(w.slug, a.kind, a.id));
-	const kind = $derived(kindOf(a.kind));
+	const kind = $derived(kindOf(a.kind, a.vehicle_type));
 	const words = $derived(e.title || (e.body ? summarize(e.body) : ''));
 </script>
 
@@ -49,7 +49,7 @@
 				{#if e.milestone}<Badge class="gap-1"><Icon.Milestone class="size-3.5" aria-hidden="true" />Milestone</Badge>{/if}{e.title ?? ''}
 			</h1>
 		{/if}
-		{#if e.status || e.job || e.minutes}
+		{#if e.status || e.job || e.minutes || e.odometer}
 			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				{#if e.status}<Badge variant="secondary">{statusTitle(a.kind)}: {statusLabel(e.status)}</Badge>{/if}
 				<EntryWork entry={e} href={e.job ? `${item}?job=${e.job.id}#log-title` : ''} />

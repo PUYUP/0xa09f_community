@@ -19,14 +19,17 @@
 	import PickedTools from '#lib/components/picked-tools.svelte';
 	import ReadingEditor from '#lib/components/reading-editor.svelte';
 	import ToolsPicker, { type PickedTool } from '#lib/components/tools-picker.svelte';
-	import { itemHref, kindOf } from '#lib/assets.js';
+	import { itemHref, itemWord } from '#lib/assets.js';
 	import { openFirst } from '#lib/jobs.js';
 	import { byPlace, columnsOf, limitsText, STATE_TEXT } from '#lib/readings.js';
 	import { boughtOn } from '#lib/receipts.js';
 	import type { Asset, ReadingSheet, ReadingStarts, ReadingState } from '#lib/server/api.js';
+	import { examples } from '#lib/examples.js';
 
 	let { asset: a, sheets, starts, slug, self, form }: { asset: Asset; sheets: ReadingSheet[]; starts: ReadingStarts | null; slug: string; /** the item's address */ self: string; form: Record<string, unknown> | null } = $props();
-	const word = $derived(kindOf(a.kind).label.toLowerCase());
+
+	const eg = examples();
+	const word = $derived(itemWord(a.kind, a.vehicle_type));
 	const cols = $derived(columnsOf(a.kind));
 	const jobs = $derived(a.jobs ?? []);
 	const error = $derived(String(form?.sheetError ?? ''));
@@ -104,7 +107,7 @@
 
 	{#each sheets as s, i (s.id)}
 		{#if editing === s.id && a.can_edit}
-			{#key loaded}<ReadingEditor sheet={s} {slug} item={a.id} {cols} {jobs} onclose={(reload) => (reload ? loaded++ : (editing = 0))} />{/key}
+			{#key loaded}<ReadingEditor sheet={s} {slug} item={a.id} itemField={a.field} {cols} {jobs} onclose={(reload) => (reload ? loaded++ : (editing = 0))} />{/key}
 		{:else}
 			{@const c = counted(s)}
 			<details id={`sheet-${s.id}`} class="group scroll-mt-24 rounded-lg border" open={i < 3 || sheets.length < 5}>
@@ -183,13 +186,13 @@
 				{#key start}
 					<div class="space-y-1.5">
 						<Label for="sheet-name" class="text-base" required>Name</Label>
-						<Input id="sheet-name" name="name" required maxlength={120} value={ready?.name ?? own?.name ?? ''} placeholder="Supply voltages" autocomplete="off" class="h-11 text-base" />
+						<Input id="sheet-name" name="name" required maxlength={120} value={ready?.name ?? own?.name ?? ''} placeholder={eg.is.sheet} autocomplete="off" class="h-11 text-base" />
 					</div>
 				{/key}
 				{#if start === 'empty'}
 					<div class="space-y-1.5">
 						<Label for="sheet-lines" class="text-base" required>What you measure, one per line, the unit in brackets</Label>
-						<Textarea id="sheet-lines" name="lines" required rows={4} maxlength={20000} placeholder={'+5 V rail (V)\nRipple (mV)\nIdle current (mA)'} class="text-base" />
+						<Textarea id="sheet-lines" name="lines" required rows={4} maxlength={20000} placeholder={eg.is.sheetLines} class="text-base" />
 						<p class="text-muted-foreground text-sm">Limits and places are added while filling in.</p>
 					</div>
 				{/if}
@@ -205,7 +208,7 @@
 				<div class="space-y-1.5">
 					<p class="text-base font-medium">Measured with <span class="text-muted-foreground font-normal">(optional)</span></p>
 					<PickedTools bind:picked={tool} label="Measured with" removal="The sheet will not say what it was measured with." />
-					<ToolsPicker {slug} self={a.id} bind:picked={tool} max={1} title="Measured with" description="Which instrument do you measure with?" buttonId="sheet-tool" buttonLabel={tool.length ? 'Choose another tool' : 'Choose a tool'} buttonClass="h-11 text-base" />
+					<ToolsPicker {slug} self={a.id} field={a.field} bind:picked={tool} max={1} title="Measured with" description="Which instrument do you measure with?" buttonId="sheet-tool" buttonLabel={tool.length ? 'Choose another tool' : 'Choose a tool'} buttonClass="h-11 text-base" />
 				</div>
 				<div class="flex justify-end"><Button type="submit" class="h-11 text-base"><Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add readings</Button></div>
 			</form>

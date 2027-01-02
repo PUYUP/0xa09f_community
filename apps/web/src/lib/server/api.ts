@@ -110,6 +110,8 @@ export type Workshop = {
 	name: string;
 	description: string;
 	visibility: Visibility;
+	/** what it works on: electronics, vehicle or both */
+	fields: import('#lib/fields.js').WorkField[];
 	created_at: string;
 	my_role: Role | null;
 	permissions: Permission[];
@@ -287,6 +289,7 @@ export type Follow = {
 	url?: string;
 	image_url?: string;
 	kind?: string;
+	vehicle_type?: string;
 	status?: string;
 	outcome?: string;
 };
@@ -443,6 +446,8 @@ export type LogEntry = {
 	job?: { id: number; name: string };
 	finished_job?: boolean;
 	minutes?: number;
+	/** vehicles: what the odometer showed */
+	odometer?: import('#lib/vehicle/types.js').Distance;
 	created_at: string;
 	updated_at: string;
 	by: string;
@@ -493,12 +498,17 @@ export type ToolUse = {
 	asset_id: number;
 	asset_name: string;
 	asset_kind: string;
+	/** a vehicle: car, motorcycle or other */
+	vehicle_type?: import('#lib/vehicle/types.js').VehicleType;
 };
 
 /** An entry of the workshop's logbook, with the item it is about. */
 export type WorkshopLogbookEntry = LogEntry & {
 	asset_id: number;
 	asset_kind: string;
+	asset_field?: string;
+	/** a vehicle: car, motorcycle or other */
+	vehicle_type?: import('#lib/vehicle/types.js').VehicleType;
 	asset_name: string;
 	asset_status?: string;
 	cover_thumb_url: string | null;
@@ -511,7 +521,7 @@ export type BomLine = { id: number; part_id: number; /** the job it is for */ jo
 
 /** A part the open projects still need beyond the stock. */
 /** A job (an open repair or project) that still needs a part, and how many. */
-export type ShoppingFor = { id: number; kind: 'device' | 'project'; name: string; short: number };
+export type ShoppingFor = { id: number; kind: 'device' | 'project'; vehicle_type?: string; name: string; short: number };
 export type ShoppingItem = { part_id: number; part_name: string; part_number?: string; spec?: string; equivalents?: string; unit: string; stock: number; /** how many the workshop keeps on the shelf */ min_stock?: number; needed: number; to_buy: number; for: ShoppingFor[]; /** what those to buy cost at the last price */ estimate?: Money };
 
 /** One purchase of several parts (members only). */
@@ -528,7 +538,7 @@ export type Receipt = {
 	gone_cost?: Money;
 	total: CostSum;
 	/** the repair or project it was bought for: its shipping counts there */
-	for?: { id: number; kind: 'device' | 'project'; name: string };
+	for?: { id: number; kind: 'device' | 'project'; vehicle_type?: string; name: string };
 	files: ReceiptFile[];
 	by: string;
 	created_at: string;
@@ -550,6 +560,8 @@ export type Invoice = {
 	paid_on: string; // '': not paid yet
 	customer: DeviceOwner;
 	item: string;
+	/** what the item is: electronics or a vehicle */
+	field: string;
 	/** while the repair is still there */
 	repair?: { id: number; name: string };
 	currency: string;
@@ -572,6 +584,7 @@ export type InvoiceList = { invoices: InvoiceSummary[]; has_more: boolean; count
 export type InvoiceDraft = {
 	repair: { id: number; name: string };
 	item: string;
+	field: string;
 	customer: DeviceOwner;
 	/** cost_each: what each cost the workshop (null: not known); unit_price: the price in the estimate it is made from */
 	lines: { kind: 'work' | 'part'; description: string; quantity: number; unit: string; cost_each: number | null; unit_price?: number }[];
@@ -600,7 +613,7 @@ export type Estimate = Omit<Invoice, 'paid_on' | 'warranty_until' | 'warranty_no
 export type EstimateSummary = { id: number; number: string; status: EstimateStatus; expired: boolean; issued_on: string; valid_until: string; customer: string; item: string; total: Money; invoiced: boolean };
 export type EstimateList = { estimates: EstimateSummary[]; has_more: boolean; count: number; open: number; can_edit: boolean };
 /** A new estimate as it could start: the repair's owner, device, jobs (or service) and the parts it needs. */
-export type EstimateDraft = Pick<InvoiceDraft, 'repair' | 'item' | 'customer' | 'lines'> & { estimates: EstimateSummary[] };
+export type EstimateDraft = Pick<InvoiceDraft, 'repair' | 'item' | 'field' | 'customer' | 'lines'> & { estimates: EstimateSummary[] };
 
 /** A workshop's item: a device, a project, a tool or a part. */
 /** An item on offer to someone else, from its workshop's side. */
@@ -610,7 +623,7 @@ export type TakingChoice = { slug: string; name: string; visibility: Visibility;
 /** What the page to move an item or hand it over needs. */
 export type HandoverPage = { offer: HandoverOffer | null; workshops: TakingChoice[]; documents: number; costs: boolean; owner: boolean };
 /** An item offered to the caller. */
-export type Handover = { id: number; field: Asset['field']; item: string; kind: import('#lib/assets.js').AssetKind; workshop: string; by: string; by_handle: string; created_at: string; expires_at: string };
+export type Handover = { id: number; field: Asset['field']; item: string; kind: import('#lib/assets.js').AssetKind; vehicle_type?: string; workshop: string; by: string; by_handle: string; created_at: string; expires_at: string };
 export type HandoverDetail = Handover & {
 	brand: string;
 	model: string;
@@ -630,11 +643,18 @@ export type HandoverDetail = Handover & {
 /** Where an item is after it moved. */
 export type Moved = { workshop_slug: string; workshop_name: string; asset_id: number; kind: import('#lib/assets.js').AssetKind; section: string };
 /** What went from a workshop to another, or is on offer. */
-export type HandedOver = { id: number; field: Asset['field']; item: string; kind: import('#lib/assets.js').AssetKind; status: 'pending' | 'accepted' | 'moved'; by: string; to?: string; to_workshop?: string; url?: string; created_at: string; answered_at?: string; expires_at?: string };
+export type HandedOver = { id: number; field: Asset['field']; item: string; kind: import('#lib/assets.js').AssetKind; vehicle_type?: string; status: 'pending' | 'accepted' | 'moved'; by: string; to?: string; to_workshop?: string; url?: string; created_at: string; answered_at?: string; expires_at?: string };
 
 export type Asset = {
 	/** electronics or a vehicle; both: a tool or part used for either */
-	field: 'electronics' | 'vehicle' | 'both';
+	field: import('#lib/fields.js').Field;
+	/** a vehicle: car, motorcycle or other */
+	vehicle_type?: import('#lib/vehicle/types.js').VehicleType;
+	/** vehicles: "E30"; "M20B25"; what the odometer counts, and (detail) what it showed last */
+	generation?: string;
+	engine_code?: string;
+	distance_unit?: import('#lib/vehicle/types.js').DistanceUnit;
+	odometer?: import('#lib/vehicle/types.js').Distance & { on: string };
 	/** repairs: the workshop's service it is done under */
 	service?: { id: number; name: string; category: ServiceCategory };
 	id: number;
@@ -902,6 +922,8 @@ export type HelpItem = {
 	request_id: number;
 	id: number;
 	kind: string;
+	field: string;
+	vehicle_type?: string;
 	name: string;
 	status?: string;
 	cover_thumb_url: string | null;
@@ -920,7 +942,7 @@ export type FeedItem = {
 	at: string;
 	actor?: { handle: string; name: string; avatar_url?: string };
 	first?: boolean;
-	asset: { id: number; kind: string; name: string; status?: string; outcome?: string; cover_thumb_url: string | null };
+	asset: { id: number; kind: string; field?: string; vehicle_type?: string; name: string; status?: string; outcome?: string; cover_thumb_url: string | null };
 	workshop: { slug: string; name: string; logo_url: string | null };
 	entry?: WorkshopLogbookEntry;
 	comment?: {
@@ -967,6 +989,8 @@ export type DeviceModel = {
 	items: {
 		id: number;
 		kind: string;
+		field: string;
+		vehicle_type?: string;
 		name: string;
 		status?: string;
 		outcome?: string;
@@ -993,7 +1017,7 @@ export type DeviceModel = {
 	/** manuals on public websites */
 	links: { title: string; url: string; item: ModelItemRef }[];
 };
-export type ModelItemRef = { id: number; kind: string; name: string; workshop: { slug: string; name: string } };
+export type ModelItemRef = { id: number; kind: string; vehicle_type?: string; name: string; workshop: { slug: string; name: string } };
 export type Measured = { low: number; middle: number; high: number; repairs: number };
 
 /** A model in a list (a brand's page, the models repaired most). */
@@ -1016,6 +1040,7 @@ export type LogDraft = {
 	job_id?: number;
 	finished_job?: boolean;
 	minutes?: number;
+	odometer?: import('#lib/vehicle/types.js').Distance;
 	started_at: string;
 	updated_at: string;
 	notes: DraftNote[];
@@ -1024,7 +1049,7 @@ export type LogDraft = {
 export type DraftNote = { id: number; draft_id: number; body: string; photo?: LogPhoto; created_at: string };
 
 /** The header's New entry dialog: where one may write, what, and one's drafts. */
-export type WriteItem = { id: number; kind: string; name: string; status?: string; cover_thumb_url: string | null };
+export type WriteItem = { id: number; kind: string; vehicle_type?: string; name: string; status?: string; cover_thumb_url: string | null };
 export type MyWrite = {
 	workshops: { slug: string; name: string }[];
 	workshop: string;
@@ -1123,8 +1148,8 @@ export type SearchResults = {
 	page: number;
 	counts: Record<Exclude<SearchType, 'all'>, number>;
 	models: { brand: string; model: string; brand_key: string; model_key: string; field: string; repairs: number; fixed: number; tools: number }[];
-	items: { id: number; kind: string; name: string; brand?: string; model?: string; status?: string; outcome?: string; workshop: SearchWorkshopRef; cover_thumb_url: string | null; snippet?: string }[];
-	entries: { id: number; title?: string; created_at: string; asset: { id: number; kind: string; name: string }; workshop: SearchWorkshopRef; author?: CommentAuthor; snippet: string }[];
+	items: { id: number; kind: string; field: string; vehicle_type?: string; name: string; brand?: string; model?: string; status?: string; outcome?: string; workshop: SearchWorkshopRef; cover_thumb_url: string | null; snippet?: string }[];
+	entries: { id: number; title?: string; created_at: string; asset: { id: number; kind: string; field?: string; vehicle_type?: string; name: string }; workshop: SearchWorkshopRef; author?: CommentAuthor; snippet: string }[];
 	comments: { id: number; created_at: string; is_reply: boolean; author?: CommentAuthor; asset?: { id: number; kind: string; name: string }; entry_id?: number; post_id?: number; workshop?: SearchWorkshopRef; snippet: string }[];
 	posts: { id: number; created_at: string; author: CommentAuthor; workshop?: SearchWorkshopRef; cover_thumb_url: string | null; snippet: string }[];
 	workshops: { slug: string; name: string; description: string; visibility: Visibility; logo_url: string | null; owner_handle?: string; owner_name?: string }[];

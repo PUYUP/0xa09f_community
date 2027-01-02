@@ -610,15 +610,16 @@ func (s *Server) withdrawHandover(c *gin.Context) {
 // ---- from the other side ---------------------------------------------------------------------------
 
 type offerLine struct {
-	ID        int64     `json:"id"`
-	Field     string    `json:"field"`
-	Item      string    `json:"item"`
-	Kind      string    `json:"kind"`
-	Workshop  string    `json:"workshop"` // where it is now
-	By        string    `json:"by"`
-	ByHandle  string    `json:"by_handle"`
-	CreatedAt time.Time `json:"created_at"`
-	ExpiresAt time.Time `json:"expires_at"`
+	ID          int64     `json:"id"`
+	Field       string    `json:"field"`
+	Item        string    `json:"item"`
+	Kind        string    `json:"kind"`
+	VehicleType string    `json:"vehicle_type,omitempty"`
+	Workshop    string    `json:"workshop"` // where it is now
+	By          string    `json:"by"`
+	ByHandle    string    `json:"by_handle"`
+	CreatedAt   time.Time `json:"created_at"`
+	ExpiresAt   time.Time `json:"expires_at"`
 }
 
 // GET /v1/handovers: what is offered to the caller.
@@ -631,7 +632,7 @@ func (s *Server) listMyHandovers(c *gin.Context) {
 	}
 	out := make([]offerLine, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, offerLine{ID: r.ID, Field: r.Field, Item: r.Item, Kind: r.Kind, Workshop: r.WorkshopName, By: byLabel(r.ByName, r.ByHandle), ByHandle: r.ByHandle,
+		out = append(out, offerLine{ID: r.ID, Field: r.Field, Item: r.Item, Kind: r.Kind, VehicleType: r.VehicleType, Workshop: r.WorkshopName, By: byLabel(r.ByName, r.ByHandle), ByHandle: r.ByHandle,
 			CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt})
 	}
 	c.JSON(http.StatusOK, gin.H{"handovers": out})
@@ -689,7 +690,7 @@ func (s *Server) getMyHandover(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	out := offerDetail{offerLine: offerLine{ID: h.ID, Field: h.Field, Item: h.Item, Kind: h.Kind, Workshop: h.WorkshopName, By: byLabel(h.ByName, h.ByHandle), ByHandle: h.ByHandle,
+	out := offerDetail{offerLine: offerLine{ID: h.ID, Field: h.Field, Item: h.Item, Kind: h.Kind, VehicleType: h.VehicleType, Workshop: h.WorkshopName, By: byLabel(h.ByName, h.ByHandle), ByHandle: h.ByHandle,
 		CreatedAt: h.CreatedAt, ExpiresAt: h.ExpiresAt}, Brand: h.Brand, Model: h.Model, Note: h.Note, Costs: h.WithCosts, Entries: h.Entries, Photos: h.Photos,
 		PeopleOnly: h.PeopleOnly, Workshops: workshops}
 	if h.WithDocuments {
@@ -801,18 +802,19 @@ func (s *Server) declineHandover(c *gin.Context) {
 // ---- what a workshop handed over ------------------------------------------------------------------------
 
 type handedOver struct {
-	ID         int64      `json:"id"`
-	Field      string     `json:"field"`
-	Item       string     `json:"item"`
-	Kind       string     `json:"kind"`
-	Status     string     `json:"status"` // pending, accepted or moved
-	By         string     `json:"by"`
-	To         string     `json:"to,omitempty"`          // accepted by, or offered to
-	ToWorkshop string     `json:"to_workshop,omitempty"` // when the viewer may see it
-	URL        string     `json:"url,omitempty"`         // where it is now, when the viewer may look
-	CreatedAt  time.Time  `json:"created_at"`
-	AnsweredAt *time.Time `json:"answered_at,omitempty"`
-	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
+	ID          int64      `json:"id"`
+	Field       string     `json:"field"`
+	Item        string     `json:"item"`
+	Kind        string     `json:"kind"`
+	VehicleType string     `json:"vehicle_type,omitempty"`
+	Status      string     `json:"status"` // pending, accepted or moved
+	By          string     `json:"by"`
+	To          string     `json:"to,omitempty"`          // accepted by, or offered to
+	ToWorkshop  string     `json:"to_workshop,omitempty"` // when the viewer may see it
+	URL         string     `json:"url,omitempty"`         // where it is now, when the viewer may look
+	CreatedAt   time.Time  `json:"created_at"`
+	AnsweredAt  *time.Time `json:"answered_at,omitempty"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
 }
 
 // GET /v1/workshops/:slug/handovers?before=: its people see what went where.
@@ -837,7 +839,7 @@ func (s *Server) listWorkshopHandovers(c *gin.Context) {
 	}
 	out := make([]handedOver, 0, len(rows))
 	for _, r := range rows {
-		h := handedOver{ID: r.ID, Field: r.Field, Item: r.Item, Kind: r.Kind, Status: r.Status, By: byLabel(r.ByName, r.ByHandle), ToWorkshop: r.ToWorkshop, CreatedAt: r.CreatedAt}
+		h := handedOver{ID: r.ID, Field: r.Field, Item: r.Item, Kind: r.Kind, VehicleType: r.VehicleType, Status: r.Status, By: byLabel(r.ByName, r.ByHandle), ToWorkshop: r.ToWorkshop, CreatedAt: r.CreatedAt}
 		email := r.ToEmail
 		if !wc.role.Can(workshop.EditContent) {
 			email = ""

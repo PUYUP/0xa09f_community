@@ -85,7 +85,7 @@
 						{:else if f.of === 'workshop' && f.seen}
 							<WorkshopLogo workshop={{ name: f.name ?? '', slug: f.url?.slice(3) ?? '', logo_url: f.image_url ?? null }} />
 						{:else}
-							{@const KindIcon = !f.seen ? Icon.Private : f.of === 'model' ? Icon.Model : kindOf(f.kind ?? 'device').icon}
+							{@const KindIcon = !f.seen ? Icon.Private : f.of === 'model' ? Icon.Model : kindOf(f.kind ?? 'device', f.vehicle_type).icon}
 							<span class="bg-muted text-muted-foreground grid size-12 shrink-0 place-items-center overflow-hidden rounded-md border">
 								{#if f.image_url}<img src={smallUrl(f.image_url)} alt="" loading="lazy" class="size-full object-cover" />{:else}<KindIcon class="size-6" aria-hidden="true" />{/if}
 							</span>

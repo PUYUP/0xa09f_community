@@ -202,7 +202,7 @@ func (s *Server) getTag(c *gin.Context) {
 			return
 		}
 		for _, a := range as {
-			mi := &modelItem{ID: a.ID, Kind: a.Kind, Field: a.Field, Name: a.Name, Status: a.Status, Outcome: a.Outcome, Workshop: feedWorkshop{Slug: a.WorkshopSlug, Name: a.WorkshopName}}
+			mi := &modelItem{ID: a.ID, Kind: a.Kind, Field: a.Field, VehicleType: a.VehicleType, Name: a.Name, Status: a.Status, Outcome: a.Outcome, Workshop: feedWorkshop{Slug: a.WorkshopSlug, Name: a.WorkshopName}}
 			if a.CoverThumbKey != "" {
 				u := s.store.URL(a.CoverThumbKey)
 				mi.CoverThumbURL = &u
@@ -232,7 +232,7 @@ func (s *Server) getTag(c *gin.Context) {
 			return
 		}
 		for i, r := range es {
-			we := &workshopLogEntry{logEntryResponse: resp[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetField: r.AssetField, AssetName: r.AssetName, AssetStatus: r.AssetStatus, WorkshopSlug: r.WorkshopSlug}
+			we := &workshopLogEntry{logEntryResponse: resp[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetField: r.AssetField, VehicleType: r.VehicleType, AssetName: r.AssetName, AssetStatus: r.AssetStatus, WorkshopSlug: r.WorkshopSlug}
 			if r.CoverThumbKey != "" {
 				u := s.store.URL(r.CoverThumbKey)
 				we.CoverThumbURL = &u
@@ -256,7 +256,7 @@ func (s *Server) getTag(c *gin.Context) {
 			if r.PostID != 0 {
 				url = "/p/" + itoa64(r.PostID) + "#comment-" + itoa64(r.ID)
 			}
-			tc := &taggedComment{ID: r.ID, Body: excerpt(r.Body, 400), URL: url, Item: modelItemRef{ID: r.AssetID, Kind: r.AssetKind, Name: r.AssetName, Workshop: feedWorkshop{Slug: r.WorkshopSlug}}}
+			tc := &taggedComment{ID: r.ID, Body: excerpt(r.Body, 400), URL: url, Item: modelItemRef{ID: r.AssetID, Kind: r.AssetKind, VehicleType: r.VehicleType, Name: r.AssetName, Workshop: feedWorkshop{Slug: r.WorkshopSlug}}}
 			if r.AuthorHandle != "" {
 				tc.Author = &commentAuthor{Handle: r.AuthorHandle, Name: r.AuthorName}
 			}

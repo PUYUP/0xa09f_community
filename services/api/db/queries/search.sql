@@ -8,11 +8,11 @@
 WITH q AS (SELECT to_tsquery('english', @query::text) AS q)
 SELECT
   (SELECT count(*) FROM assets a, q
-   WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
+   WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model || ' ' || a.generation || ' ' || a.engine_code, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
      AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS items,
   (SELECT count(DISTINCT (a.brand_key, a.model_key, a.field = 'vehicle')) FROM assets a, q
    WHERE a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
-     AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
+     AND asset_search_doc(a.name, a.brand, a.model || ' ' || a.generation || ' ' || a.engine_code, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
      AND text_search_doc(a.brand || ' ' || a.model) @@ q.q
      AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text)))::int AS models,
   (SELECT count(*) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id, q
@@ -32,16 +32,16 @@ SELECT
 
 -- name: SearchItems :many
 WITH q AS (SELECT to_tsquery('english', @query::text) AS q)
-SELECT a.id, a.kind, a.field, a.name, a.brand, a.model, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome,
+SELECT a.id, a.kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.field, a.name, a.brand, a.model, coalesce(a.status, '')::text AS status, coalesce(a.outcome, '')::text AS outcome,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce((SELECT m.thumb_key FROM media m WHERE m.content_id = a.content_id AND m.role = 'photo' ORDER BY m.position, m.id LIMIT 1), '')::text AS cover_thumb_key,
        CASE WHEN text_search_doc(a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
             THEN search_snippet(concat_ws(E'\n', nullif(a.notes, ''), nullif(a.symptom, ''), nullif(a.cause, ''), nullif(a.fix, '')), to_tsquery('english', @marks::text), 30, 12)
             ELSE '' END::text AS snippet
 FROM assets a JOIN workshops w ON w.id = a.workshop_id, q
-WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
+WHERE a.kind <> 'part' AND asset_search_doc(a.name, a.brand, a.model || ' ' || a.generation || ' ' || a.engine_code, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
   AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
-ORDER BY ts_rank_cd(asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix), q.q) DESC, a.updated_at DESC, a.id DESC
+ORDER BY ts_rank_cd(asset_search_doc(a.name, a.brand, a.model || ' ' || a.generation || ' ' || a.engine_code, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix), q.q) DESC, a.updated_at DESC, a.id DESC
 LIMIT @lim OFFSET @off;
 
 -- name: SearchModels :many
@@ -53,7 +53,7 @@ SELECT a.brand_key::text AS brand_key, a.model_key::text AS model_key, (CASE WHE
        (count(*) FILTER (WHERE a.kind = 'device'))::int AS repairs, (count(*) FILTER (WHERE a.outcome = 'fixed'))::int AS fixed, (count(*) FILTER (WHERE a.kind = 'tool'))::int AS tools
 FROM assets a, q
 WHERE a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
-  AND asset_search_doc(a.name, a.brand, a.model, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
+  AND asset_search_doc(a.name, a.brand, a.model || ' ' || a.generation || ' ' || a.engine_code, a.serial, a.notes || E'\n' || a.symptom || E'\n' || a.cause || E'\n' || a.fix) @@ q.q
   AND text_search_doc(a.brand || ' ' || a.model) @@ q.q
   AND a.content_id IN (SELECT id FROM visible_contents(@viewer::bigint, @field::text))
 GROUP BY a.brand_key, a.model_key, 3
@@ -62,7 +62,7 @@ LIMIT @lim OFFSET @off;
 
 -- name: SearchEntries :many
 WITH q AS (SELECT to_tsquery('english', @query::text) AS q)
-SELECT e.id, e.worked_at AS created_at, e.title, a.id AS asset_id, a.kind AS asset_kind, a.field AS asset_field, a.name AS asset_name,
+SELECT e.id, e.worked_at AS created_at, e.title, a.id AS asset_id, a.kind AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.field AS asset_field, a.name AS asset_name,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name,
        -- the parts only when it is them that match
@@ -84,7 +84,7 @@ WITH q AS (SELECT to_tsquery('english', @query::text) AS q)
 SELECT c.id, c.created_at, (c.parent_id IS NOT NULL)::boolean AS is_reply,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name,
        coalesce(t.asset_id, 0)::bigint AS asset_id, coalesce(t.entry_id, 0)::bigint AS entry_id, coalesce(t.post_id, 0)::bigint AS post_id,
-       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.name, '')::text AS asset_name,
+       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, coalesce(a.name, '')::text AS asset_name,
        coalesce(w.slug, '')::text AS workshop_slug, coalesce(w.name, '')::text AS workshop_name,
        search_snippet(c.body, to_tsquery('english', @marks::text), 35, 15)::text AS snippet
 FROM comments c

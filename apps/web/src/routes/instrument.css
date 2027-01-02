@@ -112,15 +112,18 @@ pre,
 	width: fit-content;
 	max-width: 100%;
 	gap: 0;
+	overflow: hidden;
 	border: 1px solid var(--border);
 }
+/* Each cell draws its left and top line, tucked under the frame at the edges:
+   so a plate of several rows is ruled like one of a single row. */
 .look-plate > div {
 	flex-direction: column;
 	align-items: flex-start;
 	gap: 0;
 	padding: 0.375rem 1.25rem 0.5rem 0.75rem;
-}
-.look-plate > div + div {
+	margin: -1px 0 0 -1px;
+	border-top: 1px solid var(--border);
 	border-left: 1px solid var(--border);
 }
 .look-plate dt {

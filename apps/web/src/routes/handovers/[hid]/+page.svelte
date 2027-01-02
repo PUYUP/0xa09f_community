@@ -40,7 +40,7 @@
 			<Button href="/workshops" class="h-11 text-base"><Icon.Workshop data-icon="inline-start" class="size-5" aria-hidden="true" /> My workshops</Button>
 		</EmptyState>
 	{:else}
-		{@const kind = kindOf(h.kind)}
+		{@const kind = kindOf(h.kind, h.vehicle_type)}
 		<div class="space-y-2">
 			<h1 class="flex items-start gap-2 text-2xl font-bold sm:text-3xl"><Icon.HandOver class="mt-1 size-7 shrink-0" aria-hidden="true" /><span class="min-w-0 break-words">{h.item}</span></h1>
 			<p class="text-muted-foreground text-base">

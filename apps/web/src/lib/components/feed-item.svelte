@@ -20,7 +20,7 @@
 
 	let { item: it, showWorkshop = false }: { item: FeedItem; showWorkshop?: boolean } = $props();
 
-	const kind = $derived(kindOf(it.asset.kind));
+	const kind = $derived(kindOf(it.asset.kind, it.asset.vehicle_type));
 	const job = $derived(jobLabel(it.asset.kind).toLowerCase());
 	const href = $derived(itemHref(it.workshop.slug, it.asset.kind, it.asset.id));
 	const who = $derived(it.actor?.name || (it.actor?.handle ? `@${it.actor.handle}` : 'Someone'));

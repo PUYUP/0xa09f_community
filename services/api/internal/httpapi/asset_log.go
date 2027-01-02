@@ -48,6 +48,8 @@ type logEntryResponse struct {
 	Job         *entryJob `json:"job,omitempty"`
 	FinishedJob bool      `json:"finished_job,omitempty"`
 	Minutes     int32     `json:"minutes,omitempty"`
+	// Vehicles: what the odometer showed.
+	Odometer *distance `json:"odometer,omitempty"`
 	// What was taken out and fitted (see log_parts.go): members, and visitors
 	// where the workshop shows its parts.
 	Parts []logPart `json:"parts,omitempty"`
@@ -375,6 +377,7 @@ func (s *Server) decorateLog(c *gin.Context, out []logEntryResponse, ids []int64
 	for _, d := range details {
 		if i, ok := at[d.ID]; ok {
 			out[i].Title, out[i].Milestone, out[i].WorkedAt = d.Title, d.Milestone, d.WorkedAt
+			out[i].Odometer = toDistance(d.Odometer, d.OdometerUnit.String)
 			if d.JobID != 0 {
 				out[i].Job, out[i].FinishedJob = &entryJob{ID: d.JobID, Name: d.JobName}, d.FinishedJob
 			}
@@ -522,6 +525,8 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		JobID       int64 `json:"job_id"`
 		FinishedJob bool  `json:"finished_job"`
 		Minutes     int32 `json:"minutes"`
+		// Vehicles: what the odometer showed.
+		Odometer *odometerInput `json:"odometer"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -550,6 +555,10 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		return
 	}
 	work, ok := s.workOf(c, ac, in.JobID, in.FinishedJob, in.Minutes)
+	if !ok {
+		return
+	}
+	odo, ok := odometerOf(c, ac.a, in.Odometer)
 	if !ok {
 		return
 	}
@@ -646,7 +655,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", "This item no longer belongs to a workshop with tools.")
 		return
 	}
-	if body == "" && title == "" && in.Outcome == "" && !work.finished && !work.minutes.Valid && !status.Valid && len(parts) == 0 && len(in.PhotoKeys) == 0 && len(in.AttachmentKeys) == 0 && len(toolIDs) == 0 && len(needed) == 0 {
+	if body == "" && title == "" && in.Outcome == "" && !work.finished && !work.minutes.Valid && !odo.value.Valid && !status.Valid && len(parts) == 0 && len(in.PhotoKeys) == 0 && len(in.AttachmentKeys) == 0 && len(toolIDs) == 0 && len(needed) == 0 {
 		apiError(c, http.StatusBadRequest, "empty", "Write what you did or found, change the status, or add parts, photos, or attachments.")
 		return
 	}
@@ -678,7 +687,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		me := pgtype.Int8{Int64: ac.user.UserID, Valid: true}
 		e, err = q.AddAssetLogEntry(ctx, store.AddAssetLogEntryParams{AssetID: ac.a.ID, Body: body, Status: status, CreatedBy: me,
 			Title: title, Milestone: in.Milestone, WorkedAt: pgtype.Timestamptz{Time: worked, Valid: true},
-			JobID: work.job, FinishedJob: work.finished, Minutes: work.minutes})
+			JobID: work.job, FinishedJob: work.finished, Minutes: work.minutes, Odometer: odo.value, OdometerUnit: odo.unit})
 		if err != nil {
 			return err
 		}
@@ -776,7 +785,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 	if e.Status.Valid {
 		resp.Status = &e.Status.String
 	}
-	resp.FinishedJob, resp.Minutes = e.FinishedJob, e.Minutes.Int32
+	resp.FinishedJob, resp.Minutes, resp.Odometer = e.FinishedJob, e.Minutes.Int32, toDistance(e.Odometer, e.OdometerUnit.String)
 	if e.JobID.Valid {
 		resp.Job = &entryJob{ID: e.JobID.Int64}
 	}
@@ -869,6 +878,8 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		JobID       *int64 `json:"job_id"`
 		FinishedJob bool   `json:"finished_job"`
 		Minutes     *int32 `json:"minutes"`
+		// Absent: unchanged. Vehicles: what the odometer showed.
+		Odometer *odometerInput `json:"odometer"`
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
@@ -887,6 +898,15 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 	work, ok := s.workOf(c, ac, job, in.FinishedJob, minutes)
 	if !ok {
 		return
+	}
+	odo := odometer{value: e.Odometer, unit: e.OdometerUnit}
+	if in.Odometer != nil {
+		if in.Odometer.Unit == "" { // the same as it was
+			in.Odometer.Unit = e.OdometerUnit.String
+		}
+		if odo, ok = odometerOf(c, ac.a, in.Odometer); !ok {
+			return
+		}
 	}
 	ctx := c.Request.Context()
 	have, err := s.q.CountLogEntryPhotos(ctx, e.ID)
@@ -991,7 +1011,7 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		msg = fmt.Sprintf("An entry can have at most %d photos.", maxPhotosPerEntry)
 	case int(haveAttachments)+len(in.AttachmentKeys) > maxAttachmentsPerEntry:
 		msg = fmt.Sprintf("An entry can have at most %d attachments.", maxAttachmentsPerEntry)
-	case body == "" && title == "" && !work.finished && !work.minutes.Valid && !status.Valid && have == 0 && len(in.PhotoKeys) == 0 && haveAttachments == 0 && len(in.AttachmentKeys) == 0 && partsAfter == 0 && toolsAfter == 0 && len(needed) == 0:
+	case body == "" && title == "" && !work.finished && !work.minutes.Valid && !odo.value.Valid && !status.Valid && have == 0 && len(in.PhotoKeys) == 0 && haveAttachments == 0 && len(in.AttachmentKeys) == 0 && partsAfter == 0 && toolsAfter == 0 && len(needed) == 0:
 		msg = "Write what you did or found."
 	}
 	if msg != "" {
@@ -1024,7 +1044,7 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 	err = s.inTx(ctx, func(_ pgx.Tx, q *store.Queries) error {
 		var err error
 		if u, err = q.UpdateAssetLogEntry(ctx, store.UpdateAssetLogEntryParams{ID: e.ID, AssetID: ac.a.ID, Body: body, Title: title, Milestone: milestone, WorkedAt: worked,
-			JobID: work.job, FinishedJob: work.finished, Minutes: work.minutes}); err != nil {
+			JobID: work.job, FinishedJob: work.finished, Minutes: work.minutes, Odometer: odo.value, OdometerUnit: odo.unit}); err != nil {
 			return err
 		}
 		if was.job != work.job || was.finished != work.finished || (work.finished && !worked.Equal(e.WorkedAt)) {
@@ -1106,7 +1126,7 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 		return
 	}
 	resp := logEntryResponse{ID: u.ID, Title: u.Title, Body: u.Body, Milestone: u.Milestone, WorkedAt: u.WorkedAt, CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt, CanEdit: true,
-		FinishedJob: u.FinishedJob, Minutes: u.Minutes.Int32}
+		FinishedJob: u.FinishedJob, Minutes: u.Minutes.Int32, Odometer: toDistance(u.Odometer, u.OdometerUnit.String)}
 	if u.JobID.Valid {
 		resp.Job = &entryJob{ID: u.JobID.Int64}
 	}
@@ -1163,6 +1183,7 @@ type workshopLogResponse struct {
 	By            string    `json:"by"`
 	AssetID       int64     `json:"asset_id"`
 	AssetKind     string    `json:"asset_kind"`
+	VehicleType   string    `json:"vehicle_type,omitempty"`
 	AssetName     string    `json:"asset_name"`
 	CoverThumbURL *string   `json:"cover_thumb_url"`
 }
@@ -1184,7 +1205,7 @@ func (s *Server) listWorkshopLog(c *gin.Context) {
 	out := make([]workshopLogResponse, 0, len(rows))
 	for _, r := range rows {
 		e := workshopLogResponse{ID: r.ID, Body: r.Body, CreatedAt: r.CreatedAt, By: byLabel(r.ByName, r.ByHandle),
-			AssetID: r.AssetID, AssetKind: r.AssetKind, AssetName: r.AssetName}
+			AssetID: r.AssetID, AssetKind: r.AssetKind, VehicleType: r.VehicleType, AssetName: r.AssetName}
 		if r.Status.Valid {
 			e.Status = &r.Status.String
 		}
@@ -1418,6 +1439,7 @@ type workshopLogEntry struct {
 	AssetID       int64   `json:"asset_id"`
 	AssetKind     string  `json:"asset_kind"`
 	AssetField    string  `json:"asset_field,omitempty"`
+	VehicleType   string  `json:"vehicle_type,omitempty"`
 	AssetName     string  `json:"asset_name"`
 	AssetStatus   string  `json:"asset_status,omitempty"`
 	CoverThumbURL *string `json:"cover_thumb_url"`
@@ -1485,7 +1507,7 @@ func (s *Server) listWorkshopLogbook(c *gin.Context) {
 	}
 	out := make([]workshopLogEntry, 0, len(rows))
 	for i, r := range rows {
-		we := workshopLogEntry{logEntryResponse: entries[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetField: r.AssetField, AssetName: r.AssetName, AssetStatus: r.AssetStatus}
+		we := workshopLogEntry{logEntryResponse: entries[i], AssetID: r.AssetID, AssetKind: r.AssetKind, AssetField: r.AssetField, VehicleType: r.VehicleType, AssetName: r.AssetName, AssetStatus: r.AssetStatus}
 		if r.CoverThumbKey != "" {
 			u := s.store.URL(r.CoverThumbKey)
 			we.CoverThumbURL = &u

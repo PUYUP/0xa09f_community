@@ -19,6 +19,7 @@ import (
 type writeItem struct {
 	ID            int64   `json:"id"`
 	Kind          string  `json:"kind"`
+	VehicleType   string  `json:"vehicle_type,omitempty"`
 	Name          string  `json:"name"`
 	Status        string  `json:"status,omitempty"`
 	CoverThumbURL *string `json:"cover_thumb_url"`
@@ -92,7 +93,7 @@ func (s *Server) myWrite(c *gin.Context) {
 	for _, r := range drafts {
 		var item *writeItem
 		if r.AssetID != 0 {
-			item = &writeItem{ID: r.AssetID, Kind: r.AssetKind, Name: r.AssetName}
+			item = &writeItem{ID: r.AssetID, Kind: r.AssetKind, VehicleType: r.VehicleType, Name: r.AssetName}
 		}
 		d = append(d, myDraft{
 			ID: r.ID, Item: item,

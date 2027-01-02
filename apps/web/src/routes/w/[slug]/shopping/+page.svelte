@@ -11,7 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import StockDialog, { type StockPart } from '#lib/components/stock-dialog.svelte';
 	import { page } from '$app/state';
-	import { itemHref, SECTION_LABEL, type Section } from '#lib/assets.js';
+	import { itemHref, kindOf, SECTION_LABEL, type Section } from '#lib/assets.js';
 	import { money, sum, unpriced } from '#lib/money.js';
 	import { quantityText } from '#lib/units.js';
 	import type { ShoppingItem } from '#lib/server/api.js';
@@ -65,7 +65,7 @@
 						<!-- Who needs it: each job, how many, one tap to its list of parts. -->
 						<ul class="flex min-w-0 flex-wrap gap-1.5" aria-label={`Needed for`}>
 							{#each it.for as f (f.id)}
-								{@const K = f.kind === 'project' ? Icon.Project : Icon.Device}
+								{@const K = kindOf(f.kind, f.vehicle_type).icon}
 								<li>
 									<a href={`${itemHref(w.slug, f.kind, f.id)}?tab=parts`} class="hover:bg-muted inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border px-2.5 text-sm">
 										<K class="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{f.name}</span><span class="text-muted-foreground shrink-0">needs <span class="tabular-nums">{quantityText(f.short, it.unit)}</span></span>

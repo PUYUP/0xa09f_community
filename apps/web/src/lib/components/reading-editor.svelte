@@ -25,15 +25,19 @@
 	import { byPlace, limitOf, limitsText, STATE_TEXT, stateOf } from '#lib/readings.js';
 	import { localDay } from '#lib/receipts.js';
 	import type { Job, ReadingRow, ReadingSheet } from '#lib/server/api.js';
+	import { examples } from '#lib/examples.js';
 
 	let {
 		sheet,
 		slug,
 		item,
+		itemField,
 		cols,
 		jobs = [],
 		onclose
-	}: { sheet: ReadingSheet; slug: string; /** the item it is about */ item: number; /** what its two columns are called */ cols: { before: string; after: string }; jobs?: Job[]; /** reload: the sheet as it is now, still open */ onclose: (reload?: boolean) => void } = $props();
+	}: { sheet: ReadingSheet; slug: string; /** the item it is about */ item: number; /** its field of work: which tools are offered */ itemField: string; /** what its two columns are called */ cols: { before: string; after: string }; jobs?: Job[]; /** reload: the sheet as it is now, still open */ onclose: (reload?: boolean) => void } = $props();
+
+	const eg = examples();
 
 	// As typed: limits stay text until they are saved.
 	type Row = { key: number; place: string; label: string; unit: string; min: string; max: string; expected: string; before: string; after: string; reference: string; note: string; noting: boolean };
@@ -268,11 +272,11 @@
 				<!-- A tool the workshop does not have any more stays named until another is chosen. -->
 				{#if sheet.tool && !sheet.tool.tool_id && !tool.length}<p class="text-muted-foreground flex items-center gap-1.5 text-sm"><Icon.Tool class="size-4 shrink-0" aria-hidden="true" />Measured with {sheet.tool.tool_name}</p>{/if}
 				<PickedTools bind:picked={() => tool, (v) => { tool = v; touched(); }} label="Measured with" removal="The sheet no longer says what it was measured with. The tool stays in your workshop." />
-				<ToolsPicker {slug} self={item} bind:picked={() => tool, (v) => { tool = v; touched(); }} max={1} title="Measured with" description="Which instrument did you measure with?" buttonId={`${id}-tool`} buttonLabel={tool.length ? 'Choose another tool' : 'Choose a tool'} buttonClass="h-11 text-base" />
+				<ToolsPicker {slug} self={item} field={itemField} bind:picked={() => tool, (v) => { tool = v; touched(); }} max={1} title="Measured with" description="Which instrument did you measure with?" buttonId={`${id}-tool`} buttonLabel={tool.length ? 'Choose another tool' : 'Choose a tool'} buttonClass="h-11 text-base" />
 			</div>
 			<div class="space-y-1.5 sm:col-span-2">
 				<Label for={`${id}-note`} class="text-base" optional>Note</Label>
-				<Textarea id={`${id}-note`} bind:value={head.note} oninput={touched} rows={1} maxlength={2000} placeholder="Warmed up for an hour, no load" class="min-h-11 text-base" />
+				<Textarea id={`${id}-note`} bind:value={head.note} oninput={touched} rows={1} maxlength={2000} placeholder={eg.is.sheetNote} class="min-h-11 text-base" />
 			</div>
 		</div>
 		{#each groups as g, n (n)}
@@ -336,7 +340,7 @@
 		<form onsubmit={(e) => { e.preventDefault(); repeat(); }} class="space-y-3">
 			<div class="space-y-1.5">
 				<Label for={`${id}-places`} class="text-base" required>Where, separated by commas</Label>
-				<Input id={`${id}-places`} bind:value={places} required maxlength={600} placeholder="V4, V5" autocomplete="off" class="h-11 text-base" />
+				<Input id={`${id}-places`} bind:value={places} required maxlength={600} placeholder={eg.is.sheetPlaces} autocomplete="off" class="h-11 text-base" />
 			</div>
 			<Dialog.Footer>
 				<Button type="button" variant="ghost" class="h-11 text-base" onclick={() => (repeating = null)}><Icon.Cancel data-icon="inline-start" class="size-5" aria-hidden="true" /> Cancel</Button>

@@ -28,13 +28,13 @@
 	const w = $derived(a.workshop!);
 	const s = $derived(data.story);
 	const self = $derived(itemHref(w.slug, a.kind, a.id));
-	const kind = $derived(kindOf(a.kind));
+	const kind = $derived(kindOf(a.kind, a.vehicle_type));
 	const cover = $derived(a.photos?.[0]);
 	const last = $derived(s.part === s.parts);
 	const at = (part: number) => `${self}/story${part > 1 ? `?part=${part}` : ''}`;
 	const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
 	const when = (e: LogEntry) => e.worked_at ?? e.created_at;
-	const steps = $derived(statusesFor(a.kind));
+	const steps = $derived(statusesFor(a.kind, a.vehicle_type));
 	const summary = $derived(
 		(
 			[
@@ -120,7 +120,7 @@
 								{#if e.milestone}<Badge class="gap-1"><Icon.Milestone class="size-3.5" aria-hidden="true" />Milestone</Badge>{/if}{e.title ?? ''}
 							</h2>
 						{/if}
-						{#if e.status || e.job || e.minutes}
+						{#if e.status || e.job || e.minutes || e.odometer}
 							<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 								{#if e.status}<Badge variant="secondary">{statusTitle(a.kind)}: {statusLabel(e.status)}</Badge>{/if}
 								<EntryWork entry={e} href={e.job ? `${self}?job=${e.job.id}#log-title` : ''} />

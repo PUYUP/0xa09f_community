@@ -14,7 +14,7 @@
 
 	// plain: a normal card (on the Needs help page itself, where the colour says nothing new).
 	let { item: it, plain = false }: { item: HelpItem; plain?: boolean } = $props();
-	const kind = $derived(kindOf(it.kind));
+	const kind = $derived(kindOf(it.kind, it.vehicle_type));
 	const href = $derived(itemHref(it.workshop.slug, it.kind, it.id));
 </script>
 

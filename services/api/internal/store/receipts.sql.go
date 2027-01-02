@@ -151,7 +151,7 @@ func (q *Queries) DeleteReceiptFile(ctx context.Context, arg DeleteReceiptFilePa
 
 const getReceipt = `-- name: GetReceipt :one
 SELECT r.id, r.workshop_id, r.shop, r.bought_on, r.currency, r.shipping, r.note, r.gone_parts, r.gone_cost, r.created_by, r.created_at, r.updated_at, r.asset_id, r.field, coalesce(p.display_name, '')::text AS by_name, coalesce(p.handle, '')::text AS by_handle,
-       coalesce(a.name, '')::text AS asset_name, coalesce(a.kind, '')::text AS asset_kind
+       coalesce(a.name, '')::text AS asset_name, coalesce(a.kind, '')::text AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type
 FROM receipts r LEFT JOIN profiles p ON p.user_id = r.created_by LEFT JOIN assets a ON a.id = r.asset_id
 WHERE r.id = $1 AND r.workshop_id = $2
 `
@@ -162,24 +162,25 @@ type GetReceiptParams struct {
 }
 
 type GetReceiptRow struct {
-	ID         int64       `json:"id"`
-	WorkshopID int64       `json:"workshop_id"`
-	Shop       string      `json:"shop"`
-	BoughtOn   pgtype.Date `json:"bought_on"`
-	Currency   pgtype.Text `json:"currency"`
-	Shipping   pgtype.Int8 `json:"shipping"`
-	Note       string      `json:"note"`
-	GoneParts  int32       `json:"gone_parts"`
-	GoneCost   int64       `json:"gone_cost"`
-	CreatedBy  pgtype.Int8 `json:"created_by"`
-	CreatedAt  time.Time   `json:"created_at"`
-	UpdatedAt  time.Time   `json:"updated_at"`
-	AssetID    pgtype.Int8 `json:"asset_id"`
-	Field      pgtype.Text `json:"field"`
-	ByName     string      `json:"by_name"`
-	ByHandle   string      `json:"by_handle"`
-	AssetName  string      `json:"asset_name"`
-	AssetKind  string      `json:"asset_kind"`
+	ID          int64       `json:"id"`
+	WorkshopID  int64       `json:"workshop_id"`
+	Shop        string      `json:"shop"`
+	BoughtOn    pgtype.Date `json:"bought_on"`
+	Currency    pgtype.Text `json:"currency"`
+	Shipping    pgtype.Int8 `json:"shipping"`
+	Note        string      `json:"note"`
+	GoneParts   int32       `json:"gone_parts"`
+	GoneCost    int64       `json:"gone_cost"`
+	CreatedBy   pgtype.Int8 `json:"created_by"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+	AssetID     pgtype.Int8 `json:"asset_id"`
+	Field       pgtype.Text `json:"field"`
+	ByName      string      `json:"by_name"`
+	ByHandle    string      `json:"by_handle"`
+	AssetName   string      `json:"asset_name"`
+	AssetKind   string      `json:"asset_kind"`
+	VehicleType string      `json:"vehicle_type"`
 }
 
 func (q *Queries) GetReceipt(ctx context.Context, arg GetReceiptParams) (GetReceiptRow, error) {
@@ -204,6 +205,7 @@ func (q *Queries) GetReceipt(ctx context.Context, arg GetReceiptParams) (GetRece
 		&i.ByHandle,
 		&i.AssetName,
 		&i.AssetKind,
+		&i.VehicleType,
 	)
 	return i, err
 }

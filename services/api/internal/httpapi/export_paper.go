@@ -152,11 +152,14 @@ func (s *Server) historyPaper(ctx context.Context, ac assetCtx, h itemHistory) p
 	if a.Year != nil {
 		year = fmt.Sprint(*a.Year)
 	}
-	serial := ""
+	serial, engine := "", ""
 	if a.Serial != "" {
 		serial = "serial " + a.Serial
 	}
-	p.Make = said(" · ", a.Brand, a.Model, year, serial)
+	if a.EngineCode != "" {
+		engine = "engine " + a.EngineCode
+	}
+	p.Make = said(" · ", a.Brand, a.Model, a.Generation, year, engine, serial)
 	if ac.w != nil {
 		p.Workshop = ac.w.Name
 		if ac.w.Visibility == "public" && !ac.a.PeopleOnly {
@@ -180,7 +183,11 @@ func (s *Server) historyPaper(ctx context.Context, ac assetCtx, h itemHistory) p
 	if a.JobsTotal != nil && *a.JobsTotal > 0 {
 		jobs = fmt.Sprintf("%d of %d done", *a.JobsDone, *a.JobsTotal)
 	}
-	p.Facts = facts(paper.Fact{Label: "Status", Text: status}, paper.Fact{Label: "First entry", Text: from}, paper.Fact{Label: "Last entry", Text: to},
+	odo := ""
+	if a.Odometer != nil {
+		odo = a.Odometer.String() + " on " + longDay(a.Odometer.On)
+	}
+	p.Facts = facts(paper.Fact{Label: "Status", Text: status}, paper.Fact{Label: "Odometer", Text: odo}, paper.Fact{Label: "First entry", Text: from}, paper.Fact{Label: "Last entry", Text: to},
 		paper.Fact{Label: "Work", Text: hours}, paper.Fact{Label: "Jobs", Text: jobs})
 	p.Summary = facts(paper.Fact{Label: "Symptom", Text: a.Symptom}, paper.Fact{Label: "Cause", Text: a.Cause}, paper.Fact{Label: "Fix", Text: a.Fix},
 		paper.Fact{Label: "Why not", Text: a.OutcomeReason})
@@ -345,7 +352,7 @@ func (s *Server) entriesOnPaper(ctx context.Context, p *paper.History, h itemHis
 	all, over := 0, 0
 	for _, e := range h.Log {
 		on := paper.HistoryEntry{Day: e.WorkedAt.UTC(), Title: e.Title, Body: richtext.Parse(e.Body)}
-		job, took, status := "", "", ""
+		job, took, status, odo := "", "", "", ""
 		if e.Job != nil {
 			if job = e.Job.Name; e.FinishedJob {
 				job += " (finished)"
@@ -357,7 +364,10 @@ func (s *Server) entriesOnPaper(ctx context.Context, p *paper.History, h itemHis
 		if e.Status != nil {
 			status = "Now: " + strings.ToLower(statusLabels[*e.Status])
 		}
-		on.About = said(" · ", e.By, job, took, status)
+		if e.Odometer != nil {
+			odo = e.Odometer.String()
+		}
+		on.About = said(" · ", e.By, job, took, odo, status)
 		var tools, files []string
 		for _, l := range e.Parts {
 			label := "Fitted"

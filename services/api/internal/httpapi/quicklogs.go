@@ -258,7 +258,7 @@ func (s *Server) listUnfinished(c *gin.Context) {
 	drafts := make([]itemDraft, 0, len(mine))
 	for _, r := range mine {
 		drafts = append(drafts, itemDraft{
-			ID: r.ID, Item: writeItem{ID: r.AssetID, Kind: r.AssetKind, Name: r.AssetName},
+			ID: r.ID, Item: writeItem{ID: r.AssetID, Kind: r.AssetKind, VehicleType: r.VehicleType, Name: r.AssetName},
 			Body: excerpt(r.Body, 160), Notes: r.Notes, LastNote: excerpt(r.LastNote, 120), UpdatedAt: r.UpdatedAt,
 		})
 	}

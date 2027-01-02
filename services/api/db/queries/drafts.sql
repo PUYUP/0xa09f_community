@@ -40,7 +40,7 @@ DELETE FROM log_drafts WHERE id = $1;
 
 -- name: ListAssetDrafts :many
 -- An item's open notes, by who wrote them (the oldest started first).
-SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body, d.status, d.title, d.worked_on, d.milestone, d.job_id, d.finished_job, d.minutes,
+SELECT d.id, d.author_id, d.started_at, d.updated_at, d.body, d.status, d.title, d.worked_on, d.milestone, d.job_id, d.finished_job, d.minutes, d.odometer, d.odometer_unit,
        coalesce(p.handle, '')::text AS author_handle, coalesce(p.display_name, '')::text AS author_name
 FROM log_drafts d JOIN profiles p ON p.user_id = d.author_id
 WHERE d.asset_id = $1
@@ -54,25 +54,25 @@ WHERE n.draft_id = ANY(@draft_ids::bigint[]) ORDER BY n.draft_id, n.position, n.
 
 -- name: SetDraftEntry :one
 -- One's draft on an item: the entry being written (started if none).
-INSERT INTO log_drafts (asset_id, author_id, workshop_id, body, status, title, worked_on, milestone, job_id, finished_job, minutes)
+INSERT INTO log_drafts (asset_id, author_id, workshop_id, body, status, title, worked_on, milestone, job_id, finished_job, minutes, odometer, odometer_unit)
 VALUES (@asset_id, @author_id, (SELECT a.workshop_id FROM assets a WHERE a.id = @asset_id), @body, @status, @title, sqlc.narg(worked_on), @milestone,
-        sqlc.narg(job_id), @finished_job, sqlc.narg(minutes))
+        sqlc.narg(job_id), @finished_job, sqlc.narg(minutes), sqlc.narg(odometer), sqlc.narg(odometer_unit))
 ON CONFLICT (asset_id, author_id) DO UPDATE SET body = EXCLUDED.body, status = EXCLUDED.status, title = EXCLUDED.title,
     worked_on = EXCLUDED.worked_on, milestone = EXCLUDED.milestone, job_id = EXCLUDED.job_id, finished_job = EXCLUDED.finished_job,
-    minutes = EXCLUDED.minutes, updated_at = now()
+    minutes = EXCLUDED.minutes, odometer = EXCLUDED.odometer, odometer_unit = EXCLUDED.odometer_unit, updated_at = now()
 RETURNING *;
 
 -- name: DeleteEmptyDraft :exec
--- A draft with no text, no status and no notes left is no draft. Not a
+-- A draft with no text, no status, no odometer reading and no notes left is no draft. Not a
 -- quick log, which may be open on its page (an empty one is not listed).
-DELETE FROM log_drafts d WHERE d.id = $1 AND d.asset_id IS NOT NULL AND d.body = '' AND d.status = '' AND d.title = ''
+DELETE FROM log_drafts d WHERE d.id = $1 AND d.asset_id IS NOT NULL AND d.body = '' AND d.status = '' AND d.title = '' AND d.odometer IS NULL
   AND NOT EXISTS (SELECT 1 FROM log_draft_notes n WHERE n.draft_id = d.id);
 
 -- name: ListMyDrafts :many
 -- One's drafts across workshops (where one may still write), newest first;
 -- quick logs not assigned yet have no item (asset_id 0).
 SELECT d.id, coalesce(d.asset_id, 0)::bigint AS asset_id, d.body, d.status AS draft_status, d.started_at, d.updated_at,
-       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.name, '')::text AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name,
+       coalesce(a.kind, '')::text AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, coalesce(a.name, '')::text AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name,
        (SELECT count(*) FROM log_draft_notes n WHERE n.draft_id = d.id)::int AS notes,
        coalesce((SELECT n.body FROM log_draft_notes n WHERE n.draft_id = d.id ORDER BY n.created_at DESC, n.id DESC LIMIT 1), '')::text AS last_note
 FROM log_drafts d
@@ -137,7 +137,7 @@ LIMIT 200;
 
 -- name: ListMyItemDraftsIn :many
 -- One's drafts on a workshop's items, newest first.
-SELECT d.id, d.asset_id::bigint AS asset_id, d.body, d.started_at, d.updated_at, a.kind AS asset_kind, a.name AS asset_name,
+SELECT d.id, d.asset_id::bigint AS asset_id, d.body, d.started_at, d.updated_at, a.kind AS asset_kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.name AS asset_name,
        (SELECT count(*) FROM log_draft_notes n WHERE n.draft_id = d.id)::int AS notes,
        coalesce((SELECT n.body FROM log_draft_notes n WHERE n.draft_id = d.id ORDER BY n.created_at DESC, n.id DESC LIMIT 1), '')::text AS last_note
 FROM log_drafts d JOIN assets a ON a.id = d.asset_id

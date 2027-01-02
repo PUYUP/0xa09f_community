@@ -226,7 +226,7 @@ func (q *Queries) ListHelpByAsset(ctx context.Context, assetID int64) ([]ListHel
 
 const listHelpRequests = `-- name: ListHelpRequests :many
 SELECT h.id AS request_id, h.note, h.asked_at, coalesce(h.closed_at, h.asked_at)::timestamptz AS closed_at, coalesce(h.comment_id, 0)::bigint AS comment_id,
-       a.id, a.kind, a.name, coalesce(a.status, '')::text AS status, h.field,
+       a.id, a.kind, coalesce(a.vehicle_type, '')::text AS vehicle_type, a.name, coalesce(a.status, '')::text AS status, h.field,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        w.slug AS workshop_slug, w.name AS workshop_name,
        coalesce(ap.handle, '')::text AS asked_by_handle, coalesce(ap.display_name, '')::text AS asked_by_name,
@@ -269,6 +269,7 @@ type ListHelpRequestsRow struct {
 	CommentID       int64     `json:"comment_id"`
 	ID              int64     `json:"id"`
 	Kind            string    `json:"kind"`
+	VehicleType     string    `json:"vehicle_type"`
 	Name            string    `json:"name"`
 	Status          string    `json:"status"`
 	Field           string    `json:"field"`
@@ -313,6 +314,7 @@ func (q *Queries) ListHelpRequests(ctx context.Context, arg ListHelpRequestsPara
 			&i.CommentID,
 			&i.ID,
 			&i.Kind,
+			&i.VehicleType,
 			&i.Name,
 			&i.Status,
 			&i.Field,

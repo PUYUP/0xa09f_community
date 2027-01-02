@@ -12,6 +12,7 @@
 	import * as Icon from '#lib/icons.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { fieldOf } from '#lib/fields.js';
 	import { itemHref } from '#lib/assets.js';
 	import { boughtOn as dayText, localDay } from '#lib/receipts.js';
 	import type { PageProps } from './$types';
@@ -95,9 +96,9 @@
 		</div>
 		{#if e.item || e.repair}
 			<div class="space-y-0.5">
-				<dt class="text-muted-foreground text-sm">Device</dt>
+				<dt class="text-muted-foreground text-sm">{e.field === 'vehicle' ? 'Vehicle' : 'Device'}</dt>
 				{#if e.item}<dd class="text-base font-medium break-words">{e.item}</dd>{/if}
-				{#if e.repair}<dd><a href={itemHref(w.slug, 'device', e.repair.id)} class="inline-flex items-center gap-1.5 text-base underline"><Icon.Device class="size-4" aria-hidden="true" />Open the repair</a></dd>{/if}
+				{#if e.repair}{@const F = fieldOf(e.field)}<dd><a href={itemHref(w.slug, 'device', e.repair.id)} class="inline-flex items-center gap-1.5 text-base underline"><F.icon class="size-4" aria-hidden="true" />Open the repair</a></dd>{/if}
 			</div>
 		{/if}
 		{#if e.invoices.length}

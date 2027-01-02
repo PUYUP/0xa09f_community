@@ -17,6 +17,8 @@
 	import type { WorkshopService } from '#lib/server/api.js';
 	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
+	import { examplesOf } from '#lib/examples.js';
+	import { vehiclesOnly } from '#lib/fields.js';
 
 	let { data, form }: PageProps = $props();
 	const w = $derived(data.workshop);
@@ -93,7 +95,7 @@
 					required
 					maxlength={80}
 					value={echo?.name ?? s?.name ?? ''}
-					placeholder="Multimeter calibration"
+					placeholder={examplesOf(vehiclesOnly(w.fields) ? 'vehicle' : '').service}
 					class="h-11 text-base"
 				/>
 			</div>
