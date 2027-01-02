@@ -10,16 +10,20 @@
 -->
 <script lang="ts">
 	import * as Icon from '#lib/icons.js';
+	import HideParts from '#lib/components/hide-parts.svelte';
 	import UploadWaits from '#lib/components/upload-waits.svelte';
 	import { sendFile } from '#lib/client/upload.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import type { RedactedPhoto } from '#lib/server/api.js';
 
 	export type PostUpload = {
 		id: number;
 		name: string;
 		preview: string;
+		/** a photo the server has, in full (preview: its thumbnail) */
+		large?: string;
 		progress: number;
 		caption: string;
 		key?: string;
@@ -114,6 +118,13 @@
 		add(Array.from(e.dataTransfer?.files ?? []).filter((f) => f.type.startsWith('image/')));
 	}
 
+	/** Parts of it were hidden: shown as it is now, not as it was chosen. */
+	function hidden(u: PostUpload, now: RedactedPhoto) {
+		URL.revokeObjectURL(u.preview);
+		u.preview = now.thumb_url;
+		u.large = now.url;
+	}
+
 	let removing = $state<PostUpload | null>(null);
 	function remove() {
 		if (removing) {
@@ -196,6 +207,7 @@
 							<Button type="button" variant="ghost" class="h-8 gap-1 px-2 text-sm" disabled={i === uploads.length - 1} onclick={() => move(i, i + 1)} aria-label={`Move photo ${i + 1} down`}>
 								<Icon.MoveDown class="size-4" aria-hidden="true" /> Down
 							</Button>
+							{#if ready(u)}<HideParts photo={{ id: (u.existing ?? u.media)!, url: u.large ?? u.preview }} onhidden={(now) => hidden(u, now)} />{/if}
 							<Button type="button" variant="ghost" class="text-destructive ml-auto h-8 gap-1 px-2 text-sm" onclick={() => (removing = u)}>
 								<Icon.Delete class="size-4" aria-hidden="true" /> Remove
 							</Button>

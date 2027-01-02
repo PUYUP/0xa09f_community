@@ -26,6 +26,7 @@ export { default as EmailSettings } from '@lucide/svelte/icons/mail-check';
 export { default as Image } from '@lucide/svelte/icons/image';
 export { default as Help } from '@lucide/svelte/icons/circle-question-mark';
 export { default as Hide } from '@lucide/svelte/icons/eye-off';
+export { default as HidePart } from '@lucide/svelte/icons/scan-eye';
 export { default as Inbox } from '@lucide/svelte/icons/inbox';
 export { default as Info } from '@lucide/svelte/icons/info';
 export { default as Invite } from '@lucide/svelte/icons/send';

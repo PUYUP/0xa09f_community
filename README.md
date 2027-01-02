@@ -192,6 +192,16 @@ Files never pass through the API or the web server:
 Final files are public and cached forever (keys are never reused). Without a
 logo the UI shows the workshop's initials on a colour from the a09f logo.
 
+**Hiding parts of a photo** (`httpapi/redact.go`, `imaging/redact.go`,
+`hide-parts.svelte`): a number plate, a VIN, a face. The parts are painted over
+in the picture itself, every size is made again under a new key and the old
+files are deleted (a drawing's scene too, it would still hold the photo). The
+new files are made from the large size we keep, so there is never an original
+with the part still on it. Whoever may change the photo may do it, and the
+people an item was handed to may do it to the photos that came along, though
+they cannot edit those entries. `scripts/smoke_hide_parts.py` checks that every
+old file is gone.
+
 Development uses SeaweedFS (anonymous read and CORS for `localhost:5173` are
 set in `deploy/`). For production on Cloudflare R2:
 
@@ -207,12 +217,14 @@ Things learned while checking R2:
   default `Python-urllib`, and likely `Dart/... (dart:io)`). Browsers are
   fine. For the Flutter app, either send a normal User-Agent or turn the check
   off for the media hostname (Security > Settings, or a Configuration Rule).
-- **Deleted files stay in Cloudflare's cache.** Logos are served with
+- **Deleted files stay in Cloudflare's cache.** Files are served with
   `immutable` caching, so after a delete the edge keeps serving the old copy
-  until it expires. Harmless for logos (keys are random and never reused).
-  Private or removable content (e.g. photos in private workshops) must not
-  rely on public caching: serve it with short-lived signed URLs, or purge the
-  URL on delete.
+  to whoever still has its address, until it expires. New files tell shared
+  caches to ask again after a day (`s-maxage=86400`, `storage.go`), so a
+  deleted or hidden photo is out of reach within a day; files from before
+  2027-01 were stored with a year. Nobody finds the old address on the site,
+  but to end it at once the URL has to be purged by hand (Cloudflare dashboard
+  > Caching > Custom purge).
 - macOS's system `curl` (LibreSSL) fails the TLS 1.3 handshake with the R2 S3
   endpoint; use `--tls-max 1.2` when debugging with curl. Go, Python 3.13 and
   browsers are fine.

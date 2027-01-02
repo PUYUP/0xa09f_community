@@ -150,6 +150,7 @@ func (s *Server) Router() *gin.Engine {
 	authed.POST("/assets/:id/log/:entry_id/drawings", s.addEntryDrawing)
 	authed.GET("/assets/:id/log/:entry_id/photos/:photo_id/scene", s.entryPhotoScene)
 	authed.GET("/assets/:id/log/:entry_id/photos/:photo_id/image", s.entryPhotoImage)
+	authed.POST("/photos/:photo_id/redact", s.redactPhoto)
 	authed.PATCH("/help/:rid", s.editHelp)
 	authed.DELETE("/help/:rid", s.closeHelp)
 	authed.DELETE("/assets/:id/mute", s.muteThread)

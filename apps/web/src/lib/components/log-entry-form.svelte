@@ -43,6 +43,7 @@
 	import LogAttachmentUploader, { type LogAttachmentUpload } from '#lib/components/log-attachment-uploader.svelte';
 	import QuillEditor from '#lib/components/quill-editor.svelte';
 	import DrawingEditor from '#lib/components/drawing-editor.svelte';
+	import HideParts from '#lib/components/hide-parts.svelte';
 	import { fetchOr } from '#lib/client/upload.js';
 	import { keepText, keptText, letGo, letGoOther, type Kept } from '#lib/client/kept-text.js';
 	import KeptText from '#lib/components/kept-text.svelte';
@@ -530,6 +531,7 @@
 									<Button type="button" variant="ghost" class="h-8 gap-1 px-2 text-sm" onclick={() => draw(p)}>
 										{#if p.photo.scene}<Icon.Draw class="size-4" aria-hidden="true" /> Edit drawing{:else}<Icon.Annotate class="size-4" aria-hidden="true" /> Draw on{/if}
 									</Button>
+									<HideParts photo={p.photo} onhidden={(now) => (p.photo = { ...p.photo, ...now, scene: false })} />
 									<Button type="button" variant="ghost" class="text-destructive ml-auto h-8 gap-1 px-2 text-sm" onclick={() => (removing = p)}><Icon.Delete class="size-4" aria-hidden="true" /> Remove</Button>
 								</div>
 							</div>

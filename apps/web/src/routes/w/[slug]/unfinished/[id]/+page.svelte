@@ -20,6 +20,7 @@
 	import { outbox } from '#lib/outbox/outbox.svelte.js';
 	import EntryTargetPicker from '#lib/components/entry-target-picker.svelte';
 	import DrawingEditor from '#lib/components/drawing-editor.svelte';
+	import HideParts from '#lib/components/hide-parts.svelte';
 	import { fetchOr, noAnswer } from '#lib/client/upload.js';
 	import { keepText, keptText, letGo, letGoOther, type Kept } from '#lib/client/kept-text.js';
 	import KeptText from '#lib/components/kept-text.svelte';
@@ -316,11 +317,12 @@
 							{#if n.photo!.scene}<span class="bg-background/90 absolute top-1 left-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium"><Icon.Draw class="size-3" aria-hidden="true" />Drawing</span>{/if}
 						</a>
 						{#if q.can_edit}
-							<div class="flex gap-1">
+							<div class="flex flex-wrap gap-1">
 								<Button type="button" variant="outline" size="sm" class="h-9 flex-1 gap-1 px-2 text-sm" onclick={() => draw(n)}>
 									{#if n.photo!.scene}<Icon.Draw class="size-4" aria-hidden="true" /> Edit{:else}<Icon.Annotate class="size-4" aria-hidden="true" /> Draw on{/if}
 								</Button>
-								<Button type="button" variant="outline" size="sm" class="text-destructive h-9 gap-1 px-2 text-sm" onclick={() => (removing = n)} aria-label={n.photo!.scene ? 'Remove drawing' : 'Remove photo'}>
+								<HideParts photo={n.photo!} variant="outline" class="h-9 flex-1 gap-1 px-2 text-sm" onhidden={(now) => (n.photo = { ...n.photo!, ...now, scene: false })} />
+								<Button type="button" variant="outline" size="sm" class="text-destructive h-9 flex-1 gap-1 px-2 text-sm" onclick={() => (removing = n)} aria-label={n.photo!.scene ? 'Remove drawing' : 'Remove photo'}>
 									<Icon.Delete class="size-4" aria-hidden="true" /> Remove
 								</Button>
 							</div>

@@ -19,7 +19,7 @@
 	let uploads = $state<PostUpload[]>([]);
 	let caption = $state('');
 	$effect.pre(() => {
-		uploads = data.post.photos.map((x) => ({ id: x.id, name: x.caption || `Photo ${x.id}`, preview: x.thumb_url, progress: 100, caption: x.caption, existing: x.id }));
+		uploads = data.post.photos.map((x) => ({ id: x.id, name: x.caption || `Photo ${x.id}`, preview: x.thumb_url, large: x.url, progress: 100, caption: x.caption, existing: x.id }));
 		caption = form?.caption !== undefined ? String(form.caption) : data.post.caption;
 	});
 	let picker: PostPhotoPicker | undefined = $state();

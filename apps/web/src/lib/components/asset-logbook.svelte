@@ -48,6 +48,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import DrawingEditor from '#lib/components/drawing-editor.svelte';
+	import HideParts from '#lib/components/hide-parts.svelte';
 	import { fetchOr } from '#lib/client/upload.js';
 	import { imageStart, sceneStart, uploadTo } from '#lib/drawing/upload.js';
 	import type { DrawingResult, DrawingStart } from '#lib/drawing/excalidraw-mount.js';
@@ -395,6 +396,7 @@
 														<Button type="button" variant="ghost" class="-ml-2 h-8 gap-1 px-2 text-sm" onclick={() => drawOn(e, p)}>
 															{#if p.scene}<Icon.Draw class="size-4" aria-hidden="true" /> Edit drawing{:else}<Icon.Annotate class="size-4" aria-hidden="true" /> Draw on{/if}
 														</Button>
+														<HideParts photo={p} />
 														<ConfirmSubmit form={`del-photo-${p.id}`} title={p.scene ? 'Remove this drawing?' : 'Remove this photo?'} description="It is deleted from the entry for everyone. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-8 gap-1 px-2 text-sm">
 															<Icon.Delete class="size-4" aria-hidden="true" /> Remove
 														</ConfirmSubmit>
@@ -458,6 +460,20 @@
 					<Icon.Delete data-icon="inline-start" class="size-4" aria-hidden="true" /> Remove
 				</ConfirmSubmit>
 			</form>
+			{#if e.photos?.length}
+				<!-- What nobody should see can still be covered: that does not rewrite the history. -->
+				<details class="mt-1">
+					<summary class="text-muted-foreground hover:text-foreground inline-flex h-9 cursor-pointer list-none items-center gap-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden"><Icon.HidePart class="size-4" aria-hidden="true" />Hide parts of its photos</summary>
+					<ul class="mt-1 divide-y rounded-lg border" aria-label="Photos of this entry">
+						{#each e.photos as p (p.id)}
+							<li class="flex items-center gap-3 p-2.5">
+								<img src={smallUrl(p.thumb_url)} alt={p.caption} class="bg-muted size-14 shrink-0 rounded-md border object-cover" />
+								<HideParts photo={p} variant="outline" class="h-9 text-sm" />
+							</li>
+						{/each}
+					</ul>
+				</details>
+			{/if}
 		{/if}
 	</li>
 {/snippet}

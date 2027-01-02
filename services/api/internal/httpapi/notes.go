@@ -64,7 +64,7 @@ type logDraft struct {
 func (s *Server) toDraftNote(n draftNoteRow) draftNote {
 	out := draftNote{ID: n.ID, DraftID: n.DraftID, Body: n.Body, CreatedAt: n.CreatedAt}
 	if n.PhotoKey.Valid {
-		out.Photo = &logPhoto{URL: s.store.URL(n.PhotoKey.String), ThumbURL: s.store.URL(n.PhotoThumb.String), Width: n.PhotoW.Int32, Height: n.PhotoH.Int32, Caption: n.Body, Scene: n.PhotoScene}
+		out.Photo = &logPhoto{ID: n.PhotoID, URL: s.store.URL(n.PhotoKey.String), ThumbURL: s.store.URL(n.PhotoThumb.String), Width: n.PhotoW.Int32, Height: n.PhotoH.Int32, Caption: n.Body, Scene: n.PhotoScene}
 	}
 	return out
 }
@@ -230,7 +230,7 @@ func (s *Server) keepNote(c *gin.Context, author int64, tmpPrefix, prefix string
 	s.peopleJSON(c, http.StatusCreated, s.toDraftNote(draftNoteRow{
 		ID: n.ID, DraftID: draftID, Body: body, PhotoKey: txt(photo.key), CreatedAt: n.CreatedAt,
 		PhotoThumb: txt(photo.thumb), PhotoW: pgtype.Int4{Int32: photo.width, Valid: has}, PhotoH: pgtype.Int4{Int32: photo.height, Valid: has},
-		PhotoScene: in.SceneKey != "",
+		PhotoScene: in.SceneKey != "", PhotoID: n.PhotoID,
 	}))
 }
 

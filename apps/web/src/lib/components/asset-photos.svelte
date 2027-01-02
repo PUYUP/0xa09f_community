@@ -19,6 +19,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
+	import HideParts from '#lib/components/hide-parts.svelte';
 	import type { Asset } from '#lib/server/api.js';
 	import { examples } from '#lib/examples.js';
 
@@ -202,6 +203,7 @@
 								<Button type="submit" variant="outline" size="sm" class="h-9"><Icon.Cover data-icon="inline-start" class="size-4" aria-hidden="true" /> Set as cover</Button>
 							</form>
 						{/if}
+						<HideParts photo={p} class="h-9 text-sm" variant="outline" />
 						<form method="POST" action="?/deletePhoto" use:enhance>
 							<input type="hidden" name="photo_id" value={p.id} />
 							<ConfirmSubmit title="Remove this photo?" description="It is deleted for everyone. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-9 text-sm">

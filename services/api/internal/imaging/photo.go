@@ -98,7 +98,11 @@ func ProcessPhoto(data []byte) (Photo, error) {
 	if format == "jpeg" {
 		src = applyOrientation(src, exifOrientation(data))
 	}
-	large := fit(src, PhotoMaxSide)
+	return sizes(fit(src, PhotoMaxSide))
+}
+
+// sizes makes a photo's files from its large picture.
+func sizes(large image.Image) (Photo, error) {
 	thumb := fit(large, ThumbMaxSide)
 	lb, err := encodeJPEG(large, photoQuality)
 	if err != nil {

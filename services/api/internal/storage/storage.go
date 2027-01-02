@@ -133,15 +133,19 @@ func (s *Store) Open(ctx context.Context, key string) (io.ReadCloser, error) {
 	return out.Body, nil
 }
 
-// Put writes a final, publicly readable file. Keys are never reused, so the
-// file can be cached forever.
+// forever: how a final file may be cached. Keys are never reused, so a browser
+// keeps it as long as it likes; a shared cache (the CDN) asks again after a
+// day, so that a photo deleted or painted over is gone from there too.
+const forever = "public, max-age=31536000, s-maxage=86400, immutable"
+
+// Put writes a final, publicly readable file (cached as forever says).
 func (s *Store) Put(ctx context.Context, key, contentType string, data []byte) error {
 	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket:       &s.cfg.Bucket,
 		Key:          &key,
 		Body:         bytes.NewReader(data),
 		ContentType:  &contentType,
-		CacheControl: aws.String("public, max-age=31536000, immutable"),
+		CacheControl: aws.String(forever),
 	})
 	return err
 }
@@ -166,8 +170,7 @@ func (s *Store) Peek(ctx context.Context, key string, n int64) ([]byte, error) {
 }
 
 // Copy makes a final, publicly readable file at dst from the object at src
-// (an upload), with the given content type. Keys are never reused, so it can
-// be cached forever.
+// (an upload), with the given content type.
 func (s *Store) Copy(ctx context.Context, src, dst, contentType string) error {
 	return s.CopyWithDisposition(ctx, src, dst, contentType, "")
 }
@@ -181,7 +184,7 @@ func (s *Store) CopyWithDisposition(ctx context.Context, src, dst, contentType, 
 		Key:               &dst,
 		CopySource:        &source,
 		ContentType:       &contentType,
-		CacheControl:      aws.String("public, max-age=31536000, immutable"),
+		CacheControl:      aws.String(forever),
 		MetadataDirective: types.MetadataDirectiveReplace,
 	}
 	if contentDisposition != "" {

@@ -418,6 +418,9 @@ export type LogPart = {
 export type FittedPart = LogPart & { entry_id: number; worked_at: string };
 
 /** A logbook photo with its entry (the Photos tab lists them all). */
+/** A photo after parts of it were hidden: new files, the same photo. */
+export type RedactedPhoto = { id: number; url: string; thumb_url: string; width: number; height: number };
+
 export type LogPhoto = {
 	id: number;
 	url: string;

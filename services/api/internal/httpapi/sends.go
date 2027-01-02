@@ -70,5 +70,5 @@ func (s *Server) answerKeptNote(c *gin.Context, d store.DeviceSend) {
 		return
 	}
 	s.peopleJSON(c, http.StatusOK, s.toDraftNote(draftNoteRow{ID: n.ID, DraftID: n.DraftID, Body: n.Body, PhotoKey: n.PhotoKey, CreatedAt: n.CreatedAt,
-		PhotoThumb: n.PhotoThumb, PhotoW: n.PhotoW, PhotoH: n.PhotoH, PhotoScene: n.PhotoScene}))
+		PhotoThumb: n.PhotoThumb, PhotoW: n.PhotoW, PhotoH: n.PhotoH, PhotoScene: n.PhotoScene, PhotoID: n.PhotoID}))
 }

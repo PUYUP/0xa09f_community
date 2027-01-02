@@ -37,12 +37,12 @@ WITH photo AS (
     INSERT INTO media (role, key, thumb_key, width, height, created_by, scene)
     SELECT 'photo', $3::text, $4::text, $5::int, $6::int, d.author_id, $7::boolean
     FROM log_drafts d WHERE d.id = $1 AND $3::text IS NOT NULL
-    RETURNING key
+    RETURNING key, id
 )
 INSERT INTO log_draft_notes (draft_id, body, photo_key, position)
 VALUES ($1, $2, (SELECT key FROM photo),
         (SELECT coalesce(max(o.position), -1) + 1 FROM log_draft_notes o WHERE o.draft_id = $1))
-RETURNING id, created_at
+RETURNING id, created_at, coalesce((SELECT photo.id FROM photo), 0)::bigint AS photo_id
 `
 
 type AddDraftNoteParams struct {
@@ -58,6 +58,7 @@ type AddDraftNoteParams struct {
 type AddDraftNoteRow struct {
 	ID        int64     `json:"id"`
 	CreatedAt time.Time `json:"created_at"`
+	PhotoID   int64     `json:"photo_id"`
 }
 
 // A note, and its photo (stored, on no content until the entry is posted).
@@ -72,7 +73,7 @@ func (q *Queries) AddDraftNote(ctx context.Context, arg AddDraftNoteParams) (Add
 		arg.Scene,
 	)
 	var i AddDraftNoteRow
-	err := row.Scan(&i.ID, &i.CreatedAt)
+	err := row.Scan(&i.ID, &i.CreatedAt, &i.PhotoID)
 	return i, err
 }
 
@@ -284,7 +285,7 @@ func (q *Queries) GetDeviceSend(ctx context.Context, arg GetDeviceSendParams) (D
 
 const getDraftNote = `-- name: GetDraftNote :one
 SELECT n.id, n.draft_id, n.body, n.photo_key, n.created_at, m.thumb_key AS photo_thumb, m.width AS photo_w, m.height AS photo_h,
-       coalesce(m.scene, false)::boolean AS photo_scene, d.author_id, d.asset_id, d.workshop_id
+       coalesce(m.scene, false)::boolean AS photo_scene, coalesce(m.id, 0)::bigint AS photo_id, d.author_id, d.asset_id, d.workshop_id
 FROM log_draft_notes n JOIN log_drafts d ON d.id = n.draft_id LEFT JOIN media m ON m.key = n.photo_key
 WHERE n.id = $1
 `
@@ -299,6 +300,7 @@ type GetDraftNoteRow struct {
 	PhotoW     pgtype.Int4 `json:"photo_w"`
 	PhotoH     pgtype.Int4 `json:"photo_h"`
 	PhotoScene bool        `json:"photo_scene"`
+	PhotoID    int64       `json:"photo_id"`
 	AuthorID   int64       `json:"author_id"`
 	AssetID    pgtype.Int8 `json:"asset_id"`
 	WorkshopID pgtype.Int8 `json:"workshop_id"`
@@ -317,6 +319,7 @@ func (q *Queries) GetDraftNote(ctx context.Context, id int64) (GetDraftNoteRow, 
 		&i.PhotoW,
 		&i.PhotoH,
 		&i.PhotoScene,
+		&i.PhotoID,
 		&i.AuthorID,
 		&i.AssetID,
 		&i.WorkshopID,
@@ -455,7 +458,7 @@ func (q *Queries) ListAssetDrafts(ctx context.Context, assetID pgtype.Int8) ([]L
 
 const listDraftNotes = `-- name: ListDraftNotes :many
 SELECT n.id, n.draft_id, n.body, n.photo_key, n.created_at, m.thumb_key AS photo_thumb, m.width AS photo_w, m.height AS photo_h,
-       coalesce(m.scene, false)::boolean AS photo_scene
+       coalesce(m.scene, false)::boolean AS photo_scene, coalesce(m.id, 0)::bigint AS photo_id
 FROM log_draft_notes n LEFT JOIN media m ON m.key = n.photo_key
 WHERE n.draft_id = ANY($1::bigint[]) ORDER BY n.draft_id, n.position, n.created_at, n.id
 `
@@ -470,6 +473,7 @@ type ListDraftNotesRow struct {
 	PhotoW     pgtype.Int4 `json:"photo_w"`
 	PhotoH     pgtype.Int4 `json:"photo_h"`
 	PhotoScene bool        `json:"photo_scene"`
+	PhotoID    int64       `json:"photo_id"`
 }
 
 func (q *Queries) ListDraftNotes(ctx context.Context, draftIds []int64) ([]ListDraftNotesRow, error) {
@@ -491,6 +495,7 @@ func (q *Queries) ListDraftNotes(ctx context.Context, draftIds []int64) ([]ListD
 			&i.PhotoW,
 			&i.PhotoH,
 			&i.PhotoScene,
+			&i.PhotoID,
 		); err != nil {
 			return nil, err
 		}
