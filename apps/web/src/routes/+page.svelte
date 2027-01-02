@@ -8,6 +8,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { enhance } from '$app/forms';
 	import { FollowNothing } from '#lib/components/follow-nothing.svelte';
+	import FieldFilter from '#lib/components/field-filter.svelte';
 	import FeedTimeline from '#lib/components/feed-timeline.svelte';
 	import HelpCard from '#lib/components/help-card.svelte';
 	import HomeLanding, { FAQ } from '#lib/components/home-landing.svelte';
@@ -85,6 +86,7 @@
 		</form>
 	{/if}
 
+	<FieldFilter class="mt-6" nothing={!data.feed.items.length && !data.help.items.length} />
 	{@render needsHelp()}
 
 	<!-- What happens across a09f: your workshops and the open ones, newest first. -->
@@ -103,6 +105,7 @@
 				The latest from workshops opened to everyone: their repairs, their projects, their discussions.
 				<a href="/workshops/discover" class="whitespace-nowrap underline">Discover workshops</a>
 			</p>
+			<FieldFilter class="mb-3" nothing={!visitorFeed.items.length} />
 			<FeedTimeline feed={visitorFeed} more="/feed" showWorkshop empty={nothing} />
 			{#if data.feed.items.length > VISITOR_FEED || data.feed.has_more}
 				<Button href="/feed" variant="outline" class="mt-4 h-11 text-base"><Icon.Feed data-icon="inline-start" class="size-5" aria-hidden="true" /> See all activity</Button>

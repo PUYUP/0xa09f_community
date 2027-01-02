@@ -7,6 +7,7 @@ import * as Icon from '#lib/icons.js';
 
 export type WorkField = 'electronics' | 'vehicle';
 export type Field = WorkField | 'both';
+export const isWorkField = (v: unknown): v is WorkField => v === 'electronics' || v === 'vehicle';
 
 /** What a workshop can work on. */
 export const WORK_FIELDS: { value: WorkField; label: string; hint: string; icon: typeof Icon.Device }[] = [

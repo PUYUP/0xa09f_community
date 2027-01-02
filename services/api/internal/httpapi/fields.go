@@ -19,6 +19,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -108,19 +109,37 @@ func (s *Server) workshopFieldsOf(ctx context.Context, id pgtype.Int8) ([]string
 	return w.Fields, err
 }
 
-// droppedField: a field the workshop stops working in while it still has
-// items marked with it ("" when there is none).
-func droppedField(ctx context.Context, q *store.Queries, workshopID int64, before, after []string) (string, int32, error) {
+// onlyField is the one field a workshop works in ("": both).
+func onlyField(fields []string) string {
+	if len(fields) == 1 {
+		return fields[0]
+	}
+	return ""
+}
+
+// droppedField: what the workshop still has of a field it stops working in, in
+// words ("3 items and 1 service marked Vehicle"; "" when there is nothing).
+func droppedField(ctx context.Context, q *store.Queries, workshopID int64, before, after []string) (string, error) {
 	for _, f := range before {
 		if slices.Contains(after, f) {
 			continue
 		}
 		n, err := q.CountWorkshopItemsIn(ctx, store.CountWorkshopItemsInParams{WorkshopID: pgInt8(workshopID), Field: f})
-		if err != nil || n > 0 {
-			return f, n, err
+		if err != nil {
+			return "", err
+		}
+		left := []string{}
+		if n.Items > 0 {
+			left = append(left, plural(n.Items, "items"))
+		}
+		if n.Services > 0 {
+			left = append(left, plural(n.Services, "services"))
+		}
+		if len(left) > 0 {
+			return strings.Join(left, " and ") + " marked " + fieldNames[f], nil
 		}
 	}
-	return "", 0, nil
+	return "", nil
 }
 
 // fieldRefused: the database kept the two fields apart; says so in words
@@ -133,6 +152,10 @@ func fieldRefused(err error) string {
 	switch pgErr.ConstraintName {
 	case "fields_go_together":
 		return "Electronics and vehicles are kept apart: a part or tool is used on items of its own field. Mark it \"Both\" if it is for either."
+	case "service_fits":
+		return "Electronics and vehicles are kept apart: a repair is done under a service of its own field. Mark the service \"Both\" if it is for either."
+	case "service_of_a_vehicle":
+		return "Bodywork, paint, engine, electrical, upholstery and machining are services for vehicles."
 	case "breadboard_is_electronics":
 		return "Breadboard is a status for electronics only."
 	case "odometer_of_a_vehicle":

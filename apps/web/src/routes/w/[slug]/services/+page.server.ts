@@ -20,6 +20,8 @@ function field(data: FormData, key: string) {
 
 function serviceFields(data: FormData) {
 	return {
+		// what it is for; not asked in a workshop that does one of them
+		field: field(data, 'field'),
 		category: field(data, 'category'),
 		name: field(data, 'name'),
 		description: field(data, 'description'),
@@ -33,7 +35,7 @@ export const actions: Actions = {
 		const r = await tryApi(() =>
 			api<WorkshopService>(locals, `${workshopApi(params.slug)}/services`, { method: 'POST', body })
 		);
-		if (!r.ok) return fail(r.status, { action: 'create', ...body, error: r.message, field: r.field });
+		if (!r.ok) return fail(r.status, { action: 'create', ...body, for: body.field, error: r.message, field: r.field });
 		flash(cookies, `Service "${r.value.name}" added.`);
 		return { action: 'create', done: true };
 	},
@@ -43,7 +45,7 @@ export const actions: Actions = {
 		const id = Number(field(data, 'id'));
 		const body = serviceFields(data);
 		const r = await tryApi(() => api<WorkshopService>(locals, `/v1/services/${id}`, { method: 'PATCH', body }));
-		if (!r.ok) return fail(r.status, { action: 'update', id, ...body, error: r.message, field: r.field });
+		if (!r.ok) return fail(r.status, { action: 'update', id, ...body, for: body.field, error: r.message, field: r.field });
 		flash(cookies, `Service "${r.value.name}" saved.`);
 		return { action: 'update', id, done: true };
 	},

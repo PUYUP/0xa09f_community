@@ -21,14 +21,15 @@ func (q *Queries) CountWorkshopServices(ctx context.Context, workshopID int64) (
 }
 
 const createWorkshopService = `-- name: CreateWorkshopService :one
-INSERT INTO workshop_services (workshop_id, category, name, description, price, position)
-VALUES ($1, $2, $3, $4, $5,
+INSERT INTO workshop_services (workshop_id, field, category, name, description, price, position)
+VALUES ($1, $2, $3, $4, $5, $6,
         (SELECT coalesce(max(position), 0) + 1 FROM workshop_services WHERE workshop_id = $1))
-RETURNING id, workshop_id, category, name, description, price, position, created_at, updated_at
+RETURNING id, workshop_id, category, name, description, price, position, created_at, updated_at, field
 `
 
 type CreateWorkshopServiceParams struct {
 	WorkshopID  int64  `json:"workshop_id"`
+	Field       string `json:"field"`
 	Category    string `json:"category"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -39,6 +40,7 @@ type CreateWorkshopServiceParams struct {
 func (q *Queries) CreateWorkshopService(ctx context.Context, arg CreateWorkshopServiceParams) (WorkshopService, error) {
 	row := q.db.QueryRow(ctx, createWorkshopService,
 		arg.WorkshopID,
+		arg.Field,
 		arg.Category,
 		arg.Name,
 		arg.Description,
@@ -55,6 +57,7 @@ func (q *Queries) CreateWorkshopService(ctx context.Context, arg CreateWorkshopS
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Field,
 	)
 	return i, err
 }
@@ -69,7 +72,7 @@ func (q *Queries) DeleteWorkshopService(ctx context.Context, id int64) error {
 }
 
 const getWorkshopService = `-- name: GetWorkshopService :one
-SELECT id, workshop_id, category, name, description, price, position, created_at, updated_at FROM workshop_services WHERE id = $1
+SELECT id, workshop_id, category, name, description, price, position, created_at, updated_at, field FROM workshop_services WHERE id = $1
 `
 
 func (q *Queries) GetWorkshopService(ctx context.Context, id int64) (WorkshopService, error) {
@@ -85,12 +88,13 @@ func (q *Queries) GetWorkshopService(ctx context.Context, id int64) (WorkshopSer
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Field,
 	)
 	return i, err
 }
 
 const listWorkshopServices = `-- name: ListWorkshopServices :many
-SELECT id, workshop_id, category, name, description, price, position, created_at, updated_at FROM workshop_services WHERE workshop_id = $1 ORDER BY position, id
+SELECT id, workshop_id, category, name, description, price, position, created_at, updated_at, field FROM workshop_services WHERE workshop_id = $1 ORDER BY position, id
 `
 
 func (q *Queries) ListWorkshopServices(ctx context.Context, workshopID int64) ([]WorkshopService, error) {
@@ -112,6 +116,7 @@ func (q *Queries) ListWorkshopServices(ctx context.Context, workshopID int64) ([
 			&i.Position,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Field,
 		); err != nil {
 			return nil, err
 		}
@@ -164,12 +169,13 @@ func (q *Queries) SetWorkshopServicePosition(ctx context.Context, arg SetWorksho
 
 const updateWorkshopService = `-- name: UpdateWorkshopService :one
 UPDATE workshop_services
-SET category = $1, name = $2, description = $3, price = $4, updated_at = now()
-WHERE id = $5
-RETURNING id, workshop_id, category, name, description, price, position, created_at, updated_at
+SET field = $1, category = $2, name = $3, description = $4, price = $5, updated_at = now()
+WHERE id = $6
+RETURNING id, workshop_id, category, name, description, price, position, created_at, updated_at, field
 `
 
 type UpdateWorkshopServiceParams struct {
+	Field       string `json:"field"`
 	Category    string `json:"category"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -179,6 +185,7 @@ type UpdateWorkshopServiceParams struct {
 
 func (q *Queries) UpdateWorkshopService(ctx context.Context, arg UpdateWorkshopServiceParams) (WorkshopService, error) {
 	row := q.db.QueryRow(ctx, updateWorkshopService,
+		arg.Field,
 		arg.Category,
 		arg.Name,
 		arg.Description,
@@ -196,6 +203,7 @@ func (q *Queries) UpdateWorkshopService(ctx context.Context, arg UpdateWorkshopS
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Field,
 	)
 	return i, err
 }

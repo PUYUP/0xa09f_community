@@ -3,6 +3,7 @@ package httpapi
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,17 +21,14 @@ import (
 // Seen by whoever may see the workshop, changed by its admins and owner.
 // "Ask about this" sends a private message to the owner (messages.go).
 
-// serviceCategories in the order the forms offer them.
+// A service is for electronics, for vehicles or for both, and the repairs done
+// under it are of its field (service_fits in the database).
+
+// serviceCategories of either field, in the order the forms offer them;
+// vehicles have more (vehicle_services.go).
 var serviceCategories = []string{"calibration", "repair", "restoration", "testing", "modification", "other"}
 
-func knownServiceCategory(c string) bool {
-	for _, k := range serviceCategories {
-		if k == c {
-			return true
-		}
-	}
-	return false
-}
+func knownServiceCategory(c string) bool { return slices.Contains(serviceCategoriesFor(""), c) }
 
 const (
 	maxServiceName        = 80
@@ -41,6 +39,7 @@ const (
 
 type serviceResponse struct {
 	ID          int64     `json:"id"`
+	Field       string    `json:"field"` // electronics, vehicle or both
 	Category    string    `json:"category"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
@@ -54,20 +53,23 @@ type serviceResponse struct {
 
 func toServiceResponse(s store.WorkshopService) serviceResponse {
 	return serviceResponse{
-		ID: s.ID, Category: s.Category, Name: s.Name, Description: s.Description, Price: s.Price,
+		ID: s.ID, Field: s.Field, Category: s.Category, Name: s.Name, Description: s.Description, Price: s.Price,
 		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 }
 
 type serviceInput struct {
+	// electronics, vehicle or both; "" in a workshop that does one of them.
+	Field       string `json:"field"`
 	Category    string `json:"category"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Price       string `json:"price"`
 }
 
-// clean trims the input and returns the field at fault and why ("" if fine).
-func (in *serviceInput) clean() (field, msg string) {
+// clean trims the input and returns the field at fault and why ("" if fine);
+// shop is what its workshop works on.
+func (in *serviceInput) clean(shop []string) (field, msg string) {
 	in.Category = strings.TrimSpace(in.Category)
 	in.Name = strings.TrimSpace(in.Name)
 	in.Description = strings.TrimSpace(plainSpaces(strings.ReplaceAll(in.Description, "\r\n", "\n")))
@@ -75,6 +77,13 @@ func (in *serviceInput) clean() (field, msg string) {
 	switch {
 	case !knownServiceCategory(in.Category):
 		return "category", "Choose what kind of service this is."
+	case slices.Contains(vehicleServiceCategories, in.Category):
+		in.Field = fieldVehicle
+	}
+	if in.Field, msg = fieldOf(in.Field, "", shop); msg != "" {
+		return "field", msg
+	}
+	switch {
 	case in.Name == "":
 		return "name", "Please give the service a name."
 	case len([]rune(in.Name)) > maxServiceName:
@@ -87,13 +96,13 @@ func (in *serviceInput) clean() (field, msg string) {
 	return "", ""
 }
 
-func bindServiceInput(c *gin.Context) (serviceInput, bool) {
+func bindServiceInput(c *gin.Context, shop []string) (serviceInput, bool) {
 	var in serviceInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
 		return in, false
 	}
-	if field, msg := in.clean(); msg != "" {
+	if field, msg := in.clean(shop); msg != "" {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": field, "message": msg})
 		return in, false
 	}
@@ -173,7 +182,7 @@ func (s *Server) listWorkshopServices(c *gin.Context) {
 		resp.Repairs, resp.Done = byService[r.ID].Repairs, byService[r.ID].Done
 		out = append(out, resp)
 	}
-	c.JSON(http.StatusOK, gin.H{"services": out, "categories": serviceCategories})
+	c.JSON(http.StatusOK, gin.H{"services": out, "categories": serviceCategoriesFor(onlyField(wc.w.Fields))})
 }
 
 // POST /v1/workshops/:slug/services (admin+)
@@ -182,7 +191,7 @@ func (s *Server) createWorkshopService(c *gin.Context) {
 	if !ok || !require(c, wc, workshop.EditSettings) {
 		return
 	}
-	in, ok := bindServiceInput(c)
+	in, ok := bindServiceInput(c, wc.w.Fields)
 	if !ok {
 		return
 	}
@@ -197,7 +206,7 @@ func (s *Server) createWorkshopService(c *gin.Context) {
 		return
 	}
 	svc, err := s.q.CreateWorkshopService(ctx, store.CreateWorkshopServiceParams{
-		WorkshopID: wc.w.ID, Category: in.Category, Name: in.Name, Description: in.Description, Price: in.Price,
+		WorkshopID: wc.w.ID, Field: in.Field, Category: in.Category, Name: in.Name, Description: in.Description, Price: in.Price,
 	})
 	if err != nil {
 		internalError(c, err)
@@ -230,17 +239,17 @@ func (s *Server) updateWorkshopService(c *gin.Context) {
 	if !ok || !require(c, wc, workshop.EditSettings) {
 		return
 	}
-	in := serviceInput{Category: svc.Category, Name: svc.Name, Description: svc.Description, Price: svc.Price}
+	in := serviceInput{Field: svc.Field, Category: svc.Category, Name: svc.Name, Description: svc.Description, Price: svc.Price}
 	if err := c.ShouldBindJSON(&in); err != nil {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
 		return
 	}
-	if field, msg := in.clean(); msg != "" {
+	if field, msg := in.clean(wc.w.Fields); msg != "" {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid", "field": field, "message": msg})
 		return
 	}
 	updated, err := s.q.UpdateWorkshopService(c.Request.Context(), store.UpdateWorkshopServiceParams{
-		ID: svc.ID, Category: in.Category, Name: in.Name, Description: in.Description, Price: in.Price,
+		ID: svc.ID, Field: in.Field, Category: in.Category, Name: in.Name, Description: in.Description, Price: in.Price,
 	})
 	if err != nil {
 		internalError(c, err)

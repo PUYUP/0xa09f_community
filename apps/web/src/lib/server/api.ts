@@ -148,11 +148,13 @@ export type Workshop = {
 	service_categories?: ServiceCategory[];
 };
 
-export type ServiceCategory = 'calibration' | 'repair' | 'restoration' | 'testing' | 'modification' | 'other';
+export type ServiceCategory = 'calibration' | 'repair' | 'restoration' | 'testing' | 'modification' | 'other' | 'bodywork' | 'paint' | 'engine' | 'electrical' | 'upholstery' | 'machining';
 
 /** What a workshop offers to others; asking about one messages its owner. */
 export type WorkshopService = {
 	id: number;
+	/** electronics, vehicle or both */
+	field: string;
 	category: ServiceCategory;
 	name: string;
 	description: string;

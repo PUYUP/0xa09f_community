@@ -60,7 +60,7 @@
 		/** adding: the vehicle it is a part of */
 		partOf?: { id: number; name: string; kind?: string; vehicle_type?: string; status?: string };
 		/** repairs: the workshop's services, one of which it may be done under */
-		services?: { id: number; name: string }[];
+		services?: { id: number; name: string; field: string }[];
 		/** the service picked to start with (adding from a service's page) */
 		serviceId?: number;
 		/** editing this asset; absent when adding */
@@ -105,6 +105,8 @@
 	const vehicle = $derived(field === 'vehicle' && hasStatus(kind));
 	let vehicleType = $state<VehicleType | ''>(untrack(() => (v('vehicle_type') as VehicleType) || ''));
 	const eg = $derived(examplesOf(field));
+	// Services of its own field only (not said yet: all).
+	const ourServices = $derived(services.filter((s) => !field || s.field === 'both' || s.field === field));
 	const example = $derived(
 		vehicle
 			? { name: vehicleType === 'motorcycle' ? 'Honda CB750, barn find' : 'BMW 325i, body-off', brand: vehicleType === 'motorcycle' ? 'Honda' : 'BMW', model: vehicleType === 'motorcycle' ? 'CB750' : '325i', year: vehicleType === 'motorcycle' ? '1971' : '1988' }
@@ -380,13 +382,13 @@
 		<PartOfField {slug} saved={asset?.part_of} start={partOf} self={asset?.id} />
 	{/if}
 
-	{#if kind === 'device' && services.length}
+	{#if kind === 'device' && ourServices.length}
 		{@const picked = Number(values?.service_id ?? asset?.service?.id ?? serviceId ?? 0)}
 		<div class="space-y-2">
 			<Label for="service_id" class="text-base" optional>Service</Label>
 			<select id="service_id" name="service_id" class={selectClass}>
 				<option value="0" selected={!picked}>None</option>
-				{#each services as s (s.id)}
+				{#each ourServices as s (s.id)}
 					<option value={s.id} selected={picked === s.id}>{s.name}</option>
 				{/each}
 			</select>

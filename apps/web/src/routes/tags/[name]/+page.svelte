@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 	import { breadcrumbs, siteOrigin } from '#lib/seo.js';
 	import * as Icon from '#lib/icons.js';
+	import FieldFilter from '#lib/components/field-filter.svelte';
 	import ItemTile from '#lib/components/item-tile.svelte';
 	import LogEntryCard from '#lib/components/log-entry-card.svelte';
 	import RichText from '#lib/components/rich-text.svelte';
@@ -40,7 +41,7 @@
 			.filter(Boolean)
 			.join(', ')
 	);
-	const description = $derived(`#${t.tag.label}: ${summary} from electronics workshops.`);
+	const description = $derived(`#${t.tag.label}: ${summary} from the workshops on a09f.`);
 
 	// Older pages added in place; back to the first page when the filter changes.
 	let older = $state<TagPage['items']>([]);
@@ -108,6 +109,7 @@
 		<p class="text-muted-foreground text-base">{summary}</p>
 	</header>
 
+	<FieldFilter nothing={!summary} />
 	<nav class="flex flex-wrap gap-2" aria-label="Show">
 		{#each FILTERS.filter((f) => f.value === '' || f.n > 0) as f (f.value)}
 			{@const active = kind === f.value}
@@ -160,7 +162,7 @@
 		{#if hasMore}
 			<ShowOlder href={olderHref} label="Show older" {loading} {error} onclick={loadOlder} />
 		{/if}
-	{:else}
+	{:else if summary}
 		<p class="text-muted-foreground text-base">Nothing of this kind is tagged #{t.tag.label} yet.</p>
 	{/if}
 </div>

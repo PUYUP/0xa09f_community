@@ -12,13 +12,15 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import ConfirmSubmit from '#lib/components/confirm-submit.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
+	import FieldMark from '#lib/components/field-mark.svelte';
+	import ServiceKind from '#lib/components/service-kind.svelte';
 	import RequiredNote from '#lib/components/required-note.svelte';
-	import { SERVICE_CATEGORIES, serviceCategoryLabel } from '#lib/services.js';
+	import { serviceCategoryLabel } from '#lib/services.js';
 	import type { WorkshopService } from '#lib/server/api.js';
 	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 	import { examplesOf } from '#lib/examples.js';
-	import { vehiclesOnly } from '#lib/fields.js';
+	import { vehiclesOnly, worksOnBoth } from '#lib/fields.js';
 
 	let { data, form }: PageProps = $props();
 	const w = $derived(data.workshop);
@@ -57,9 +59,6 @@
 		const target = `/messages/new?service=${s.id}`;
 		return signedIn ? target : `/login?next=${encodeURIComponent(target)}`;
 	};
-
-	const selectClass =
-		'border-input bg-background h-11 w-full rounded-md border px-3 text-base focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none';
 </script>
 
 <Seo
@@ -79,14 +78,7 @@
 			<Alert variant="destructive"><AlertDescription>{echo.error}</AlertDescription></Alert>
 		{/if}
 		<div class="space-y-5">
-			<div class="space-y-2">
-				<Label for={`category-${s?.id ?? 'new'}`} class="text-base" required>Kind</Label>
-				<select id={`category-${s?.id ?? 'new'}`} name="category" required class={selectClass}>
-					{#each SERVICE_CATEGORIES as c (c.value)}
-						<option value={c.value} selected={(echo?.category ?? s?.category ?? 'calibration') === c.value}>{c.label}</option>
-					{/each}
-				</select>
-			</div>
+			<ServiceKind id={s?.id ?? 'new'} fields={w.fields} field={echo?.for ?? s?.field} category={echo?.category ?? s?.category} />
 			<div class="space-y-2">
 				<Label for={`name-${s?.id ?? 'new'}`} class="text-base" required>Name</Label>
 				<Input
@@ -108,7 +100,7 @@
 				maxlength={2000}
 				rows={4}
 				value={echo?.description ?? s?.description ?? ''}
-				placeholder="What you do, for which equipment, how long it takes, whether people can post it to you…"
+				placeholder={vehiclesOnly(w.fields) ? 'What you do, for which vehicles, how long it takes, whether people can send you the part…' : 'What you do, for which equipment, how long it takes, whether people can post it to you…'}
 				class="text-base"
 			/>
 		</div>
@@ -172,7 +164,10 @@
 							{:else}
 								<div class="flex flex-wrap items-start justify-between gap-3">
 									<div class="min-w-0 space-y-1">
-										<Badge variant="secondary" class="gap-1"><Icon.Service class="size-3.5" aria-hidden="true" />{serviceCategoryLabel(s.category)}</Badge>
+										<p class="flex flex-wrap gap-1.5">
+											<Badge variant="secondary" class="gap-1"><Icon.Service class="size-3.5" aria-hidden="true" />{serviceCategoryLabel(s.category)}</Badge>
+											{#if worksOnBoth(w.fields)}<FieldMark field={s.field} />{/if}
+										</p>
 										<h2 class="text-xl font-semibold">{s.name}</h2>
 										{#if s.price}<p class="text-base font-medium">{s.price}</p>{/if}
 									</div>
@@ -252,7 +247,7 @@
 			<EmptyState
 				icon={Icon.Service}
 				title="Offer your services"
-				text="List what you do for others, like calibration or repairs. People can ask about each one by private message."
+				text="List what you do for others, like {vehiclesOnly(w.fields) ? 'bodywork or an engine rebuild' : 'calibration or repairs'}. People can ask about each one by private message."
 			>
 				<Button href="?add" class="h-11 text-base" onclick={show('new')}>
 					<Icon.Create data-icon="inline-start" class="size-5" aria-hidden="true" /> Add a service

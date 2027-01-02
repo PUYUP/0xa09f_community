@@ -58,7 +58,7 @@ WHERE w.id IN (SELECT id FROM visible_workshops($1::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $1)
   AND ($2::text = '' OR workshop_search_doc(w.name, w.slug, w.description) @@ to_tsquery('english', $2::text))
   AND ($3::text = '' OR $3::text = ANY(w.fields))
-  AND ($4::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = $4::text))
+  AND ($4::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = $4::text AND in_field(s.field, $3::text)))
 `
 
 type CountDiscoverWorkshopsParams struct {
@@ -149,7 +149,8 @@ func (q *Queries) CountSitemapWorkshops(ctx context.Context) (int32, error) {
 }
 
 const countWorkshopItemsIn = `-- name: CountWorkshopItemsIn :one
-SELECT count(*)::int FROM assets WHERE workshop_id = $1 AND field = $2
+SELECT (SELECT count(*) FROM assets a WHERE a.workshop_id = $1 AND a.field = $2)::int AS items,
+       (SELECT count(*) FROM workshop_services s WHERE s.workshop_id = $1 AND s.field = $2)::int AS services
 `
 
 type CountWorkshopItemsInParams struct {
@@ -157,12 +158,17 @@ type CountWorkshopItemsInParams struct {
 	Field      string      `json:"field"`
 }
 
-// Its items marked with one field only (not 'both').
-func (q *Queries) CountWorkshopItemsIn(ctx context.Context, arg CountWorkshopItemsInParams) (int32, error) {
+type CountWorkshopItemsInRow struct {
+	Items    int32 `json:"items"`
+	Services int32 `json:"services"`
+}
+
+// Its items and services marked with one field only (not 'both').
+func (q *Queries) CountWorkshopItemsIn(ctx context.Context, arg CountWorkshopItemsInParams) (CountWorkshopItemsInRow, error) {
 	row := q.db.QueryRow(ctx, countWorkshopItemsIn, arg.WorkshopID, arg.Field)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+	var i CountWorkshopItemsInRow
+	err := row.Scan(&i.Items, &i.Services)
+	return i, err
 }
 
 const createInvitation = `-- name: CreateInvitation :one
@@ -496,7 +502,7 @@ WHERE w.id IN (SELECT id FROM visible_workshops($1::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = $1)
   AND ($2::text = '' OR workshop_search_doc(w.name, w.slug, w.description) @@ to_tsquery('english', $2::text))
   AND ($3::text = '' OR $3::text = ANY(w.fields))
-  AND ($4::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = $4::text))
+  AND ($4::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = $4::text AND in_field(s.field, $3::text)))
 ORDER BY CASE WHEN $2::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.slug, w.description), to_tsquery('english', $2::text)) END DESC, w.created_at DESC, w.id DESC
 LIMIT $6 OFFSET $5
 `
@@ -537,7 +543,8 @@ type ListDiscoverWorkshopsRow struct {
 // Workshops the viewer may open but is not in: public ones, plus "members"
 // ones for signed-in people. Never private ones. viewer_id is 0 when signed
 // out. query is a tsquery built by searchQuery() (” lists everything).
-// service: only those offering that kind of service (” any).
+// service: only those offering that kind of service (” any), in the field
+// looked at.
 // Best match first when searching, otherwise newest first.
 func (q *Queries) ListDiscoverWorkshops(ctx context.Context, arg ListDiscoverWorkshopsParams) ([]ListDiscoverWorkshopsRow, error) {
 	rows, err := q.db.Query(ctx, listDiscoverWorkshops,

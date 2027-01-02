@@ -539,9 +539,10 @@ func (s *Server) withService(ctx context.Context, resp *assetResponse, a store.A
 	return nil
 }
 
-// checkAssetService: a repair's service must be one of its workshop's own
-// (0 or nil: none). Returns the value to store and a message for a bad one.
-func (s *Server) checkAssetService(ctx context.Context, kind string, workshopID int64, id *int64) (pgtype.Int8, string, error) {
+// checkAssetService: a repair's service must be one of its workshop's own, for
+// its field (0 or nil: none). Returns the value to store and a message for a
+// bad one.
+func (s *Server) checkAssetService(ctx context.Context, kind, field string, workshopID int64, id *int64) (pgtype.Int8, string, error) {
 	if id == nil || *id == 0 {
 		return pgtype.Int8{}, "", nil
 	}
@@ -554,6 +555,9 @@ func (s *Server) checkAssetService(ctx context.Context, kind string, workshopID 
 	}
 	if err != nil {
 		return pgtype.Int8{}, "", err
+	}
+	if svc.Field != field && svc.Field != fieldBoth {
+		return pgtype.Int8{}, "That service is for " + map[string]string{fieldElectronics: "electronics", fieldVehicle: "vehicles"}[svc.Field] + ". Choose another one.", nil
 	}
 	return pgtype.Int8{Int64: svc.ID, Valid: true}, "", nil
 }
@@ -868,7 +872,7 @@ func (s *Server) createAsset(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	serviceID, msg, err := s.checkAssetService(ctx, in.Kind, wc.w.ID, in.ServiceID)
+	serviceID, msg, err := s.checkAssetService(ctx, in.Kind, field, wc.w.ID, in.ServiceID)
 	if err != nil {
 		internalError(c, err)
 		return
@@ -1325,7 +1329,7 @@ func (s *Server) updateAsset(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid", msg)
 		return
 	}
-	serviceID, msg, err := s.checkAssetService(c.Request.Context(), a.Kind, a.WorkshopID.Int64, in.ServiceID)
+	serviceID, msg, err := s.checkAssetService(c.Request.Context(), a.Kind, in.Field, a.WorkshopID.Int64, in.ServiceID)
 	if err != nil {
 		internalError(c, err)
 		return

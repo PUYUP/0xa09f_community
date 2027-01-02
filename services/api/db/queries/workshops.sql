@@ -44,8 +44,9 @@ WHERE o.workshop_id = $1 AND o.role = 'owner'
 LIMIT 1;
 
 -- name: CountWorkshopItemsIn :one
--- Its items marked with one field only (not 'both').
-SELECT count(*)::int FROM assets WHERE workshop_id = @workshop_id AND field = @field;
+-- Its items and services marked with one field only (not 'both').
+SELECT (SELECT count(*) FROM assets a WHERE a.workshop_id = @workshop_id AND a.field = @field)::int AS items,
+       (SELECT count(*) FROM workshop_services s WHERE s.workshop_id = @workshop_id AND s.field = @field)::int AS services;
 
 -- ---- members ---------------------------------------------------------------
 
@@ -156,7 +157,8 @@ SELECT count(*)::int FROM workshop_members WHERE workshop_id = $1;
 -- Workshops the viewer may open but is not in: public ones, plus "members"
 -- ones for signed-in people. Never private ones. viewer_id is 0 when signed
 -- out. query is a tsquery built by searchQuery() ('' lists everything).
--- service: only those offering that kind of service ('' any).
+-- service: only those offering that kind of service ('' any), in the field
+-- looked at.
 -- Best match first when searching, otherwise newest first.
 SELECT w.*,
        (SELECT count(*) FROM workshop_members x WHERE x.workshop_id = w.id)::int AS member_count,
@@ -171,7 +173,7 @@ WHERE w.id IN (SELECT id FROM visible_workshops(sqlc.arg(viewer_id)::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = sqlc.arg(viewer_id))
   AND (sqlc.arg(query)::text = '' OR workshop_search_doc(w.name, w.slug, w.description) @@ to_tsquery('english', sqlc.arg(query)::text))
   AND (@field::text = '' OR @field::text = ANY(w.fields))
-  AND (sqlc.arg(service)::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = sqlc.arg(service)::text))
+  AND (sqlc.arg(service)::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = sqlc.arg(service)::text AND in_field(s.field, @field::text)))
 ORDER BY CASE WHEN sqlc.arg(query)::text = '' THEN 0 ELSE ts_rank_cd(workshop_search_doc(w.name, w.slug, w.description), to_tsquery('english', sqlc.arg(query)::text)) END DESC, w.created_at DESC, w.id DESC
 LIMIT sqlc.arg(max_rows) OFFSET sqlc.arg(skip_rows);
 
@@ -182,7 +184,7 @@ WHERE w.id IN (SELECT id FROM visible_workshops(sqlc.arg(viewer_id)::bigint))
   AND NOT EXISTS (SELECT 1 FROM workshop_members m WHERE m.workshop_id = w.id AND m.user_id = sqlc.arg(viewer_id))
   AND (sqlc.arg(query)::text = '' OR workshop_search_doc(w.name, w.slug, w.description) @@ to_tsquery('english', sqlc.arg(query)::text))
   AND (@field::text = '' OR @field::text = ANY(w.fields))
-  AND (sqlc.arg(service)::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = sqlc.arg(service)::text));
+  AND (sqlc.arg(service)::text = '' OR EXISTS (SELECT 1 FROM workshop_services s WHERE s.workshop_id = w.id AND s.category = sqlc.arg(service)::text AND in_field(s.field, @field::text)));
 
 -- ---- sitemap -------------------------------------------------------------------
 

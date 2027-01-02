@@ -6,6 +6,8 @@ declare global {
 			accessToken?: string;
 			/** From the a09f_theme cookie; "system" follows the device. */
 			theme: import('#lib/theme.js').Theme;
+			/** From the a09f_field cookie: what is shown of everyone's work; '' both fields. */
+			field: import('#lib/fields.js').WorkField | '';
 		}
 		// interface Error {}
 		// interface PageData {}

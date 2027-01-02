@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -422,12 +421,12 @@ func (s *Server) updateWorkshop(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	// It stops working in a field only once nothing of that field is left in it.
-	if f, n, err := droppedField(ctx, s.q, wc.w.ID, wc.w.Fields, in.Fields); err != nil {
+	if left, err := droppedField(ctx, s.q, wc.w.ID, wc.w.Fields, in.Fields); err != nil {
 		internalError(c, err)
 		return
-	} else if n > 0 {
+	} else if left != "" {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "field_in_use", "field": "fields",
-			"message": fmt.Sprintf("This workshop still has %s marked %s. Mark them differently or remove them first.", plural(n, "items"), fieldNames[f])})
+			"message": "This workshop still has " + left + ". Mark them differently or remove them first."})
 		return
 	}
 	// A new handle: at most once in 30 days, never one someone else has had.

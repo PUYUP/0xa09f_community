@@ -2,6 +2,7 @@ import { api, tryApi, type FeedPage, type HelpPage, type NotificationSetting } f
 import { fail } from '@sveltejs/kit';
 import { flash } from '#lib/server/flash.js';
 import { commentActions } from '#lib/server/comment-actions.js';
+import { withField } from '#lib/server/field.js';
 import { feedQuery } from '#lib/server/feed.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -9,8 +10,8 @@ import type { Actions, PageServerLoad } from './$types';
 // members" ones when signed in, and one's own).
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const [feed, help, settings] = await Promise.all([
-		api<FeedPage>(locals, `/v1/feed?${feedQuery(url)}`),
-		api<HelpPage>(locals, '/v1/help'),
+		api<FeedPage>(locals, `/v1/feed?${withField(locals, feedQuery(url))}`),
+		api<HelpPage>(locals, `/v1/help?${withField(locals, new URLSearchParams())}`),
 		locals.accessToken ? api<{ settings: NotificationSetting[] }>(locals, '/v1/notification-settings').catch(() => null) : null
 	]);
 	// Signed in without the weekly summary: offer it (one line).

@@ -14,14 +14,14 @@ SELECT * FROM workshop_services WHERE id = $1;
 
 -- name: CreateWorkshopService :one
 -- New services go last.
-INSERT INTO workshop_services (workshop_id, category, name, description, price, position)
-VALUES (@workshop_id, @category, @name, @description, @price,
+INSERT INTO workshop_services (workshop_id, field, category, name, description, price, position)
+VALUES (@workshop_id, @field, @category, @name, @description, @price,
         (SELECT coalesce(max(position), 0) + 1 FROM workshop_services WHERE workshop_id = @workshop_id))
 RETURNING *;
 
 -- name: UpdateWorkshopService :one
 UPDATE workshop_services
-SET category = @category, name = @name, description = @description, price = @price, updated_at = now()
+SET field = @field, category = @category, name = @name, description = @description, price = @price, updated_at = now()
 WHERE id = @id
 RETURNING *;
 

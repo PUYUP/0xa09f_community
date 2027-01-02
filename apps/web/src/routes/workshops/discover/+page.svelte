@@ -5,10 +5,11 @@
 	import { breadcrumbs, siteOrigin } from '#lib/seo.js';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import FieldFilter from '#lib/components/field-filter.svelte';
 	import WorkshopCard from '#lib/components/workshop-card.svelte';
 	import WorkshopsHeader from '#lib/components/workshops-header.svelte';
 	import SearchSummary from '#lib/components/search-summary.svelte';
-	import { SERVICE_CATEGORIES, serviceCategoryLabel } from '#lib/services.js';
+	import { serviceCategoriesFor, serviceCategoryLabel } from '#lib/services.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -27,7 +28,7 @@
 <!-- A search is a thin, endless variation of this page: kept out of results. -->
 <Seo
 	title={data.page > 1 ? `Discover workshops · page ${data.page}` : 'Discover workshops'}
-	description="Look around the workshops electronics hobbyists have opened to everyone: their benches, their projects and their repair log books."
+	description="Look around the workshops people have opened to everyone: electronics benches and garages, with their projects and repair logbooks."
 	path={data.page > 1 ? `/workshops/discover?page=${data.page}` : '/workshops/discover'}
 	noindex={Boolean(data.q || data.service)}
 	schema={[
@@ -62,10 +63,12 @@
 		</p>
 	{/if}
 
+	<FieldFilter nothing={!data.total} />
+
 	<!-- Plain links (?service=), so the filter works without JavaScript. -->
 	<nav aria-label="Filter by service" class="flex flex-wrap items-center gap-2">
 		<span class="text-muted-foreground inline-flex items-center gap-1.5 text-base"><Icon.Filter class="size-5" aria-hidden="true" /> Offers</span>
-		{#each [{ value: '', label: 'Anything' }, ...SERVICE_CATEGORIES] as c (c.value)}
+		{#each [{ value: '', label: 'Anything' }, ...serviceCategoriesFor(page.data.showField ?? '')] as c (c.value)}
 			{@const active = data.service === c.value}
 			<a
 				href={href(1, c.value)}

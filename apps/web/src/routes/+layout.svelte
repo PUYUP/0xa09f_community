@@ -22,6 +22,7 @@
 	import { holdFormsOffline } from '#lib/client/offline-forms.js';
 	import OutboxBar from '#lib/components/outbox-bar.svelte';
 	import { forgetAccount, outbox, rememberAccount } from '#lib/outbox/outbox.svelte.js';
+	import { modelsHref } from '#lib/models.js';
 	import { isTheme, type Theme } from '#lib/theme.js';
 	import PersonAvatar from '#lib/components/person-avatar.svelte';
 	import type { LayoutProps } from './$types';
@@ -333,7 +334,7 @@
 		<div class="flex flex-wrap items-center justify-between gap-4">
 			<nav class="flex flex-wrap gap-x-6 gap-y-2" aria-label="Site">
 				<span>© a09f</span>
-				<a href="/models" class="hover:text-foreground inline-flex items-center gap-1.5 underline">Models</a>
+				<a href={modelsHref(data.showField || undefined)} class="hover:text-foreground inline-flex items-center gap-1.5 underline">Models</a>
 				<a href="/about" class="hover:text-foreground inline-flex items-center gap-1.5 underline">About</a>
 				<a href="/contact" class="hover:text-foreground inline-flex items-center gap-1.5 underline">Contact</a>
 				<a href="/privacy" class="hover:text-foreground inline-flex items-center gap-1.5 underline">Privacy</a>

@@ -4,6 +4,7 @@
 	import Seo from '#lib/components/seo.svelte';
 	import { page } from '$app/state';
 	import * as Icon from '#lib/icons.js';
+	import FieldFilter from '#lib/components/field-filter.svelte';
 	import HelpCard from '#lib/components/help-card.svelte';
 	import ShowOlder from '#lib/components/show-older.svelte';
 	import type { HelpItem, HelpPage } from '#lib/server/api.js';
@@ -65,7 +66,7 @@
 	}
 </script>
 
-<Seo title="Needs help" description="Repairs and electronics projects where their makers are stuck: answer with a tip, a measurement to take or a schematic." path="/help" noindex={Boolean(kind || solved || page.url.searchParams.get('before'))} />
+<Seo title="Needs help" description="Repairs, restorations and projects where their makers are stuck: answer with a tip, a measurement to take or a diagram." path="/help" noindex={Boolean(kind || solved || page.url.searchParams.get('before'))} />
 
 <section class="space-y-4" aria-labelledby="help-page-title">
 	<div class="space-y-1">
@@ -75,10 +76,12 @@
 				Problems solved with help from the community, and the answers that did it.
 			{:else}
 				{data.help.total === 0 ? 'Nobody is stuck right now.' : data.help.total === 1 ? '1 repair or project is stuck.' : `${data.help.total} repairs and projects are stuck.`}
-				A tip, a measurement to take or a schematic can be all it takes.
+				A tip, a measurement to take or a diagram can be all it takes.
 			{/if}
 		</p>
 	</div>
+
+	<FieldFilter nothing={!items.length} />
 
 	<!-- Needs help / Solved: what is open, and what was solved (with the answer). -->
 	<nav class="grid grid-cols-2 border-b" aria-label="Help requests">

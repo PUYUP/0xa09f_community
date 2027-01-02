@@ -117,6 +117,14 @@ and the database keeps the two apart (`00060_fields.sql`):
   `?field=electronics` or `?field=vehicle`; `contents.field` is kept in step
   by triggers. A device model belongs to a field too: two things that share a
   brand and model name are two pages.
+- on the website one choice, All / Electronics / Vehicles
+  (`field-filter.svelte`), covers every page that shows everyone's work. It is
+  remembered in the `a09f_field` cookie (`lib/server/field.ts`); a loader of
+  such a page adds it with `withField(locals, query)`.
+- a service is for electronics, vehicles or both (`workshop_services.field`),
+  and a repair is done under one of its own field (`service_fits` trigger).
+  Bodywork, paint, engine, electrical, upholstery and machining are always for
+  vehicles (`vehicle_services.go`).
 - code for one field only lives in files named after it (`vehicle_*.go`,
   `lib/vehicle/`). The example texts in empty boxes are kept per field in
   `lib/examples.ts`: someone restoring a car is not shown capacitors.

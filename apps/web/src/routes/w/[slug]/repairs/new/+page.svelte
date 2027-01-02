@@ -8,8 +8,9 @@
 
 	let { data, form }: PageProps = $props();
 	const w = $derived(data.workshop);
-	// Added from a list of one field: that one is chosen.
-	const startField = $derived(page.url.searchParams.get('field') ?? '');
+	// Added from a list of one field, or from a service for one: that one is chosen.
+	const serviceField = $derived(data.services.find((s) => s.id === data.serviceId)?.field ?? '');
+	const startField = $derived(page.url.searchParams.get('field') ?? (serviceField === 'both' ? '' : serviceField));
 </script>
 
 <Seo title={`Add a repair · ${w.name}`} description="Add something to repair or restore." noindex />

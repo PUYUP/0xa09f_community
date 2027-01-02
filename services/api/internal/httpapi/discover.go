@@ -15,7 +15,7 @@ const discoverPerPage = 24
 type discoverQuery struct {
 	Page int32  `form:"page" binding:"omitempty,min=1,max=10000"`
 	Q    string `form:"q"` // full-text search, see searchQuery
-	// Only workshops offering this kind of service (serviceCategories).
+	// Only workshops offering this kind of service (serviceCategoriesFor).
 	Service string `form:"service"`
 }
 
@@ -69,5 +69,5 @@ func (s *Server) discoverWorkshops(c *gin.Context) {
 		resp.ServiceCategories = r.ServiceCategories
 		out = append(out, resp)
 	}
-	c.JSON(http.StatusOK, gin.H{"workshops": out, "page": in.Page, "per_page": discoverPerPage, "total": total, "service_categories": serviceCategories})
+	c.JSON(http.StatusOK, gin.H{"workshops": out, "page": in.Page, "per_page": discoverPerPage, "total": total, "service_categories": serviceCategoriesFor(field)})
 }

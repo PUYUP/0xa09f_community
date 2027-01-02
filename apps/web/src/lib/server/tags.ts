@@ -5,5 +5,5 @@ export function tagQuery(url: URL) {
 	if (kind === 'item' || kind === 'entry' || kind === 'comment' || kind === 'post') qs.set('kind', kind);
 	const before = url.searchParams.get('before');
 	if (before) qs.set('before', before);
-	return qs.toString();
+	return qs;
 }

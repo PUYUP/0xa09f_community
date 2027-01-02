@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import Seo from '#lib/components/seo.svelte';
+	import FieldFilter from '#lib/components/field-filter.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import PersonAvatar from '#lib/components/person-avatar.svelte';
 	import WorkshopLogo from '#lib/components/workshop-logo.svelte';
@@ -17,7 +18,8 @@
 	import { timeAgo } from '#lib/format.js';
 	import { smallUrl } from '#lib/photo-sizes.js';
 	import { personName } from '#lib/people.js';
-	import { modelFacts, modelHref, modelName } from '#lib/models.js';
+	import { modelFacts, modelHref, modelName, modelsHref } from '#lib/models.js';
+	import { page } from '$app/state';
 	import type { SearchResults, SearchType } from '#lib/server/api.js';
 	import type { PageProps } from './$types';
 
@@ -81,9 +83,11 @@
 		<Button type="submit" size="lg" class="h-12 text-base"><Icon.Search data-icon="inline-start" class="size-5" aria-hidden="true" /> Search</Button>
 	</form>
 
+	<FieldFilter nothing={!!r && total === 0} />
+
 	{#if !r}
-		<EmptyState icon={Icon.Search} title="Find it on a09f" text="Repairs and projects (name, brand, model, serial), logbook entries, comments and replies, posts, workshops and people. Try a model number like 4291B, or a fault like hum.">
-			<Button href="/models" variant="outline" class="h-11 text-base"><Icon.Model data-icon="inline-start" class="size-5" aria-hidden="true" /> Browse by brand and model</Button>
+		<EmptyState icon={Icon.Search} title="Find it on a09f" text="Repairs and projects (name, brand, model, serial), logbook entries, comments and replies, posts, workshops and people. Try a model like CB750 or 4291B, or a fault like rust or hum.">
+			<Button href={modelsHref(page.data.showField || undefined)} variant="outline" class="h-11 text-base"><Icon.Model data-icon="inline-start" class="size-5" aria-hidden="true" /> Browse by brand and model</Button>
 		</EmptyState>
 	{:else}
 		<nav class="flex flex-wrap gap-2" aria-label="Kinds of results">

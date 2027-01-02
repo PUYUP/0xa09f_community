@@ -798,6 +798,7 @@ type WorkshopService struct {
 	Position    int32     `json:"position"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	Field       string    `json:"field"`
 }
 
 type WorkshopSlugHistory struct {

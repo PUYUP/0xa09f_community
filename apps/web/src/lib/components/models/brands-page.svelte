@@ -65,7 +65,6 @@
 	{#if list.brands.length}
 		<form method="GET" action="/search" role="search" class="flex max-w-xl gap-2">
 			<input type="hidden" name="type" value="models" />
-			<input type="hidden" name="field" value={list.field} />
 			<label for="brand-search" class="sr-only">Find a brand or model</label>
 			<div class="relative min-w-0 flex-1">
 				<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />

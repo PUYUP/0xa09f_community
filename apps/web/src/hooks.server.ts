@@ -1,6 +1,7 @@
 import type { Handle } from '@sveltejs/kit/hooks';
 import { INTERNAL_SECRET } from '$app/env/private';
 import { allauth, tokensOf } from '#lib/server/allauth.js';
+import { readField } from '#lib/server/field.js';
 import { clearTokens, readTokens, secondsLeft, writeTokens } from '#lib/server/session.js';
 import { readTheme } from '#lib/server/theme.js';
 
@@ -35,6 +36,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return new Response(null, { status: 301, headers: { Location: to.href } });
 	}
 	event.locals.theme = readTheme(event.cookies);
+	event.locals.field = readField(event.cookies);
 	const { access, refresh } = readTokens(event.cookies);
 
 	if (access && secondsLeft(access) > REFRESH_MARGIN_SECONDS) {
