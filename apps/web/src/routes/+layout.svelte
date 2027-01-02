@@ -168,14 +168,14 @@
 	duration={6000}
 	offset={{ top: '88px' }}
 	mobileOffset={{ top: '80px', left: '16px', right: '16px' }}
-	toastOptions={{ classes: { toast: 'cn-toast !text-base !py-4', title: '!text-base !font-medium' } }}
+	toastOptions={{ classes: { toast: 'cn-toast !text-base !py-4 print:!hidden', title: '!text-base !font-medium' } }}
 />
 
 <!-- Sticky footer: the page is a full-height column and <main> takes the
      spare space, so the footer sits at the bottom even on short pages. -->
 <!-- Signed in, phones get the bottom bar: the page leaves room for it
      (--bottom-nav-h, layout.css). -->
-<div class="flex min-h-svh flex-col pb-(--bottom-nav-h) {data.me ? 'has-bottom-nav' : ''}">
+<div class="flex min-h-svh flex-col pb-(--bottom-nav-h) print:block print:min-h-0 print:pb-0 {data.me ? 'has-bottom-nav' : ''}">
 	<!-- Sticks to the top; slides away while scrolling down and comes back
 	     when scrolling up, like most social sites. -->
 	<header

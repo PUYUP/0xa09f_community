@@ -15,11 +15,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	if (params.section === 'inventory') redirect(301, movedInventory(params.slug, url, '/labels'));
 	const section = params.section as Section;
 	const qs = new URLSearchParams();
-	for (const k of ['q', 'status', 'page']) {
+	for (const k of ['q', 'field', 'status', 'outcome', 'service', 'page']) {
 		const v = list.get(k);
 		if (v) qs.set(k, v.slice(0, 200));
 	}
-	if (list.get('attention') === '1') qs.set('attention', 'true');
+	for (const [k, as] of [['attention', 'attention'], ['due', 'due'], ['low', 'low'], ['sent', 'sent_out']]) if (list.get(k) === '1') qs.set(as, 'true');
 	qs.set('kind', SECTION_KIND[section]);
 	// Back to the list the labels came from.
 	const back = `/w/${params.slug}/${section}${list.size ? `?${list}` : ''}`;

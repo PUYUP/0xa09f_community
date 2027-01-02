@@ -106,6 +106,8 @@ type itemHistory struct {
 	Log        []logEntryResponse `json:"log"` // the oldest first
 	Readings   []readingSheet     `json:"readings"`
 	Checklists []checklist        `json:"checklists"`
+	Bags       []bag              `json:"bags,omitempty"` // vehicles, private
+	SentOut    []sentOut          `json:"sent_out,omitempty"`
 	Files      []exportedFile     `json:"files,omitempty"` // in the ZIP
 }
 
@@ -142,6 +144,18 @@ func (s *Server) itemHistory(c *gin.Context, ac assetCtx, private bool) (itemHis
 	}
 	if err := s.withOdometer(c, &h.Item, ac.a); err != nil {
 		return h, err
+	}
+	if err := s.withOriginality(ctx, ac, &h.Item); err != nil {
+		return h, err
+	}
+	if ac.canSeeOwner && isVehicle(ac.a.Field, ac.a.Kind) {
+		var err error
+		if h.Bags, err = s.bags(ctx, ac.a.ID, 0); err != nil {
+			return h, err
+		}
+		if h.SentOut, err = s.sentOut(ctx, ac.a.ID); err != nil {
+			return h, err
+		}
 	}
 	if hasJobs(ac.a.Kind) {
 		if err := s.withJobs(ctx, &h.Item, ac); err != nil {
@@ -320,6 +334,7 @@ func (h itemHistory) exported() []exportedFile {
 	for i, p := range h.Item.Photos {
 		out = append(out, exportedFile{Path: fmt.Sprintf("photos/item-%02d.jpg", i+1), Caption: p.Caption, URL: p.URL, at: h.Item.CreatedAt})
 	}
+	out = append(out, h.vehicleFiles()...)
 	perDay := map[string]int{}
 	for _, e := range h.Log {
 		on := e.WorkedAt.UTC().Format(day)
@@ -438,15 +453,16 @@ func (h itemHistory) readme(tables []textFile) []byte {
 	} else {
 		b.WriteString("This export has what visitors see.\n\n")
 	}
-	b.WriteString("history.pdf      all of it in one document, to read or print\ndata.json        the same as data, for other programs\n")
-	about := map[string]string{"readings.csv": "what was measured, for a spreadsheet", "parts.csv": "what was taken out and fitted", "calibrations.csv": "when it was calibrated, and how it was found", "costs.csv": "what it cost", "odometer.csv": "what the odometer showed"}
+	b.WriteString("history.pdf       all of it in one document, to read or print\ndata.json         the same as data, for other programs\n")
+	about := map[string]string{"readings.csv": "what was measured, for a spreadsheet", "parts.csv": "what was taken out and fitted", "calibrations.csv": "when it was calibrated, and how it was found", "costs.csv": "what it cost", "odometer.csv": "what the odometer showed",
+		"originality.csv": "how original its parts are", "removed-parts.csv": "what came off it, bag by bag", "sent-out.csv": "what was sent out for work"}
 	for _, t := range tables {
-		fmt.Fprintf(&b, "%-16s %s\n", t.name, about[t.name])
+		fmt.Fprintf(&b, "%-17s %s\n", t.name, about[t.name])
 	}
 	for _, d := range []struct{ name, about string }{{"photos/", "every photo, by the day of the work"}, {"files/", "the files attached to the logbook"}, {"documents/", "manuals and schematics"}} {
 		for _, f := range h.Files {
 			if strings.HasPrefix(f.Path, d.name) {
-				fmt.Fprintf(&b, "%-16s %s\n", d.name, d.about)
+				fmt.Fprintf(&b, "%-17s %s\n", d.name, d.about)
 				break
 			}
 		}
@@ -512,6 +528,7 @@ func (h itemHistory) tables() []textFile {
 	if len(rows) > 1 {
 		out = append(out, table("odometer.csv", rows))
 	}
+	out = append(out, h.tablesOfVehicle()...)
 	rows = [][]string{{"day", "part", "part_number", "quantity", "unit", "place", "origin", "taken_out"}}
 	for i := len(h.Item.Fitted) - 1; i >= 0; i-- { // the oldest first
 		p := h.Item.Fitted[i]

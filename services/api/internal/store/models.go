@@ -439,22 +439,23 @@ type LogDraftNote struct {
 }
 
 type Medium struct {
-	ID        int64       `json:"id"`
-	ContentID pgtype.Int8 `json:"content_id"`
-	Role      string      `json:"role"`
-	Key       pgtype.Text `json:"key"`
-	ThumbKey  pgtype.Text `json:"thumb_key"`
-	Url       pgtype.Text `json:"url"`
-	Width     pgtype.Int4 `json:"width"`
-	Height    pgtype.Int4 `json:"height"`
-	Size      pgtype.Int8 `json:"size"`
-	Caption   string      `json:"caption"`
-	Position  int32       `json:"position"`
-	CreatedBy pgtype.Int8 `json:"created_by"`
-	CreatedAt time.Time   `json:"created_at"`
-	Scene     bool        `json:"scene"`
-	ReceiptID pgtype.Int8 `json:"receipt_id"`
-	Public    bool        `json:"public"`
+	ID            int64       `json:"id"`
+	ContentID     pgtype.Int8 `json:"content_id"`
+	Role          string      `json:"role"`
+	Key           pgtype.Text `json:"key"`
+	ThumbKey      pgtype.Text `json:"thumb_key"`
+	Url           pgtype.Text `json:"url"`
+	Width         pgtype.Int4 `json:"width"`
+	Height        pgtype.Int4 `json:"height"`
+	Size          pgtype.Int8 `json:"size"`
+	Caption       string      `json:"caption"`
+	Position      int32       `json:"position"`
+	CreatedBy     pgtype.Int8 `json:"created_by"`
+	CreatedAt     time.Time   `json:"created_at"`
+	Scene         bool        `json:"scene"`
+	ReceiptID     pgtype.Int8 `json:"receipt_id"`
+	Public        bool        `json:"public"`
+	RemovedPartID pgtype.Int8 `json:"removed_part_id"`
 }
 
 type Message struct {
@@ -581,6 +582,31 @@ type Receipt struct {
 	Field      pgtype.Text `json:"field"`
 }
 
+type RemovedPart struct {
+	ID            int64       `json:"id"`
+	AssetID       int64       `json:"asset_id"`
+	Field         string      `json:"field"`
+	Number        int32       `json:"number"`
+	Name          string      `json:"name"`
+	Origin        string      `json:"origin"`
+	Side          string      `json:"side"`
+	FastenerCount pgtype.Int4 `json:"fastener_count"`
+	Fasteners     string      `json:"fasteners"`
+	StoredAt      string      `json:"stored_at"`
+	Verdict       string      `json:"verdict"`
+	Kept          bool        `json:"kept"`
+	Note          string      `json:"note"`
+	JobID         pgtype.Int8 `json:"job_id"`
+	RemovedOn     pgtype.Date `json:"removed_on"`
+	State         string      `json:"state"`
+	StateOn       pgtype.Date `json:"state_on"`
+	StateBy       pgtype.Int8 `json:"state_by"`
+	StateWhy      string      `json:"state_why"`
+	CreatedBy     pgtype.Int8 `json:"created_by"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+}
+
 type Report struct {
 	ID         int64              `json:"id"`
 	ContentID  int64              `json:"content_id"`
@@ -588,6 +614,36 @@ type Report struct {
 	Reason     string             `json:"reason"`
 	CreatedAt  time.Time          `json:"created_at"`
 	ResolvedAt pgtype.Timestamptz `json:"resolved_at"`
+}
+
+type SentOut struct {
+	ID         int64              `json:"id"`
+	AssetID    int64              `json:"asset_id"`
+	Field      string             `json:"field"`
+	Shop       string             `json:"shop"`
+	Contact    string             `json:"contact"`
+	Work       string             `json:"work"`
+	Note       string             `json:"note"`
+	SentOn     pgtype.Date        `json:"sent_on"`
+	PromisedOn pgtype.Date        `json:"promised_on"`
+	JobID      pgtype.Int8        `json:"job_id"`
+	CostID     pgtype.Int8        `json:"cost_id"`
+	RemindedAt pgtype.Timestamptz `json:"reminded_at"`
+	CreatedBy  pgtype.Int8        `json:"created_by"`
+	CreatedAt  time.Time          `json:"created_at"`
+	UpdatedAt  time.Time          `json:"updated_at"`
+}
+
+type SentOutPart struct {
+	ID            int64       `json:"id"`
+	SentOutID     int64       `json:"sent_out_id"`
+	AssetID       int64       `json:"asset_id"`
+	RemovedPartID pgtype.Int8 `json:"removed_part_id"`
+	Name          string      `json:"name"`
+	Quantity      int32       `json:"quantity"`
+	State         string      `json:"state"`
+	StateOn       pgtype.Date `json:"state_on"`
+	StateWhy      string      `json:"state_why"`
 }
 
 type StockMovement struct {
@@ -660,6 +716,20 @@ type VehicleIdentity struct {
 	BodyNo    string    `json:"body_no"`
 	Other     string    `json:"other"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type VehicleOriginality struct {
+	ID            int64       `json:"id"`
+	AssetID       int64       `json:"asset_id"`
+	Field         string      `json:"field"`
+	Component     string      `json:"component"`
+	Mark          string      `json:"mark"`
+	Year          pgtype.Int4 `json:"year"`
+	Note          string      `json:"note"`
+	RemovedPartID pgtype.Int8 `json:"removed_part_id"`
+	CreatedBy     pgtype.Int8 `json:"created_by"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
 type Workshop struct {

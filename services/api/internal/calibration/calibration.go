@@ -6,7 +6,6 @@ package calibration
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strconv"
 	"time"
 
@@ -14,33 +13,13 @@ import (
 
 	"a09f/api/internal/notify"
 	"a09f/api/internal/paths"
+	"a09f/api/internal/remind"
 	"a09f/api/internal/store"
 )
 
-// batch: calibrations taken in one transaction (TakeDueCalibrations).
-const batch = 100
-
-// Run looks every so often until ctx ends. Several instances at once share
-// the work.
+// Run looks every so often until ctx ends.
 func Run(ctx context.Context, pool *pgxpool.Pool, n *notify.Notifier, every time.Duration) {
-	tick := time.NewTicker(every)
-	defer tick.Stop()
-	for {
-		for {
-			told, err := tell(ctx, pool, n)
-			if err != nil && ctx.Err() == nil {
-				slog.Warn("calibrations due", "err", err) // nothing was marked told: again next time
-			}
-			if err != nil || told < batch {
-				break
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
+	remind.Every(ctx, every, "calibrations due", func(ctx context.Context) (int, error) { return tell(ctx, pool, n) })
 }
 
 func tell(ctx context.Context, pool *pgxpool.Pool, n *notify.Notifier) (int, error) {

@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import Seo from '#lib/components/seo.svelte';
+	import LabelPages from '#lib/components/label-pages.svelte';
 	import AssetLabel from '#lib/components/asset-label.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -31,21 +32,6 @@
 	<p class="text-muted-foreground text-sm">Preview</p>
 </div>
 
-<div class="label-frame w-fit">
-	<AssetLabel qr={data.qr} name={a.name} subtitle={assetSubtitle(a)} number={a.id} workshop={w.name} />
-</div>
-
-<style>
-	.label-frame {
-		outline: 1px dashed var(--border);
-	}
-	@media print {
-		.label-frame {
-			outline: none;
-		}
-	}
-	@page {
-		size: 63.5mm 38.1mm;
-		margin: 0;
-	}
-</style>
+<LabelPages labels={[data.qr]} single>
+	{#snippet label(qr)}<AssetLabel {qr} name={a.name} subtitle={assetSubtitle(a)} number={a.id} workshop={w.name} />{/snippet}
+</LabelPages>

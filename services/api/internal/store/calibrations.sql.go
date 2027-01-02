@@ -96,7 +96,8 @@ type CalibrationPeopleParams struct {
 	Writer     pgtype.Int8 `json:"writer"`
 }
 
-// Who keeps the tools in order: the owner and admins, and who wrote it down.
+// Who keeps things in order: the owner and admins, and who wrote it down (also
+// for parts that should have been back, package sentout).
 func (q *Queries) CalibrationPeople(ctx context.Context, arg CalibrationPeopleParams) ([]int64, error) {
 	rows, err := q.db.Query(ctx, calibrationPeople, arg.WorkshopID, arg.Writer)
 	if err != nil {
@@ -327,8 +328,9 @@ const takeDueCalibrations = `-- name: TakeDueCalibrations :many
 UPDATE unit_calibrations c SET reminded_at = now()
 FROM asset_units u JOIN assets a ON a.id = u.asset_id JOIN workshops w ON w.id = a.workshop_id
 WHERE u.id = c.unit_id AND c.id IN (
-    SELECT q.id FROM unit_calibrations q WHERE q.reminded_at IS NULL AND q.due_on <= (now() AT TIME ZONE 'UTC')::date + 14
-    ORDER BY q.id LIMIT 100 FOR UPDATE SKIP LOCKED)
+    SELECT q.id FROM unit_calibrations q JOIN assets qa ON qa.id = q.asset_id
+    WHERE q.reminded_at IS NULL AND q.due_on <= (now() AT TIME ZONE 'UTC')::date + 14 AND qa.workshop_id IS NOT NULL
+    ORDER BY q.id LIMIT 100 FOR UPDATE OF q SKIP LOCKED)
 RETURNING c.id, c.created_by, c.due_on, u.id AS unit_id, u.label, (SELECT count(*) FROM asset_units n WHERE n.asset_id = a.id)::int AS units,
           (u.condition <> 'retired' AND NOT EXISTS (SELECT 1 FROM unit_calibrations l WHERE l.unit_id = c.unit_id AND (l.calibrated_on, l.id) > (c.calibrated_on, c.id)))::boolean AS current,
           a.id AS asset_id, a.name AS asset_name, w.id AS workshop_id, w.slug AS workshop_slug, w.name AS workshop_name

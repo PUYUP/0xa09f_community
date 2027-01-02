@@ -35,6 +35,8 @@
 
 	const GOES = $derived([
 		'Its photos and the whole logbook, with the names of who wrote it',
+		...(a.bags?.total ? [`The list of its ${a.bags.total === 1 ? 'bag' : `${a.bags.total} bags`}, with their photos and where they are kept: give the bags along too`] : []),
+		...(a.bags?.sent_open ? ['What is still out at a specialist, on its list: let the specialist know who it goes back to'] : []),
 		...(a.kind === 'tool' ? ['Its units and readings'] : ['Jobs, readings and checklists, help requests and the discussion', "The parts it still needs: they go on the new workshop's list, none in stock"]),
 		'Everyone who follows it'
 	]);

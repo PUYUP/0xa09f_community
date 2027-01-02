@@ -52,6 +52,7 @@ const (
 	HandoverAccepted             = "handover.accepted"
 	HandoverDeclined             = "handover.declined"
 	CalibrationDue               = "tool.calibration_due"
+	SentOutOverdue               = "vehicle.sent_out_overdue"
 )
 
 // View is what a renderer sees: the stored row plus who did it, and for
@@ -383,6 +384,29 @@ var kinds = []Kind{
 			return fmt.Sprintf("%s in %s is due for calibration %s.", v.item(), v.workshop(), when), v.itemURL()
 		},
 		Emailable: true,
+	},
+	// Parts of a vehicle that should have been back (package sentout).
+	{
+		Key:         SentOutOverdue,
+		Label:       "Parts that should be back",
+		Description: "Parts of a vehicle in a workshop you run, or that you sent out, were promised for a day that has passed.",
+		Render: func(v View) (string, string) {
+			what, are := "A part", "is"
+			if n := v.Data["parts"]; n != "" && n != "1" {
+				what, are = n+" parts", "are"
+			}
+			from, when := v.Data["shop"], ""
+			if from == "" {
+				from = "who works on it"
+			}
+			if t, err := time.Parse(time.DateOnly, v.Data["promised_on"]); err == nil {
+				when = ", promised for " + t.Format("Jan 2, 2006")
+			}
+			return fmt.Sprintf("%s of %s in %s %s not back from %s%s.", what, v.item(), v.workshop(), are, from, when), v.itemURL() + "?tab=bags"
+		},
+		// By email too: with the car in pieces nobody looks in here for weeks,
+		// and it comes once for each promised day.
+		Emailable: true, EmailDefault: true,
 	},
 	// Likes: in the app only (no email), one line per post, entry or comment
 	// while unread; once read, new likes start a new line.

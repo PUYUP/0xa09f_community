@@ -8,8 +8,10 @@ import { headingOf, logEntryBody, neededOf, odometerOf, partLinesOf, workOf } fr
 import { jobActions } from '#lib/server/job-actions.js';
 import { sheetActions } from '#lib/server/sheet-actions.js';
 import { calibrationActions } from '#lib/server/calibration-actions.js';
+import { bagActions, originalityActions, sentOutActions } from '#lib/server/vehicle-actions.js';
 import { inSection } from '#lib/server/item-section.js';
 import { commentActions } from '#lib/server/comment-actions.js';
+import type { BagList } from '#lib/vehicle/bags.js';
 import type { Actions, PageServerLoad } from './$types';
 
 // The detail has the first page of each long list. A link to an older page
@@ -101,7 +103,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		// A calibration can say which sheet holds what was measured.
 		sheets = (await more<{ sheets: ReadingSheet[] }>(`${mine}/readings`))?.sheets ?? [];
 	}
-	return { asset, older, usedFor, thread, job, templates, checklists, checklistStarts, sheets, sheetStarts };
+	// A vehicle's Bags tab: what came off it, and what is sent out.
+	const inBags = url.searchParams.get('tab') === 'bags' && asset.bags ? await more<BagList>(`${mine}/bags`) : null;
+	return { asset, older, inBags, usedFor, thread, job, templates, checklists, checklistStarts, sheets, sheetStarts };
 };
 
 export const actions: Actions = {
@@ -112,6 +116,10 @@ export const actions: Actions = {
 	// Readings and checklists.
 	...sheetActions,
 	...calibrationActions,
+	// A vehicle in pieces: bags, what is sent out, how original its parts are.
+	...bagActions,
+	...sentOutActions,
+	...originalityActions,
 	// Help wanted: ask about one problem (a thread in the discussion; up to 3
 	// open), change what is asked, close one (solved or no longer needed).
 	askHelp: async ({ request, locals, params, cookies }) => {

@@ -45,6 +45,7 @@
 			{#if (a.kind === 'device' || a.kind === 'project') && a.status}
 				<StatusBadge kind={a.kind} status={a.status} outcome={a.outcome} />
 				{#if a.jobs_total}<span class="text-muted-foreground inline-flex items-center gap-1 tabular-nums"><Icon.Jobs class="size-3.5 shrink-0" aria-hidden="true" />{jobsDone(a.jobs_done, a.jobs_total)}</span>{/if}
+				{#if a.sent_open}<Badge variant="outline" class={a.sent_overdue ? 'border-red-600/60' : 'border-amber-500/60'}><span class="size-2 rounded-full {a.sent_overdue ? 'bg-red-600' : 'bg-amber-500'}" aria-hidden="true"></span>{a.sent_overdue ? 'Parts overdue' : 'Parts sent out'}</Badge>{/if}
 				{#if a.help_count}<Badge variant="outline" class="border-amber-500/60 text-amber-900 dark:text-amber-200"><Icon.HelpWanted class="size-3.5" aria-hidden="true" />Help wanted{a.help_count > 1 ? ` (${a.help_count})` : ''}</Badge>{/if}
 			{:else if a.kind === 'tool' && a.unit_count}
 				<Badge variant="secondary">{a.unit_count} {a.unit_count === 1 ? 'unit' : 'units'}</Badge>

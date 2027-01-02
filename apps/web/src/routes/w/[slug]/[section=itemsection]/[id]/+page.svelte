@@ -20,6 +20,9 @@
 	import PhotoGallery, { galleryRequest } from '#lib/components/photo-gallery.svelte';
 	import AssetLogbook from '#lib/components/asset-logbook.svelte';
 	import AssetDocuments from '#lib/components/asset-documents.svelte';
+	import VehicleBags from '#lib/components/vehicle/vehicle-bags.svelte';
+	import SentOut from '#lib/components/vehicle/sent-out.svelte';
+	import Originality from '#lib/components/vehicle/originality.svelte';
 	import IdentityCard from '#lib/components/vehicle/identity-card.svelte';
 	import { modelHref } from '#lib/models.js';
 	import EntryPhotos from '#lib/components/entry-photos.svelte';
@@ -150,7 +153,7 @@
 	// are all in ("3/5"), a dot when some must be bought; else how many went in.
 	const bomIn = $derived((a.bom ?? []).filter((l) => l.used >= l.needed).length);
 	const partsBadge = $derived(a.bom?.length ? `${bomIn}/${a.bom.length}` : undefined);
-	type Tab = { value: string; label: string; icon: typeof Icon.Part; count: number; badge?: string; /** what the badge counts, for screen readers */ says?: string; dot?: boolean; done?: boolean };
+	type Tab = { value: string; label: string; icon: typeof Icon.Part; count: number; badge?: string; /** what the badge counts, for screen readers */ says?: string; /** something needs attention: what, for screen readers */ dot?: string; /** ...and is late */ late?: boolean; done?: boolean };
 	const tabs = $derived<Tab[]>([
 		...(a.kind === 'part'
 			? [{ value: 'stock', label: 'Stock', icon: Icon.Part, count: 0 }]
@@ -164,8 +167,13 @@
 		...(a.kind !== 'part' && (a.can_edit || a.readings_total) ? [{ value: 'readings', label: 'Readings', icon: Icon.Readings, count: a.readings_total ?? 0 }] : []),
 		// Parts: what was taken out and fitted; for members also what the job needs, the stock used and its cost.
 		...(a.kind !== 'part' && (member || fitted.length)
-			? [{ value: 'parts', label: 'Parts', icon: Icon.Part, count: partsTotal, badge: partsBadge, dot: (a.bom ?? []).some((l) => l.missing > 0), done: !!a.bom?.length && bomIn === a.bom.length, says: 'parts all in' }]
+			? [{ value: 'parts', label: 'Parts', icon: Icon.Part, count: partsTotal, badge: partsBadge, dot: (a.bom ?? []).some((l) => l.missing > 0) ? 'some to buy' : undefined, done: !!a.bom?.length && bomIn === a.bom.length, says: 'parts all in' }]
 			: []),
+		// A vehicle in pieces: what came off it and is out (its workshop's people), and how original it is (everyone).
+		...(a.bags && (a.can_edit || a.bags.total || a.bags.sent)
+			? [{ value: 'bags', label: 'Bags', icon: Icon.Bag, count: 0, badge: a.bags.total ? `${a.bags.total - a.bags.off}/${a.bags.total}` : undefined, done: !!a.bags.total && !a.bags.off && !a.bags.sent_open, says: 'bags refitted or explained', dot: a.bags.sent_overdue ? 'some parts sent out are late' : a.bags.sent_open ? 'some parts are sent out' : undefined, late: a.bags.sent_overdue > 0 }]
+			: []),
+		...(a.originality && (a.can_edit || a.originality.length) ? [{ value: 'originality', label: 'Originality', icon: Icon.Originality, count: a.originality.length }] : []),
 		...(a.costs ? [{ value: 'costs', label: 'Costs', icon: Icon.Costs, count: 0 }] : []),
 		{ value: 'photos', label: 'Photos', icon: Icon.Gallery, count: photoCount },
 		// Repairs and projects: their discussion (anyone who can see them reads it).
@@ -471,7 +479,7 @@
 			<img src={photos[0].thumb_url} srcset={cropSrcset(photos[0])} sizes="20rem" loading="lazy" alt={photos[0].caption || a.name} class="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
 			<span class="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white"><Icon.Gallery class="size-3.5" aria-hidden="true" />{photoCount} {photoCount === 1 ? 'photo' : 'photos'}</span>
 		</a>
-		{#if a.can_edit}<div class="grid grid-cols-2 gap-2 [&>a]:justify-center">{@render itemActions()}</div>{/if}
+		{#if a.can_edit}<div class="grid grid-cols-2 gap-2 [&>a]:justify-center [&>a[href*='/new?']]:col-span-2">{@render itemActions()}</div>{/if}
 		</div>
 	{/if}
 	</div>
@@ -545,7 +553,7 @@
 	     workshop's people (links: no JavaScript needed, Back works; switching
 	     keeps the scroll position instead of jumping to the top). -->
 	{#if tabs.length > 1}
-		<nav id="item-tabs" class="grid scroll-mt-24 gap-1 sm:flex sm:flex-wrap sm:gap-2 {['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-3', 'grid-cols-4', 'grid-cols-4'][tabs.length]}" aria-label="Item sections">
+		<nav id="item-tabs" class="grid scroll-mt-24 gap-1 sm:flex sm:flex-wrap sm:gap-2 {['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-3', 'grid-cols-4', 'grid-cols-4', 'grid-cols-5', 'grid-cols-5'][tabs.length]}" aria-label="Item sections">
 			{#each tabs as t (t.value)}
 				{@const active = tab === t.value}
 				<a
@@ -556,14 +564,22 @@
 						? 'bg-primary text-primary-foreground border-primary'
 						: 'hover:bg-muted'}"
 				>
-					<t.icon class="size-5 sm:size-4" aria-hidden="true" />
 					<!-- The count: a small badge in the corner on phones (the label stays on one
-					     line), next to the label on wider screens. -->
-					<span class="truncate">{t.label}{#if t.badge || t.count}<span class="font-normal max-sm:sr-only {active ? 'opacity-80' : t.done ? 'font-medium text-green-700 dark:text-green-400' : 'text-muted-foreground'}">{' '}{t.badge ?? compactCount(t.count)}</span>{/if}{#if t.badge}<span class="sr-only"> {t.says}{t.dot ? ', some to buy' : ''}</span>{/if}</span>
-					{#if t.badge || t.count}
-						<span class="absolute top-1 right-1 min-w-5 rounded-full px-1 text-[11px] leading-5 font-semibold tabular-nums sm:hidden {active ? 'text-primary bg-white' : t.done ? 'bg-green-600/15 text-green-700' : 'bg-muted text-foreground'}" aria-hidden="true">{t.badge ?? (t.count > 99 ? '99+' : t.count)}</span>
+					     line; "2/9" is wider, and stands beside the icon), next to the label on
+					     wider screens. -->
+					{#if t.badge}
+						<span class="flex items-center gap-0.5 sm:contents">
+							<t.icon class="size-5 shrink-0 sm:size-4" aria-hidden="true" />
+							<span class="text-[11px] leading-5 font-semibold tabular-nums sm:hidden {t.done && !active ? 'text-green-700 dark:text-green-400' : ''}" aria-hidden="true">{t.badge}</span>
+						</span>
+					{:else}
+						<t.icon class="size-5 sm:size-4" aria-hidden="true" />
 					{/if}
-					{#if t.dot}<span class="absolute top-1 left-1 size-2.5 rounded-full bg-amber-500 ring-2 sm:static sm:size-2 sm:ring-0 {active ? 'ring-primary' : 'ring-background'}" aria-hidden="true"></span>{/if}
+					<span class="truncate">{t.label}{#if t.badge || t.count}<span class="font-normal max-sm:sr-only {active ? 'opacity-80' : t.done ? 'font-medium text-green-700 dark:text-green-400' : 'text-muted-foreground'}">{' '}{t.badge ?? compactCount(t.count)}</span>{/if}{#if t.badge}<span class="sr-only"> {t.says}</span>{/if}{#if t.dot}<span class="sr-only">, {t.dot}</span>{/if}</span>
+					{#if t.count && !t.badge}
+						<span class="absolute top-1 right-1 min-w-5 rounded-full px-1 text-[11px] leading-5 font-semibold tabular-nums sm:hidden {active ? 'text-primary bg-white' : 'bg-muted text-foreground'}" aria-hidden="true">{t.count > 99 ? '99+' : t.count}</span>
+					{/if}
+					{#if t.dot}<span class="absolute top-1 left-1 size-2.5 rounded-full {t.late ? 'bg-red-600' : 'bg-amber-500'} ring-2 sm:static sm:size-2 sm:ring-0 {active ? 'ring-primary' : 'ring-background'}" aria-hidden="true"></span>{/if}
 				</a>
 			{/each}
 		</nav>
@@ -822,6 +838,15 @@
 		<AssetReadings asset={a} sheets={data.sheets} starts={data.sheetStarts} slug={w.slug} {self} {form} />
 	{:else if tab === 'costs' && a.costs}
 		<AssetCosts asset={a} slug={w.slug} {self} {form} />
+	{:else if tab === 'bags'}
+		{#if data.inBags}
+			<div class="space-y-8">
+				<SentOut asset={a} list={data.inBags.sent_out} {self} {form} />
+				<VehicleBags asset={a} bags={data.inBags.bags} {self} {form} />
+			</div>
+		{/if}
+	{:else if tab === 'originality'}
+		<Originality asset={a} {self} {form} />
 	{:else if tab === 'discussion'}
 		{#if data.thread}
 			<CommentThread thread={data.thread} assetId={a.id} entryId={0} {form} title="Discussion" placeholder={a.kind === 'project' ? 'Ask about it, suggest a part, share your build…' : eg.discuss} />

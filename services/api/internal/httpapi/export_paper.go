@@ -295,6 +295,7 @@ func (s *Server) historyPaper(ctx context.Context, ac assetCtx, h itemHistory) p
 		}
 		p.Parts = append(p.Parts, part)
 	}
+	h.vehicleOnPaper(&p)
 	if a.Costs != nil && len(a.Costs.Kinds) > 0 {
 		for _, k := range a.Costs.Kinds {
 			p.Costs = append(p.Costs, paper.Fact{Label: costLabels[k.Kind], Text: totalWords(k.Total)})

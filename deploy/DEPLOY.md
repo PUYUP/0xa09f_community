@@ -177,12 +177,17 @@ an older API.
   `/var/log/a09f-backup.log`. Run one by hand: `bash deploy/backup.sh`.
 - Media lives in R2 (replicated by Cloudflare); the JWT keys and `.env.prod`
   only on the server and in your password manager.
-- **Test a restore** on a spare machine now and then:
+- **Restore**, and test that on a spare machine now and then: with the same
+  `.env.prod`, start postgres alone (`$C up -d postgres`: it makes the roles),
+  then
   ```sh
-  gunzip -c backups/a09f-….sql.gz | docker compose -f compose.prod.yml --env-file .env.prod exec -T postgres psql -U postgres -d a09f
+  bash deploy/restore.sh backups/a09f-….sql.gz
   ```
-  then `make admin-role` (or `sh deploy/postgres/init/02-admin-role.sh` in the
-  postgres container), as `SECURITY.md` §4 says.
+  and `$C up -d` for the rest. It only fills an empty database. A dump does not
+  say who owns what, so loading it by hand leaves everything with `postgres`
+  and neither service may touch its own tables: the script gives the schema
+  `auth` back to `a09f_auth` and `app` to `a09f_api`, and sets the admin's
+  rights (`SECURITY.md` §4).
 
 ## When something is wrong
 

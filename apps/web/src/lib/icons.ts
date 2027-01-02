@@ -66,6 +66,11 @@ export { default as ThemeDark } from '@lucide/svelte/icons/moon';
 export { default as ThemeSystem } from '@lucide/svelte/icons/monitor';
 export { default as ExpandUp } from '@lucide/svelte/icons/chevron-up';
 // An item goes to another workshop: one's own, or someone else's.
+// a vehicle in pieces: bags, what is at a specialist and came back, how original a part is
+export { default as Bag } from '@lucide/svelte/icons/package-open';
+export { default as SentOut } from '@lucide/svelte/icons/package-search';
+export { default as SentBack } from '@lucide/svelte/icons/package-check';
+export { default as Originality } from '@lucide/svelte/icons/badge-check';
 export { default as MoveTo } from '@lucide/svelte/icons/arrow-right-left';
 export { default as HandOver } from '@lucide/svelte/icons/handshake';
 export { default as MoveUp } from '@lucide/svelte/icons/arrow-up';

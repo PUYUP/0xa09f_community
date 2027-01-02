@@ -146,6 +146,40 @@ refuses all of it on electronics.
   says whether they go along. `scripts/smoke_vehicle_identity.py` looks for
   them everywhere they must not be.
 
+### A vehicle in pieces
+
+`00074_vehicle_in_pieces.sql`, `vehicle_bags.go`, `vehicle_sent_out.go`,
+`vehicle_originality.go`; on the web `lib/vehicle/bags.ts` and
+`lib/components/vehicle/`. Restoring a vehicle takes months between taking a
+part off and putting it back; this is the memory for that.
+
+- **Bags** (`removed_parts`, the Bags tab): what came off, numbered per
+  vehicle, with photos, where it was, which bolts, where the bag is kept and
+  what is to be done with the part. A bag is *off* until it is *refitted* or
+  somebody says why it *stays off*. The count at the top is the point of it:
+  at the end nothing is left over without an explanation.
+- **Labels** (`/bags/labels`) have the number and a QR code for
+  `/bags/<number>`. By number, not by id, so that they can be printed and
+  stuck on before anything is taken apart: a number with nothing in it yet
+  opens the form to fill it in. Scanned signed out, it asks to sign in first.
+  Every page that prints labels uses `label-pages.svelte` (A4 sheets or a
+  label printer).
+- **Sent out** (`sent_out`, `sent_out_parts`): what is at the chrome shop, the
+  painter or the machinist, and until when. It stays open until each part is
+  back or somebody says why it will not come back; a bag that is out cannot be
+  refitted or sent elsewhere. What the work costs is one line among the
+  vehicle's costs. The day after the promised one `internal/sentout` tells the
+  owner, the admins and who sent it, once, by email too; a new date counts as
+  a new promise.
+  Repairs and Projects can show only vehicles with something out.
+- **Originality** (`vehicle_originality`): which parts are original, restored
+  or new, and from when, in the words of FIVA's Charter of Turin (NB, FR, CS).
+- Bags and what is sent out are for the workshop's people only; originality is
+  for anyone who can see the vehicle, without the bag a part is in. All of it
+  goes along in a hand-over, and is in the history file (PDF and ZIP), the
+  private parts only for the workshop's people.
+  `scripts/smoke_vehicle_bags.py` checks who sees what.
+
 ### Done is not the same as fixed
 
 - **A repair that is done says how it ended** (`assets.outcome`: fixed,
@@ -535,8 +569,10 @@ Modelled on BuddyPress (`bp-notifications`), built in Go
   go through the River job queue (Postgres) in the same transaction and are
   retried; invitation emails use the same queue.
 - Members choose emails per kind at `/settings/notifications`. Defaults:
-  invitations (always), ownership transfers and news of what one follows (at
-  most one email a day) by email; the rest only under the bell.
+  invitations and hand-overs, ownership transfers, private messages, comments
+  and calls for help one should know of, news of what one follows (at most one
+  email a day) and parts that are not back from a specialist by email; the
+  rest only under the bell (`EmailDefault` in `notify/registry.go`).
 
 To add a notification type: add a `Kind` in `notify/registry.go` (the unit
 test fails if it cannot render), then call `notify.Add` where it happens.

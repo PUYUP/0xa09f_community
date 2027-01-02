@@ -28,6 +28,7 @@ import (
 	"a09f/api/internal/mail"
 	"a09f/api/internal/news"
 	"a09f/api/internal/notify"
+	"a09f/api/internal/sentout"
 	"a09f/api/internal/storage"
 	"a09f/api/internal/store"
 )
@@ -105,6 +106,8 @@ func run() error {
 		look = time.Second
 	}
 	go calibration.Run(ctx, pool, notify.New(store.New(pool), queue, cfg.FrontendURL), look)
+	// Parts of a vehicle that should have been back, likewise.
+	go sentout.Run(ctx, pool, notify.New(store.New(pool), queue, cfg.FrontendURL), look)
 	go func() {
 		backfillPhotoSizes(ctx, media, pool)
 		backfillLogoSizes(ctx, media, pool)

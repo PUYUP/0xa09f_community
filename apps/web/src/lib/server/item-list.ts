@@ -1,7 +1,7 @@
 /**
  * One page of a workshop's items for its four lists: Repairs (devices),
  * Projects, Tools and Parts (members only; the API says so), with search words (?q=), a status (?status=, repairs and projects) or tools
- * needing attention (?attention=1) or due for calibration (?due=1), parts running low (?low=1), how repairs ended (?outcome=, or
+ * needing attention (?attention=1) or due for calibration (?due=1), parts running low (?low=1), vehicles with parts at a specialist (?sent=1), how repairs ended (?outcome=, or
  * unrecorded: done and nobody said how), and ?page=.
  */
 import { api, rethrowAsPageError, workshopApi, type AssetList, type WorkshopService } from '#lib/server/api.js';
@@ -23,6 +23,7 @@ export async function loadItemList(locals: App.Locals, slug: string, url: URL, s
 	const attention = kind === 'tool' && url.searchParams.get('attention') === '1';
 	const due = kind === 'tool' && url.searchParams.get('due') === '1';
 	const low = kind === 'part' && url.searchParams.get('low') === '1';
+	const sent = (kind === 'device' || kind === 'project') && url.searchParams.get('sent') === '1';
 	const outcomeParam = url.searchParams.get('outcome') ?? '';
 	const outcome = kind === 'device' && (outcomeParam === 'unrecorded' || outcomeOf(outcomeParam)) ? outcomeParam : '';
 	// Repairs: those done under one of the workshop's services (?service=<id>).
@@ -38,6 +39,7 @@ export async function loadItemList(locals: App.Locals, slug: string, url: URL, s
 	if (attention) qs.set('attention', 'true');
 	if (due) qs.set('due', 'true');
 	if (low) qs.set('low', 'true');
+	if (sent) qs.set('sent_out', 'true');
 	if (serviceId) qs.set('service', String(serviceId));
 	try {
 		const [list, services] = await Promise.all([
@@ -46,7 +48,7 @@ export async function loadItemList(locals: App.Locals, slug: string, url: URL, s
 		]);
 		const found = services?.services.find((s) => s.id === serviceId);
 		const service = found ? { id: found.id, name: found.name } : null;
-		return { list, section, kind, q, field, status, outcome, attention, due, low, service, pages: Math.max(1, Math.ceil(list.total / list.per_page)) };
+		return { list, section, kind, q, field, status, outcome, attention, due, low, sent, service, pages: Math.max(1, Math.ceil(list.total / list.per_page)) };
 	} catch (err) {
 		rethrowAsPageError(err);
 	}

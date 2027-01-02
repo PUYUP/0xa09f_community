@@ -2,7 +2,8 @@
   Photos for a logbook entry being written or edited: "Add photos" uploads
   each one at once (presign -> PUT straight to the store, with progress) and
   shows it; the entry's form sends the keys (photo_key) when it is saved, and
-  the server processes them then. Remove asks first. Needs JavaScript.
+  the server processes them then. Remove asks first. Needs JavaScript. Also
+  for a bag of parts (to, what, captions).
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -27,6 +28,9 @@
 		empty = '',
 		buttonClass = 'h-10 w-32 shrink-0 justify-center px-2 text-sm sm:w-36 sm:px-3 sm:text-base',
 		buttonLabel = '',
+		to = '',
+		what = 'entry',
+		captions = true,
 		children
 	}: {
 		slug: string;
@@ -40,6 +44,12 @@
 		buttonClass?: string;
 		/** its text (default: Add photos / Add more) */
 		buttonLabel?: string;
+		/** the address on this site that says where a photo goes (default: the item's logbook) */
+		to?: string;
+		/** what they are photos of */
+		what?: string;
+		/** whether each can have a caption */
+		captions?: boolean;
 		/** the entry's photos already saved (when editing), between the heading and the new ones */
 		children?: Snippet;
 	} = $props();
@@ -56,7 +66,7 @@
 	async function upload(f: File, item: LogUpload) {
 		try {
 			const { key } = await sendFile(f, item, {
-				ask: { url: `/w/${slug}/inventory/${assetId}/log-photos`, body: { content_type: f.type, size: f.size } },
+				ask: { url: to || `/w/${slug}/inventory/${assetId}/log-photos`, body: { content_type: f.type, size: f.size } },
 				stop: () => !uploads.some((u) => u.id === item.id)
 			});
 			item.key = key;
@@ -70,7 +80,7 @@
 		note = '';
 		const files = Array.from(input?.files ?? []);
 		if (input) input.value = '';
-		if (files.length > left) note = left > 0 ? `You can add ${left} more photo${left === 1 ? '' : 's'} to this entry.` : 'This entry has the most photos it can have.';
+		if (files.length > left) note = left > 0 ? `You can add ${left} more photo${left === 1 ? '' : 's'} to this ${what}.` : `This ${what} has the most photos it can have.`;
 		for (const f of files.slice(0, Math.max(0, left))) {
 			const item: LogUpload = { id: nextId++, name: f.name, preview: URL.createObjectURL(f), progress: 0, caption: '' };
 			if (!TYPES.includes(f.type)) item.error = 'Not a PNG, JPEG or WebP photo.';
@@ -104,12 +114,12 @@
 	{#if empty && !uploads.length}<p class="text-muted-foreground text-sm">{empty}</p>{/if}
 	{#if uploads.length}
 		<!-- One row per photo: the picture, its caption, Remove. -->
-		<ul class="divide-y rounded-lg border" aria-label="Photos for this entry">
+		<ul class="divide-y rounded-lg border" aria-label={`Photos for this ${what}`}>
 			{#each uploads as u (u.id)}
 				<li class="flex gap-3 p-2.5">
 					{#if u.key}
 						<input type="hidden" name="photo_key" value={u.key} />
-						<input type="hidden" name="photo_caption" value={u.caption} />
+						{#if captions}<input type="hidden" name="photo_caption" value={u.caption} />{/if}
 					{/if}
 					<div class="bg-muted relative size-20 shrink-0 overflow-hidden rounded-md border">
 						<img src={u.preview} alt="" class="size-full object-cover {u.error ? 'opacity-40' : ''}" />
@@ -122,6 +132,8 @@
 					<div class="min-w-0 flex-1 space-y-1">
 						{#if u.error}
 							<p class="text-destructive text-sm">{u.error}</p>
+						{:else if !captions}
+							<p class="text-muted-foreground truncate text-sm">{u.name}</p>
 						{:else}
 							<label for={`caption-new-${inputId}-${u.id}`} class="sr-only">Caption for {u.name}</label>
 							<Textarea id={`caption-new-${inputId}-${u.id}`} bind:value={u.caption} maxlength={500} placeholder={`Caption (optional): ${eg.is.caption}`} rows={1} class="min-h-10 resize-none py-2 text-base" />
@@ -143,7 +155,7 @@
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title class="text-xl">Remove this photo?</AlertDialog.Title>
-			<AlertDialog.Description class="text-base">It is taken off the entry; nothing has been saved yet.</AlertDialog.Description>
+			<AlertDialog.Description class="text-base">It is taken off the {what}; nothing has been saved yet.</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel class="h-11 text-base">Cancel</AlertDialog.Cancel>

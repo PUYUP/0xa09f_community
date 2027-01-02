@@ -37,6 +37,8 @@
 		due: boolean;
 		/** parts gone or below the minimum kept */
 		low: boolean;
+		/** vehicles with parts at a specialist */
+		sent: boolean;
 		/** repairs done under this service only */
 		service?: { id: number; name: string } | null;
 		pages: number;
@@ -44,6 +46,8 @@
 	let { data, slug, fields = ['electronics'] }: { data: ListData; slug: string; /** what the workshop works on */ fields?: string[] } = $props();
 	const both = $derived(worksOnBoth(fields));
 	const vehicles = $derived(vehiclesOnly(fields));
+	// Parts at a specialist: of vehicles only, so not offered where there are none.
+	const canSend = $derived(fields.includes('vehicle') && data.field !== 'electronics');
 
 	const section = $derived(data.section);
 	const base = $derived(`/w/${slug}/${section}`);
@@ -61,7 +65,7 @@
 	const addHref = $derived(`${base}/new${data.field ? `?field=${data.field}` : ''}`);
 
 	// A list address, with the search kept unless said otherwise.
-	const href = (pageNo = 1, o: { status?: string; outcome?: string; attention?: boolean; due?: boolean; low?: boolean; q?: string; service?: number; field?: string } = {}) => {
+	const href = (pageNo = 1, o: { status?: string; outcome?: string; attention?: boolean; due?: boolean; low?: boolean; sent?: boolean; q?: string; service?: number; field?: string } = {}) => {
 		const p = new URLSearchParams();
 		const field = o.field ?? data.field; // stays until another is chosen
 		if (field) p.set('field', field);
@@ -73,14 +77,15 @@
 		if (o.attention) p.set('attention', '1');
 		if (o.due) p.set('due', '1');
 		if (o.low) p.set('low', '1');
+		if (o.sent) p.set('sent', '1');
 		if (pageNo > 1) p.set('page', String(pageNo));
 		const s = p.toString();
 		return s ? `${base}?${s}` : base;
 	};
-	const current = $derived({ status: data.status, outcome: data.outcome, attention: data.attention, due: data.due, low: data.low, service: data.service?.id });
-	const filtered = $derived(!!(data.q || data.status || data.outcome || data.attention || data.due || data.low || data.service));
+	const current = $derived({ status: data.status, outcome: data.outcome, attention: data.attention, due: data.due, low: data.low, sent: data.sent, service: data.service?.id });
+	const filtered = $derived(!!(data.q || data.status || data.outcome || data.attention || data.due || data.low || data.sent || data.service));
 	const filterLabel = $derived(
-		[data.service ? `Service: ${data.service.name}` : '', data.status ? statusLabel(data.status) : data.outcome ? (outcomeOf(data.outcome)?.label ?? NOT_RECORDED) : data.attention ? 'Needs attention' : data.due ? 'Calibration due' : data.low ? 'Running low' : '']
+		[data.service ? `Service: ${data.service.name}` : '', data.status ? statusLabel(data.status) : data.outcome ? (outcomeOf(data.outcome)?.label ?? NOT_RECORDED) : data.attention ? 'Needs attention' : data.due ? 'Calibration due' : data.low ? 'Running low' : data.sent ? 'Parts sent out' : '']
 			.filter(Boolean)
 			.join(' · ')
 	);
@@ -136,6 +141,7 @@
 			{#if data.attention}<input type="hidden" name="attention" value="1" />{/if}
 			{#if data.due}<input type="hidden" name="due" value="1" />{/if}
 			{#if data.low}<input type="hidden" name="low" value="1" />{/if}
+			{#if data.sent}<input type="hidden" name="sent" value="1" />{/if}
 			<label for="items-search" class="sr-only">Search {SECTION_LABEL[section].toLowerCase()}</label>
 			<div class="relative min-w-0 flex-1">
 				<Icon.Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden="true" />
@@ -173,6 +179,12 @@
 							<Icon.Selected class="size-5 {data.status === st.value ? '' : 'invisible'}" aria-hidden="true" />{st.label}
 						</DropdownMenu.Item>
 					{/each}
+					{#if canSend}
+						<DropdownMenu.Separator />
+						<DropdownMenu.Item class="py-2.5 text-base" onSelect={() => goto(href(1, { sent: true }), { reset: false })}>
+							<Icon.Selected class="size-5 {data.sent ? '' : 'invisible'}" aria-hidden="true" />Parts sent out
+						</DropdownMenu.Item>
+					{/if}
 					{#if data.kind === 'device'}
 						<DropdownMenu.Separator />
 						<DropdownMenu.Label class="text-muted-foreground text-sm font-normal">Outcome</DropdownMenu.Label>
@@ -203,6 +215,7 @@
 				<a href={href(1, { low: true })} class={chip(data.low)}>Running low</a>
 			{:else}
 				{#each statuses as st (st.value)}<a href={href(1, { status: st.value, service: data.service?.id })} class={chip(data.status === st.value)}>{st.label}</a>{/each}
+				{#if canSend}<a href={href(1, { sent: true })} class={chip(data.sent)}>Parts sent out</a>{/if}
 				{#if data.kind === 'device'}{#each outcomes as o (o.value)}<a href={href(1, { outcome: o.value, service: data.service?.id })} class={chip(data.outcome === o.value)}>{o.label}</a>{/each}{/if}
 			{/if}
 		</nav>
@@ -213,6 +226,14 @@
 			<span class="size-2.5 shrink-0 rounded-full bg-red-600" aria-hidden="true"></span>
 			<span class="min-w-0 flex-1">{data.list.calibrations_overdue === 1 ? 'One tool is' : `${data.list.calibrations_overdue} tools are`} past the calibration date.</span>
 			<a href={href(1, { due: true })} class="inline-flex min-h-8 items-center gap-1.5 font-medium underline"><Icon.Readings class="size-4" aria-hidden="true" />See what is due</a>
+		</p>
+	{/if}
+
+	{#if data.list.sent_out_overdue && !filtered}
+		<p class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-3 text-base">
+			<span class="size-2.5 shrink-0 rounded-full bg-red-600" aria-hidden="true"></span>
+			<span class="min-w-0 flex-1">{data.list.sent_out_overdue === 1 ? 'Parts of one vehicle are' : `Parts of ${data.list.sent_out_overdue} vehicles are`} not back on the day they were promised for.</span>
+			<a href={href(1, { sent: true })} class="inline-flex min-h-8 items-center gap-1.5 font-medium underline"><Icon.SentOut class="size-4" aria-hidden="true" />See what is out</a>
 		</p>
 	{/if}
 

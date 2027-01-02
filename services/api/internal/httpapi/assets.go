@@ -462,6 +462,14 @@ type assetResponse struct {
 	Owner *deviceOwner `json:"owner,omitempty"`
 	// Vehicles, also only for them: plate, VIN and the like.
 	Identity *vehicleIdentity `json:"identity,omitempty"`
+	// Vehicles (detail): how original its parts are (there, though empty), and for
+	// the workshop's people how many bags of parts there are and what is out.
+	Originality []originalPart `json:"originality,omitzero"`
+	Bags        *bagCounts     `json:"bags,omitempty"`
+	// Vehicles in a list, the workshop's people only: how many times parts of it
+	// are out for work, and how many of those should have been back.
+	SentOpen    int32 `json:"sent_open,omitempty"`
+	SentOverdue int32 `json:"sent_overdue,omitempty"`
 	// Repairs, the workshop's people only: what was billed for it.
 	Invoices  *[]invoiceSummary  `json:"invoices,omitempty"`
 	Estimates *[]estimateSummary `json:"estimates,omitempty"`
@@ -672,6 +680,7 @@ type assetListQuery struct {
 	Service   int64  `form:"service"`   // devices done under this service
 	Attention bool   `form:"attention"` // tools: only those with a unit needing attention
 	Due       bool   `form:"due"`       // tools: only those to calibrate within 30 days, or sooner
+	SentOut   bool   `form:"sent_out"`  // vehicles: only those with parts out for work
 	Low       bool   `form:"low"`       // parts: only those that ran out or fell below their minimum
 	Open      bool   `form:"open"`      // devices not done yet (on the bench)
 }
@@ -727,7 +736,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	}
 	rows, err := s.q.ListWorkshopAssets(ctx, store.ListWorkshopAssetsParams{
 		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Field: field, Members: members,
-		Words: words, Status: in.Status, Outcome: in.Outcome, Attention: in.Attention, Due: in.Due, Low: in.Low, OpenOnly: in.Open,
+		Words: words, Status: in.Status, Outcome: in.Outcome, Attention: in.Attention, Due: in.Due, SentOut: in.SentOut && members, Low: in.Low, OpenOnly: in.Open,
 		ServiceID: in.Service,
 		MaxRows:   assetsPerPage, SkipRows: (in.Page - 1) * assetsPerPage,
 	})
@@ -746,7 +755,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 			total += k.N
 		}
 	}
-	if in.Status != "" || in.Outcome != "" || in.Attention || in.Due || in.Low || in.Open || in.Service != 0 { // narrower than a kind: the list counts itself
+	if in.Status != "" || in.Outcome != "" || in.Attention || in.Due || in.SentOut || in.Low || in.Open || in.Service != 0 { // narrower than a kind: the list counts itself
 		total = 0
 		if len(rows) > 0 {
 			total = rows[0].TotalRows
@@ -766,7 +775,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 			resp.HelpCount = r.OpenHelp
 			resp.JobsDone, resp.JobsTotal = &r.JobsDone, &r.Jobs
 		}
-		resp.NotesOpen = r.NotesOpen
+		resp.NotesOpen, resp.SentOpen, resp.SentOverdue = r.NotesOpen, r.SentOpen, r.SentOverdue
 		if r.Kind == "tool" {
 			n, bad := r.UnitCount, r.UnitsNeedingAttention
 			resp.UnitCount, resp.UnitsNeedingAttention = &n, &bad
@@ -788,9 +797,16 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 			return
 		}
 	}
+	var late int32 // vehicles with parts that should have been back
+	if hasStatus(in.Kind) && members && field != fieldElectronics {
+		if late, err = s.q.CountSentOutOverdue(ctx, store.CountSentOutOverdueParams{WorkshopID: pgInt8(wc.w.ID), Kind: in.Kind}); err != nil {
+			internalError(c, err)
+			return
+		}
+	}
 	s.peopleJSON(c, http.StatusOK, gin.H{
 		"assets": out, "counts": byKind, "page": in.Page, "per_page": assetsPerPage, "total": total,
-		"can_add": wc.role.Can(workshop.EditContent), "calibrations_overdue": overdue,
+		"can_add": wc.role.Can(workshop.EditContent), "calibrations_overdue": overdue, "sent_out_overdue": late,
 	})
 }
 
@@ -992,6 +1008,14 @@ func (s *Server) getAsset(c *gin.Context) {
 		return
 	}
 	if err := s.withOdometer(c, &resp, ac.a); err != nil {
+		internalError(c, err)
+		return
+	}
+	if err := s.withOriginality(ctx, ac, &resp); err != nil {
+		internalError(c, err)
+		return
+	}
+	if err := s.withBags(ctx, ac, &resp); err != nil {
 		internalError(c, err)
 		return
 	}
@@ -1381,6 +1405,11 @@ func (s *Server) deleteAsset(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
+	bagKeys, err := s.q.ListBagPhotoKeys(ctx, store.ListBagPhotoKeysParams{AssetID: ac.a.ID})
+	if err != nil {
+		internalError(c, err)
+		return
+	}
 	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		if err := withdrawHandovers(ctx, q, ac); err != nil {
 			return err
@@ -1404,6 +1433,10 @@ func (s *Server) deleteAsset(c *gin.Context) {
 	}
 	for _, k := range logAttKeys {
 		s.deleteQuietly(k)
+	}
+	for _, k := range bagKeys {
+		s.deleteQuietly(k.Key)
+		s.deleteQuietly(k.ThumbKey)
 	}
 	for _, k := range commentKeys {
 		s.deleteQuietly(k.Key)

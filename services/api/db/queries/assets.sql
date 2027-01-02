@@ -38,7 +38,8 @@ DELETE FROM assets WHERE id = $1;
 -- words: search words (LIKE-escaped), each must appear in the name, brand,
 -- model or serial, or in a tool unit's name or serial. status filters
 -- devices, attention keeps tools with a unit needing attention (or past its
--- calibration date), due those to calibrate within 30 days or sooner, low the
+-- calibration date), due those to calibrate within 30 days or sooner, sent_out
+-- the vehicles with parts out for work (members only), low the
 -- parts that ran out or fell below their minimum, service_id
 -- the repairs done under one service (0: any).
 SELECT a.*,
@@ -53,6 +54,10 @@ SELECT a.*,
        EXISTS (SELECT 1 FROM log_drafts d WHERE d.asset_id = a.id)::boolean AS notes_open,
        (SELECT count(*) FROM item_jobs j WHERE j.asset_id = a.id AND j.status <> 'not_needed')::int AS jobs,
        (SELECT count(*) FROM item_jobs j WHERE j.asset_id = a.id AND j.status = 'done')::int AS jobs_done,
+       (SELECT count(*) FROM sent_out s WHERE s.asset_id = a.id AND @members::boolean
+          AND EXISTS (SELECT 1 FROM sent_out_parts t WHERE t.sent_out_id = s.id AND t.state = 'out'))::int AS sent_open,
+       (SELECT count(*) FROM sent_out s WHERE s.asset_id = a.id AND @members::boolean AND s.promised_on < (now() AT TIME ZONE 'UTC')::date
+          AND EXISTS (SELECT 1 FROM sent_out_parts t WHERE t.sent_out_id = s.id AND t.state = 'out'))::int AS sent_overdue,
        count(*) OVER ()::int AS total_rows
 FROM assets a
 WHERE a.workshop_id = @workshop_id
@@ -64,7 +69,8 @@ WHERE a.workshop_id = @workshop_id
       WHERE concat_ws(' ', a.name, a.brand, a.model, a.generation, a.engine_code, a.serial, a.part_number, a.spec, a.equivalents, a.location,
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id),
                       (SELECT concat_ws(' ', v.plate, replace(v.plate, ' ', ''), v.vin, v.engine_no, v.gearbox_no, v.body_no, v.other)
-                       FROM vehicle_identities v WHERE v.asset_id = a.id AND @members::boolean))
+                       FROM vehicle_identities v WHERE v.asset_id = a.id AND @members::boolean),
+                      (SELECT string_agg(concat_ws(' ', b.name, b.origin, b.stored_at), ' ') FROM removed_parts b WHERE b.asset_id = a.id AND @members::boolean))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
   AND (@status::text = '' OR a.status = @status::text)
   AND (@outcome::text = '' OR a.outcome = @outcome::text OR (@outcome::text = 'unrecorded' AND a.kind = 'device' AND a.status = 'done' AND a.outcome IS NULL))
@@ -75,6 +81,7 @@ WHERE a.workshop_id = @workshop_id
         AND (u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair') OR calibration_overdue(u.calibration_due, u.condition))))
   AND (NOT @due::boolean OR EXISTS (
       SELECT 1 FROM asset_units u WHERE u.asset_id = a.id AND u.condition <> 'retired' AND u.calibration_due <= (now() AT TIME ZONE 'UTC')::date + 30))
+  AND (NOT @sent_out::boolean OR EXISTS (SELECT 1 FROM sent_out_parts t WHERE t.asset_id = a.id AND t.state = 'out'))
   AND (NOT @low::boolean OR (a.kind = 'part' AND a.quantity < coalesce(a.min_stock, 0.001)))
 ORDER BY a.updated_at DESC, a.id DESC
 LIMIT @max_rows OFFSET @skip_rows;
@@ -88,7 +95,8 @@ WHERE a.workshop_id = @workshop_id AND (@members::boolean OR (a.kind <> 'part' A
       WHERE concat_ws(' ', a.name, a.brand, a.model, a.generation, a.engine_code, a.serial, a.part_number, a.spec, a.equivalents, a.location,
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id),
                       (SELECT concat_ws(' ', v.plate, replace(v.plate, ' ', ''), v.vin, v.engine_no, v.gearbox_no, v.body_no, v.other)
-                       FROM vehicle_identities v WHERE v.asset_id = a.id AND @members::boolean))
+                       FROM vehicle_identities v WHERE v.asset_id = a.id AND @members::boolean),
+                      (SELECT string_agg(concat_ws(' ', b.name, b.origin, b.stored_at), ' ') FROM removed_parts b WHERE b.asset_id = a.id AND @members::boolean))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
 GROUP BY a.kind;
 

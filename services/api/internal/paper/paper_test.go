@@ -142,6 +142,9 @@ func TestWriteHistory(t *testing.T) {
 		checks.Items = append(checks.Items, HistoryCheck{"Power off", long[:150], "Pass", long}) // a cell longer than a page is cut
 	}
 	h.Sheets, h.Checks = []HistorySheet{sheet}, []HistoryChecks{checks}
+	h.Original = [][]string{{"Front bumper", "New, after the original (NB)", "2026", long[:200]}}
+	h.Bags = [][]string{{"12", long[:150], "4 bolts: M8", "Shelf B", "Reuse"}}
+	h.Sent = [][]string{{"Dec 31, 2026", "Chrome shop", "Chrome plating", long[:300]}}
 	for name, h := range map[string]History{"all of it": h, "nothing yet": {Name: "Amp", ExportedAt: now}} {
 		if out, err := WriteHistory(h); err != nil || !bytes.HasPrefix(out, []byte("%PDF-")) {
 			t.Errorf("%s: %v, %d bytes", name, err, len(out))

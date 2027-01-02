@@ -6,7 +6,7 @@
 # Writes deploy/backups/a09f-<UTC time>.sql.gz (pg_dump as plain
 # SQL, compressed), keeps BACKUP_KEEP_DAYS days of them, and copies each one to
 # a private R2 bucket when BACKUP_S3_BUCKET is set in .env.prod.
-# Restore: gunzip -c FILE | docker compose -f compose.prod.yml --env-file .env.prod exec -T postgres psql -U postgres -d a09f
+# Restore: bash deploy/restore.sh FILE
 set -euo pipefail
 
 cd "$(dirname "$0")"

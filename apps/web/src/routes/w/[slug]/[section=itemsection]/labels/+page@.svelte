@@ -1,10 +1,9 @@
 <!--
-  Print labels for one page of a list, on A4 sheets of 3 × 7 labels
-  of 63.5 × 38.1 mm (Avery L7160 and the like). On screen a preview that
-  wraps (nothing scrolls sideways); on paper the exact sheet layout.
+  Print labels for one page of a list, on A4 sheets of labels.
 -->
 <script lang="ts">
 	import Seo from '#lib/components/seo.svelte';
+	import LabelPages from '#lib/components/label-pages.svelte';
 	import AssetLabel from '#lib/components/asset-label.svelte';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -13,8 +12,6 @@
 
 	let { data }: PageProps = $props();
 	const workshop = $derived(data.workshop);
-	const PER_SHEET = 21;
-	const sheets = $derived(Array.from({ length: Math.ceil(data.labels.length / PER_SHEET) }, (_, i) => data.labels.slice(i * PER_SHEET, (i + 1) * PER_SHEET)));
 </script>
 
 <Seo title={`Print labels · ${workshop.name}`} description="Print item labels." noindex />
@@ -34,50 +31,6 @@
 	<p class="text-muted-foreground text-sm">Preview</p>
 </div>
 
-{#each sheets as sheet, i (i)}
-	<div class="sheet">
-		{#each sheet as l (l.asset.id)}
-			<div class="cell"><AssetLabel qr={l.qr} name={l.asset.name} subtitle={assetSubtitle(l.asset)} number={l.asset.id} workshop={workshop.name} /></div>
-		{/each}
-	</div>
-{/each}
-
-<style>
-	/* Screen: a wrapping preview. */
-	.sheet {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem;
-		margin-top: 1rem;
-	}
-	.cell {
-		outline: 1px dashed var(--border);
-	}
-	/* Paper: A4, 3 × 7 labels, Avery L7160 margins and pitch. */
-	@media print {
-		.sheet {
-			display: grid;
-			grid-template-columns: repeat(3, 63.5mm);
-			grid-auto-rows: 38.1mm;
-			column-gap: 2.54mm;
-			row-gap: 0;
-			gap: 0 2.54mm;
-			margin: 0;
-			padding: 15.15mm 7.25mm 0;
-			width: 210mm;
-			height: 297mm;
-			box-sizing: border-box;
-			break-after: page;
-		}
-		.sheet:last-child {
-			break-after: auto;
-		}
-		.cell {
-			outline: none;
-		}
-	}
-	@page {
-		size: A4;
-		margin: 0;
-	}
-</style>
+<LabelPages labels={data.labels}>
+	{#snippet label(l)}<AssetLabel qr={l.qr} name={l.asset.name} subtitle={assetSubtitle(l.asset)} number={l.asset.id} workshop={workshop.name} />{/snippet}
+</LabelPages>

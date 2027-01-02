@@ -700,7 +700,8 @@ WHERE a.workshop_id = $1 AND ($2::boolean OR (a.kind <> 'part' AND NOT a.people_
       WHERE concat_ws(' ', a.name, a.brand, a.model, a.generation, a.engine_code, a.serial, a.part_number, a.spec, a.equivalents, a.location,
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id),
                       (SELECT concat_ws(' ', v.plate, replace(v.plate, ' ', ''), v.vin, v.engine_no, v.gearbox_no, v.body_no, v.other)
-                       FROM vehicle_identities v WHERE v.asset_id = a.id AND $2::boolean))
+                       FROM vehicle_identities v WHERE v.asset_id = a.id AND $2::boolean),
+                      (SELECT string_agg(concat_ws(' ', b.name, b.origin, b.stored_at), ' ') FROM removed_parts b WHERE b.asset_id = a.id AND $2::boolean))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
 GROUP BY a.kind
 `
@@ -2733,18 +2734,23 @@ SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, 
        EXISTS (SELECT 1 FROM log_drafts d WHERE d.asset_id = a.id)::boolean AS notes_open,
        (SELECT count(*) FROM item_jobs j WHERE j.asset_id = a.id AND j.status <> 'not_needed')::int AS jobs,
        (SELECT count(*) FROM item_jobs j WHERE j.asset_id = a.id AND j.status = 'done')::int AS jobs_done,
+       (SELECT count(*) FROM sent_out s WHERE s.asset_id = a.id AND $1::boolean
+          AND EXISTS (SELECT 1 FROM sent_out_parts t WHERE t.sent_out_id = s.id AND t.state = 'out'))::int AS sent_open,
+       (SELECT count(*) FROM sent_out s WHERE s.asset_id = a.id AND $1::boolean AND s.promised_on < (now() AT TIME ZONE 'UTC')::date
+          AND EXISTS (SELECT 1 FROM sent_out_parts t WHERE t.sent_out_id = s.id AND t.state = 'out'))::int AS sent_overdue,
        count(*) OVER ()::int AS total_rows
 FROM assets a
-WHERE a.workshop_id = $1
-  AND ($2::text = '' OR a.kind = $2::text)
-  AND in_field(a.field, $3::text)
-  AND ($4::boolean OR (a.kind <> 'part' AND NOT a.people_only))
+WHERE a.workshop_id = $2
+  AND ($3::text = '' OR a.kind = $3::text)
+  AND in_field(a.field, $4::text)
+  AND ($1::boolean OR (a.kind <> 'part' AND NOT a.people_only))
   AND NOT EXISTS (
       SELECT 1 FROM unnest($5::text[]) w
       WHERE concat_ws(' ', a.name, a.brand, a.model, a.generation, a.engine_code, a.serial, a.part_number, a.spec, a.equivalents, a.location,
                       (SELECT string_agg(u.label || ' ' || u.serial, ' ') FROM asset_units u WHERE u.asset_id = a.id),
                       (SELECT concat_ws(' ', v.plate, replace(v.plate, ' ', ''), v.vin, v.engine_no, v.gearbox_no, v.body_no, v.other)
-                       FROM vehicle_identities v WHERE v.asset_id = a.id AND $4::boolean))
+                       FROM vehicle_identities v WHERE v.asset_id = a.id AND $1::boolean),
+                      (SELECT string_agg(concat_ws(' ', b.name, b.origin, b.stored_at), ' ') FROM removed_parts b WHERE b.asset_id = a.id AND $1::boolean))
             NOT ILIKE '%' || w || '%' ESCAPE '\')
   AND ($6::text = '' OR a.status = $6::text)
   AND ($7::text = '' OR a.outcome = $7::text OR ($7::text = 'unrecorded' AND a.kind = 'device' AND a.status = 'done' AND a.outcome IS NULL))
@@ -2755,16 +2761,17 @@ WHERE a.workshop_id = $1
         AND (u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair') OR calibration_overdue(u.calibration_due, u.condition))))
   AND (NOT $11::boolean OR EXISTS (
       SELECT 1 FROM asset_units u WHERE u.asset_id = a.id AND u.condition <> 'retired' AND u.calibration_due <= (now() AT TIME ZONE 'UTC')::date + 30))
-  AND (NOT $12::boolean OR (a.kind = 'part' AND a.quantity < coalesce(a.min_stock, 0.001)))
+  AND (NOT $12::boolean OR EXISTS (SELECT 1 FROM sent_out_parts t WHERE t.asset_id = a.id AND t.state = 'out'))
+  AND (NOT $13::boolean OR (a.kind = 'part' AND a.quantity < coalesce(a.min_stock, 0.001)))
 ORDER BY a.updated_at DESC, a.id DESC
-LIMIT $14 OFFSET $13
+LIMIT $15 OFFSET $14
 `
 
 type ListWorkshopAssetsParams struct {
+	Members    bool        `json:"members"`
 	WorkshopID pgtype.Int8 `json:"workshop_id"`
 	Kind       string      `json:"kind"`
 	Field      string      `json:"field"`
-	Members    bool        `json:"members"`
 	Words      []string    `json:"words"`
 	Status     string      `json:"status"`
 	Outcome    string      `json:"outcome"`
@@ -2772,6 +2779,7 @@ type ListWorkshopAssetsParams struct {
 	OpenOnly   bool        `json:"open_only"`
 	Attention  bool        `json:"attention"`
 	Due        bool        `json:"due"`
+	SentOut    bool        `json:"sent_out"`
 	Low        bool        `json:"low"`
 	SkipRows   int32       `json:"skip_rows"`
 	MaxRows    int32       `json:"max_rows"`
@@ -2831,6 +2839,8 @@ type ListWorkshopAssetsRow struct {
 	NotesOpen             bool               `json:"notes_open"`
 	Jobs                  int32              `json:"jobs"`
 	JobsDone              int32              `json:"jobs_done"`
+	SentOpen              int32              `json:"sent_open"`
+	SentOverdue           int32              `json:"sent_overdue"`
 	TotalRows             int32              `json:"total_rows"`
 }
 
@@ -2840,15 +2850,16 @@ type ListWorkshopAssetsRow struct {
 // words: search words (LIKE-escaped), each must appear in the name, brand,
 // model or serial, or in a tool unit's name or serial. status filters
 // devices, attention keeps tools with a unit needing attention (or past its
-// calibration date), due those to calibrate within 30 days or sooner, low the
+// calibration date), due those to calibrate within 30 days or sooner, sent_out
+// the vehicles with parts out for work (members only), low the
 // parts that ran out or fell below their minimum, service_id
 // the repairs done under one service (0: any).
 func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssetsParams) ([]ListWorkshopAssetsRow, error) {
 	rows, err := q.db.Query(ctx, listWorkshopAssets,
+		arg.Members,
 		arg.WorkshopID,
 		arg.Kind,
 		arg.Field,
-		arg.Members,
 		arg.Words,
 		arg.Status,
 		arg.Outcome,
@@ -2856,6 +2867,7 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 		arg.OpenOnly,
 		arg.Attention,
 		arg.Due,
+		arg.SentOut,
 		arg.Low,
 		arg.SkipRows,
 		arg.MaxRows,
@@ -2921,6 +2933,8 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 			&i.NotesOpen,
 			&i.Jobs,
 			&i.JobsDone,
+			&i.SentOpen,
+			&i.SentOverdue,
 			&i.TotalRows,
 		); err != nil {
 			return nil, err

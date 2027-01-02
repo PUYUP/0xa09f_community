@@ -710,6 +710,13 @@ export type Asset = {
 	owner?: DeviceOwner;
 	/** vehicles: plate, VIN and the like, sent to the workshop's people only */
 	identity?: import('#lib/vehicle/types.js').VehicleIdentity;
+	/** vehicles: how original each part is, for anyone who sees it */
+	originality?: import('#lib/vehicle/bags.js').OriginalPart[];
+	/** vehicles, the workshop's people only: how many bags, and what is sent out */
+	bags?: import('#lib/vehicle/bags.js').BagCounts;
+	/** in a list, the workshop's people only: shipments still out, and past the promised day */
+	sent_open?: number;
+	sent_overdue?: number;
 	/** repairs, the workshop's people only: what was billed for it */
 	invoices?: InvoiceSummary[];
 	/** ...and what it was going to cost */
@@ -884,6 +891,8 @@ export type AssetList = {
 	can_add: boolean;
 	/** the list of tools, for the workshop's people: tools past their calibration date */
 	calibrations_overdue?: number;
+	/** repairs and projects, for the workshop's people: vehicles with parts not back on the promised day */
+	sent_out_overdue?: number;
 };
 
 /** Who wrote a comment; badge: "author" (of the entry or item) or their workshop role. */

@@ -30,11 +30,18 @@ type History struct {
 	Units        []Fact // a tool's: their condition
 	Calibrations []Fact // by day, the oldest first
 
-	Jobs      []HistoryJob
-	Entries   []HistoryEntry // the oldest first
-	Sheets    []HistorySheet
-	Checks    []HistoryChecks
-	Parts     []HistoryPart
+	Jobs    []HistoryJob
+	Entries []HistoryEntry // the oldest first
+	Sheets  []HistorySheet
+	Checks  []HistoryChecks
+	Parts   []HistoryPart
+	// A vehicle's: how original its parts are (part, mark, year, note), and
+	// Private what came off it (bag, part, bolts, kept at, state) and what was
+	// sent out (day, to, work, parts).
+	Original [][]string
+	Bags     [][]string
+	Sent     [][]string
+
 	Costs     []Fact // Private: the kinds, and the total last
 	Spent     []HistoryCost
 	Bills     []Fact // Private
@@ -154,7 +161,19 @@ func WriteHistory(h History) ([]byte, error) {
 		}
 		d.grid([]column{{"Day", 24, "L"}, {"Fitted", 62, "L"}, {"Quantity", 20, "R"}, {"Place", 28, "L"}, {"Taken out", 40, "L"}}, rows, nil)
 	}
+	if len(h.Original) > 0 {
+		d.section("Originality")
+		d.grid([]column{{"Part", 58, "L"}, {"How original", 50, "L"}, {"Year", 14, "L"}, {"Note", 52, "L"}}, h.Original, nil)
+	}
 	if h.Private {
+		if len(h.Bags) > 0 {
+			d.section("Removed parts")
+			d.grid([]column{{"Bag", 12, "L"}, {"Part", 54, "L"}, {"Bolts", 40, "L"}, {"Kept at", 30, "L"}, {"State", 38, "L"}}, h.Bags, nil)
+		}
+		if len(h.Sent) > 0 {
+			d.section("Sent out")
+			d.grid([]column{{"Day", 24, "L"}, {"To", 36, "L"}, {"Work", 48, "L"}, {"Parts", 66, "L"}}, h.Sent, nil)
+		}
 		if len(h.Costs) > 0 {
 			d.section("What it cost")
 			d.amounts(h.Costs)
