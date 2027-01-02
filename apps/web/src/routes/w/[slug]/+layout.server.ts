@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { api, movedTo, rethrowAsPageError, type Workshop, workshopApi } from '#lib/server/api.js';
+import { movedItem } from '#lib/server/asset-load.js';
 import { workshopBackLink } from '#lib/server/workshop-back.js';
 import type { LayoutServerLoad } from './$types';
 
@@ -18,6 +19,9 @@ export const load: LayoutServerLoad = async ({ locals, params, cookies, url, dep
 			const rest = url.pathname.slice(`/w/${params.slug}`.length);
 			redirect(301, `/w/${encodeURIComponent(now)}${rest}${url.search}`);
 		}
+		// An item that left a workshop this visitor may not look at.
+		const item = await movedItem(locals, url);
+		if (item) redirect(302, item);
 		rethrowAsPageError(err);
 	}
 	return { workshop, back: workshopBackLink(cookies, Boolean(workshop.my_role)) };

@@ -79,7 +79,7 @@ SELECT count(*)::int FROM help_requests h JOIN assets a ON a.id = h.asset_id JOI
 WHERE a.kind IN ('device', 'project')
   AND (CASE WHEN $1::boolean THEN h.outcome = 'solved' ELSE h.closed_at IS NULL END)
   AND in_field(h.field, $2::text)
-  AND w.id IN (SELECT id FROM visible_workshops($3::bigint))
+  AND w.id IN (SELECT id FROM visible_workshops($3::bigint)) AND shown_to(a.people_only, a.workshop_id, $3)
 `
 
 type CountHelpRequestsParams struct {
@@ -156,19 +156,18 @@ const helpAudience = `-- name: HelpAudience :many
 SELECT m.user_id FROM workshop_members m WHERE m.workshop_id = $1
 UNION
 SELECT c.author_id::bigint FROM comments c JOIN threads t ON t.content_id = c.on_content_id
-WHERE t.asset_id = $2 AND c.author_id IS NOT NULL AND c.deleted_at IS NULL AND $3::boolean
+WHERE t.asset_id = $2 AND c.author_id IS NOT NULL AND c.deleted_at IS NULL AND can_see(c.author_id, c.content_id)
 `
 
 type HelpAudienceParams struct {
-	WorkshopID     int64 `json:"workshop_id"`
-	AssetID        int64 `json:"asset_id"`
-	WithCommenters bool  `json:"with_commenters"`
+	WorkshopID int64 `json:"workshop_id"`
+	AssetID    int64 `json:"asset_id"`
 }
 
 // Who hears that a repair or project asks for help: its workshop's people,
-// and whoever commented on it (unless the workshop is private: its people only).
+// and whoever commented on it and may still look at it.
 func (q *Queries) HelpAudience(ctx context.Context, arg HelpAudienceParams) ([]int64, error) {
-	rows, err := q.db.Query(ctx, helpAudience, arg.WorkshopID, arg.AssetID, arg.WithCommenters)
+	rows, err := q.db.Query(ctx, helpAudience, arg.WorkshopID, arg.AssetID)
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +245,7 @@ WHERE a.kind IN ('device', 'project')
   AND (CASE WHEN $1::boolean THEN h.outcome = 'solved' ELSE h.closed_at IS NULL END)
   AND ($2::text = '' OR a.kind = $2)
   AND in_field(h.field, $3::text)
-  AND w.id IN (SELECT id FROM visible_workshops($4::bigint))
+  AND w.id IN (SELECT id FROM visible_workshops($4::bigint)) AND shown_to(a.people_only, a.workshop_id, $4)
   AND ($5::bigint = 0 OR (CASE WHEN $1 THEN (h.closed_at, h.id) < (SELECT b.closed_at, b.id FROM help_requests b WHERE b.id = $5)
                                     ELSE (h.asked_at, h.id) < (SELECT b.asked_at, b.id FROM help_requests b WHERE b.id = $5) END))
 ORDER BY (CASE WHEN $1 THEN h.closed_at ELSE h.asked_at END) DESC, h.id DESC

@@ -14,7 +14,7 @@
 	<h2 class="text-xl font-semibold sm:text-2xl">Add a tool</h2>
 	<Card.Root>
 		<Card.Content>
-			<AssetForm kind="tool" kinds={['tool']} error={form?.error ?? ''} values={form?.values} submitLabel="Add" cancelHref={`/w/${w.slug}/tools`} />
+			<AssetForm visibility={w.visibility} kind="tool" kinds={['tool']} error={form?.error ?? ''} values={form?.values} submitLabel="Add" cancelHref={`/w/${w.slug}/tools`} />
 		</Card.Content>
 	</Card.Root>
 </div>

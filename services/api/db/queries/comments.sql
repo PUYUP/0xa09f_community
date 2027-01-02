@@ -143,3 +143,7 @@ WHERE t.asset_id = $1 AND p.role = 'photo';
 -- name: ListCommentPhotoKeysOfEntry :many
 SELECT p.key::text AS key, p.thumb_key::text AS thumb_key FROM media p JOIN comments c ON c.content_id = p.content_id
 JOIN asset_log_entries e ON e.content_id = c.on_content_id WHERE e.id = $1 AND p.role = 'photo';
+
+-- name: CanSee :one
+-- Whether someone may look at a piece of content (an item, entry, comment or post).
+SELECT can_see(@viewer::bigint, @content::bigint)::boolean;

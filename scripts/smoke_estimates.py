@@ -160,8 +160,9 @@ check("web: the invoice names its estimate and its warranty", st == 303 and "Est
 html = mb.get(D)[2]
 check("web: the repair says until when it is under warranty, to its people", "Warranty until" in text(html) and "Warranty until" not in text(anon.get(D)[2]))
 check("web: Estimates is in the menu once there is one, for its people", f'href="{B}"' in mb.get(f"/w/{slug}")[2] and f'href="{B}"' not in anon.get(f"/w/{slug}")[2])
-html = text(mb.get(f"{B}?open=1")[2])
-check("web: the list, those not answered", "EST-0005" in html and "Expired" in html and "EST-0007" not in html)
+st, _, html = mb.get(f"{B}?open=1")
+html = text(html)
+check("web: the list, those not answered", st == 200 and "EST-0005" in html and "Expired" in html and "EST-0007" not in html, (st, html[-1500:]))
 check("web: visitors get none of its pages", [anon.get(p)[0] for p in (B, page, f"{page}/edit", f"{page}/pdf", f"{B}/new?repair={lamp['id']}")] == [404] * 5)
 res = mb.opener.open(WEB + f"{page}/pdf")
 body = res.read()

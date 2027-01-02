@@ -149,8 +149,8 @@ func (s *Server) readingSheets(ctx context.Context, item int64) ([]readingSheet,
 		if r.JobID.Valid {
 			sh.Job = &entryJob{ID: r.JobID.Int64, Name: r.JobName}
 		}
-		if r.ToolID.Valid {
-			sh.Tool = &logTool{ToolID: r.ToolID.Int64, ToolName: r.ToolName}
+		if r.WithTool != "" { // id 0: the workshop no longer has it
+			sh.Tool = &logTool{ToolID: r.ToolID.Int64, ToolName: r.WithTool}
 		}
 		out = append(out, sh)
 	}

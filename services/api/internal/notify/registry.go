@@ -47,6 +47,9 @@ const (
 	FollowsYou                   = "follow.you"
 	FollowsItem                  = "follow.item"
 	FollowsWorkshop              = "follow.workshop"
+	HandoverOffered              = "handover.offered"
+	HandoverAccepted             = "handover.accepted"
+	HandoverDeclined             = "handover.declined"
 )
 
 // View is what a renderer sees: the stored row plus who did it, and for
@@ -332,6 +335,38 @@ var kinds = []Kind{
 			return text, v.itemURL()
 		},
 		Emailable: true, EmailDefault: true,
+	},
+	// Handing an item over to someone else's workshop (httpapi/handovers.go).
+	{
+		Key:         HandoverOffered,
+		Label:       "Items handed over to you",
+		Description: "Someone offers you a repair, project or tool with its logbook, to go on with in a workshop of yours.",
+		Render: func(v View) (string, string) {
+			url := "/workshops"
+			if id := v.Data["handover_id"]; id != "" {
+				url = "/handovers/" + id
+			}
+			return fmt.Sprintf("%s wants to hand %s over to you, with its logbook.", v.actor(), v.item()), url
+		},
+		Emailable: true, EmailDefault: true,
+	},
+	{
+		Key:         HandoverAccepted,
+		Label:       "Handover accepted",
+		Description: "Someone accepts an item you handed over.",
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s accepted %s. It is in their workshop now.", v.actor(), v.item()), v.workshopURL("/handed-over")
+		},
+		Emailable: true, EmailDefault: true,
+	},
+	{
+		Key:         HandoverDeclined,
+		Label:       "Handover declined",
+		Description: "Someone declines an item you wanted to hand over.",
+		Render: func(v View) (string, string) {
+			return fmt.Sprintf("%s declined %s. It stays in %s.", v.actor(), v.item(), v.workshop()), v.itemURL()
+		},
+		Emailable: true,
 	},
 	// Likes: in the app only (no email), one line per post, entry or comment
 	// while unread; once read, new likes start a new line.

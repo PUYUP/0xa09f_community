@@ -9,7 +9,7 @@ import { itemHref } from '#lib/assets.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const asset = await loadAsset(locals, params.slug, params.id);
+	const asset = await loadAsset(locals, params.slug, params.id, url);
 	inSection(url, params.slug, params.section, asset.kind, asset.id);
 	if (!asset.can_edit) redirect(303, itemHref(params.slug, asset.kind, params.id));
 	// Repairs: the services it may be done under.

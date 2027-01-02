@@ -73,7 +73,7 @@
 				<div class="bg-muted/40 rounded-md border px-3 py-2">
 					<p class="text-muted-foreground flex items-center gap-1.5 text-xs font-medium"><Icon.Tool class="size-3.5" aria-hidden="true" />Tools used</p>
 					<ul class="mt-1 space-y-1 text-sm">
-						{#each e.tools as t (t.tool_id)}<li><a href={`/w/${slug}/tools/${t.tool_id}?tab=used`} class="break-words underline">{t.tool_name}</a></li>{/each}
+						{#each e.tools as t, i (i)}<li>{#if t.tool_id}<a href={`/w/${slug}/tools/${t.tool_id}?tab=used`} class="break-words underline">{t.tool_name}</a>{:else}<span class="break-words">{t.tool_name}</span>{/if}</li>{/each}
 					</ul>
 				</div>
 			{/if}

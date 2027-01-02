@@ -9,7 +9,7 @@ import type { Actions, PageServerLoad } from './$types';
 // shareable, the place notifications about its comments link to.
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	if (!/^\d{1,18}$/.test(params.entry)) error(404, 'Not found');
-	const asset = await loadAsset(locals, params.slug, params.id);
+	const asset = await loadAsset(locals, params.slug, params.id, url);
 	inSection(url, params.slug, params.section, asset.kind, asset.id);
 	const sort = url.searchParams.get('sort') === 'new' ? '?sort=new' : '';
 	try {

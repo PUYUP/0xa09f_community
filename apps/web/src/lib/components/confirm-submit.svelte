@@ -46,6 +46,8 @@
 
 	function ask(e: MouseEvent) {
 		e.preventDefault();
+		// What is missing in the form is said before asking, not after.
+		if (trigger?.form && !trigger.form.reportValidity()) return;
 		open = true;
 	}
 

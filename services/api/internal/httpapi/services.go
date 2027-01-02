@@ -158,7 +158,7 @@ func (s *Server) listWorkshopServices(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	counts, err := s.q.WorkshopServiceRepairCounts(c.Request.Context(), wc.w.ID)
+	counts, err := s.q.WorkshopServiceRepairCounts(c.Request.Context(), store.WorkshopServiceRepairCountsParams{WorkshopID: wc.w.ID, Members: wc.role.Valid()})
 	if err != nil {
 		internalError(c, err)
 		return

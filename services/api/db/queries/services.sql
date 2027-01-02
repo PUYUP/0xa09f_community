@@ -37,8 +37,9 @@ UPDATE workshop_services SET position = @position WHERE id = @id;
 SELECT id FROM workshop_services WHERE workshop_id = $1 ORDER BY position, id FOR UPDATE;
 
 -- name: WorkshopServiceRepairCounts :many
--- Each service's repairs: how many, and how many are done.
+-- Each service's repairs: how many, and how many are done; for visitors not
+-- those only for the workshop's people.
 SELECT a.service_id::bigint AS service_id, count(*)::int AS repairs, count(*) FILTER (WHERE a.status = 'done')::int AS done
 FROM assets a JOIN workshop_services s ON s.id = a.service_id
-WHERE s.workshop_id = $1
+WHERE s.workshop_id = @workshop_id AND (@members::boolean OR NOT a.people_only)
 GROUP BY a.service_id;

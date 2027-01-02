@@ -148,7 +148,7 @@
 	let editTools = $state<Record<number, PickedTool[]>>({});
 	let editNeeded = $state<Record<number, PickedPart[]>>({});
 	const withNeeded = $derived(!!a.workshop && !!a.bom); // members, repairs and projects
-	const toolsOf = (e: LogEntry): PickedTool[] => (e.tools ?? []).map((t) => ({ id: t.tool_id, name: t.tool_name }));
+	const toolsOf = (e: LogEntry): PickedTool[] => (e.tools ?? []).filter((t) => t.tool_id).map((t) => ({ id: t.tool_id, name: t.tool_name }));
 	$effect.pre(() => {
 		for (const e of entries) {
 			if (!(e.id in editBody)) editBody[e.id] = e.body;
@@ -261,8 +261,9 @@
 			<div class="bg-muted/40 mt-2 max-w-md rounded-md border px-3 py-2 group-has-[details[open]]/entry:hidden">
 				<p class="text-muted-foreground flex items-center gap-1.5 text-xs font-medium"><Icon.Tool class="size-3.5" aria-hidden="true" />Tools used</p>
 				<ul class="mt-1 space-y-1 text-sm">
-					{#each e.tools as t (t.tool_id)}
-						<li><a href={`/w/${a.workshop?.slug}/tools/${t.tool_id}?tab=used`} class="break-words underline">{t.tool_name}</a></li>
+					<!-- No link: the workshop does not have the tool any more. -->
+					{#each e.tools as t, i (i)}
+						<li>{#if t.tool_id}<a href={`/w/${a.workshop?.slug}/tools/${t.tool_id}?tab=used`} class="break-words underline">{t.tool_name}</a>{:else}<span class="break-words">{t.tool_name}</span>{/if}</li>
 					{/each}
 				</ul>
 			</div>
@@ -445,6 +446,15 @@
 					</div>
 				</div>
 			</details>
+		{:else if e.can_delete}
+			<!-- Handed over with the item: it stays as it was written, or goes. -->
+			<form method="POST" action="?/deleteLog" use:enhance class="mt-1 flex flex-wrap items-center justify-between gap-2">
+				<input type="hidden" name="entry_id" value={e.id} />
+				<span class="text-muted-foreground inline-flex items-center gap-1.5 text-sm"><Icon.HandOver class="size-4 shrink-0" aria-hidden="true" />Came with the handover: it cannot be changed.</span>
+				<ConfirmSubmit title="Remove this logbook entry?" description="It was written before the item came to your workshop. It is removed for everyone, with its photos. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-9 text-sm">
+					<Icon.Delete data-icon="inline-start" class="size-4" aria-hidden="true" /> Remove
+				</ConfirmSubmit>
+			</form>
 		{/if}
 	</li>
 {/snippet}

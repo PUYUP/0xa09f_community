@@ -64,6 +64,9 @@ export { default as ThemeLight } from '@lucide/svelte/icons/sun';
 export { default as ThemeDark } from '@lucide/svelte/icons/moon';
 export { default as ThemeSystem } from '@lucide/svelte/icons/monitor';
 export { default as ExpandUp } from '@lucide/svelte/icons/chevron-up';
+// An item goes to another workshop: one's own, or someone else's.
+export { default as MoveTo } from '@lucide/svelte/icons/arrow-right-left';
+export { default as HandOver } from '@lucide/svelte/icons/handshake';
 export { default as MoveUp } from '@lucide/svelte/icons/arrow-up';
 export { default as MoveDown } from '@lucide/svelte/icons/arrow-down';
 export { default as DragHandle } from '@lucide/svelte/icons/grip-vertical';

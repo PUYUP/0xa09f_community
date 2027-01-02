@@ -16,7 +16,7 @@ import type { Actions, PageServerLoad } from './$types';
 // ?parts_before=; "Show older" without JavaScript, or a link to an old
 // entry) gets that page instead, and says so (`older`).
 export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const asset = await loadAsset(locals, params.slug, params.id);
+	const asset = await loadAsset(locals, params.slug, params.id, url);
 	inSection(url, params.slug, params.section, asset.kind, asset.id);
 	const older = { log: false, photos: false, stock: false, parts: false, used: false };
 	const idParam = (k: string) => {

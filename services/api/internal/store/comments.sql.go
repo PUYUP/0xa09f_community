@@ -105,6 +105,23 @@ func (q *Queries) BlankComment(ctx context.Context, id int64) error {
 	return err
 }
 
+const canSee = `-- name: CanSee :one
+SELECT can_see($1::bigint, $2::bigint)::boolean
+`
+
+type CanSeeParams struct {
+	Viewer  int64 `json:"viewer"`
+	Content int64 `json:"content"`
+}
+
+// Whether someone may look at a piece of content (an item, entry, comment or post).
+func (q *Queries) CanSee(ctx context.Context, arg CanSeeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, canSee, arg.Viewer, arg.Content)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countRecentComments = `-- name: CountRecentComments :one
 SELECT count(*)::int FROM comments WHERE author_id = $1 AND created_at > now() - interval '1 hour'
 `

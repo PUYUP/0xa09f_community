@@ -71,14 +71,17 @@ type assetInput struct {
 	Kind string `json:"kind"`
 	// electronics or vehicle; tools and parts may be for both (see fields.go).
 	// Absent when adding: the workshop's only field; when editing: unchanged.
-	Field  string  `json:"field"`
-	Name   string  `json:"name"`
-	Brand  string  `json:"brand"`
-	Model  string  `json:"model"`
-	Year   *int32  `json:"year"`
-	Serial string  `json:"serial"`
-	Notes  string  `json:"notes"`
-	Status *string `json:"status"`
+	Field string `json:"field"`
+	// Only for the workshop's people, also where others may look at the
+	// workshop (absent when editing: unchanged). Parts are so anyway.
+	PeopleOnly bool    `json:"people_only"`
+	Name       string  `json:"name"`
+	Brand      string  `json:"brand"`
+	Model      string  `json:"model"`
+	Year       *int32  `json:"year"`
+	Serial     string  `json:"serial"`
+	Notes      string  `json:"notes"`
+	Status     *string `json:"status"`
 	// Parts: the starting stock (when adding), in what it is counted, what it
 	// is, where it lies, the fewest to keep, and where it comes from.
 	Quantity    *qty.Qty `json:"quantity"`
@@ -372,6 +375,8 @@ type assetResponse struct {
 	MinStock      *qty.Qty `json:"min_stock,omitempty"`
 	Origin        string   `json:"origin,omitempty"`
 	CoverThumbURL *string  `json:"cover_thumb_url"`
+	// Only the workshop's people see it (handy to know for those who do).
+	PeopleOnly bool `json:"people_only,omitempty"`
 	// Repairs: how it ended (absent: not recorded), why it was not fixed, and
 	// the repair in three lines (see outcome.go).
 	Outcome       string `json:"outcome,omitempty"`
@@ -441,6 +446,8 @@ type assetResponse struct {
 	ModelPage *modelRef `json:"model_page,omitempty"`
 	// Who can be followed: how many do, and whether the viewer does.
 	Follow *followState `json:"follow,omitempty"`
+	// Detail, the workshop's people only: it is offered to someone (handovers.go).
+	Handover *pendingOffer `json:"handover,omitempty"`
 	// Items with a logbook: working notes still open (detail), or whether
 	// there are any (lists).
 	Drafts    []logDraft `json:"drafts,omitempty"`
@@ -514,7 +521,7 @@ type assetWorkshop struct {
 func (s *Server) toAssetResponse(a store.Asset) assetResponse {
 	r := assetResponse{
 		ID: a.ID, Kind: a.Kind, Field: a.Field, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial,
-		Notes: a.Notes, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
+		Notes: a.Notes, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, PeopleOnly: a.PeopleOnly,
 		Outcome: a.Outcome.String, OutcomeReason: a.OutcomeReason, Symptom: a.Symptom, Cause: a.Cause, Fix: a.Fix,
 	}
 	if a.Year.Valid {
@@ -603,7 +610,7 @@ func (s *Server) loadAssetID(c *gin.Context, id int64) (assetCtx, bool) {
 		ac.role = workshop.Role(r)
 	}
 	if !workshop.CanView(workshop.Visibility(w.Visibility), ac.role, signedIn) ||
-		(a.Kind == "part" && !ac.role.Valid()) {
+		((a.Kind == "part" || a.PeopleOnly) && !ac.role.Valid()) {
 		apiError(c, http.StatusNotFound, "not_found", "Not found.")
 		return assetCtx{}, false
 	}
@@ -680,13 +687,13 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	words := searchWords(in.Q)
-	counts, err := s.q.CountWorkshopAssets(ctx, store.CountWorkshopAssetsParams{WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, IncludeParts: members, Words: words, Field: field})
+	counts, err := s.q.CountWorkshopAssets(ctx, store.CountWorkshopAssetsParams{WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Members: members, Words: words, Field: field})
 	if err != nil {
 		internalError(c, err)
 		return
 	}
 	rows, err := s.q.ListWorkshopAssets(ctx, store.ListWorkshopAssetsParams{
-		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Field: field, IncludeParts: members,
+		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Field: field, Members: members,
 		Words: words, Status: in.Status, Outcome: in.Outcome, Attention: in.Attention, Low: in.Low, OpenOnly: in.Open,
 		ServiceID: in.Service,
 		MaxRows:   assetsPerPage, SkipRows: (in.Page - 1) * assetsPerPage,
@@ -717,7 +724,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 		resp := s.toAssetResponse(store.Asset{
 			ID: r.ID, WorkshopID: r.WorkshopID, Kind: r.Kind, Field: r.Field, Name: r.Name, Brand: r.Brand, Model: r.Model,
 			Year: r.Year, Serial: r.Serial, Notes: r.Notes, Status: r.Status, Quantity: r.Quantity,
-			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Outcome: r.Outcome,
+			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Outcome: r.Outcome, PeopleOnly: r.PeopleOnly,
 			Unit: r.Unit, PartNumber: r.PartNumber, Spec: r.Spec, Equivalents: r.Equivalents, Location: r.Location, MinStock: r.MinStock, Origin: r.Origin,
 		})
 		resp.PhotoCount = r.PhotoCount
@@ -795,6 +802,7 @@ func (s *Server) createAsset(c *gin.Context) {
 		var err error
 		a, err = q.CreateAsset(ctx, store.CreateAssetParams{
 			ServiceID:  serviceID,
+			PeopleOnly: in.PeopleOnly && in.Kind != "part",
 			WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Field: field, Name: in.Name,
 			Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year), Serial: assetSerial(in), Notes: in.Notes,
 			Status: optText(in.Status), Quantity: in.Quantity,
@@ -951,6 +959,17 @@ func (s *Server) getAsset(c *gin.Context) {
 		}
 		resp.Follow = f
 	}
+	if hasLogbook(ac.a.Kind) && ac.role.Valid() {
+		offer, err := s.pendingOffer(ctx, ac.a.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		if offer != nil && !ac.canDelete && offer.byEmail {
+			offer.To = "someone by email"
+		}
+		resp.Handover = offer
+	}
 	if tags, err := s.q.ListContentTags(ctx, ac.a.ContentID); err != nil {
 		internalError(c, err)
 		return
@@ -1091,7 +1110,7 @@ func (s *Server) getAsset(c *gin.Context) {
 			internalError(c, err)
 			return
 		}
-		total, err := s.q.CountToolUses(ctx, ac.a.ID)
+		total, err := s.q.CountToolUses(ctx, store.CountToolUsesParams{ToolID: ac.a.ID, Members: ac.role.Valid()})
 		if err != nil {
 			internalError(c, err)
 			return
@@ -1125,7 +1144,7 @@ func (s *Server) updateAsset(c *gin.Context) {
 		return
 	}
 	a := ac.a
-	in := assetInput{Field: a.Field, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial, Notes: a.Notes,
+	in := assetInput{Field: a.Field, PeopleOnly: a.PeopleOnly, Name: a.Name, Brand: a.Brand, Model: a.Model, Serial: a.Serial, Notes: a.Notes,
 		Unit: a.Unit, PartNumber: a.PartNumber, Spec: a.Spec, Equivalents: a.Equivalents, Location: a.Location, Origin: a.Origin.String,
 		Owner: deviceOwner{Name: a.OwnerName, Address: a.OwnerAddress, Contact: a.OwnerContact}}
 	if a.MinStock != nil {
@@ -1184,7 +1203,7 @@ func (s *Server) updateAsset(c *gin.Context) {
 		return
 	}
 	updated, err := s.q.UpdateAsset(c.Request.Context(), store.UpdateAssetParams{
-		ServiceID: serviceID, Field: in.Field,
+		ServiceID: serviceID, Field: in.Field, PeopleOnly: in.PeopleOnly && a.Kind != "part",
 		ID: a.ID, Name: in.Name, Brand: in.Brand, Model: in.Model, Year: optInt4(in.Year),
 		Serial: assetSerial(in), Notes: in.Notes, Status: optText(in.Status),
 		Unit: in.Unit, PartNumber: in.PartNumber, Spec: in.Spec, Equivalents: in.Equivalents, Location: in.Location, MinStock: in.MinStock,
@@ -1260,7 +1279,13 @@ func (s *Server) deleteAsset(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	if err := s.q.DeleteAsset(ctx, ac.a.ID); err != nil {
+	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
+		if err := withdrawHandovers(ctx, q, ac); err != nil {
+			return err
+		}
+		return q.DeleteAsset(ctx, ac.a.ID)
+	})
+	if err != nil {
 		internalError(c, err)
 		return
 	}

@@ -464,6 +464,15 @@ func (s *Server) notifyComment(ctx context.Context, tx pgx.Tx, q *store.Queries,
 		if to == 0 || told[to] {
 			return nil
 		}
+		// Nobody hears of what they may not (or no longer) look at.
+		sees, err := q.CanSee(ctx, store.CanSeeParams{Viewer: to, Content: cm.ContentID})
+		if err != nil {
+			return err
+		}
+		if !sees {
+			told[to] = true
+			return nil
+		}
 		// A muted conversation: only @mentions still come through.
 		if kind != notify.CommentMention {
 			muted, err := q.IsThreadMuted(ctx, store.IsThreadMutedParams{UserID: to, Thread: threadOf(ac, e, entryID)})
@@ -496,7 +505,7 @@ func (s *Server) notifyComment(ctx context.Context, tx pgx.Tx, q *store.Queries,
 			return err
 		}
 	}
-	// Mentioned people who can see the item (a private workshop: its people).
+	// Mentioned people (who can see the item).
 	var handles []string
 	for _, m := range mentionPattern.FindAllStringSubmatch(strings.ToLower(cm.Body), 10) {
 		handles = append(handles, m[1])
@@ -507,11 +516,6 @@ func (s *Server) notifyComment(ctx context.Context, tx pgx.Tx, q *store.Queries,
 			return err
 		}
 		for _, p := range people {
-			if ac.w != nil && workshop.Visibility(ac.w.Visibility) == workshop.Private {
-				if _, err := q.GetMemberRole(ctx, store.GetMemberRoleParams{WorkshopID: ac.w.ID, UserID: p.UserID}); err != nil {
-					continue
-				}
-			}
 			if err := send(p.UserID, notify.CommentMention); err != nil {
 				return err
 			}

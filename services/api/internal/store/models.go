@@ -23,42 +23,44 @@ type Activity struct {
 }
 
 type Asset struct {
-	ID             int64       `json:"id"`
-	WorkshopID     pgtype.Int8 `json:"workshop_id"`
-	Kind           string      `json:"kind"`
-	Name           string      `json:"name"`
-	Brand          string      `json:"brand"`
-	Model          string      `json:"model"`
-	Year           pgtype.Int4 `json:"year"`
-	Serial         string      `json:"serial"`
-	Notes          string      `json:"notes"`
-	Status         pgtype.Text `json:"status"`
-	Quantity       *qty.Qty    `json:"quantity"`
-	CreatedBy      pgtype.Int8 `json:"created_by"`
-	CreatedAt      time.Time   `json:"created_at"`
-	UpdatedAt      time.Time   `json:"updated_at"`
-	OwnerName      string      `json:"owner_name"`
-	OwnerAddress   string      `json:"owner_address"`
-	OwnerContact   string      `json:"owner_contact"`
-	BrandKey       pgtype.Text `json:"brand_key"`
-	ModelKey       pgtype.Text `json:"model_key"`
-	ContentID      int64       `json:"content_id"`
-	ServiceID      pgtype.Int8 `json:"service_id"`
-	Field          string      `json:"field"`
-	Outcome        pgtype.Text `json:"outcome"`
-	OutcomeReason  string      `json:"outcome_reason"`
-	Symptom        string      `json:"symptom"`
-	Cause          string      `json:"cause"`
-	Fix            string      `json:"fix"`
-	Unit           string      `json:"unit"`
-	PartNumber     string      `json:"part_number"`
-	Spec           string      `json:"spec"`
-	Equivalents    string      `json:"equivalents"`
-	Location       string      `json:"location"`
-	MinStock       *qty.Qty    `json:"min_stock"`
-	Origin         pgtype.Text `json:"origin"`
-	Budget         pgtype.Int8 `json:"budget"`
-	BudgetCurrency pgtype.Text `json:"budget_currency"`
+	ID             int64              `json:"id"`
+	WorkshopID     pgtype.Int8        `json:"workshop_id"`
+	Kind           string             `json:"kind"`
+	Name           string             `json:"name"`
+	Brand          string             `json:"brand"`
+	Model          string             `json:"model"`
+	Year           pgtype.Int4        `json:"year"`
+	Serial         string             `json:"serial"`
+	Notes          string             `json:"notes"`
+	Status         pgtype.Text        `json:"status"`
+	Quantity       *qty.Qty           `json:"quantity"`
+	CreatedBy      pgtype.Int8        `json:"created_by"`
+	CreatedAt      time.Time          `json:"created_at"`
+	UpdatedAt      time.Time          `json:"updated_at"`
+	OwnerName      string             `json:"owner_name"`
+	OwnerAddress   string             `json:"owner_address"`
+	OwnerContact   string             `json:"owner_contact"`
+	BrandKey       pgtype.Text        `json:"brand_key"`
+	ModelKey       pgtype.Text        `json:"model_key"`
+	ContentID      int64              `json:"content_id"`
+	ServiceID      pgtype.Int8        `json:"service_id"`
+	Field          string             `json:"field"`
+	Outcome        pgtype.Text        `json:"outcome"`
+	OutcomeReason  string             `json:"outcome_reason"`
+	Symptom        string             `json:"symptom"`
+	Cause          string             `json:"cause"`
+	Fix            string             `json:"fix"`
+	Unit           string             `json:"unit"`
+	PartNumber     string             `json:"part_number"`
+	Spec           string             `json:"spec"`
+	Equivalents    string             `json:"equivalents"`
+	Location       string             `json:"location"`
+	MinStock       *qty.Qty           `json:"min_stock"`
+	Origin         pgtype.Text        `json:"origin"`
+	Budget         pgtype.Int8        `json:"budget"`
+	BudgetCurrency pgtype.Text        `json:"budget_currency"`
+	PeopleOnly     bool               `json:"people_only"`
+	HandedOverAt   pgtype.Timestamptz `json:"handed_over_at"`
 }
 
 type AssetBom struct {
@@ -118,12 +120,13 @@ type AssetLogPart struct {
 }
 
 type AssetLogTool struct {
-	ID        int64     `json:"id"`
-	EntryID   int64     `json:"entry_id"`
-	AssetID   int64     `json:"asset_id"`
-	ToolID    int64     `json:"tool_id"`
-	CreatedAt time.Time `json:"created_at"`
-	Field     string    `json:"field"`
+	ID        int64       `json:"id"`
+	EntryID   int64       `json:"entry_id"`
+	AssetID   int64       `json:"asset_id"`
+	ToolID    pgtype.Int8 `json:"tool_id"`
+	CreatedAt time.Time   `json:"created_at"`
+	Field     string      `json:"field"`
+	Name      string      `json:"name"`
 }
 
 type AssetUnit struct {
@@ -198,6 +201,7 @@ type Content struct {
 	CreatedAt  time.Time   `json:"created_at"`
 	Public     bool        `json:"public"`
 	Field      pgtype.Text `json:"field"`
+	PeopleOnly bool        `json:"people_only"`
 }
 
 type Conversation struct {
@@ -333,6 +337,27 @@ type ItemCost struct {
 	CreatedBy   pgtype.Int8 `json:"created_by"`
 	CreatedAt   time.Time   `json:"created_at"`
 	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
+type ItemHandover struct {
+	ID             int64              `json:"id"`
+	AssetID        pgtype.Int8        `json:"asset_id"`
+	Field          string             `json:"field"`
+	Item           string             `json:"item"`
+	Kind           string             `json:"kind"`
+	FromWorkshopID pgtype.Int8        `json:"from_workshop_id"`
+	OfferedBy      pgtype.Int8        `json:"offered_by"`
+	ToUserID       pgtype.Int8        `json:"to_user_id"`
+	ToEmail        string             `json:"to_email"`
+	ToWorkshopID   pgtype.Int8        `json:"to_workshop_id"`
+	Note           string             `json:"note"`
+	WithDocuments  bool               `json:"with_documents"`
+	WithCosts      bool               `json:"with_costs"`
+	Status         string             `json:"status"`
+	CreatedAt      time.Time          `json:"created_at"`
+	ExpiresAt      time.Time          `json:"expires_at"`
+	AnsweredAt     pgtype.Timestamptz `json:"answered_at"`
+	AnsweredBy     pgtype.Int8        `json:"answered_by"`
 }
 
 type ItemJob struct {
@@ -515,6 +540,7 @@ type ReadingSheet struct {
 	CreatedBy pgtype.Int8 `json:"created_by"`
 	CreatedAt time.Time   `json:"created_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
+	ToolName  string      `json:"tool_name"`
 }
 
 type Receipt struct {

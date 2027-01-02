@@ -157,7 +157,7 @@ func (s *Server) historyPaper(ctx context.Context, ac assetCtx, h itemHistory) p
 	p.Make = said(" · ", a.Brand, a.Model, year, serial)
 	if ac.w != nil {
 		p.Workshop = ac.w.Name
-		if ac.w.Visibility == "public" {
+		if ac.w.Visibility == "public" && !ac.a.PeopleOnly {
 			_, host, _ := strings.Cut(s.frontendURL, "://")
 			p.Link = fmt.Sprintf("%s/w/%s/%s/%d", host, ac.w.Slug, itemSection(a.Kind), a.ID)
 		}

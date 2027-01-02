@@ -229,9 +229,14 @@ func (q *Queries) WorkshopServiceCategories(ctx context.Context, workshopID int6
 const workshopServiceRepairCounts = `-- name: WorkshopServiceRepairCounts :many
 SELECT a.service_id::bigint AS service_id, count(*)::int AS repairs, count(*) FILTER (WHERE a.status = 'done')::int AS done
 FROM assets a JOIN workshop_services s ON s.id = a.service_id
-WHERE s.workshop_id = $1
+WHERE s.workshop_id = $1 AND ($2::boolean OR NOT a.people_only)
 GROUP BY a.service_id
 `
+
+type WorkshopServiceRepairCountsParams struct {
+	WorkshopID int64 `json:"workshop_id"`
+	Members    bool  `json:"members"`
+}
 
 type WorkshopServiceRepairCountsRow struct {
 	ServiceID int64 `json:"service_id"`
@@ -239,9 +244,10 @@ type WorkshopServiceRepairCountsRow struct {
 	Done      int32 `json:"done"`
 }
 
-// Each service's repairs: how many, and how many are done.
-func (q *Queries) WorkshopServiceRepairCounts(ctx context.Context, workshopID int64) ([]WorkshopServiceRepairCountsRow, error) {
-	rows, err := q.db.Query(ctx, workshopServiceRepairCounts, workshopID)
+// Each service's repairs: how many, and how many are done; for visitors not
+// those only for the workshop's people.
+func (q *Queries) WorkshopServiceRepairCounts(ctx context.Context, arg WorkshopServiceRepairCountsParams) ([]WorkshopServiceRepairCountsRow, error) {
+	rows, err := q.db.Query(ctx, workshopServiceRepairCounts, arg.WorkshopID, arg.Members)
 	if err != nil {
 		return nil, err
 	}

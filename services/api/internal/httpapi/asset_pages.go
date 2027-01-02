@@ -230,7 +230,7 @@ type toolUse struct {
 }
 
 func (s *Server) toolUsesPage(c *gin.Context, ac assetCtx, before int64, size int32) ([]toolUse, bool, error) {
-	rows, err := s.q.ListToolUsesPage(c.Request.Context(), store.ListToolUsesPageParams{ToolID: ac.a.ID, Before: before, MaxRows: size + 1})
+	rows, err := s.q.ListToolUsesPage(c.Request.Context(), store.ListToolUsesPageParams{ToolID: ac.a.ID, Members: ac.role.Valid(), Before: before, MaxRows: size + 1})
 	if err != nil {
 		return nil, false, err
 	}

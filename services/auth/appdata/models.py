@@ -181,6 +181,7 @@ class Content(models.Model):
     created_at = models.DateTimeField()
     public = models.BooleanField()  # seen by everyone wherever it lives (a post on a profile)
     field = models.TextField(null=True)  # electronics, vehicle or both; null: neither in particular
+    people_only = models.BooleanField()  # an item (and what is on it) only its workshop's people see
 
     class Meta:
         managed = False

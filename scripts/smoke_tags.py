@@ -10,6 +10,7 @@ Needs auth, api, web and the infrastructure running (make smoke runs it).
 import os
 import secrets
 import sys
+import urllib.parse
 
 sys.path.insert(0, os.path.dirname(__file__))
 from testkit import API, Browser, Member, call, check  # noqa: E402
@@ -63,7 +64,8 @@ check("...and so does editing a comment", r.get("items") == [], r)
 st, r = call("GET", API + f"/v1/tags?q={T[:6].upper()}")
 check("suggestions while typing, by prefix", any(t["name"] == T and t["uses"] >= 1 for t in r["tags"]), r)
 st, r = call("GET", API + "/v1/tags")
-check("trending tags", st == 200 and any(t["name"] == T for t in r["tags"]), st)
+uses = [t["uses"] for t in r["tags"]]  # a database full of test tags may have more popular ones
+check("trending tags, the most used first", st == 200 and uses == sorted(uses, reverse=True) and (any(t["name"] == T for t in r["tags"]) or uses[-1] >= 1), (st, uses))
 
 web = Browser()
 st, _, html = web.get(f"/tags/{T}")
@@ -71,7 +73,7 @@ check("web: the tag's page, for visitors too", st == 200 and f"#{T}" in html and
 st, loc, _ = web.get(f"/tags/{T.upper()}")
 check("web: one address per tag (lower case)", st in (301, 308) and loc.endswith(f"/tags/{T}"), (st, loc))
 st, _, html = web.get("/tags")
-check("web: the tags index", st == 200 and f"/tags/{T}" in html, st)
+check("web: the tags index", st == 200 and all(f"/tags/{urllib.parse.quote(t['name'])}" in html for t in r["tags"][:5]), st)
 st, _, html = web.get(f"/w/{wa['slug']}/repairs/{d['id']}")
 check("web: an item shows its tags as links", st == 200 and 'href="/tags/audio"' in html, st)
 st, _, body = web.get(f"/tag-suggestions?q={T[:5]}")

@@ -61,7 +61,7 @@ WHERE a.kind IN ('device', 'project')
   AND (CASE WHEN @solved::boolean THEN h.outcome = 'solved' ELSE h.closed_at IS NULL END)
   AND (@kind::text = '' OR a.kind = @kind)
   AND in_field(h.field, @field::text)
-  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint))
+  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint)) AND shown_to(a.people_only, a.workshop_id, @viewer)
   AND (@before::bigint = 0 OR (CASE WHEN @solved THEN (h.closed_at, h.id) < (SELECT b.closed_at, b.id FROM help_requests b WHERE b.id = @before)
                                     ELSE (h.asked_at, h.id) < (SELECT b.asked_at, b.id FROM help_requests b WHERE b.id = @before) END))
 ORDER BY (CASE WHEN @solved THEN h.closed_at ELSE h.asked_at END) DESC, h.id DESC
@@ -72,12 +72,12 @@ SELECT count(*)::int FROM help_requests h JOIN assets a ON a.id = h.asset_id JOI
 WHERE a.kind IN ('device', 'project')
   AND (CASE WHEN @solved::boolean THEN h.outcome = 'solved' ELSE h.closed_at IS NULL END)
   AND in_field(h.field, @field::text)
-  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint));
+  AND w.id IN (SELECT id FROM visible_workshops(@viewer::bigint)) AND shown_to(a.people_only, a.workshop_id, @viewer);
 
 -- name: HelpAudience :many
 -- Who hears that a repair or project asks for help: its workshop's people,
--- and whoever commented on it (unless the workshop is private: its people only).
+-- and whoever commented on it and may still look at it.
 SELECT m.user_id FROM workshop_members m WHERE m.workshop_id = @workshop_id
 UNION
 SELECT c.author_id::bigint FROM comments c JOIN threads t ON t.content_id = c.on_content_id
-WHERE t.asset_id = @asset_id AND c.author_id IS NOT NULL AND c.deleted_at IS NULL AND @with_commenters::boolean;
+WHERE t.asset_id = @asset_id AND c.author_id IS NOT NULL AND c.deleted_at IS NULL AND can_see(c.author_id, c.content_id);

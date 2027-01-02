@@ -113,7 +113,7 @@
 				{#if s.note || s.tool}
 					<div class="space-y-1 px-3 pb-3 text-base">
 						{#if s.note}<p class="break-words whitespace-pre-line">{s.note}</p>{/if}
-						{#if s.tool}<p class="text-muted-foreground flex flex-wrap items-center gap-1.5 text-sm"><Icon.Tool class="size-4 shrink-0" aria-hidden="true" />Measured with <a href={itemHref(slug, 'tool', s.tool.tool_id)} class="underline">{s.tool.tool_name}</a></p>{/if}
+						{#if s.tool}<p class="text-muted-foreground flex flex-wrap items-center gap-1.5 text-sm"><Icon.Tool class="size-4 shrink-0" aria-hidden="true" />Measured with {#if s.tool.tool_id}<a href={itemHref(slug, 'tool', s.tool.tool_id)} class="underline">{s.tool.tool_name}</a>{:else}{s.tool.tool_name}{/if}</p>{/if}
 					</div>
 				{/if}
 				{@render table(s)}

@@ -25,7 +25,6 @@ import (
 	"a09f/api/internal/authn"
 	"a09f/api/internal/notify"
 	"a09f/api/internal/store"
-	"a09f/api/internal/workshop"
 )
 
 const (
@@ -257,11 +256,9 @@ func (s *Server) closeHelp(c *gin.Context) {
 }
 
 // notifyHelpAsked tells the workshop's people and whoever commented on the
-// item (not who muted its discussion, never the asker).
+// item and may look at it (not who muted its discussion, never the asker).
 func (s *Server) notifyHelpAsked(ctx context.Context, tx pgx.Tx, q *store.Queries, ac assetCtx, note string) error {
-	people, err := q.HelpAudience(ctx, store.HelpAudienceParams{
-		WorkshopID: ac.w.ID, AssetID: ac.a.ID, WithCommenters: workshop.Visibility(ac.w.Visibility) != workshop.Private,
-	})
+	people, err := q.HelpAudience(ctx, store.HelpAudienceParams{WorkshopID: ac.w.ID, AssetID: ac.a.ID})
 	if err != nil {
 		return err
 	}

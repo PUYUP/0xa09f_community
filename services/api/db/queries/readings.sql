@@ -1,7 +1,7 @@
 -- ---- readings: what was measured, before and after ------------------------------------
 
 -- name: ListReadingSheets :many
-SELECT r.*, coalesce(t.name, '')::text AS tool_name, coalesce(j.name, '')::text AS job_name
+SELECT r.*, coalesce(t.name, r.tool_name)::text AS with_tool, coalesce(j.name, '')::text AS job_name
 FROM reading_sheets r
 LEFT JOIN assets t ON t.id = r.tool_id
 LEFT JOIN item_jobs j ON j.id = r.job_id
@@ -24,7 +24,8 @@ RETURNING *;
 
 -- name: SetReadingSheet :execrows
 -- Only the version that was read: 0 rows when someone else saved it since.
-UPDATE reading_sheets SET job_id = sqlc.narg(job_id), tool_id = sqlc.narg(tool_id), name = @name, note = @note,
+-- A tool chosen replaces the name of one that is gone.
+UPDATE reading_sheets SET job_id = sqlc.narg(job_id), tool_id = sqlc.narg(tool_id), tool_name = CASE WHEN sqlc.narg(tool_id)::bigint IS NULL THEN tool_name ELSE '' END, name = @name, note = @note,
     before_on = sqlc.narg(before_on), after_on = sqlc.narg(after_on), version = version + 1, updated_at = now()
 WHERE id = @id AND asset_id = @asset_id AND version = @version;
 

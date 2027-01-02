@@ -85,7 +85,7 @@ LEFT JOIN threads ht ON ht.content_id = hc.on_content_id
 LEFT JOIN profiles hp ON hp.user_id = hc.author_id
 WHERE (CASE WHEN $1::bigint = 0
             THEN ct.id IN (SELECT id FROM visible_contents($2::bigint))
-            ELSE ct.workshop_id = $1 END)
+            ELSE ct.workshop_id = $1 AND shown_to(ct.people_only, ct.workshop_id, $2) END)
   AND ct.live AND in_field(ct.field, $3::text) AND (a.id IS NOT NULL OR po.id IS NOT NULL)
   AND (x.type <> 'comment' OR NOT EXISTS (SELECT 1 FROM help_requests hx WHERE hx.comment_id = c.id))
   AND ($4::text = '' OR x.type = $4 OR ($4 = 'entry' AND x.type = 'item') OR ($4 = 'comment' AND x.type IN ('help', 'solved')))

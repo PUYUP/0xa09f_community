@@ -82,8 +82,15 @@
 				<strong>Members-only workshops:</strong> visible only to signed-in a09f members.
 			</li>
 			<li>
-				<strong>Private workshops &amp; item documents:</strong> visible only to members of that
-				workshop.
+				<strong>Private workshops, items kept to the workshop's people &amp; item documents:</strong>
+				visible only to members of that workshop.
+			</li>
+			<li>
+				<strong>Items handed over:</strong> when you hand an item over to someone, its photos, its
+				logbook and the names of those who wrote it go to their workshop, and whoever can see that
+				workshop can see them. The details of a device's owner never go along. If you offer an item
+				to an email address, we use the address to send that offer and erase it once the offer is
+				answered or taken back.
 			</li>
 			<li>
 				<strong>Service providers:</strong> we use infrastructure providers for hosting, object

@@ -58,6 +58,8 @@ export function assetBody(data: FormData) {
 		units: units ? Number(units) : undefined,
 		unit_list: unitList.length ? unitList : undefined,
 		condition: text('condition') || undefined,
+		// only for the workshop's people (absent: unchanged)
+		people_only: data.has('people_only') ? text('people_only') === '1' : undefined,
 		// repairs: the workshop's service it is done under (0: none; absent: unchanged)
 		service_id: data.has('service_id') ? Number(text('service_id')) || 0 : undefined,
 		// devices: whose it is (the API keeps it for the workshop's people only)

@@ -41,7 +41,7 @@ LEFT JOIN threads ht ON ht.content_id = hc.on_content_id
 LEFT JOIN profiles hp ON hp.user_id = hc.author_id
 WHERE (CASE WHEN @workshop_id::bigint = 0
             THEN ct.id IN (SELECT id FROM visible_contents(@viewer::bigint))
-            ELSE ct.workshop_id = @workshop_id END)
+            ELSE ct.workshop_id = @workshop_id AND shown_to(ct.people_only, ct.workshop_id, @viewer) END)
   AND ct.live AND in_field(ct.field, @field::text) AND (a.id IS NOT NULL OR po.id IS NOT NULL)
   AND (x.type <> 'comment' OR NOT EXISTS (SELECT 1 FROM help_requests hx WHERE hx.comment_id = c.id))
   AND (@kind::text = '' OR x.type = @kind OR (@kind = 'entry' AND x.type = 'item') OR (@kind = 'comment' AND x.type IN ('help', 'solved')))

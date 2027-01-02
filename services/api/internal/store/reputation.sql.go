@@ -16,7 +16,7 @@ SELECT c.author_id::bigint AS user_id, count(*)::int AS helped
 FROM comments c JOIN contents ct ON ct.id = c.content_id JOIN workshops w ON w.id = ct.workshop_id
 WHERE c.author_id = ANY($1::bigint[]) AND c.helped_at IS NOT NULL AND ct.live
   AND (c.helped_by IS NULL OR c.helped_by <> c.author_id)
-  AND w.id IN (SELECT id FROM visible_workshops($2::bigint))
+  AND w.id IN (SELECT id FROM visible_workshops($2::bigint)) AND shown_to(ct.people_only, ct.workshop_id, $2)
 GROUP BY c.author_id
 `
 
@@ -59,22 +59,22 @@ WITH vis AS (
 )
 SELECT
     (SELECT count(DISTINCT e.asset_id) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
-     WHERE e.created_by = $1 AND a.kind = 'device' AND e.status = 'done' AND a.outcome = 'fixed' AND a.workshop_id IN (SELECT id FROM vis))::int AS repairs_done,
+     WHERE e.created_by = $1 AND a.kind = 'device' AND e.status = 'done' AND a.outcome = 'fixed' AND a.workshop_id IN (SELECT id FROM vis) AND shown_to(a.people_only, a.workshop_id, $2))::int AS repairs_done,
     (SELECT count(DISTINCT e.asset_id) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
-     WHERE e.created_by = $1 AND a.kind = 'project' AND e.status = 'working' AND a.workshop_id IN (SELECT id FROM vis))::int AS projects_working,
+     WHERE e.created_by = $1 AND a.kind = 'project' AND e.status = 'working' AND a.workshop_id IN (SELECT id FROM vis) AND shown_to(a.people_only, a.workshop_id, $2))::int AS projects_working,
     (SELECT count(*) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
-     WHERE e.created_by = $1 AND a.kind IN ('device', 'tool', 'project') AND a.workshop_id IN (SELECT id FROM vis))::int AS entries,
+     WHERE e.created_by = $1 AND a.kind IN ('device', 'tool', 'project') AND a.workshop_id IN (SELECT id FROM vis) AND shown_to(a.people_only, a.workshop_id, $2))::int AS entries,
     (SELECT count(*) FROM comments c JOIN contents ct ON ct.id = c.content_id
-     WHERE c.author_id = $1 AND ct.live AND ct.workshop_id IN (SELECT id FROM vis))::int AS comments,
+     WHERE c.author_id = $1 AND ct.live AND ct.workshop_id IN (SELECT id FROM vis) AND shown_to(ct.people_only, ct.workshop_id, $2))::int AS comments,
     (SELECT count(*) FROM comments c JOIN contents ct ON ct.id = c.content_id
      WHERE c.author_id = $1 AND c.helped_at IS NOT NULL AND ct.live
-       AND (c.helped_by IS NULL OR c.helped_by <> $1) AND ct.workshop_id IN (SELECT id FROM vis))::int AS helped,
+       AND (c.helped_by IS NULL OR c.helped_by <> $1) AND ct.workshop_id IN (SELECT id FROM vis) AND shown_to(ct.people_only, ct.workshop_id, $2))::int AS helped,
     (SELECT count(*) FROM help_requests h JOIN comments c ON c.id = h.helped_comment_id JOIN assets a ON a.id = h.asset_id
      WHERE c.author_id = $1 AND h.outcome = 'solved' AND (h.asked_by IS NULL OR h.asked_by <> $1)
-       AND a.workshop_id IN (SELECT id FROM vis))::int AS help_solved,
+       AND a.workshop_id IN (SELECT id FROM vis) AND shown_to(a.people_only, a.workshop_id, $2))::int AS help_solved,
     (SELECT count(*) FROM likes l JOIN contents ct ON ct.id = l.content_id
      WHERE ct.author_id = $1 AND l.user_id <> $1 AND ct.live AND ct.kind IN ('entry', 'comment')
-       AND ct.workshop_id IN (SELECT id FROM vis))::int AS likes_received
+       AND ct.workshop_id IN (SELECT id FROM vis) AND shown_to(ct.people_only, ct.workshop_id, $2))::int AS likes_received
 `
 
 type ProfileStatsParams struct {

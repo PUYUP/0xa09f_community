@@ -691,8 +691,8 @@ check("web: a tool is added with two units from the form (no JavaScript)", "Benc
 st, _, html = mb.post(f"{REP}/new?/save", kind="device", name="", brand="", year="", serial="", notes="")
 check("web: the form shows the API's message when something is wrong", st == 400 and "Please give it a name" in html, st)
 other_ws_slug = owner.api("POST", "/v1/workshops", {"name": "Other bench", "description": "", "visibility": "public"})[1]["slug"]
-st, _, _ = anon.get(f"/w/{other_ws_slug}/repairs/{wdev['id']}")
-check("web: an asset only opens under its own workshop", st == 404, st)
+st, loc, _ = anon.get(f"/w/{other_ws_slug}/repairs/{wdev['id']}")
+check("web: under another workshop's address an asset leads to its own (it may have moved)", st == 302 and loc.endswith(f"{REP}/{wdev['id']}"), (st, loc))
 st, _, html = anon.get(f"{TLS}/{scopes['id']}")
 check("web: a tool's page lists its units and their condition", st == 200 and "Unit 1" in html and "Spare" in html and "Broken" in html and "Save unit" not in html, st)
 st, _, html = mb.get(f"{TLS}/{scopes['id']}")

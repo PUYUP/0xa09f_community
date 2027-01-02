@@ -814,11 +814,11 @@ func (q *Queries) ListSitemapProfiles(ctx context.Context, arg ListSitemapProfil
 const listSitemapWorkshops = `-- name: ListSitemapWorkshops :many
 
 SELECT w.slug, w.updated_at,
-       coalesce((SELECT max(a.updated_at) FROM assets a WHERE a.workshop_id = w.id AND a.kind = 'device'), '0001-01-01 00:00:00+00')::timestamptz AS repairs_at,
-       coalesce((SELECT max(a.updated_at) FROM assets a WHERE a.workshop_id = w.id AND a.kind = 'project'), '0001-01-01 00:00:00+00')::timestamptz AS projects_at,
-       coalesce((SELECT max(a.updated_at) FROM assets a WHERE a.workshop_id = w.id AND a.kind = 'tool'), '0001-01-01 00:00:00+00')::timestamptz AS tools_at,
+       coalesce((SELECT max(a.updated_at) FROM assets a WHERE a.workshop_id = w.id AND NOT a.people_only AND a.kind = 'device'), '0001-01-01 00:00:00+00')::timestamptz AS repairs_at,
+       coalesce((SELECT max(a.updated_at) FROM assets a WHERE a.workshop_id = w.id AND NOT a.people_only AND a.kind = 'project'), '0001-01-01 00:00:00+00')::timestamptz AS projects_at,
+       coalesce((SELECT max(a.updated_at) FROM assets a WHERE a.workshop_id = w.id AND NOT a.people_only AND a.kind = 'tool'), '0001-01-01 00:00:00+00')::timestamptz AS tools_at,
        coalesce((SELECT max(e.created_at) FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
-                 WHERE a.workshop_id = w.id AND a.kind <> 'part'), '0001-01-01 00:00:00+00')::timestamptz AS logbook_at
+                 WHERE a.workshop_id = w.id AND NOT a.people_only AND a.kind <> 'part'), '0001-01-01 00:00:00+00')::timestamptz AS logbook_at
 FROM workshops w
 WHERE w.visibility = 'public'
 ORDER BY w.id

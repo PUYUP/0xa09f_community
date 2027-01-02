@@ -65,7 +65,7 @@
 		{#if e.tools?.length || e.needed?.length}
 			<ul class="text-muted-foreground space-y-1 text-sm">
 				{#each e.needed ?? [] as n (n.part_id)}<li><Icon.Shopping class="mr-1 inline size-3.5" aria-hidden="true" />Needs {countText(n.quantity, n.unit)} {n.part_name}{n.note ? ` (${n.note})` : ''}</li>{/each}
-				{#each e.tools ?? [] as t (t.tool_id)}<li><Icon.Tool class="mr-1 inline size-3.5" aria-hidden="true" />{t.tool_name}</li>{/each}
+				{#each e.tools ?? [] as t, i (i)}<li><Icon.Tool class="mr-1 inline size-3.5" aria-hidden="true" />{t.tool_name}</li>{/each}
 			</ul>
 		{/if}
 		{#if e.photos?.length}<EntryPhotos photos={e.photos} label={e.title || e.body.slice(0, 60) || 'logbook entry'} />{/if}

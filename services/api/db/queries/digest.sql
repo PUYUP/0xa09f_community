@@ -24,7 +24,7 @@ JOIN workshops w ON w.id = ct.workshop_id
 LEFT JOIN asset_log_entries e ON e.content_id = ct.id AND ct.kind = 'entry'
 LEFT JOIN assets a ON a.id = e.asset_id
 WHERE act.created_at >= @since AND ct.live
-  AND (CASE WHEN @public::boolean THEN w.visibility = 'public' ELSE w.id = ANY(@workshop_ids::bigint[]) END);
+  AND (CASE WHEN @public::boolean THEN w.visibility = 'public' AND NOT ct.people_only ELSE w.id = ANY(@workshop_ids::bigint[]) END);
 
 -- name: DigestTopEntries :many
 -- The week's most talked-about logbook entries (likes and comments).
@@ -37,7 +37,7 @@ SELECT t.* FROM (
     JOIN assets a ON a.id = e.asset_id
     JOIN workshops w ON w.id = a.workshop_id
     WHERE e.created_at >= @since AND a.kind IN ('device', 'tool', 'project')
-      AND (CASE WHEN @public::boolean THEN w.visibility = 'public' ELSE w.id = ANY(@workshop_ids::bigint[]) END)
+      AND (CASE WHEN @public::boolean THEN w.visibility = 'public' AND NOT a.people_only ELSE w.id = ANY(@workshop_ids::bigint[]) END)
 ) t
 ORDER BY t.likes + t.comments DESC, t.created_at DESC
 LIMIT 3;
@@ -46,7 +46,7 @@ LIMIT 3;
 SELECT h.note, h.asked_at, a.id AS asset_id, a.kind AS asset_kind, a.name AS asset_name, w.slug AS workshop_slug, w.name AS workshop_name
 FROM help_requests h JOIN assets a ON a.id = h.asset_id JOIN workshops w ON w.id = a.workshop_id
 WHERE h.closed_at IS NULL
-  AND (CASE WHEN @public::boolean THEN w.visibility = 'public' ELSE w.id = ANY(@workshop_ids::bigint[]) END)
+  AND (CASE WHEN @public::boolean THEN w.visibility = 'public' AND NOT a.people_only ELSE w.id = ANY(@workshop_ids::bigint[]) END)
 ORDER BY h.asked_at DESC
 LIMIT 3;
 
@@ -57,6 +57,6 @@ FROM help_requests h JOIN assets a ON a.id = h.asset_id JOIN workshops w ON w.id
 LEFT JOIN comments c ON c.id = h.helped_comment_id
 LEFT JOIN profiles hp ON hp.user_id = c.author_id
 WHERE h.outcome = 'solved' AND h.closed_at >= @since
-  AND (CASE WHEN @public::boolean THEN w.visibility = 'public' ELSE w.id = ANY(@workshop_ids::bigint[]) END)
+  AND (CASE WHEN @public::boolean THEN w.visibility = 'public' AND NOT a.people_only ELSE w.id = ANY(@workshop_ids::bigint[]) END)
 ORDER BY h.closed_at DESC
 LIMIT 3;

@@ -396,7 +396,7 @@ func (q *Queries) AddLogEntryPhoto(ctx context.Context, arg AddLogEntryPhotoPara
 }
 
 const addLogEntryTool = `-- name: AddLogEntryTool :exec
-INSERT INTO asset_log_tools (entry_id, asset_id, tool_id) VALUES ($1, $2, $3)
+INSERT INTO asset_log_tools (entry_id, asset_id, tool_id) VALUES ($1, $2, $3::bigint)
 ON CONFLICT (entry_id, tool_id) DO NOTHING
 `
 
@@ -527,9 +527,10 @@ func (q *Queries) ClearLogEntryParts(ctx context.Context, entryID int64) error {
 }
 
 const clearLogEntryTools = `-- name: ClearLogEntryTools :exec
-DELETE FROM asset_log_tools WHERE entry_id = $1
+DELETE FROM asset_log_tools WHERE entry_id = $1 AND tool_id IS NOT NULL
 `
 
+// The workshop's tools; those it no longer has stay, by name.
 func (q *Queries) ClearLogEntryTools(ctx context.Context, entryID int64) error {
 	_, err := q.db.Exec(ctx, clearLogEntryTools, entryID)
 	return err
@@ -642,7 +643,7 @@ func (q *Queries) CountLogEntryTools(ctx context.Context, entryID int64) (int32,
 
 const countSitemapAssets = `-- name: CountSitemapAssets :one
 SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
-WHERE w.visibility = 'public' AND a.kind <> 'part'
+WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind <> 'part'
 `
 
 func (q *Queries) CountSitemapAssets(ctx context.Context) (int32, error) {
@@ -664,11 +665,16 @@ func (q *Queries) CountStockMovements(ctx context.Context, assetID int64) (int32
 }
 
 const countToolUses = `-- name: CountToolUses :one
-SELECT count(*)::int FROM asset_log_tools WHERE tool_id = $1
+SELECT count(*)::int FROM asset_log_tools t JOIN assets a ON a.id = t.asset_id WHERE t.tool_id = $1::bigint AND ($2::boolean OR NOT a.people_only)
 `
 
-func (q *Queries) CountToolUses(ctx context.Context, toolID int64) (int32, error) {
-	row := q.db.QueryRow(ctx, countToolUses, toolID)
+type CountToolUsesParams struct {
+	ToolID  int64 `json:"tool_id"`
+	Members bool  `json:"members"`
+}
+
+func (q *Queries) CountToolUses(ctx context.Context, arg CountToolUsesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countToolUses, arg.ToolID, arg.Members)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -676,7 +682,7 @@ func (q *Queries) CountToolUses(ctx context.Context, toolID int64) (int32, error
 
 const countWorkshopAssets = `-- name: CountWorkshopAssets :many
 SELECT a.kind, count(*)::int AS n FROM assets a
-WHERE a.workshop_id = $1 AND (a.kind <> 'part' OR $2::boolean) AND in_field(a.field, $3::text)
+WHERE a.workshop_id = $1 AND ($2::boolean OR (a.kind <> 'part' AND NOT a.people_only)) AND in_field(a.field, $3::text)
   AND NOT EXISTS (
       SELECT 1 FROM unnest($4::text[]) w
       WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial, a.part_number, a.spec, a.equivalents, a.location,
@@ -686,10 +692,10 @@ GROUP BY a.kind
 `
 
 type CountWorkshopAssetsParams struct {
-	WorkshopID   pgtype.Int8 `json:"workshop_id"`
-	IncludeParts bool        `json:"include_parts"`
-	Field        string      `json:"field"`
-	Words        []string    `json:"words"`
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	Members    bool        `json:"members"`
+	Field      string      `json:"field"`
+	Words      []string    `json:"words"`
 }
 
 type CountWorkshopAssetsRow struct {
@@ -701,7 +707,7 @@ type CountWorkshopAssetsRow struct {
 func (q *Queries) CountWorkshopAssets(ctx context.Context, arg CountWorkshopAssetsParams) ([]CountWorkshopAssetsRow, error) {
 	rows, err := q.db.Query(ctx, countWorkshopAssets,
 		arg.WorkshopID,
-		arg.IncludeParts,
+		arg.Members,
 		arg.Field,
 		arg.Words,
 	)
@@ -725,14 +731,15 @@ func (q *Queries) CountWorkshopAssets(ctx context.Context, arg CountWorkshopAsse
 
 const countWorkshopLog = `-- name: CountWorkshopLog :one
 SELECT count(*)::int FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
-WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool', 'project')
-  AND ($2::text = '' OR a.kind = $2::text) AND in_field(e.field, $3::text)
-  AND (NOT $4::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
-  AND (NOT $5::boolean OR EXISTS (SELECT 1 FROM media lp WHERE lp.content_id = e.content_id AND lp.role = 'photo'))
+WHERE a.workshop_id = $1 AND ($2::boolean OR NOT a.people_only) AND a.kind IN ('device', 'tool', 'project')
+  AND ($3::text = '' OR a.kind = $3::text) AND in_field(e.field, $4::text)
+  AND (NOT $5::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
+  AND (NOT $6::boolean OR EXISTS (SELECT 1 FROM media lp WHERE lp.content_id = e.content_id AND lp.role = 'photo'))
 `
 
 type CountWorkshopLogParams struct {
 	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	Members    bool        `json:"members"`
 	Kind       string      `json:"kind"`
 	Field      string      `json:"field"`
 	OpenOnly   bool        `json:"open_only"`
@@ -742,6 +749,7 @@ type CountWorkshopLogParams struct {
 func (q *Queries) CountWorkshopLog(ctx context.Context, arg CountWorkshopLogParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countWorkshopLog,
 		arg.WorkshopID,
+		arg.Members,
 		arg.Kind,
 		arg.Field,
 		arg.OpenOnly,
@@ -755,11 +763,11 @@ func (q *Queries) CountWorkshopLog(ctx context.Context, arg CountWorkshopLogPara
 const createAsset = `-- name: CreateAsset :one
 INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, status, quantity,
                     owner_name, owner_address, owner_contact, created_by, service_id, field,
-                    unit, part_number, spec, equivalents, location, min_stock, origin)
+                    unit, part_number, spec, equivalents, location, min_stock, origin, people_only)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14, $15, $16,
-        $17, $18, $19, $20, $21, $22, $23)
-RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency
+        $17, $18, $19, $20, $21, $22, $23, $24)
+RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency, people_only, handed_over_at
 `
 
 type CreateAssetParams struct {
@@ -786,6 +794,7 @@ type CreateAssetParams struct {
 	Location     string      `json:"location"`
 	MinStock     *qty.Qty    `json:"min_stock"`
 	Origin       pgtype.Text `json:"origin"`
+	PeopleOnly   bool        `json:"people_only"`
 }
 
 func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset, error) {
@@ -813,6 +822,7 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset
 		arg.Location,
 		arg.MinStock,
 		arg.Origin,
+		arg.PeopleOnly,
 	)
 	var i Asset
 	err := row.Scan(
@@ -852,6 +862,8 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset
 		&i.Origin,
 		&i.Budget,
 		&i.BudgetCurrency,
+		&i.PeopleOnly,
+		&i.HandedOverAt,
 	)
 	return i, err
 }
@@ -1091,7 +1103,7 @@ func (q *Queries) EntryDetails(ctx context.Context, ids []int64) ([]EntryDetails
 }
 
 const getAsset = `-- name: GetAsset :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency FROM assets WHERE id = $1
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency, people_only, handed_over_at FROM assets WHERE id = $1
 `
 
 func (q *Queries) GetAsset(ctx context.Context, id int64) (Asset, error) {
@@ -1134,12 +1146,14 @@ func (q *Queries) GetAsset(ctx context.Context, id int64) (Asset, error) {
 		&i.Origin,
 		&i.Budget,
 		&i.BudgetCurrency,
+		&i.PeopleOnly,
+		&i.HandedOverAt,
 	)
 	return i, err
 }
 
 const getAssetForUpdate = `-- name: GetAssetForUpdate :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency FROM assets WHERE id = $1 FOR UPDATE
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency, people_only, handed_over_at FROM assets WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetAssetForUpdate(ctx context.Context, id int64) (Asset, error) {
@@ -1182,6 +1196,8 @@ func (q *Queries) GetAssetForUpdate(ctx context.Context, id int64) (Asset, error
 		&i.Origin,
 		&i.Budget,
 		&i.BudgetCurrency,
+		&i.PeopleOnly,
+		&i.HandedOverAt,
 	)
 	return i, err
 }
@@ -1277,7 +1293,7 @@ func (q *Queries) GetWorkshopDevice(ctx context.Context, arg GetWorkshopDevicePa
 }
 
 const getWorkshopPartForUpdate = `-- name: GetWorkshopPartForUpdate :one
-SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency FROM assets WHERE id = $1 AND workshop_id = $2 AND kind = 'part' FOR UPDATE
+SELECT id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency, people_only, handed_over_at FROM assets WHERE id = $1 AND workshop_id = $2 AND kind = 'part' FOR UPDATE
 `
 
 type GetWorkshopPartForUpdateParams struct {
@@ -1326,6 +1342,8 @@ func (q *Queries) GetWorkshopPartForUpdate(ctx context.Context, arg GetWorkshopP
 		&i.Origin,
 		&i.Budget,
 		&i.BudgetCurrency,
+		&i.PeopleOnly,
+		&i.HandedOverAt,
 	)
 	return i, err
 }
@@ -2285,8 +2303,8 @@ func (q *Queries) ListLogEntryPhotos(ctx context.Context, ids []int64) ([]ListLo
 
 const listLogEntryTools = `-- name: ListLogEntryTools :many
 
-SELECT t.entry_id, t.tool_id, a.name AS tool_name
-FROM asset_log_tools t JOIN assets a ON a.id = t.tool_id
+SELECT t.entry_id, coalesce(t.tool_id, 0)::bigint AS tool_id, coalesce(a.name, t.name)::text AS tool_name
+FROM asset_log_tools t LEFT JOIN assets a ON a.id = t.tool_id
 WHERE t.entry_id = ANY($1::bigint[])
 ORDER BY t.entry_id, t.id
 `
@@ -2298,6 +2316,7 @@ type ListLogEntryToolsRow struct {
 }
 
 // ---- tools used in logbook entries --------------------------------------------------------
+// tool_id 0: no longer the workshop's, only its name is left.
 func (q *Queries) ListLogEntryTools(ctx context.Context, ids []int64) ([]ListLogEntryToolsRow, error) {
 	rows, err := q.db.Query(ctx, listLogEntryTools, ids)
 	if err != nil {
@@ -2448,7 +2467,7 @@ func (q *Queries) ListPartsUsedPage(ctx context.Context, arg ListPartsUsedPagePa
 const listSitemapAssets = `-- name: ListSitemapAssets :many
 SELECT a.id, a.kind, a.updated_at, w.slug AS workshop_slug
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
-WHERE w.visibility = 'public' AND a.kind <> 'part'
+WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind <> 'part'
 ORDER BY a.id
 LIMIT $2 OFFSET $1
 `
@@ -2566,16 +2585,17 @@ SELECT t.id, e.id AS entry_id, e.worked_at AS entry_created_at, e.body AS entry_
 FROM asset_log_tools t
 JOIN asset_log_entries e ON e.id = t.entry_id
 JOIN assets a ON a.id = t.asset_id
-WHERE t.tool_id = $1
-  AND ($2::bigint = 0 OR (e.worked_at, t.id) < (
+WHERE t.tool_id = $1::bigint AND ($2::boolean OR NOT a.people_only)
+  AND ($3::bigint = 0 OR (e.worked_at, t.id) < (
       SELECT be.worked_at, b.id FROM asset_log_tools b JOIN asset_log_entries be ON be.id = b.entry_id
-      WHERE b.id = $2 AND b.tool_id = $1))
+      WHERE b.id = $3 AND b.tool_id = $1::bigint))
 ORDER BY e.worked_at DESC, t.id DESC
-LIMIT $3
+LIMIT $4
 `
 
 type ListToolUsesPageParams struct {
 	ToolID  int64 `json:"tool_id"`
+	Members bool  `json:"members"`
 	Before  int64 `json:"before"`
 	MaxRows int32 `json:"max_rows"`
 }
@@ -2590,9 +2610,15 @@ type ListToolUsesPageRow struct {
 	AssetKind      string    `json:"asset_kind"`
 }
 
-// The jobs a tool was used on (logbook entries of other items), newest first.
+// The jobs a tool was used on (logbook entries of other items), newest first;
+// for visitors not those on what is only for the workshop's people.
 func (q *Queries) ListToolUsesPage(ctx context.Context, arg ListToolUsesPageParams) ([]ListToolUsesPageRow, error) {
-	rows, err := q.db.Query(ctx, listToolUsesPage, arg.ToolID, arg.Before, arg.MaxRows)
+	rows, err := q.db.Query(ctx, listToolUsesPage,
+		arg.ToolID,
+		arg.Members,
+		arg.Before,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -2620,7 +2646,7 @@ func (q *Queries) ListToolUsesPage(ctx context.Context, arg ListToolUsesPagePara
 }
 
 const listWorkshopAssets = `-- name: ListWorkshopAssets :many
-SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id, a.service_id, a.field, a.outcome, a.outcome_reason, a.symptom, a.cause, a.fix, a.unit, a.part_number, a.spec, a.equivalents, a.location, a.min_stock, a.origin, a.budget, a.budget_currency,
+SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id, a.service_id, a.field, a.outcome, a.outcome_reason, a.symptom, a.cause, a.fix, a.unit, a.part_number, a.spec, a.equivalents, a.location, a.min_stock, a.origin, a.budget, a.budget_currency, a.people_only, a.handed_over_at,
        coalesce((SELECT cm.thumb_key FROM media cm WHERE cm.content_id = a.content_id AND cm.role = 'photo' ORDER BY cm.position, cm.id LIMIT 1), '')::text AS cover_thumb_key,
        (SELECT count(*) FROM media p WHERE p.content_id = a.content_id AND p.role = 'photo')::int AS photo_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
@@ -2635,7 +2661,7 @@ FROM assets a
 WHERE a.workshop_id = $1
   AND ($2::text = '' OR a.kind = $2::text)
   AND in_field(a.field, $3::text)
-  AND (a.kind <> 'part' OR $4::boolean)
+  AND ($4::boolean OR (a.kind <> 'part' AND NOT a.people_only))
   AND NOT EXISTS (
       SELECT 1 FROM unnest($5::text[]) w
       WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial, a.part_number, a.spec, a.equivalents, a.location,
@@ -2654,71 +2680,74 @@ LIMIT $13 OFFSET $12
 `
 
 type ListWorkshopAssetsParams struct {
-	WorkshopID   pgtype.Int8 `json:"workshop_id"`
-	Kind         string      `json:"kind"`
-	Field        string      `json:"field"`
-	IncludeParts bool        `json:"include_parts"`
-	Words        []string    `json:"words"`
-	Status       string      `json:"status"`
-	Outcome      string      `json:"outcome"`
-	ServiceID    int64       `json:"service_id"`
-	OpenOnly     bool        `json:"open_only"`
-	Attention    bool        `json:"attention"`
-	Low          bool        `json:"low"`
-	SkipRows     int32       `json:"skip_rows"`
-	MaxRows      int32       `json:"max_rows"`
+	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	Kind       string      `json:"kind"`
+	Field      string      `json:"field"`
+	Members    bool        `json:"members"`
+	Words      []string    `json:"words"`
+	Status     string      `json:"status"`
+	Outcome    string      `json:"outcome"`
+	ServiceID  int64       `json:"service_id"`
+	OpenOnly   bool        `json:"open_only"`
+	Attention  bool        `json:"attention"`
+	Low        bool        `json:"low"`
+	SkipRows   int32       `json:"skip_rows"`
+	MaxRows    int32       `json:"max_rows"`
 }
 
 type ListWorkshopAssetsRow struct {
-	ID                    int64       `json:"id"`
-	WorkshopID            pgtype.Int8 `json:"workshop_id"`
-	Kind                  string      `json:"kind"`
-	Name                  string      `json:"name"`
-	Brand                 string      `json:"brand"`
-	Model                 string      `json:"model"`
-	Year                  pgtype.Int4 `json:"year"`
-	Serial                string      `json:"serial"`
-	Notes                 string      `json:"notes"`
-	Status                pgtype.Text `json:"status"`
-	Quantity              *qty.Qty    `json:"quantity"`
-	CreatedBy             pgtype.Int8 `json:"created_by"`
-	CreatedAt             time.Time   `json:"created_at"`
-	UpdatedAt             time.Time   `json:"updated_at"`
-	OwnerName             string      `json:"owner_name"`
-	OwnerAddress          string      `json:"owner_address"`
-	OwnerContact          string      `json:"owner_contact"`
-	BrandKey              pgtype.Text `json:"brand_key"`
-	ModelKey              pgtype.Text `json:"model_key"`
-	ContentID             int64       `json:"content_id"`
-	ServiceID             pgtype.Int8 `json:"service_id"`
-	Field                 string      `json:"field"`
-	Outcome               pgtype.Text `json:"outcome"`
-	OutcomeReason         string      `json:"outcome_reason"`
-	Symptom               string      `json:"symptom"`
-	Cause                 string      `json:"cause"`
-	Fix                   string      `json:"fix"`
-	Unit                  string      `json:"unit"`
-	PartNumber            string      `json:"part_number"`
-	Spec                  string      `json:"spec"`
-	Equivalents           string      `json:"equivalents"`
-	Location              string      `json:"location"`
-	MinStock              *qty.Qty    `json:"min_stock"`
-	Origin                pgtype.Text `json:"origin"`
-	Budget                pgtype.Int8 `json:"budget"`
-	BudgetCurrency        pgtype.Text `json:"budget_currency"`
-	CoverThumbKey         string      `json:"cover_thumb_key"`
-	PhotoCount            int32       `json:"photo_count"`
-	UnitCount             int32       `json:"unit_count"`
-	UnitsNeedingAttention int32       `json:"units_needing_attention"`
-	OpenHelp              int32       `json:"open_help"`
-	NotesOpen             bool        `json:"notes_open"`
-	Jobs                  int32       `json:"jobs"`
-	JobsDone              int32       `json:"jobs_done"`
-	TotalRows             int32       `json:"total_rows"`
+	ID                    int64              `json:"id"`
+	WorkshopID            pgtype.Int8        `json:"workshop_id"`
+	Kind                  string             `json:"kind"`
+	Name                  string             `json:"name"`
+	Brand                 string             `json:"brand"`
+	Model                 string             `json:"model"`
+	Year                  pgtype.Int4        `json:"year"`
+	Serial                string             `json:"serial"`
+	Notes                 string             `json:"notes"`
+	Status                pgtype.Text        `json:"status"`
+	Quantity              *qty.Qty           `json:"quantity"`
+	CreatedBy             pgtype.Int8        `json:"created_by"`
+	CreatedAt             time.Time          `json:"created_at"`
+	UpdatedAt             time.Time          `json:"updated_at"`
+	OwnerName             string             `json:"owner_name"`
+	OwnerAddress          string             `json:"owner_address"`
+	OwnerContact          string             `json:"owner_contact"`
+	BrandKey              pgtype.Text        `json:"brand_key"`
+	ModelKey              pgtype.Text        `json:"model_key"`
+	ContentID             int64              `json:"content_id"`
+	ServiceID             pgtype.Int8        `json:"service_id"`
+	Field                 string             `json:"field"`
+	Outcome               pgtype.Text        `json:"outcome"`
+	OutcomeReason         string             `json:"outcome_reason"`
+	Symptom               string             `json:"symptom"`
+	Cause                 string             `json:"cause"`
+	Fix                   string             `json:"fix"`
+	Unit                  string             `json:"unit"`
+	PartNumber            string             `json:"part_number"`
+	Spec                  string             `json:"spec"`
+	Equivalents           string             `json:"equivalents"`
+	Location              string             `json:"location"`
+	MinStock              *qty.Qty           `json:"min_stock"`
+	Origin                pgtype.Text        `json:"origin"`
+	Budget                pgtype.Int8        `json:"budget"`
+	BudgetCurrency        pgtype.Text        `json:"budget_currency"`
+	PeopleOnly            bool               `json:"people_only"`
+	HandedOverAt          pgtype.Timestamptz `json:"handed_over_at"`
+	CoverThumbKey         string             `json:"cover_thumb_key"`
+	PhotoCount            int32              `json:"photo_count"`
+	UnitCount             int32              `json:"unit_count"`
+	UnitsNeedingAttention int32              `json:"units_needing_attention"`
+	OpenHelp              int32              `json:"open_help"`
+	NotesOpen             bool               `json:"notes_open"`
+	Jobs                  int32              `json:"jobs"`
+	JobsDone              int32              `json:"jobs_done"`
+	TotalRows             int32              `json:"total_rows"`
 }
 
 // One page of a workshop's items. kind ” means every kind the viewer
-// may see; parts are left out unless include_parts (members only).
+// may see; for visitors (not members) parts are left out, and what is only
+// for the workshop's people.
 // words: search words (LIKE-escaped), each must appear in the name, brand,
 // model or serial, or in a tool unit's name or serial. status filters
 // devices, attention keeps tools with a unit needing attention, low the
@@ -2729,7 +2758,7 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 		arg.WorkshopID,
 		arg.Kind,
 		arg.Field,
-		arg.IncludeParts,
+		arg.Members,
 		arg.Words,
 		arg.Status,
 		arg.Outcome,
@@ -2784,6 +2813,8 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 			&i.Origin,
 			&i.Budget,
 			&i.BudgetCurrency,
+			&i.PeopleOnly,
+			&i.HandedOverAt,
 			&i.CoverThumbKey,
 			&i.PhotoCount,
 			&i.UnitCount,
@@ -2812,13 +2843,14 @@ SELECT e.id, e.body, e.status, e.created_at,
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
-WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool', 'project')
+WHERE a.workshop_id = $1 AND ($2::boolean OR NOT a.people_only) AND a.kind IN ('device', 'tool', 'project')
 ORDER BY e.created_at DESC, e.id DESC
-LIMIT $2
+LIMIT $3
 `
 
 type ListWorkshopLogParams struct {
 	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	Members    bool        `json:"members"`
 	MaxRows    int32       `json:"max_rows"`
 }
 
@@ -2837,7 +2869,7 @@ type ListWorkshopLogRow struct {
 
 // The latest logbook entries of a workshop's devices and tools, for its feed.
 func (q *Queries) ListWorkshopLog(ctx context.Context, arg ListWorkshopLogParams) ([]ListWorkshopLogRow, error) {
-	rows, err := q.db.Query(ctx, listWorkshopLog, arg.WorkshopID, arg.MaxRows)
+	rows, err := q.db.Query(ctx, listWorkshopLog, arg.WorkshopID, arg.Members, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -2876,19 +2908,20 @@ SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
-WHERE a.workshop_id = $1 AND a.kind IN ('device', 'tool', 'project')
-  AND ($2::text = '' OR a.kind = $2::text) AND in_field(e.field, $3::text)
-  AND (NOT $4::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
-  AND (NOT $5::boolean OR EXISTS (SELECT 1 FROM media lp WHERE lp.content_id = e.content_id AND lp.role = 'photo'))
-  AND ($6::bigint = 0 OR (e.worked_at, e.id) < (
+WHERE a.workshop_id = $1 AND ($2::boolean OR NOT a.people_only) AND a.kind IN ('device', 'tool', 'project')
+  AND ($3::text = '' OR a.kind = $3::text) AND in_field(e.field, $4::text)
+  AND (NOT $5::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
+  AND (NOT $6::boolean OR EXISTS (SELECT 1 FROM media lp WHERE lp.content_id = e.content_id AND lp.role = 'photo'))
+  AND ($7::bigint = 0 OR (e.worked_at, e.id) < (
       SELECT b.worked_at, b.id FROM asset_log_entries b JOIN assets ba ON ba.id = b.asset_id
-      WHERE b.id = $6 AND ba.workshop_id = $1))
+      WHERE b.id = $7 AND ba.workshop_id = $1))
 ORDER BY e.worked_at DESC, e.id DESC
-LIMIT $7
+LIMIT $8
 `
 
 type ListWorkshopLogPageParams struct {
 	WorkshopID pgtype.Int8 `json:"workshop_id"`
+	Members    bool        `json:"members"`
 	Kind       string      `json:"kind"`
 	Field      string      `json:"field"`
 	OpenOnly   bool        `json:"open_only"`
@@ -2921,6 +2954,7 @@ type ListWorkshopLogPageRow struct {
 func (q *Queries) ListWorkshopLogPage(ctx context.Context, arg ListWorkshopLogPageParams) ([]ListWorkshopLogPageRow, error) {
 	rows, err := q.db.Query(ctx, listWorkshopLogPage,
 		arg.WorkshopID,
+		arg.Members,
 		arg.Kind,
 		arg.Field,
 		arg.OpenOnly,
@@ -3302,7 +3336,7 @@ func (q *Queries) SetMediaScene(ctx context.Context, id int64) error {
 const setOutcome = `-- name: SetOutcome :one
 UPDATE assets SET outcome = $1, outcome_reason = $2, symptom = $3, cause = $4, fix = $5, updated_at = now()
 WHERE id = $6 AND kind = 'device'
-RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency
+RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency, people_only, handed_over_at
 `
 
 type SetOutcomeParams struct {
@@ -3362,6 +3396,8 @@ func (q *Queries) SetOutcome(ctx context.Context, arg SetOutcomeParams) (Asset, 
 		&i.Origin,
 		&i.Budget,
 		&i.BudgetCurrency,
+		&i.PeopleOnly,
+		&i.HandedOverAt,
 	)
 	return i, err
 }
@@ -3529,11 +3565,11 @@ UPDATE assets
 SET name = $1, brand = $2, model = $3, year = $4, serial = $5,
     notes = $6, status = $7,
     owner_name = $8, owner_address = $9, owner_contact = $10,
-    service_id = $11, field = $12,
-    unit = $13, part_number = $14, spec = $15, equivalents = $16, location = $17,
-    min_stock = $18, origin = $19, updated_at = now()
-WHERE id = $20
-RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency
+    service_id = $11, field = $12, people_only = $13,
+    unit = $14, part_number = $15, spec = $16, equivalents = $17, location = $18,
+    min_stock = $19, origin = $20, updated_at = now()
+WHERE id = $21
+RETURNING id, workshop_id, kind, name, brand, model, year, serial, notes, status, quantity, created_by, created_at, updated_at, owner_name, owner_address, owner_contact, brand_key, model_key, content_id, service_id, field, outcome, outcome_reason, symptom, cause, fix, unit, part_number, spec, equivalents, location, min_stock, origin, budget, budget_currency, people_only, handed_over_at
 `
 
 type UpdateAssetParams struct {
@@ -3549,6 +3585,7 @@ type UpdateAssetParams struct {
 	OwnerContact string      `json:"owner_contact"`
 	ServiceID    pgtype.Int8 `json:"service_id"`
 	Field        string      `json:"field"`
+	PeopleOnly   bool        `json:"people_only"`
 	Unit         string      `json:"unit"`
 	PartNumber   string      `json:"part_number"`
 	Spec         string      `json:"spec"`
@@ -3574,6 +3611,7 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Asset
 		arg.OwnerContact,
 		arg.ServiceID,
 		arg.Field,
+		arg.PeopleOnly,
 		arg.Unit,
 		arg.PartNumber,
 		arg.Spec,
@@ -3621,6 +3659,8 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Asset
 		&i.Origin,
 		&i.Budget,
 		&i.BudgetCurrency,
+		&i.PeopleOnly,
+		&i.HandedOverAt,
 	)
 	return i, err
 }

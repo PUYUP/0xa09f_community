@@ -132,6 +132,8 @@ export type Workshop = {
 	open_estimate_count?: number;
 	/** members: quick logs not assigned yet (anyone's) and one's own drafts on its items */
 	unfinished_count?: number;
+	/** members: items that went to another workshop, or are on offer */
+	handed_over_count?: number;
 	/** null: show the initials badge */
 	logo_url: string | null;
 	/** only for people who manage members */
@@ -419,6 +421,8 @@ export type LogEntry = {
 	updated_at: string;
 	by: string;
 	can_edit: boolean;
+	/** also what was handed over with the item, which cannot be changed */
+	can_delete: boolean;
 	/** what was taken out and fitted in it, a line per place */
 	parts?: LogPart[];
 	/** tools used in it */
@@ -573,6 +577,35 @@ export type EstimateList = { estimates: EstimateSummary[]; has_more: boolean; co
 export type EstimateDraft = Pick<InvoiceDraft, 'repair' | 'item' | 'customer' | 'lines'> & { estimates: EstimateSummary[] };
 
 /** A workshop's item: a device, a project, a tool or a part. */
+/** An item on offer to someone else, from its workshop's side. */
+export type HandoverOffer = { id: number; to: string; by: string; note?: string; documents: boolean; costs: boolean; created_at: string; expires_at: string };
+/** One of one's workshops an item can go to, or why it cannot. */
+export type TakingChoice = { slug: string; name: string; visibility: Visibility; refused?: string };
+/** What the page to move an item or hand it over needs. */
+export type HandoverPage = { offer: HandoverOffer | null; workshops: TakingChoice[]; documents: number; costs: boolean; owner: boolean };
+/** An item offered to the caller. */
+export type Handover = { id: number; field: Asset['field']; item: string; kind: import('#lib/assets.js').AssetKind; workshop: string; by: string; by_handle: string; created_at: string; expires_at: string };
+export type HandoverDetail = Handover & {
+	brand: string;
+	model: string;
+	note: string;
+	/** how many manuals come with it */
+	documents: number;
+	costs: boolean;
+	entries: number;
+	photos: number;
+	cover_url?: string;
+	/** its page, when they may look at it already */
+	url?: string;
+	workshop_slug?: string;
+	people_only: boolean;
+	workshops: TakingChoice[];
+};
+/** Where an item is after it moved. */
+export type Moved = { workshop_slug: string; workshop_name: string; asset_id: number; kind: import('#lib/assets.js').AssetKind; section: string };
+/** What went from a workshop to another, or is on offer. */
+export type HandedOver = { id: number; field: Asset['field']; item: string; kind: import('#lib/assets.js').AssetKind; status: 'pending' | 'accepted' | 'moved'; by: string; to?: string; to_workshop?: string; url?: string; created_at: string; answered_at?: string; expires_at?: string };
+
 export type Asset = {
 	/** electronics or a vehicle; both: a tool or part used for either */
 	field: 'electronics' | 'vehicle' | 'both';
@@ -609,6 +642,10 @@ export type Asset = {
 	fix?: string;
 	cover_thumb_url: string | null;
 	photo_count: number;
+	/** only the workshop's people see it */
+	people_only?: boolean;
+	/** the workshop's people only: it is offered to someone */
+	handover?: HandoverOffer;
 	/** tools only */
 	unit_count?: number;
 	units_needing_attention?: number;

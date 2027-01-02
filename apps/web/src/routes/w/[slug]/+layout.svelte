@@ -44,6 +44,8 @@
 			{ href: `${base}/estimates`, label: 'Estimates', icon: Icon.Estimate, count: w.open_estimate_count, show: !!w.estimate_count },
 			// What customers were billed (made from a repair): there once there is one; the count: not paid yet.
 			{ href: `${base}/invoices`, label: 'Invoices', icon: Icon.Invoice, count: w.unpaid_count, show: !!w.invoice_count },
+			// What went to another workshop, or is on offer: there once there is one.
+			{ href: `${base}/handed-over`, label: 'Handed over', icon: Icon.HandOver, show: !!w.handed_over_count },
 			{ href: `${base}/members`, label: 'People', icon: Icon.People, count: w.member_count, show: !!w.my_role },
 			{
 				href: `${base}/invitations`,

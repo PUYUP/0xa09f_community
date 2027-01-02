@@ -43,7 +43,7 @@
 	});
 	let rows = $state<Row[]>(untrack(() => sheet.rows.map(toRow)));
 	let head = $state(untrack(() => ({ name: sheet.name, note: sheet.note ?? '', job: sheet.job?.id ?? 0, before_on: sheet.before_on ?? '', after_on: sheet.after_on ?? '' })));
-	let tool = $state<PickedTool[]>(untrack(() => (sheet.tool ? [{ id: sheet.tool.tool_id, name: sheet.tool.tool_name }] : [])));
+	let tool = $state<PickedTool[]>(untrack(() => (sheet.tool?.tool_id ? [{ id: sheet.tool.tool_id, name: sheet.tool.tool_name }] : [])));
 	let mode = $state<'values' | 'lines'>('values');
 	const id = $derived(`sheet-${sheet.id}`);
 	const groups = $derived(byPlace(rows));
@@ -264,6 +264,8 @@
 			{/if}
 			<div class="space-y-1.5 sm:col-span-2">
 				<p class="text-base font-medium">Measured with <span class="text-muted-foreground font-normal">(optional)</span></p>
+				<!-- A tool the workshop does not have any more stays named until another is chosen. -->
+				{#if sheet.tool && !sheet.tool.tool_id && !tool.length}<p class="text-muted-foreground flex items-center gap-1.5 text-sm"><Icon.Tool class="size-4 shrink-0" aria-hidden="true" />Measured with {sheet.tool.tool_name}</p>{/if}
 				<PickedTools bind:picked={() => tool, (v) => { tool = v; touched(); }} label="Measured with" removal="The sheet no longer says what it was measured with. The tool stays in your workshop." />
 				<ToolsPicker {slug} self={item} bind:picked={() => tool, (v) => { tool = v; touched(); }} max={1} title="Measured with" description="Which instrument did you measure with?" buttonId={`${id}-tool`} buttonLabel={tool.length ? 'Choose another tool' : 'Choose a tool'} buttonClass="h-11 text-base" />
 			</div>

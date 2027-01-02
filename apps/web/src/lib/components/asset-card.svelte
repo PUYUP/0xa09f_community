@@ -38,6 +38,7 @@
 		</div>
 		<div class="mt-auto flex flex-wrap items-center gap-2 text-sm">
 			<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
+			{#if a.people_only}<Badge variant="secondary" title="Only the workshop's people see it"><Icon.Private class="size-3.5" aria-hidden="true" />Workshop only</Badge>{/if}
 			{#if (a.kind === 'device' || a.kind === 'project') && a.status}
 				<StatusBadge kind={a.kind} status={a.status} outcome={a.outcome} />
 				{#if a.jobs_total}<span class="text-muted-foreground inline-flex items-center gap-1 tabular-nums"><Icon.Jobs class="size-3.5 shrink-0" aria-hidden="true" />{jobsDone(a.jobs_done, a.jobs_total)}</span>{/if}

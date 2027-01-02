@@ -12,6 +12,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import { kindOf } from '#lib/assets.js';
 	import { roleLabel } from '#lib/workshop-roles.js';
 	import type { PageProps } from './$types';
 
@@ -65,6 +66,24 @@
 								</ConfirmSubmit>
 							</form>
 						</div>
+					</Card.Content>
+				</Card.Root>
+			{/each}
+		</section>
+	{/if}
+
+	{#if data.handovers.length && !data.q}
+		<section class="space-y-3" aria-labelledby="handovers-heading">
+			<h2 id="handovers-heading" class="text-xl font-semibold">Handed over to you</h2>
+			{#each data.handovers as h (h.id)}
+				{@const kind = kindOf(h.kind)}
+				<Card.Root class="border-primary/40">
+					<Card.Content class="flex flex-wrap items-center justify-between gap-4">
+						<div class="min-w-0 space-y-1">
+							<p class="text-lg break-words"><strong>{h.by}</strong> hands over <strong>{h.item}</strong> <Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge></p>
+							<p class="text-muted-foreground text-sm">From {h.workshop}, with its logbook. Valid until {fmt(h.expires_at)}</p>
+						</div>
+						<Button href={`/handovers/${h.id}`} class="h-11 text-base"><Icon.HandOver data-icon="inline-start" class="size-5" aria-hidden="true" /> Look and answer</Button>
 					</Card.Content>
 				</Card.Root>
 			{/each}

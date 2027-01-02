@@ -222,7 +222,7 @@
 	title={`${a.name} · ${w.name}`}
 	description={described ? summarize(described) : `${a.name}${assetSubtitle(a) ? ` (${assetSubtitle(a)})` : ''}, at ${w.name} on a09f.`}
 	path={`${self}`}
-	noindex={w.visibility !== 'public' || a.kind === 'part'}
+	noindex={w.visibility !== 'public' || a.kind === 'part' || a.people_only}
 	image={photos[0]?.url}
 	imageAlt={photos[0]?.caption || a.name}
 	type="article"
@@ -379,6 +379,7 @@
 		{/if}
 		<div class="row-start-3 flex flex-wrap items-center gap-x-3 gap-y-2 {textSpan}">
 				<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
+				{#if a.people_only}<Badge variant="secondary" title="Only the workshop's people see it"><Icon.Private class="size-3.5" aria-hidden="true" />Workshop only</Badge>{/if}
 				{#if STEPS.length && a.status}<StatusChip steps={STEPS} status={a.status} since={statusSince} title={statusTitle(a.kind)} outcome={a.outcome} repair={a.kind === 'device'} />{/if}
 				{#if a.service}
 					<a href={`/w/${page.params.slug}/services`} class="hover:underline" title="The service this repair is done under">
@@ -397,6 +398,14 @@
 			</div>
 		{/if}
 	</header>
+
+	{#if a.handover}
+		<p class="bg-muted/40 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-3 text-base">
+			<Icon.HandOver class="text-primary size-5 shrink-0" aria-hidden="true" />
+			<span class="min-w-0 flex-1 break-words">Offered to {a.handover.to}. It stays here until they accept.</span>
+			{#if a.can_delete}<a href={`${self}/hand-over`} class="font-medium underline">See the offer</a>{/if}
+		</p>
+	{/if}
 
 	<!-- The description: a few lines with "Show more"; its web addresses are links. -->
 	{#if a.notes}<ExpandableText text={a.notes} class="max-w-prose" />{/if}
@@ -834,7 +843,11 @@
 
 		</div>
 		{#if a.can_delete}
-			<form method="POST" action="?/delete" use:enhance>
+			<div class="flex flex-col items-start gap-x-6 gap-y-3 sm:flex-row sm:items-center">
+			{#if a.kind !== 'part'}
+				<Button href={`${self}/hand-over`} variant="outline" class="h-11 w-full text-base sm:w-auto"><Icon.HandOver data-icon="inline-start" class="size-5" aria-hidden="true" /> Move or hand over</Button>
+			{/if}
+			<form method="POST" action="?/delete" use:enhance class="w-full sm:w-auto">
 				<ConfirmSubmit
 					title={`Remove ${a.name}?`}
 					description="It and its photos are removed from the workshop for everyone. This cannot be undone."
@@ -847,6 +860,7 @@
 					<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Remove {kind.label.toLowerCase()}
 				</ConfirmSubmit>
 			</form>
+			</div>
 		{/if}
 	{/if}
 </article>

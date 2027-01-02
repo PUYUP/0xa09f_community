@@ -94,6 +94,13 @@
 				<strong>Leaving or being removed from a workshop does not delete your content.</strong> What
 				you made there stays, credited to you.
 			</li>
+			<li>
+				<strong>An item can go to another workshop with its history.</strong> An admin, or the member
+				who added it, can hand it over to someone else, who accepts it into a workshop of their own.
+				Its photos, logbook and discussion go along, still credited to the members who made them, and
+				what was written before the handover stays as it was written. It cannot be taken back once it
+				is accepted.
+			</li>
 			<li>Members of a deleted workshop are told that it was deleted.</li>
 			<li>
 				If you want something you created taken down, you can delete that item yourself or ask us

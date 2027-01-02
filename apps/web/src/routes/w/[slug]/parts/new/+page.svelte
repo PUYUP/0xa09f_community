@@ -14,7 +14,7 @@
 	<h2 class="text-xl font-semibold sm:text-2xl">Add a part</h2>
 	<Card.Root>
 		<Card.Content>
-			<AssetForm kind="part" kinds={['part']} error={form?.error ?? ''} values={form?.values} submitLabel="Add" cancelHref={`/w/${w.slug}/parts`} />
+			<AssetForm visibility={w.visibility} kind="part" kinds={['part']} error={form?.error ?? ''} values={form?.values} submitLabel="Add" cancelHref={`/w/${w.slug}/parts`} />
 		</Card.Content>
 	</Card.Root>
 </div>

@@ -7,7 +7,7 @@ import type { PageServerLoad } from './$types';
 
 // An item's logbook from its first entry on, to read through (?part=2).
 export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const asset = await loadAsset(locals, params.slug, params.id);
+	const asset = await loadAsset(locals, params.slug, params.id, url);
 	inSection(url, params.slug, params.section, asset.kind, asset.id);
 	if (asset.kind === 'part') redirect(303, itemHref(params.slug, asset.kind, asset.id));
 	const part = url.searchParams.get('part');

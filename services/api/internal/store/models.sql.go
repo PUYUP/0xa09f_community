@@ -15,7 +15,7 @@ import (
 const countSitemapModels = `-- name: CountSitemapModels :one
 SELECT count(*)::int FROM (
     SELECT 1 FROM assets a JOIN workshops w ON w.id = a.workshop_id
-    WHERE w.visibility = 'public' AND a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
+    WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
     GROUP BY a.brand_key, a.model_key, (a.field = 'vehicle')
 ) m
 `
@@ -31,7 +31,7 @@ const listSitemapModels = `-- name: ListSitemapModels :many
 SELECT a.brand_key::text AS brand_key, a.model_key::text AS model_key,
        (CASE a.field WHEN 'vehicle' THEN 'vehicle' ELSE 'electronics' END)::text AS field, max(a.updated_at)::timestamptz AS updated_at
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
-WHERE w.visibility = 'public' AND a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
+WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind IN ('device', 'tool') AND a.brand_key <> '' AND a.model_key <> ''
 GROUP BY a.brand_key, a.model_key, 3
 ORDER BY a.brand_key, a.model_key, 3
 LIMIT $2 OFFSET $1
@@ -84,7 +84,7 @@ FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id JOIN workshops w ON w.id = a.workshop_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
 WHERE a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind IN ('device', 'tool')
-  AND w.id IN (SELECT id FROM visible_workshops($4::bigint))
+  AND w.id IN (SELECT id FROM visible_workshops($4::bigint)) AND shown_to(a.people_only, a.workshop_id, $4)
 ORDER BY e.worked_at DESC, e.id DESC
 LIMIT 10
 `
@@ -167,7 +167,7 @@ LEFT JOIN threads ht ON ht.content_id = c.on_content_id
 LEFT JOIN profiles hp ON hp.user_id = c.author_id
 WHERE a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind = 'device'
   AND (h.closed_at IS NULL OR h.outcome = 'solved')
-  AND w.id IN (SELECT id FROM visible_workshops($4::bigint))
+  AND w.id IN (SELECT id FROM visible_workshops($4::bigint)) AND shown_to(a.people_only, a.workshop_id, $4)
 ORDER BY (h.closed_at IS NULL) DESC, coalesce(h.closed_at, h.asked_at) DESC
 LIMIT 20
 `
@@ -247,7 +247,7 @@ SELECT a.id, a.kind, a.field, a.name, coalesce(a.status, '')::text AS status, co
        (SELECT count(*) FROM asset_log_entries e WHERE e.asset_id = a.id)::int AS entries
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind IN ('device', 'tool')
-  AND w.id IN (SELECT id FROM visible_workshops($4::bigint))
+  AND w.id IN (SELECT id FROM visible_workshops($4::bigint)) AND shown_to(a.people_only, a.workshop_id, $4)
 ORDER BY a.updated_at DESC, a.id DESC
 LIMIT 60
 `
@@ -317,7 +317,7 @@ func (q *Queries) ModelItems(ctx context.Context, arg ModelItemsParams) ([]Model
 const modelOthers = `-- name: ModelOthers :one
 SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
 WHERE a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind IN ('device', 'tool') AND a.id <> $4
-  AND w.id IN (SELECT id FROM visible_workshops($5::bigint))
+  AND w.id IN (SELECT id FROM visible_workshops($5::bigint)) AND shown_to(a.people_only, a.workshop_id, $5)
 `
 
 type ModelOthersParams struct {
@@ -345,9 +345,9 @@ func (q *Queries) ModelOthers(ctx context.Context, arg ModelOthersParams) (int32
 const modelSummary = `-- name: ModelSummary :one
 
 WITH m AS (
-    SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id, a.service_id, a.field, a.outcome, a.outcome_reason, a.symptom, a.cause, a.fix, a.unit, a.part_number, a.spec, a.equivalents, a.location, a.min_stock, a.origin, a.budget, a.budget_currency FROM assets a JOIN workshops w ON w.id = a.workshop_id
+    SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, a.notes, a.status, a.quantity, a.created_by, a.created_at, a.updated_at, a.owner_name, a.owner_address, a.owner_contact, a.brand_key, a.model_key, a.content_id, a.service_id, a.field, a.outcome, a.outcome_reason, a.symptom, a.cause, a.fix, a.unit, a.part_number, a.spec, a.equivalents, a.location, a.min_stock, a.origin, a.budget, a.budget_currency, a.people_only, a.handed_over_at FROM assets a JOIN workshops w ON w.id = a.workshop_id
     WHERE a.brand_key = $1 AND a.model_key = $2 AND in_field(a.field, $3::text) AND a.kind IN ('device', 'tool')
-      AND w.id IN (SELECT id FROM visible_workshops($4::bigint))
+      AND w.id IN (SELECT id FROM visible_workshops($4::bigint)) AND shown_to(a.people_only, a.workshop_id, $4)
 )
 SELECT (SELECT count(*) FROM m)::int AS items,
        (SELECT count(*) FROM m WHERE kind = 'device')::int AS repairs,

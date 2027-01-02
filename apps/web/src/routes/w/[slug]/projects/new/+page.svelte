@@ -14,7 +14,7 @@
 	<h2 class="text-xl font-semibold sm:text-2xl">Add a project</h2>
 	<Card.Root>
 		<Card.Content>
-			<AssetForm kind="project" kinds={['project']} error={form?.error ?? ''} values={form?.values} submitLabel="Add" cancelHref={`/w/${w.slug}/projects`} />
+			<AssetForm visibility={w.visibility} kind="project" kinds={['project']} error={form?.error ?? ''} values={form?.values} submitLabel="Add" cancelHref={`/w/${w.slug}/projects`} />
 		</Card.Content>
 	</Card.Root>
 </div>

@@ -41,6 +41,8 @@ type logEntryResponse struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	By        string    `json:"by"`
 	CanEdit   bool      `json:"can_edit"`
+	// Also what was handed over with the item, which cannot be changed.
+	CanDelete bool `json:"can_delete"`
 	// The job it was for, whether it finished it, and how many minutes it took
 	// (absent: none, not said, or not shown to this viewer; see jobs.go).
 	Job         *entryJob `json:"job,omitempty"`
@@ -299,6 +301,12 @@ func (ac assetCtx) canManageEntry(createdBy pgtype.Int8) bool {
 	return admin || (createdBy.Valid && createdBy.Int64 == ac.user.UserID)
 }
 
+// handedOver: written before the item came from someone else (handovers.go).
+// It is the history they gave: kept as it was, though an admin can delete it.
+func (ac assetCtx) handedOver(createdAt time.Time) bool {
+	return ac.a.HandedOverAt.Valid && !createdAt.After(ac.a.HandedOverAt.Time)
+}
+
 func cleanLogBody(s string) (string, string) {
 	s = strings.TrimSpace(plainSpaces(s))
 	if strings.ContainsRune(s, 0) {
@@ -336,7 +344,8 @@ func (s *Server) logEntries(c *gin.Context, ac assetCtx, rows []store.ListAssetL
 	ids := make([]int64, 0, len(rows))
 	for _, r := range rows {
 		e := logEntryResponse{ID: r.ID, Body: r.Body, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-			By: byLabel(r.ByName, r.ByHandle), CanEdit: ac.canManageEntry(r.CreatedBy)}
+			By: byLabel(r.ByName, r.ByHandle), CanDelete: ac.canManageEntry(r.CreatedBy)}
+		e.CanEdit = e.CanDelete && !ac.handedOver(r.CreatedAt)
 		if r.Status.Valid {
 			e.Status = &r.Status.String
 		}
@@ -762,7 +771,7 @@ func (s *Server) addAssetLogEntry(c *gin.Context) {
 		internalError(c, err)
 		return
 	}
-	resp.ID, resp.Body, resp.CreatedAt, resp.UpdatedAt, resp.CanEdit = e.ID, e.Body, e.CreatedAt, e.UpdatedAt, true
+	resp.ID, resp.Body, resp.CreatedAt, resp.UpdatedAt, resp.CanEdit, resp.CanDelete = e.ID, e.Body, e.CreatedAt, e.UpdatedAt, true, true
 	resp.Title, resp.Milestone, resp.WorkedAt = e.Title, e.Milestone, e.WorkedAt
 	if e.Status.Valid {
 		resp.Status = &e.Status.String
@@ -788,8 +797,18 @@ func followLog(ctx context.Context, q *store.Queries, a store.Asset) error {
 	return q.SetAssetStatus(ctx, store.SetAssetStatusParams{ID: a.ID, Status: pgtype.Text{String: latest, Valid: true}})
 }
 
-// loadLogEntry is loadAsset plus :entry_id, for its author or an admin.
+// loadLogEntry is loadAsset plus :entry_id, to change it: for its author or an
+// admin, and not what someone else handed over.
 func (s *Server) loadLogEntry(c *gin.Context) (assetCtx, store.AssetLogEntry, bool) {
+	ac, e, ok := s.loadOwnLogEntry(c)
+	if ok && ac.handedOver(e.CreatedAt) {
+		apiError(c, http.StatusForbidden, "handed_over", "This was written before the item was handed over, so it stays as it is.")
+		return ac, e, false
+	}
+	return ac, e, ok
+}
+
+func (s *Server) loadOwnLogEntry(c *gin.Context) (assetCtx, store.AssetLogEntry, bool) {
 	ac, ok := s.loadAsset(c)
 	if !ok {
 		return ac, store.AssetLogEntry{}, false
@@ -1099,7 +1118,7 @@ func (s *Server) updateAssetLogEntry(c *gin.Context) {
 
 // DELETE /v1/assets/:id/log/:entry_id (the repair status stays as it is)
 func (s *Server) deleteAssetLogEntry(c *gin.Context) {
-	ac, e, ok := s.loadLogEntry(c)
+	ac, e, ok := s.loadOwnLogEntry(c)
 	if !ok {
 		return
 	}
@@ -1156,7 +1175,7 @@ func (s *Server) listWorkshopLog(c *gin.Context) {
 		return
 	}
 	rows, err := s.q.ListWorkshopLog(c.Request.Context(), store.ListWorkshopLogParams{
-		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, MaxRows: 20,
+		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Members: wc.role.Valid(), MaxRows: 20,
 	})
 	if err != nil {
 		internalError(c, err)
@@ -1435,7 +1454,7 @@ func (s *Server) listWorkshopLogbook(c *gin.Context) {
 	w := pgtype.Int8{Int64: wc.w.ID, Valid: true}
 	size := q.size(workshopLogPageSize)
 	rows, err := s.q.ListWorkshopLogPage(ctx, store.ListWorkshopLogPageParams{
-		WorkshopID: w, Kind: kind, Field: field, OpenOnly: open, WithPhotos: photos, Before: q.Before, MaxRows: size + 1,
+		WorkshopID: w, Members: wc.role.Valid(), Kind: kind, Field: field, OpenOnly: open, WithPhotos: photos, Before: q.Before, MaxRows: size + 1,
 	})
 	if err != nil {
 		internalError(c, err)
@@ -1445,7 +1464,7 @@ func (s *Server) listWorkshopLogbook(c *gin.Context) {
 	if more {
 		rows = rows[:size]
 	}
-	total, err := s.q.CountWorkshopLog(ctx, store.CountWorkshopLogParams{WorkshopID: w, Kind: kind, Field: field, OpenOnly: open, WithPhotos: photos})
+	total, err := s.q.CountWorkshopLog(ctx, store.CountWorkshopLogParams{WorkshopID: w, Members: wc.role.Valid(), Kind: kind, Field: field, OpenOnly: open, WithPhotos: photos})
 	if err != nil {
 		internalError(c, err)
 		return

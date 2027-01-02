@@ -87,7 +87,8 @@ You can only manage people ranked below you; there is exactly one owner.
 Invitations are addressed to an email and can only be accepted by a member
 signed in with that email. Visibility: `private` (members only), `members`
 (any signed-in a09f member), `public` (anyone). Non-members get 404 for
-workshops they may not see.
+workshops they may not see. One item can be kept to the workshop's people
+whatever its visibility (see "Who sees an item, and handing it over").
 
 The rules live in one place, `services/api/internal/workshop/policy.go`, with
 unit tests. The web UI hides controls using the `permissions` list the API
@@ -365,6 +366,42 @@ can read it. It is `noindex`: the item's own page is the one to find.
   ZIP that goes wrong half-way is cut off, not finished.
 
 What the editor saved (HTML or Markdown) is read for paper by `internal/richtext`.
+
+## Who sees an item, and handing it over
+
+**Who can see it** (`assets.people_only`): everyone who can see the workshop, or only
+its people. The mark is copied to `contents` for the item, its entries and comments, so
+`visible_contents()` and `can_see()` leave it out; queries that read `assets` themselves
+ask `shown_to(a.people_only, a.workshop_id, viewer)`. Its page, and everything under it,
+is a 404 for anyone else. `db/queries/visibility_test.go` fails for a new list that
+visitors read and that does not ask, and `scripts/smoke_people_only.py` looks for a
+hidden item in every public place.
+
+**Move or hand over** (`.../hand-over`, `handovers.go`): a repair, project or tool goes to
+another workshop with its history. An admin, or the member who added it, can
+
+- **move** it to another workshop of their own, at once (`POST /v1/assets/:id/move`);
+- **offer** it to someone else, by @handle or email (`POST /v1/assets/:id/handover`): 30
+  days to accept it into a workshop of theirs (`/handovers/<id>`) or decline. Twenty
+  offers an hour, one at a time per item; whoever blocked the sender hears nothing.
+
+The workshop it goes to must work in the item's field. `moveItem` does it in one
+transaction:
+
+| Goes along | Stays in the old workshop | Deleted |
+|---|---|---|
+| photos, logbook, readings, checklists, jobs, tags, help, discussion, followers, a tool's units | the stock (what was used stays used), receipts, estimates, invoices | the owner's details (kept when moving to one's own, if wanted) |
+| parts still missing, as parts of the new workshop, none in stock | drafts of people who do not work in the new workshop, as quick logs | documents and costs, when left out |
+| costs, when wanted: the stock's share becomes lines of its own | | |
+
+Parts and tools are in the logbook **by name** afterwards (`asset_log_parts.name`,
+`asset_log_tools.name`), as they are when a part or tool is deleted; parts used without an
+entry get one. A table that hangs on an item must be looked at here too: does it go
+along, stay, or go by name?
+
+Entries from before a handover (`assets.handed_over_at`) cannot be rewritten, only
+removed by an admin of the new workshop. Old addresses lead to the new one (302, it may
+come back), also when the old workshop is not visible: printed labels keep working.
 
 ## Notifications
 

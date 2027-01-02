@@ -1,10 +1,10 @@
 -- name: CreateAsset :one
 INSERT INTO assets (workshop_id, kind, name, brand, model, year, serial, notes, status, quantity,
                     owner_name, owner_address, owner_contact, created_by, service_id, field,
-                    unit, part_number, spec, equivalents, location, min_stock, origin)
+                    unit, part_number, spec, equivalents, location, min_stock, origin, people_only)
 VALUES (@workshop_id, @kind, @name, @brand, @model, sqlc.narg(year), @serial, @notes, sqlc.narg(status), sqlc.narg(quantity),
         @owner_name, @owner_address, @owner_contact, @created_by, sqlc.narg(service_id), @field,
-        @unit, @part_number, @spec, @equivalents, @location, sqlc.narg(min_stock), sqlc.narg(origin))
+        @unit, @part_number, @spec, @equivalents, @location, sqlc.narg(min_stock), sqlc.narg(origin), @people_only)
 RETURNING *;
 
 -- name: GetAsset :one
@@ -19,7 +19,7 @@ UPDATE assets
 SET name = @name, brand = @brand, model = @model, year = sqlc.narg(year), serial = @serial,
     notes = @notes, status = sqlc.narg(status),
     owner_name = @owner_name, owner_address = @owner_address, owner_contact = @owner_contact,
-    service_id = sqlc.narg(service_id), field = @field,
+    service_id = sqlc.narg(service_id), field = @field, people_only = @people_only,
     unit = @unit, part_number = @part_number, spec = @spec, equivalents = @equivalents, location = @location,
     min_stock = sqlc.narg(min_stock), origin = sqlc.narg(origin), updated_at = now()
 WHERE id = @id
@@ -30,7 +30,8 @@ DELETE FROM assets WHERE id = $1;
 
 -- name: ListWorkshopAssets :many
 -- One page of a workshop's items. kind '' means every kind the viewer
--- may see; parts are left out unless include_parts (members only).
+-- may see; for visitors (not members) parts are left out, and what is only
+-- for the workshop's people.
 -- words: search words (LIKE-escaped), each must appear in the name, brand,
 -- model or serial, or in a tool unit's name or serial. status filters
 -- devices, attention keeps tools with a unit needing attention, low the
@@ -51,7 +52,7 @@ FROM assets a
 WHERE a.workshop_id = @workshop_id
   AND (@kind::text = '' OR a.kind = @kind::text)
   AND in_field(a.field, @field::text)
-  AND (a.kind <> 'part' OR @include_parts::boolean)
+  AND (@members::boolean OR (a.kind <> 'part' AND NOT a.people_only))
   AND NOT EXISTS (
       SELECT 1 FROM unnest(@words::text[]) w
       WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial, a.part_number, a.spec, a.equivalents, a.location,
@@ -71,7 +72,7 @@ LIMIT @max_rows OFFSET @skip_rows;
 -- name: CountWorkshopAssets :many
 -- How many of each kind (matching the search words), for the filter tabs.
 SELECT a.kind, count(*)::int AS n FROM assets a
-WHERE a.workshop_id = @workshop_id AND (a.kind <> 'part' OR @include_parts::boolean) AND in_field(a.field, @field::text)
+WHERE a.workshop_id = @workshop_id AND (@members::boolean OR (a.kind <> 'part' AND NOT a.people_only)) AND in_field(a.field, @field::text)
   AND NOT EXISTS (
       SELECT 1 FROM unnest(@words::text[]) w
       WHERE concat_ws(' ', a.name, a.brand, a.model, a.serial, a.part_number, a.spec, a.equivalents, a.location,
@@ -181,13 +182,13 @@ RETURNING quantity::numeric AS quantity;
 -- Devices and tools of public workshops (parts are members only).
 SELECT a.id, a.kind, a.updated_at, w.slug AS workshop_slug
 FROM assets a JOIN workshops w ON w.id = a.workshop_id
-WHERE w.visibility = 'public' AND a.kind <> 'part'
+WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind <> 'part'
 ORDER BY a.id
 LIMIT @max_rows OFFSET @skip_rows;
 
 -- name: CountSitemapAssets :one
 SELECT count(*)::int FROM assets a JOIN workshops w ON w.id = a.workshop_id
-WHERE w.visibility = 'public' AND a.kind <> 'part';
+WHERE w.visibility = 'public' AND NOT a.people_only AND a.kind <> 'part';
 
 -- ---- tool units ------------------------------------------------------------------
 
@@ -264,7 +265,7 @@ SELECT e.id, e.body, e.status, e.created_at,
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
-WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
+WHERE a.workshop_id = @workshop_id AND (@members::boolean OR NOT a.people_only) AND a.kind IN ('device', 'tool', 'project')
 ORDER BY e.created_at DESC, e.id DESC
 LIMIT @max_rows;
 
@@ -538,8 +539,9 @@ SELECT count(*)::int AS uses, count(DISTINCT asset_id)::int AS parts FROM stock_
 -- ---- tools used in logbook entries --------------------------------------------------------
 
 -- name: ListLogEntryTools :many
-SELECT t.entry_id, t.tool_id, a.name AS tool_name
-FROM asset_log_tools t JOIN assets a ON a.id = t.tool_id
+-- tool_id 0: no longer the workshop's, only its name is left.
+SELECT t.entry_id, coalesce(t.tool_id, 0)::bigint AS tool_id, coalesce(a.name, t.name)::text AS tool_name
+FROM asset_log_tools t LEFT JOIN assets a ON a.id = t.tool_id
 WHERE t.entry_id = ANY(@ids::bigint[])
 ORDER BY t.entry_id, t.id;
 
@@ -547,31 +549,33 @@ ORDER BY t.entry_id, t.id;
 SELECT id, name FROM assets WHERE id = @id AND workshop_id = @workshop_id AND kind = 'tool';
 
 -- name: AddLogEntryTool :exec
-INSERT INTO asset_log_tools (entry_id, asset_id, tool_id) VALUES (@entry_id, @asset_id, @tool_id)
+INSERT INTO asset_log_tools (entry_id, asset_id, tool_id) VALUES (@entry_id, @asset_id, @tool_id::bigint)
 ON CONFLICT (entry_id, tool_id) DO NOTHING;
 
 -- name: ClearLogEntryTools :exec
-DELETE FROM asset_log_tools WHERE entry_id = $1;
+-- The workshop's tools; those it no longer has stay, by name.
+DELETE FROM asset_log_tools WHERE entry_id = $1 AND tool_id IS NOT NULL;
 
 -- name: CountLogEntryTools :one
 SELECT count(*)::int FROM asset_log_tools WHERE entry_id = $1;
 
 -- name: ListToolUsesPage :many
--- The jobs a tool was used on (logbook entries of other items), newest first.
+-- The jobs a tool was used on (logbook entries of other items), newest first;
+-- for visitors not those on what is only for the workshop's people.
 SELECT t.id, e.id AS entry_id, e.worked_at AS entry_created_at, e.body AS entry_body,
        a.id AS asset_id, a.name AS asset_name, a.kind AS asset_kind
 FROM asset_log_tools t
 JOIN asset_log_entries e ON e.id = t.entry_id
 JOIN assets a ON a.id = t.asset_id
-WHERE t.tool_id = @tool_id
+WHERE t.tool_id = @tool_id::bigint AND (@members::boolean OR NOT a.people_only)
   AND (@before::bigint = 0 OR (e.worked_at, t.id) < (
       SELECT be.worked_at, b.id FROM asset_log_tools b JOIN asset_log_entries be ON be.id = b.entry_id
-      WHERE b.id = @before AND b.tool_id = @tool_id))
+      WHERE b.id = @before AND b.tool_id = @tool_id::bigint))
 ORDER BY e.worked_at DESC, t.id DESC
 LIMIT @max_rows;
 
 -- name: CountToolUses :one
-SELECT count(*)::int FROM asset_log_tools WHERE tool_id = $1;
+SELECT count(*)::int FROM asset_log_tools t JOIN assets a ON a.id = t.asset_id WHERE t.tool_id = @tool_id::bigint AND (@members::boolean OR NOT a.people_only);
 
 -- ---- the workshop's logbook (all its devices and tools) -----------------------------------------
 
@@ -586,7 +590,7 @@ SELECT e.id, e.body, e.status, e.created_by, e.created_at, e.updated_at,
 FROM asset_log_entries e
 JOIN assets a ON a.id = e.asset_id
 LEFT JOIN profiles p ON p.user_id = e.created_by
-WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
+WHERE a.workshop_id = @workshop_id AND (@members::boolean OR NOT a.people_only) AND a.kind IN ('device', 'tool', 'project')
   AND (@kind::text = '' OR a.kind = @kind::text) AND in_field(e.field, @field::text)
   AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM media lp WHERE lp.content_id = e.content_id AND lp.role = 'photo'))
@@ -598,7 +602,7 @@ LIMIT @max_rows;
 
 -- name: CountWorkshopLog :one
 SELECT count(*)::int FROM asset_log_entries e JOIN assets a ON a.id = e.asset_id
-WHERE a.workshop_id = @workshop_id AND a.kind IN ('device', 'tool', 'project')
+WHERE a.workshop_id = @workshop_id AND (@members::boolean OR NOT a.people_only) AND a.kind IN ('device', 'tool', 'project')
   AND (@kind::text = '' OR a.kind = @kind::text) AND in_field(e.field, @field::text)
   AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT @with_photos::boolean OR EXISTS (SELECT 1 FROM media lp WHERE lp.content_id = e.content_id AND lp.role = 'photo'));

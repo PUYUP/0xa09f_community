@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { api, tryApi, type MyInvitation, type Workshop, workshopApi } from '#lib/server/api.js';
+import { api, tryApi, type Handover, type MyInvitation, type Workshop, workshopApi } from '#lib/server/api.js';
 import { flash } from '#lib/server/flash.js';
 import { rememberWorkshopList } from '#lib/server/workshop-back.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -8,11 +8,12 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	if (!locals.accessToken) redirect(303, '/login');
 	rememberWorkshopList(cookies, url);
 	const q = url.searchParams.get('q')?.trim().slice(0, 200) ?? '';
-	const [mine, invites] = await Promise.all([
+	const [mine, invites, offers] = await Promise.all([
 		api<{ workshops: Workshop[] }>(locals, `/v1/workshops${q ? `?q=${encodeURIComponent(q)}` : ''}`),
-		api<{ invitations: MyInvitation[] }>(locals, '/v1/invitations')
+		api<{ invitations: MyInvitation[] }>(locals, '/v1/invitations'),
+		api<{ handovers: Handover[] }>(locals, '/v1/handovers')
 	]);
-	return { workshops: mine.workshops, invitations: invites.invitations, q };
+	return { workshops: mine.workshops, invitations: invites.invitations, handovers: offers.handovers, q };
 };
 
 export const actions: Actions = {

@@ -114,7 +114,7 @@ func (q *Queries) AddReadingRow(ctx context.Context, arg AddReadingRowParams) er
 const addReadingSheet = `-- name: AddReadingSheet :one
 INSERT INTO reading_sheets (asset_id, job_id, tool_id, name, note, before_on, after_on, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, asset_id, field, job_id, tool_id, name, note, before_on, after_on, version, created_by, created_at, updated_at
+RETURNING id, asset_id, field, job_id, tool_id, name, note, before_on, after_on, version, created_by, created_at, updated_at, tool_name
 `
 
 type AddReadingSheetParams struct {
@@ -154,6 +154,7 @@ func (q *Queries) AddReadingSheet(ctx context.Context, arg AddReadingSheetParams
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ToolName,
 	)
 	return i, err
 }
@@ -384,7 +385,7 @@ func (q *Queries) GetChecklistForUpdate(ctx context.Context, arg GetChecklistFor
 }
 
 const getReadingSheet = `-- name: GetReadingSheet :one
-SELECT id, asset_id, field, job_id, tool_id, name, note, before_on, after_on, version, created_by, created_at, updated_at FROM reading_sheets WHERE id = $1 AND asset_id = $2
+SELECT id, asset_id, field, job_id, tool_id, name, note, before_on, after_on, version, created_by, created_at, updated_at, tool_name FROM reading_sheets WHERE id = $1 AND asset_id = $2
 `
 
 type GetReadingSheetParams struct {
@@ -409,6 +410,7 @@ func (q *Queries) GetReadingSheet(ctx context.Context, arg GetReadingSheetParams
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ToolName,
 	)
 	return i, err
 }
@@ -720,7 +722,7 @@ func (q *Queries) ListReadingRows(ctx context.Context, assetID int64) ([]Reading
 
 const listReadingSheets = `-- name: ListReadingSheets :many
 
-SELECT r.id, r.asset_id, r.field, r.job_id, r.tool_id, r.name, r.note, r.before_on, r.after_on, r.version, r.created_by, r.created_at, r.updated_at, coalesce(t.name, '')::text AS tool_name, coalesce(j.name, '')::text AS job_name
+SELECT r.id, r.asset_id, r.field, r.job_id, r.tool_id, r.name, r.note, r.before_on, r.after_on, r.version, r.created_by, r.created_at, r.updated_at, r.tool_name, coalesce(t.name, r.tool_name)::text AS with_tool, coalesce(j.name, '')::text AS job_name
 FROM reading_sheets r
 LEFT JOIN assets t ON t.id = r.tool_id
 LEFT JOIN item_jobs j ON j.id = r.job_id
@@ -742,6 +744,7 @@ type ListReadingSheetsRow struct {
 	CreatedAt time.Time   `json:"created_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
 	ToolName  string      `json:"tool_name"`
+	WithTool  string      `json:"with_tool"`
 	JobName   string      `json:"job_name"`
 }
 
@@ -770,6 +773,7 @@ func (q *Queries) ListReadingSheets(ctx context.Context, assetID int64) ([]ListR
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ToolName,
+			&i.WithTool,
 			&i.JobName,
 		); err != nil {
 			return nil, err
@@ -831,7 +835,7 @@ func (q *Queries) SetChecklist(ctx context.Context, arg SetChecklistParams) erro
 }
 
 const setReadingSheet = `-- name: SetReadingSheet :execrows
-UPDATE reading_sheets SET job_id = $1, tool_id = $2, name = $3, note = $4,
+UPDATE reading_sheets SET job_id = $1, tool_id = $2, tool_name = CASE WHEN $2::bigint IS NULL THEN tool_name ELSE '' END, name = $3, note = $4,
     before_on = $5, after_on = $6, version = version + 1, updated_at = now()
 WHERE id = $7 AND asset_id = $8 AND version = $9
 `
@@ -849,6 +853,7 @@ type SetReadingSheetParams struct {
 }
 
 // Only the version that was read: 0 rows when someone else saved it since.
+// A tool chosen replaces the name of one that is gone.
 func (q *Queries) SetReadingSheet(ctx context.Context, arg SetReadingSheetParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setReadingSheet,
 		arg.JobID,

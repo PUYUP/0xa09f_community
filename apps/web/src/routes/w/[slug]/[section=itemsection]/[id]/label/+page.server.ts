@@ -8,7 +8,7 @@ import type { PageServerLoad } from './$types';
 
 // One printable label for an item: for those who can edit it (they stick it on).
 export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const asset = await loadAsset(locals, params.slug, params.id);
+	const asset = await loadAsset(locals, params.slug, params.id, url);
 	inSection(url, params.slug, params.section, asset.kind, asset.id);
 	if (!asset.can_edit) redirect(303, itemHref(params.slug, asset.kind, params.id));
 	// The code opens the item's page (at its section's address).

@@ -19,9 +19,10 @@
 	import TzField from '#lib/components/tz-field.svelte';
 	import { dayOf } from '#lib/work-date.js';
 	import { numberBox, ORIGINS, unitLabel, UNIT_GROUPS } from '#lib/units.js';
+	import WhoSees from '#lib/components/who-sees.svelte';
 	import RequiredNote from '#lib/components/required-note.svelte';
 	import { CONDITIONS, conditionOf, KINDS, statusesFor, statusTitle, type AssetKind } from '#lib/assets.js';
-	import type { Asset } from '#lib/server/api.js';
+	import type { Asset, Visibility } from '#lib/server/api.js';
 
 	let {
 		asset,
@@ -35,8 +36,11 @@
 		formId = 'asset-form',
 		actions = true,
 		services = [],
-		serviceId = 0
+		serviceId = 0,
+		visibility
 	}: {
+		/** its workshop's: who sees it unless it is kept to the workshop's people */
+		visibility: Visibility;
 		/** repairs: the workshop's services, one of which it may be done under */
 		services?: { id: number; name: string }[];
 		/** the service picked to start with (adding from a service's page) */
@@ -363,6 +367,10 @@
 		<Input id="tags" name="tags" maxlength={400} value={tagsValue} placeholder="smps, audio, vintage" autocomplete="off" data-tags class="text-base" />
 		<p class="text-muted-foreground text-sm">Separate with spaces or commas. A #tag written in the notes or logbook counts too.</p>
 	</div>
+
+	{#if kind !== 'part'}
+		<WhoSees {visibility} peopleOnly={Boolean(values?.people_only ?? asset?.people_only)} />
+	{/if}
 
 	{#if !asset && (kind === 'device' || kind === 'project')}
 		<!-- Work begun before it was written down here: its first entry gets that day. -->

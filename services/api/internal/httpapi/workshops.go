@@ -31,6 +31,7 @@ type workshopResponse struct {
 	ToBuyCount  *int32            `json:"to_buy_count,omitempty"` // parts on the shopping list (members)
 	// Quick logs not assigned yet (anyone's) and one's own drafts on its items (members).
 	UnfinishedCount *int32 `json:"unfinished_count,omitempty"`
+	HandedOverCount *int32 `json:"handed_over_count,omitempty"` // items that went to another workshop, or are on offer
 	// Invoices, and those not paid yet (members): for its menu.
 	InvoiceCount *int32  `json:"invoice_count,omitempty"`
 	UnpaidCount  *int32  `json:"unpaid_count,omitempty"`
@@ -359,6 +360,12 @@ func (s *Server) getWorkshop(c *gin.Context) {
 			return
 		}
 		resp.UnfinishedCount = &unfinished
+		handed, err := s.q.CountWorkshopHandovers(c.Request.Context(), wc.w.ID)
+		if err != nil {
+			internalError(c, err)
+			return
+		}
+		resp.HandedOverCount = &handed
 		invoices, err := s.q.CountInvoices(c.Request.Context(), wc.w.ID)
 		if err != nil {
 			internalError(c, err)
