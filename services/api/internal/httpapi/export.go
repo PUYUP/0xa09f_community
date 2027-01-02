@@ -148,6 +148,9 @@ func (s *Server) itemHistory(c *gin.Context, ac assetCtx, private bool) (itemHis
 	if err := s.withOriginality(ctx, ac, &h.Item); err != nil {
 		return h, err
 	}
+	if err := s.withPieces(ctx, ac, &h.Item); err != nil {
+		return h, err
+	}
 	if ac.canSeeOwner && isVehicle(ac.a.Field, ac.a.Kind) {
 		var err error
 		if h.Bags, err = s.bags(ctx, ac.a.ID, 0); err != nil {

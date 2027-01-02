@@ -121,7 +121,13 @@ and the database keeps the two apart (`00060_fields.sql`):
   `lib/vehicle/`). The example texts in empty boxes are kept per field in
   `lib/examples.ts`: someone restoring a car is not shown capacitors.
 
-A car radio is an electronics item, also when it came out of a car.
+A car radio is an electronics item, also when it came out of a car. The two
+are linked (`vehicle_pieces`, `00075_vehicle_pieces.sql`): the one deliberate
+link across the fields. A repair or project is a part of at most one vehicle
+of its workshop, one level deep. The vehicle's page lists its parts with a
+page of their own and how far they are; each of those names the vehicle, to
+who may see it. Both keep their own field, logbook and people, and the link
+stays when one of them is handed over.
 
 ### What only vehicles have
 

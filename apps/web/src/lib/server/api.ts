@@ -714,6 +714,10 @@ export type Asset = {
 	originality?: import('#lib/vehicle/bags.js').OriginalPart[];
 	/** vehicles, the workshop's people only: how many bags, and what is sent out */
 	bags?: import('#lib/vehicle/bags.js').BagCounts;
+	/** the vehicle it is a part of (its radio, its engine), for who may see that one */
+	part_of?: { id: number; kind: string; name: string; vehicle_type: import('#lib/vehicle/types.js').VehicleType; workshop: { slug: string; name: string } };
+	/** vehicles: the parts of it with a page of their own, those one may see */
+	pieces?: { id: number; kind: Asset['kind']; field: 'electronics' | 'vehicle'; name: string; brand: string; model: string; vehicle_type?: import('#lib/vehicle/types.js').VehicleType; status: string; outcome?: string; cover_thumb_url: string | null; entries: number; workshop: { slug: string; name: string } }[];
 	/** in a list, the workshop's people only: shipments still out, and past the promised day */
 	sent_open?: number;
 	sent_overdue?: number;

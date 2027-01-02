@@ -42,6 +42,8 @@
 	]);
 	const STAYS = $derived([
 		...(a.kind === 'tool' ? [] : ['Your stock: what was used stays used']),
+		...(a.pieces?.length ? [`${a.pieces.length === 1 ? 'Its part with a logbook of its own' : `Its ${a.pieces.length} parts with a logbook of their own`} (${a.pieces.map((x) => x.name).join(', ')}): hand ${a.pieces.length === 1 ? 'it' : 'each'} over too if it goes along. The pages stay linked`] : []),
+		...(a.part_of ? [`${a.part_of.name}, which it is a part of. The pages stay linked`] : []),
 		'Receipts, estimates and invoices',
 		'Entries begun and not posted: each goes back to its writer, under Unfinished'
 	]);

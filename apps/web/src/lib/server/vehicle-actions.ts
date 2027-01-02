@@ -140,3 +140,21 @@ export const originalityActions = {
 		flash(e.cookies, 'Removed from the list.');
 	}
 };
+
+// ---- its parts with a page of their own ------------------------------------------------------
+
+export const pieceActions = {
+	linkPiece: async (e: VehicleEvent) => {
+		const piece = idOf(await e.request.formData(), 'piece_id');
+		if (!piece) return fail(400, { pieceError: 'Choose the repair or project that is a part of it.' });
+		const r = await tryApi(() => api(e.locals, `/v1/assets/${piece}/part-of`, { method: 'PUT', body: { vehicle_id: Number(e.params.id) } }));
+		if (!r.ok) return fail(r.status, { pieceError: r.message });
+		flash(e.cookies, 'Linked. The two pages now show each other.');
+	},
+	removePiece: async (e: VehicleEvent) => {
+		const piece = idOf(await e.request.formData(), 'piece_id');
+		const r = await tryApi(() => api(e.locals, `/v1/assets/${e.params.id}/pieces/${piece}`, { method: 'DELETE' }));
+		if (!r.ok) return fail(r.status, { pieceError: r.message });
+		flash(e.cookies, 'Unlinked.');
+	}
+};

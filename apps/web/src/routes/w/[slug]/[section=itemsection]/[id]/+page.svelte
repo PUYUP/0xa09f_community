@@ -22,6 +22,7 @@
 	import AssetDocuments from '#lib/components/asset-documents.svelte';
 	import VehicleBags from '#lib/components/vehicle/vehicle-bags.svelte';
 	import SentOut from '#lib/components/vehicle/sent-out.svelte';
+	import Pieces from '#lib/components/vehicle/pieces.svelte';
 	import Originality from '#lib/components/vehicle/originality.svelte';
 	import IdentityCard from '#lib/components/vehicle/identity-card.svelte';
 	import { modelHref } from '#lib/models.js';
@@ -402,6 +403,7 @@
 		<div class="row-start-3 flex flex-wrap items-center gap-x-3 gap-y-2 {textSpan}">
 				<Badge variant="outline"><kind.icon class="size-3.5" aria-hidden="true" />{kind.label}</Badge>
 				{#if a.kind === 'tool' || a.kind === 'part'}<FieldMark field={a.field} />{/if}
+				{#if a.part_of}{@const V = kindOf('device', a.part_of.vehicle_type)}<a href={itemHref(a.part_of.workshop.slug, a.part_of.kind, a.part_of.id)} class="inline-flex min-w-0 items-center gap-1.5 text-base"><V.icon class="size-4 shrink-0" aria-hidden="true" /><span class="break-words">Part of {a.part_of.name}</span></a>{/if}
 				{#if a.people_only}<Badge variant="secondary" title="Only the workshop's people see it"><Icon.Private class="size-3.5" aria-hidden="true" />Workshop only</Badge>{/if}
 				{#if STEPS.length && a.status}<StatusChip steps={STEPS} status={a.status} since={statusSince} title={statusTitle(a.kind)} outcome={a.outcome} repair={a.kind === 'device'} />{/if}
 				{#if a.service}
@@ -486,6 +488,9 @@
 
 
 	{#if a.kind === 'device'}<RepairSummary asset={a} error={form?.outcomeError ?? ''} />{/if}
+
+	<!-- A vehicle's radio, engine and the like, each with its own page. With none yet, adding one is on the Parts tab. -->
+	{#if a.pieces?.length}<Pieces asset={a} slug={w.slug} {form} />{/if}
 
 	<!-- Others with the same brand and model: their repairs, problems and fixes. -->
 	{#if a.model_page && a.model_page.others > 0}
@@ -790,6 +795,7 @@
 				<PartLines parts={fitted} partHref={(id) => itemHref(w.slug, 'part', id)} entryHref={(id) => `${self}/log/${id}`} />
 			</section>
 		{/if}
+		{#if a.can_edit && a.pieces && !a.pieces.length && !a.part_of}<Pieces asset={a} slug={w.slug} {form} />{/if}
 		{#if member}
 		<section class="space-y-3" aria-labelledby="parts-used-title">
 			<h3 id="parts-used-title" class="flex items-baseline gap-2 text-lg font-semibold">Used from the stock <span class="text-muted-foreground text-base font-normal">{a.parts_used_parts ?? 0} {a.parts_used_parts === 1 ? 'part' : 'parts'}</span></h3>

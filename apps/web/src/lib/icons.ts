@@ -104,6 +104,8 @@ export { default as Logbook } from '@lucide/svelte/icons/notebook-pen';
 export { default as Attachment } from '@lucide/svelte/icons/paperclip';
 export { default as Document } from '@lucide/svelte/icons/file-text';
 export { default as WebLink } from '@lucide/svelte/icons/link';
+export { default as Link } from '@lucide/svelte/icons/link-2';
+export { default as Unlink } from '@lucide/svelte/icons/unlink-2';
 export { default as UploadDocument } from '@lucide/svelte/icons/file-up';
 export { default as External } from '@lucide/svelte/icons/external-link';
 export { default as Download } from '@lucide/svelte/icons/download';

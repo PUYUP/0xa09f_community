@@ -732,6 +732,15 @@ type VehicleOriginality struct {
 	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
+type VehiclePiece struct {
+	AssetID      int64       `json:"asset_id"`
+	Field        string      `json:"field"`
+	VehicleID    int64       `json:"vehicle_id"`
+	VehicleField string      `json:"vehicle_field"`
+	CreatedBy    pgtype.Int8 `json:"created_by"`
+	CreatedAt    time.Time   `json:"created_at"`
+}
+
 type Workshop struct {
 	ID            int64              `json:"id"`
 	Slug          string             `json:"slug"`

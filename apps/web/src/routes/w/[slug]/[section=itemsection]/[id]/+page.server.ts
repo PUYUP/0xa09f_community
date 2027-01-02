@@ -8,7 +8,7 @@ import { headingOf, logEntryBody, neededOf, odometerOf, partLinesOf, workOf } fr
 import { jobActions } from '#lib/server/job-actions.js';
 import { sheetActions } from '#lib/server/sheet-actions.js';
 import { calibrationActions } from '#lib/server/calibration-actions.js';
-import { bagActions, originalityActions, sentOutActions } from '#lib/server/vehicle-actions.js';
+import { bagActions, originalityActions, pieceActions, sentOutActions } from '#lib/server/vehicle-actions.js';
 import { inSection } from '#lib/server/item-section.js';
 import { commentActions } from '#lib/server/comment-actions.js';
 import type { BagList } from '#lib/vehicle/bags.js';
@@ -120,6 +120,7 @@ export const actions: Actions = {
 	...bagActions,
 	...sentOutActions,
 	...originalityActions,
+	...pieceActions,
 	// Help wanted: ask about one problem (a thread in the discussion; up to 3
 	// open), change what is asked, close one (solved or no longer needed).
 	askHelp: async ({ request, locals, params, cookies }) => {

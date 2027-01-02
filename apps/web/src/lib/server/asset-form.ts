@@ -80,6 +80,8 @@ export function assetBody(data: FormData) {
 		people_only: data.has('people_only') ? text('people_only') === '1' : undefined,
 		// repairs: the workshop's service it is done under (0: none; absent: unchanged)
 		service_id: data.has('service_id') ? Number(text('service_id')) || 0 : undefined,
+		// the vehicle it is a part of (0: none; absent: unchanged)
+		vehicle_id: data.has('vehicle_id') && text('vehicle_id') !== text('vehicle_was') ? Number(text('vehicle_id')) || 0 : undefined,
 		// devices: whose it is (the API keeps it for the workshop's people only)
 		owner: { name: text('owner_name'), address: text('owner_address'), contact: text('owner_contact') }
 	};

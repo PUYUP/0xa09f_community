@@ -20,13 +20,14 @@
 		title = 'Used for',
 		description = 'Which repair or project did these parts go into? It shows on its page, and a project’s BOM counts them as used.',
 		field = '',
+		none = 'No repair or project',
+		leaveOut = [],
 		chosen = $bindable(null)
-	}: { slug: string; /** only items of this field ('' or both: all) */ field?: string; id?: string; /** the field it sends */ name?: string; title?: string; description?: string; chosen?: Device | null } = $props();
+	}: { slug: string; /** what it says when none is chosen */ none?: string; /** ids not to offer */ leaveOut?: number[]; /** only items of this field ('' or both: all) */ field?: string; id?: string; /** the field it sends */ name?: string; title?: string; description?: string; chosen?: Device | null } = $props();
 
 	let open = $state(false);
 	let q = $state('');
 	let found = $state<Device[]>([]);
-	const NONE = 'No repair or project';
 	const ChosenIcon = $derived(kindOf(chosen?.kind ?? 'device', chosen?.vehicle_type).icon);
 	let total = $state(0);
 	let loading = $state(false);
@@ -43,8 +44,8 @@
 			const data = (await res.json()) as { devices?: Device[]; total?: number; message?: string };
 			if (mine !== latest) return;
 			if (!res.ok) throw new Error(data.message ?? 'The repairs and projects could not be loaded.');
-			found = data.devices ?? [];
-			total = data.total ?? 0;
+			found = (data.devices ?? []).filter((d) => !leaveOut.includes(d.id));
+			total = (data.total ?? 0) - ((data.devices?.length ?? 0) - found.length);
 		} catch (e) {
 			if (mine === latest) failed = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -73,7 +74,7 @@
 	}}
 >
 	<span class="flex min-w-0 items-center gap-2">
-		<ChosenIcon class="size-5 shrink-0" aria-hidden="true" /><span class="truncate">{chosen ? chosen.name : NONE}</span>
+		<ChosenIcon class="size-5 shrink-0" aria-hidden="true" /><span class="truncate">{chosen ? chosen.name : none}</span>
 	</span>
 	<Icon.Expand class="size-4 shrink-0" aria-hidden="true" />
 </Button>
@@ -94,13 +95,13 @@
 				<li>
 					<button type="button" class="hover:bg-muted flex w-full items-center gap-3 p-3 text-left" onclick={() => pick(null)}>
 						<Icon.Selected class="size-5 shrink-0 {chosen ? 'invisible' : ''}" aria-hidden="true" />
-						<span class="text-base">{NONE}</span>
+						<span class="text-base">{none}</span>
 					</button>
 				</li>
 				{#if failed}
 					<li class="text-destructive p-4 text-base">{failed}</li>
 				{:else if !found.length && !loading}
-					<li class="text-muted-foreground p-4 text-base">{q.trim() ? 'Nothing matches.' : 'This workshop has no repairs or projects yet.'}</li>
+					<li class="text-muted-foreground p-4 text-base">{q.trim() ? 'Nothing matches.' : field === 'vehicle' ? 'There are no vehicles to choose yet.' : 'There are no repairs or projects to choose yet.'}</li>
 				{/if}
 				{#each found as d (d.id)}
 					<li>

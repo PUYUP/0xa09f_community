@@ -14,6 +14,16 @@ export function mayAdd(workshop: Workshop, back: string) {
 	if (!workshop.permissions.includes('edit_content')) redirect(303, back);
 }
 
+/** ?part_of=<id>: added from a vehicle's page, as a part of that vehicle. */
+export async function startVehicle(locals: App.Locals, slug: string, url: URL) {
+	const id = url.searchParams.get('part_of') ?? '';
+	if (!/^\d{1,18}$/.test(id)) return undefined;
+	const r = await tryApi(() => api<Asset>(locals, `/v1/assets/${id}`));
+	if (!r.ok || !r.value.pieces || r.value.workshop?.slug !== slug) return undefined;
+	const { name, kind, vehicle_type, status } = r.value;
+	return { id: r.value.id, name, kind, vehicle_type, status: status ?? '' };
+}
+
 export async function saveNewItem({ request, locals, params, cookies }: RequestEvent<{ slug: string }>) {
 	const data = await request.formData();
 	// Parts: what the starting stock cost, if it was said.

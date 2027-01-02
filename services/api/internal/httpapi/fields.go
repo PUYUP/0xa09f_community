@@ -139,6 +139,10 @@ func fieldRefused(err error) string {
 		return "Its logbook has odometer readings, so it stays marked Vehicle. Take the readings out of its entries first."
 	case "removed_parts_of_a_vehicle", "sent_out_of_a_vehicle", "originality_of_a_vehicle":
 		return "It has bags of parts, parts sent out or a list of how original it is, so it stays marked Vehicle. Remove those first."
+	case "pieces_of_a_vehicle":
+		return "Repairs or projects are marked as parts of it, so it stays marked Vehicle. Take them out of it first."
+	case "piece_is_worked_on", "piece_has_no_pieces", "piece_not_of_itself":
+		return "These two cannot be linked: a part with its own page belongs to one vehicle, and has none of its own."
 	case "identity_of_a_vehicle":
 		return "It has a number plate, a VIN or another number of a vehicle, so it stays marked Vehicle. Empty them first."
 	case "vehicle_details":

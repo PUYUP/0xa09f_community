@@ -118,6 +118,9 @@ type assetInput struct {
 	ServiceID *int64 `json:"service_id"`
 	// Parts, when adding: what the starting stock cost, all together.
 	Price *priceInput `json:"price"`
+	// Repairs and projects: the vehicle it is a part of (0: none; absent when
+	// editing: unchanged). See vehicle_pieces.go.
+	VehicleID *int64 `json:"vehicle_id"`
 }
 
 // manualTags: the item's Tags as typed, cleaned (and a message for a bad one).
@@ -466,6 +469,10 @@ type assetResponse struct {
 	// the workshop's people how many bags of parts there are and what is out.
 	Originality []originalPart `json:"originality,omitzero"`
 	Bags        *bagCounts     `json:"bags,omitempty"`
+	// The vehicle it is a part of (also in lists), and a vehicle's parts with a
+	// page of their own (there, though empty): vehicle_pieces.go.
+	PartOf *pieceOf `json:"part_of,omitempty"`
+	Pieces []piece  `json:"pieces,omitzero"`
 	// Vehicles in a list, the workshop's people only: how many times parts of it
 	// are out for work, and how many of those should have been back.
 	SentOpen    int32 `json:"sent_open,omitempty"`
@@ -790,6 +797,10 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 		}
 		out = append(out, resp)
 	}
+	if err := s.listWithVehicles(ctx, wc.user.UserID, out); err != nil {
+		internalError(c, err)
+		return
+	}
 	var overdue int32 // tools past their calibration date, for those who keep them
 	if in.Kind == "tool" && members {
 		if overdue, err = s.q.CountOverdueTools(ctx, store.CountOverdueToolsParams{WorkshopID: pgInt8(wc.w.ID), Field: field}); err != nil {
@@ -888,6 +899,9 @@ func (s *Server) createAsset(c *gin.Context) {
 			if err := saveIdentity(ctx, q, a.ID, in.Identity); err != nil {
 				return err
 			}
+		}
+		if err := saveVehicleOf(ctx, c, q, a, in.VehicleID, wc.user.UserID); err != nil {
+			return err
 		}
 		// Its tags: from its notes, and chosen on it.
 		if err := syncTags(ctx, q, a.ContentID, "text", extractTags(in.Notes)); err != nil {
@@ -1016,6 +1030,10 @@ func (s *Server) getAsset(c *gin.Context) {
 		return
 	}
 	if err := s.withBags(ctx, ac, &resp); err != nil {
+		internalError(c, err)
+		return
+	}
+	if err := s.withPieces(ctx, ac, &resp); err != nil {
 		internalError(c, err)
 		return
 	}
@@ -1327,13 +1345,15 @@ func (s *Server) updateAsset(c *gin.Context) {
 		VehicleType: text(in.VehicleType), Generation: in.Generation, EngineCode: in.EngineCode, DistanceUnit: text(in.DistanceUnit),
 	}
 	err = s.inTx(c.Request.Context(), func(tx pgx.Tx, q *store.Queries) error {
-		if updated, err = q.UpdateAsset(c.Request.Context(), save); err != nil || in.Identity == identity {
+		if updated, err = q.UpdateAsset(c.Request.Context(), save); err != nil {
+			return err
+		}
+		if err := saveVehicleOf(c.Request.Context(), c, q, updated, in.VehicleID, ac.user.UserID); err != nil || in.Identity == identity {
 			return err
 		}
 		return saveIdentity(c.Request.Context(), q, a.ID, in.Identity)
 	})
-	if err != nil {
-		internalError(c, err)
+	if !answered(c, err) {
 		return
 	}
 	if err := syncTags(c.Request.Context(), s.q, a.ContentID, "text", extractTags(in.Notes)); err != nil {

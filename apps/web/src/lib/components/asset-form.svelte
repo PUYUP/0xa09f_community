@@ -23,6 +23,7 @@
 	import RequiredNote from '#lib/components/required-note.svelte';
 	import { fieldOf, type Field } from '#lib/fields.js';
 	import VehicleFields from '#lib/components/vehicle/vehicle-fields.svelte';
+	import PartOfField from '#lib/components/vehicle/part-of-field.svelte';
 	import IdentityFields from '#lib/components/vehicle/identity-fields.svelte';
 	import type { VehicleIdentity, VehicleType } from '#lib/vehicle/types.js';
 	import { CONDITIONS, conditionOf, hasStatus, KINDS, statusesFor, statusTitle, type AssetKind } from '#lib/assets.js';
@@ -42,6 +43,8 @@
 		actions = true,
 		services = [],
 		serviceId = 0,
+		slug = '',
+		partOf,
 		visibility,
 		fields = ['electronics'],
 		field: startField = ''
@@ -52,6 +55,10 @@
 		field?: string;
 		/** its workshop's: who sees it unless it is kept to the workshop's people */
 		visibility: Visibility;
+		/** its workshop, to choose a vehicle from */
+		slug?: string;
+		/** adding: the vehicle it is a part of */
+		partOf?: { id: number; name: string; kind?: string; vehicle_type?: string; status?: string };
 		/** repairs: the workshop's services, one of which it may be done under */
 		services?: { id: number; name: string }[];
 		/** the service picked to start with (adding from a service's page) */
@@ -366,6 +373,11 @@
 
 	{#if kind === 'part' && !asset}
 		<PriceFields id="new" quantity={quantity || 0} {unit} price={typedPrice.price ?? ''} shop={typedPrice.shop ?? ''} currency={typedPrice.currency ?? ''} />
+	{/if}
+
+	<!-- A car or a motorcycle is a whole one; anything else may have come out of one. -->
+	{#if slug && hasStatus(kind) && (asset?.part_of || partOf || (fields.includes('vehicle') && !asset?.pieces?.length && (vehicle ? vehicleType === 'other' : fields.length > 1)))}
+		<PartOfField {slug} saved={asset?.part_of} start={partOf} self={asset?.id} />
 	{/if}
 
 	{#if kind === 'device' && services.length}

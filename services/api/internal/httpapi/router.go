@@ -233,6 +233,8 @@ func (s *Server) Router() *gin.Engine {
 	authed.PUT("/assets/:id/sent-out/:sid", s.updateSentOut)
 	authed.POST("/assets/:id/sent-out/:sid/back", s.sentOutBack)
 	authed.DELETE("/assets/:id/sent-out/:sid", s.deleteSentOut)
+	authed.PUT("/assets/:id/part-of", s.setPartOf)
+	authed.DELETE("/assets/:id/pieces/:piece_id", s.removePiece)
 	authed.POST("/assets/:id/originality", s.addOriginality)
 	authed.PUT("/assets/:id/originality/:oid", s.updateOriginality)
 	authed.DELETE("/assets/:id/originality/:oid", s.deleteOriginality)

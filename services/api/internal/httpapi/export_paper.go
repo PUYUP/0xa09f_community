@@ -187,8 +187,13 @@ func (s *Server) historyPaper(ctx context.Context, ac assetCtx, h itemHistory) p
 	if a.Odometer != nil {
 		odo = a.Odometer.String() + " on " + longDay(a.Odometer.On)
 	}
-	p.Facts = facts(paper.Fact{Label: "Status", Text: status}, paper.Fact{Label: "Odometer", Text: odo}, paper.Fact{Label: "First entry", Text: from}, paper.Fact{Label: "Last entry", Text: to},
-		paper.Fact{Label: "Work", Text: hours}, paper.Fact{Label: "Jobs", Text: jobs})
+	partOf := ""
+	if a.PartOf != nil {
+		partOf = a.PartOf.Name
+	}
+	p.Facts = facts(paper.Fact{Label: "Status", Text: status}, paper.Fact{Label: "Part of", Text: partOf}, paper.Fact{Label: "Odometer", Text: odo}, paper.Fact{Label: "First entry", Text: from}, paper.Fact{Label: "Last entry", Text: to},
+		paper.Fact{Label: "Work", Text: hours}, paper.Fact{Label: "Jobs", Text: jobs},
+		paper.Fact{Label: "With a logbook of their own", Text: piecesInWords(a.Pieces)})
 	p.Summary = facts(paper.Fact{Label: "Symptom", Text: a.Symptom}, paper.Fact{Label: "Cause", Text: a.Cause}, paper.Fact{Label: "Fix", Text: a.Fix},
 		paper.Fact{Label: "Why not", Text: a.OutcomeReason})
 	if a.Owner != nil {

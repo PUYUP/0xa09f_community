@@ -36,6 +36,7 @@
 		<div class="space-y-0.5">
 			<p class="line-clamp-2 text-lg font-semibold">{a.name}</p>
 			{#if subtitle}<p class="text-muted-foreground line-clamp-1 text-sm">{subtitle}</p>{/if}
+			{#if a.part_of}<p class="text-muted-foreground line-clamp-1 text-sm">Part of {a.part_of.name}</p>{/if}
 			{#if a.part_number}<p class="text-muted-foreground line-clamp-1 font-mono text-sm">{a.part_number}</p>{/if}
 		</div>
 		<div class="mt-auto flex flex-wrap items-center gap-2 text-sm">
