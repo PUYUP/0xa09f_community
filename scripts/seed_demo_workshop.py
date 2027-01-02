@@ -411,7 +411,12 @@ def seed_jobs(db, workshop_id, asset_ids, owner, rng) -> tuple[int, int]:
         db.execute("DELETE FROM item_costs WHERE asset_id = %s", [asset_id])
         db.execute("DELETE FROM item_jobs WHERE asset_id = %s", [asset_id])
         db.execute("UPDATE assets SET budget = %s, budget_currency = %s WHERE id = %s", [budget, currency if budget else None, asset_id])
-        entries = [r[0] for r in db.execute("SELECT id FROM asset_log_entries WHERE asset_id = %s ORDER BY worked_at, id", [asset_id]).fetchall()]
+        # Only the demo's own entries: what somebody wrote on a demo item stays as they wrote it.
+        # The entries of checklists are seed_readings' own.
+        entries = db.execute("""SELECT id, body FROM asset_log_entries WHERE asset_id = %s
+                                AND (extract(microseconds FROM created_at)::bigint %% 1000000) = %s
+                                AND id NOT IN (SELECT log_entry_id FROM checklists WHERE log_entry_id IS NOT NULL)
+                                ORDER BY worked_at, id""", [asset_id, MARK_US]).fetchall()
         ids, worked = {}, [j for j in jobs if j[1] in ("done", "in_progress", "waiting")]
         for at, (name, status, ticked, tasks) in enumerate(jobs, 1):
             job = db.execute("INSERT INTO item_jobs (asset_id, name, status, position, done_at) VALUES (%s,%s,%s,%s, CASE WHEN %s THEN now() END) RETURNING id",
@@ -420,9 +425,13 @@ def seed_jobs(db, workshop_id, asset_ids, owner, rng) -> tuple[int, int]:
             for n, text in enumerate(tasks, 1):
                 db.execute("INSERT INTO item_job_tasks (job_id, text, position, done_at) VALUES (%s,%s,%s, CASE WHEN %s THEN now() END)", [job, text, n, n <= ticked])
             made += 1
-        for i, entry in enumerate(entries):
-            name, status, *_ = worked[min(i * len(worked) // max(len(entries), 1), len(worked) - 1)]
-            db.execute("UPDATE asset_log_entries SET job_id = %s, minutes = %s WHERE id = %s", [ids[name], rng.choice([25, 40, 45, 60, 75, 90, 120, 150, 180]), entry])
+        for i, (entry, body) in enumerate(entries):
+            name = worked[min(i * len(worked) // max(len(entries), 1), len(worked) - 1)][0]
+            if body.startswith("Soak test"):
+                name = next((j[0] for j in worked if "soak test" in j[0]), name)
+            short = body.startswith(("Came in", "Ordered parts"))
+            db.execute("UPDATE asset_log_entries SET job_id = %s, minutes = %s WHERE id = %s",
+                       [ids[name], rng.choice([10, 15, 20] if short else [25, 40, 45, 60, 75, 90, 120, 150, 180]), entry])
         # A job that is done was finished by its last entry.
         for name, status, *_ in worked:
             if status == "done":
@@ -665,11 +674,14 @@ def seed_parts(db, workshop_id, asset_ids) -> tuple[int, int]:
         number, equivalents = PART_NUMBERS.get(name, ("", ""))
         db.execute("""UPDATE assets SET unit = %s, location = %s, min_stock = %s, origin = %s, part_number = %s, equivalents = %s WHERE id = %s""",
                    [unit, location, least, origin, number, equivalents, part_id])
-    db.execute("DELETE FROM asset_log_parts WHERE asset_id = ANY(%s)", [asset_ids])
+    # Only the demo's own entries: what somebody wrote on a demo item stays as they wrote it.
+    entries = [r[0] for r in db.execute("""SELECT id FROM asset_log_entries WHERE asset_id = ANY(%s)
+                                           AND (extract(microseconds FROM created_at)::bigint %% 1000000) = %s""", [asset_ids, MARK_US]).fetchall()]
+    db.execute("DELETE FROM asset_log_parts WHERE entry_id = ANY(%s)", [entries])
     used = db.execute("""SELECT m.log_entry_id, m.device_id, p.id, p.name, p.part_number, -sum(m.delta), p.unit, p.origin, min(m.id)
                          FROM stock_movements m JOIN assets p ON p.id = m.asset_id
-                         WHERE m.device_id = ANY(%s) AND m.log_entry_id IS NOT NULL AND m.delta < 0
-                         GROUP BY 1, 2, 3 ORDER BY min(m.id)""", [asset_ids]).fetchall()
+                         WHERE m.device_id = ANY(%s) AND m.log_entry_id = ANY(%s) AND m.delta < 0
+                         GROUP BY 1, 2, 3 ORDER BY min(m.id)""", [asset_ids, entries]).fetchall()
     maker = {r[0] for r in db.execute("SELECT id FROM assets WHERE id = ANY(%s) AND kind = 'project'", [asset_ids]).fetchall()}
     for entry, item, part_id, name, number, many, unit, origin, move in used:
         place, removed = "", ""
