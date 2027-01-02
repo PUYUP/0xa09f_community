@@ -798,7 +798,7 @@ export type Job = {
 	cost?: CostSum;
 };
 /** A list of jobs to start from. */
-export type JobTemplate = { id: string; field: string; kind: string; name: string; description: string; jobs: { name: string; tasks: string[] }[] };
+export type JobTemplate = { id: string; field: string; kinds: string[]; name: string; description: string; jobs: { name: string; tasks: string[] }[] };
 
 /** What was measured: a line with its limits and two values, before the work and after. */
 export type ReadingState = 'ok' | 'low' | 'high';
@@ -839,7 +839,7 @@ export type Story = { entries: LogEntry[]; part: number; parts: number; /** entr
 /** What a new sheet or checklist can start from: ready ones, and the workshop's own. */
 export type OwnStart = { id: number; name: string; rows: number; item: string };
 export type ReadingStarts = {
-	templates: { id: string; name: string; description: string; /** its lines once for each of these ("Tube": V1, V2) */ per?: string; places?: string[]; rows: ReadingRow[] }[];
+	templates: { id: string; name: string; description: string; /** the heading it is offered under */ group?: string; /** its lines once for each of these ("Tube": V1, V2) */ per?: string; places?: string[]; rows: ReadingRow[] }[];
 	own: OwnStart[];
 };
 export type CheckResult = '' | 'pass' | 'fail' | 'na';

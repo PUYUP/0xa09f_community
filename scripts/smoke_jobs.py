@@ -4,7 +4,7 @@ Run with the dev stack up: python scripts/smoke_jobs.py"""
 import json
 import secrets
 
-from testkit import API, Member, call, check
+from testkit import API, Browser, Member, call, check
 
 owner, stranger = Member("jobs"), Member("jobsview")
 st, w = owner.api("POST", "/v1/workshops", {"name": "Jobs bench", "visibility": "public"})
@@ -28,13 +28,22 @@ amp = add(kind="device", name="Receiver SX-780", brand="Pioneer", model="SX-780"
 D = f"/v1/assets/{amp['id']}"
 item = lambda who=owner: who.api("GET", D)[1]
 d = item()
-check("an item without jobs is as before", d["jobs_total"] == 0 and "jobs" not in d and d["minutes"] == 0 and d["costs"]["total"]["totals"] == [], d.get("costs"))
+check("an item without jobs is as before", d["jobs_total"] == 0 and d["jobs"] == [] and d["minutes"] == 0 and d["costs"]["total"]["totals"] == [], d.get("costs"))
+
+b = Browser()
+b.login(owner)
+page = f"/w/{slug}/repairs/{amp['id']}"
+html = b.get(page + "?tab=jobs")[2]
+check("its page offers the first job, a list to start from and a checklist", all(x in html for x in ("Start from a list", "Add a job", "Ready checklists")))
+check("...and how long an entry took", 'name="spent_hours"' in b.get(page)[2])
+html = Browser().get(page)[2]
+check("a visitor is not shown an empty Jobs tab", "tab=jobs" not in html and "Logbook" in html)
 
 # --- a list to start from ---------------------------------------------------------------------
 st, r = call("GET", API + "/v1/job-templates?field=electronics&kind=device")
 names = [t["id"] for t in r["templates"]]
 check("lists to start from are for the field and the kind", st == 200 and "audio-restoration" in names and "electronics-build" not in names
-      and all(t["field"] == "electronics" and t["kind"] == "device" for t in r["templates"]), names)
+      and all(t["field"] == "electronics" and "device" in t["kinds"] for t in r["templates"]), names)
 refused("a list for projects on a repair", D + "/jobs/template", {"template": "electronics-build"}, want="this kind of item")
 st, r = owner.api("POST", D + "/jobs/template", {"template": "audio-restoration", "jobs": [0, 1, 7]})
 check("three jobs of a list are added", st == 201 and len(r["ids"]) == 3, (st, r))

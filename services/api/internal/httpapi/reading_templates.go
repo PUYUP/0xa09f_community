@@ -23,6 +23,8 @@ type readingTemplate struct {
 	ID          string   `json:"id"`
 	Field       string   `json:"field"`
 	Kinds       []string `json:"kinds"`
+	Vehicles    []string `json:"vehicles,omitempty"` // only for these types of vehicle
+	Group       string   `json:"group,omitempty"`    // under which heading it is offered
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
 	// Its lines are repeated for each of these: Per "Tube", Places V1, V2, V3.
@@ -33,7 +35,7 @@ type readingTemplate struct {
 
 // fits: for this item's field (a tool for both: either one's) and kind.
 func (t readingTemplate) fits(a store.Asset) bool {
-	return (t.Field == a.Field || a.Field == fieldBoth) && slices.Contains(t.Kinds, a.Kind)
+	return (t.Field == a.Field || a.Field == fieldBoth) && slices.Contains(t.Kinds, a.Kind) && madeFor(t.Vehicles, a)
 }
 
 // rows are the template's lines, once for each place.
@@ -63,7 +65,7 @@ func (t readingTemplate) rows(places []string) []readingRow {
 func limit(n float64) *float64 { return &n }
 
 // readingTemplates is every ready sheet, in the order they are offered.
-var readingTemplates = electronicsReadings
+var readingTemplates = slices.Concat(electronicsReadings, vehicleReadings)
 
 var electronicsReadings = []readingTemplate{
 	{ID: "supply-rails", Field: fieldElectronics, Kinds: []string{"device", "project"}, Name: "Supply voltages", Description: "Every rail of the power supply, under its normal load.",

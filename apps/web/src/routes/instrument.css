@@ -118,6 +118,7 @@ pre,
 /* Each cell draws its left and top line, tucked under the frame at the edges:
    so a plate of several rows is ruled like one of a single row. */
 .look-plate > div {
+	flex-grow: 1;
 	flex-direction: column;
 	align-items: flex-start;
 	gap: 0;

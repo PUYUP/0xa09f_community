@@ -373,8 +373,12 @@ without jobs stays one piece of work; nothing asks for them.
 - "3 of 7 jobs done" leaves out those marked not needed.
 - Removing a job keeps its entries, costs and parts needed, in no job
   (trigger `job_gone`; the same part needed twice is added up).
-- Ready-made lists to start from are in Go (`job_templates.go`), each for one
-  field and one kind of item. Those for electronics and for vehicles never mix.
+- Ready-made lists to start from are in Go (`job_templates.go`,
+  `vehicle_job_templates.go`), each for one field and some kinds of item. Those
+  for electronics and for vehicles never mix. A list for vehicles can be for cars
+  or motorcycles only (`madeFor`): the two restorations have one job for each of
+  nineteen stages, from the papers to the history file; the others are for one
+  trade or one problem. "Another vehicle" is offered both.
 
 An entry can say how long the work took (`asset_log_entries.minutes`). Visitors
 see hours unless the workshop hides them (`workshops.show_hours`).
@@ -408,8 +412,11 @@ found into the logbook, what failed first, and closes it; "Run again" starts a
 new one. Removing either never touches the other. Ready lists:
 `checklist_templates.go`.
 
-Ready sheets and lists each belong to one field and are offered only there.
-Whoever sees the item reads both.
+Ready sheets and lists each belong to one field and are offered only there; those
+for vehicles are in `vehicle_reading_templates.go` and
+`vehicle_checklist_templates.go`. The nine "Engine build" sheets together hold
+what an engine build sheet asks for. They come without limits: those differ from
+engine to engine and are in its manual. Whoever sees the item reads both.
 
 **Calibrations** (`unit_calibrations`, `calibrations.go`, migration 00069) are kept
 for each unit of a tool: the day, who did it and against what, the certificate's

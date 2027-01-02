@@ -492,7 +492,7 @@ type assetResponse struct {
 	// what it cost (members only, costs.go).
 	JobsDone  *int32     `json:"jobs_done,omitempty"`
 	JobsTotal *int32     `json:"jobs_total,omitempty"`
-	Jobs      []itemJob  `json:"jobs,omitempty"`
+	Jobs      []itemJob  `json:"jobs,omitzero"` // there, though empty: it can have jobs
 	Minutes   *int64     `json:"minutes,omitempty"`
 	Costs     *itemCosts `json:"costs,omitempty"`
 	// Items with a logbook (detail): sheets of readings, checklists, and the

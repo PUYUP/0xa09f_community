@@ -585,9 +585,10 @@ func (s *Server) listJobTemplates(c *gin.Context) {
 	if !ok {
 		return
 	}
+	kind, vehicle := c.Query("kind"), c.Query("vehicle")
 	out := []jobTemplate{}
 	for _, t := range jobTemplates {
-		if (field == "" || t.Field == field) && (c.Query("kind") == "" || t.Kind == c.Query("kind")) {
+		if (field == "" || t.Field == field) && (kind == "" || slices.Contains(t.Kinds, kind)) && (vehicle == "" || madeFor(t.Vehicles, store.Asset{VehicleType: optText(&vehicle)})) {
 			out = append(out, t)
 		}
 	}
@@ -610,7 +611,7 @@ func (s *Server) addJobsFromTemplate(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
 		return
 	}
-	i := slices.IndexFunc(jobTemplates, func(t jobTemplate) bool { return t.ID == in.Template && t.Field == ac.a.Field && t.Kind == ac.a.Kind })
+	i := slices.IndexFunc(jobTemplates, func(t jobTemplate) bool { return t.ID == in.Template && t.fits(ac.a) })
 	if i < 0 {
 		apiError(c, http.StatusBadRequest, "unknown_template", "Choose a list for this kind of item.")
 		return

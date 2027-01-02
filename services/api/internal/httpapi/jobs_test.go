@@ -18,8 +18,8 @@ func TestJobTemplatesAreValid(t *testing.T) {
 			t.Errorf("%q is there twice, or has no id", tpl.ID)
 		}
 		seen[tpl.ID] = true
-		if !slices.Contains(workFields, tpl.Field) || !hasJobs(tpl.Kind) {
-			t.Errorf("%s: for field %q and kind %q", tpl.ID, tpl.Field, tpl.Kind)
+		if !slices.Contains(workFields, tpl.Field) || len(tpl.Kinds) == 0 || slices.ContainsFunc(tpl.Kinds, func(k string) bool { return !hasJobs(k) }) {
+			t.Errorf("%s: for field %q and kinds %q", tpl.ID, tpl.Field, tpl.Kinds)
 		}
 		if tpl.Name == "" || tpl.Description == "" || len(tpl.Jobs) == 0 || len(tpl.Jobs) > maxJobs {
 			t.Errorf("%s: needs a name, a description and 1 to %d jobs", tpl.ID, maxJobs)

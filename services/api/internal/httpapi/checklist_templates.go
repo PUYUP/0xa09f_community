@@ -18,13 +18,14 @@ type checklistTemplate struct {
 	ID          string          `json:"id"`
 	Field       string          `json:"field"`
 	Kinds       []string        `json:"kinds"`
+	Vehicles    []string        `json:"vehicles,omitempty"` // only for these types of vehicle
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	Sections    []templateCheck `json:"sections"`
 }
 
 func (t checklistTemplate) fits(a store.Asset) bool {
-	return t.Field == a.Field && slices.Contains(t.Kinds, a.Kind)
+	return t.Field == a.Field && slices.Contains(t.Kinds, a.Kind) && madeFor(t.Vehicles, a)
 }
 
 func (t checklistTemplate) items() []checkItem {
@@ -38,7 +39,7 @@ func (t checklistTemplate) items() []checkItem {
 }
 
 // checklistTemplates is every ready checklist, in the order they are offered.
-var checklistTemplates = electronicsChecklists
+var checklistTemplates = slices.Concat(electronicsChecklists, vehicleChecklists)
 
 var electronicsChecklists = []checklistTemplate{
 	{ID: "electronics-intake", Field: fieldElectronics, Kinds: []string{"device"}, Name: "Received", Description: "What came in, and in which state, before it goes on the bench.", Sections: []templateCheck{

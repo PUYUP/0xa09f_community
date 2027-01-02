@@ -69,6 +69,7 @@
 	const template = $derived(templates.find((t) => t.id === chosen) ?? templates[0]);
 	let left = $state<Record<string, boolean>>({}); // jobs taken out, by template and place
 	const count = $derived(template ? template.jobs.filter((_, i) => !left[`${template.id}:${i}`]).length : 0);
+	const choose = (all: boolean) => template?.jobs.forEach((_, i) => (left[`${template.id}:${i}`] = !all));
 	const formError = $derived(String(form?.jobError ?? ''));
 	const errorFor = $derived(String(form?.jobFor ?? ''));
 </script>
@@ -232,6 +233,12 @@
 					</div>
 					<fieldset class="space-y-1">
 						<legend class="mb-1 text-base font-medium">Jobs to add</legend>
+						{#if template.jobs.length > 3}
+							<div class="flex gap-1">
+								<Button type="button" variant="ghost" class="h-9 px-2 text-sm" disabled={count === template.jobs.length} onclick={() => choose(true)}><Icon.Selected data-icon="inline-start" class="size-4" aria-hidden="true" /> Choose all</Button>
+								<Button type="button" variant="ghost" class="h-9 px-2 text-sm" disabled={!count} onclick={() => choose(false)}><Icon.Cancel data-icon="inline-start" class="size-4" aria-hidden="true" /> Choose none</Button>
+							</div>
+						{/if}
 						<ul class="divide-y rounded-lg border">
 							{#each template.jobs as j, i (`${template.id}:${i}`)}
 								<li>

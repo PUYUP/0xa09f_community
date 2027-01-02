@@ -45,6 +45,8 @@
 	// A new sheet: what it starts from.
 	let chosen = $state('');
 	const start = $derived(chosen || (starts?.templates[0] ? `ready:${starts.templates[0].id}` : starts?.own[0] ? `own:${starts.own[0].id}` : 'empty'));
+	const heading = (t: { group?: string }) => t.group ?? 'Ready sheets';
+	const groups = $derived([...new Set((starts?.templates ?? []).map(heading))].map((h) => [h, starts!.templates.filter((t) => heading(t) === h)] as const));
 	const ready = $derived(starts?.templates.find((t) => start === `ready:${t.id}`));
 	const own = $derived(starts?.own.find((o) => start === `own:${o.id}`));
 	let tool = $state<PickedTool[]>([]);
@@ -167,7 +169,7 @@
 				<div class="space-y-1.5">
 					<Label for="sheet-start" class="text-base" required>Start from</Label>
 					<select id="sheet-start" name="start" bind:value={() => start, (v) => (chosen = v)} class="border-input bg-background h-11 w-full rounded-md border px-3 text-base">
-						{#if starts.templates.length}<optgroup label="Ready sheets">{#each starts.templates as t (t.id)}<option value={`ready:${t.id}`}>{t.name}</option>{/each}</optgroup>{/if}
+						{#each groups as [name, list] (name)}<optgroup label={name}>{#each list as t (t.id)}<option value={`ready:${t.id}`}>{t.name}</option>{/each}</optgroup>{/each}
 						{#if starts.own.length}<optgroup label="Used in this workshop">{#each starts.own as o (o.id)}<option value={`own:${o.id}`}>{o.name} ({o.rows} {o.rows === 1 ? 'line' : 'lines'}, {o.item})</option>{/each}</optgroup>{/if}
 						<optgroup label="Your own"><option value="empty">A new sheet</option></optgroup>
 					</select>

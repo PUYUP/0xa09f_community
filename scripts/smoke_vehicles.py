@@ -69,6 +69,35 @@ check("...and in the search", anon(f"/v1/search?q={word}")[1]["items"][0]["vehic
 st, r = a.api("PATCH", P, {"engine_code": "AB13"})
 check("changing one thing keeps the rest", st == 200 and (r["engine_code"], r["vehicle_type"], r["generation"]) == ("AB13", "car", f"Mk1 {word}"), (st, r))
 
+# ---- ready lists: what there is for a car is not offered for a motorcycle, nor for electronics
+def starts(item):
+    jobs = call("GET", API + f"/v1/job-templates?field={item['field']}&kind={item['kind']}&vehicle={item.get('vehicle_type', '')}")[1]["templates"]
+    sheets, lists = (a.api("GET", f"/v1/assets/{item['id']}/{what}/start")[1]["templates"] for what in ("readings", "checklists"))
+    return [{t["id"] for t in x} for x in (jobs, sheets, lists)]
+
+
+cj, cr, cc = starts(car)
+bj, br, bc = starts(bike)
+rj, rr, rc = starts(radio)
+check("a car is offered the restoration of a car", "car-restoration" in cj and "motorcycle-restoration" not in cj and "engine-rebuild" in cj, cj)
+check("a motorcycle that of a motorcycle", "motorcycle-restoration" in bj and "car-restoration" not in bj and "engine-rebuild" in bj, bj)
+check("...and their own sheets", "wheel-alignment" in cr - br and "motorcycle-forks" in br - cr and "compression" in cr & br, (cr, br))
+check("...and checklists", "car-first-drive" in cc - bc and "motorcycle-first-ride" in bc - cc and "first-start" in cc & bc, (cc, bc))
+check("nothing of it for electronics, nor the other way round", not (rj & (cj | bj)) and not (rr & (cr | br)) and not (rc & (cc | bc)) and "audio-restoration" in rj, (rj, rr, rc))
+check("the engine sheets have every group of an engine build sheet",
+      {f"engine-{x}" for x in ("cylinders", "main-bearings", "rod-bearings", "crankshaft", "rings", "rods", "valve-springs", "camshaft", "closing")} <= cr & br)
+refused("a motorcycle's list on a car", a.api("POST", P + "/jobs/template", {"template": "motorcycle-restoration"}), words="this kind of item")
+refused("a car's sheet on a radio", a.api("POST", f"/v1/assets/{radio['id']}/readings", {"template": "panel-gaps"}), words="this kind of item")
+st, r = a.api("POST", P + "/jobs/template", {"template": "car-restoration"})
+check("one click: all its stages are jobs", st == 201 and len(r["ids"]) == 19, (st, r))
+jobs = a.api("GET", P)[1]["jobs"]
+check("...in order, each with its tasks", [jobs[0]["name"], jobs[-1]["name"]] == ["Goal and planning", "Papers and history file"] and all(j["tasks"] for j in jobs), [j["name"] for j in jobs])
+st, r = a.api("POST", P + "/readings", {"template": "engine-rings", "places": [f"Cylinder {n}" for n in range(1, 7)]})
+sheet = a.api("GET", P + "/readings")[1]["sheets"][0]
+check("six cylinders, six lines each", st == 201 and len(sheet["rows"]) == 36 and sheet["rows"][-1]["place"] == "Cylinder 6", (st, r))
+st, r = a.api("POST", P + "/checklists", {"template": "car-first-drive"})
+check("the checks before the first drive", st == 201, (st, r))
+
 # ---- the odometer
 L = P + "/log"
 st, r = anon(P)

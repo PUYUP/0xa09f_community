@@ -80,7 +80,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	let checklists: Checklist[] = [], checklistStarts: ChecklistStarts | null = null;
 	if (url.searchParams.get('tab') === 'jobs' && asset.jobs) {
 		const [ready, lists, starts] = await Promise.all([
-			asset.can_edit ? more<{ templates: JobTemplate[] }>(`/v1/job-templates?${new URLSearchParams({ kind: asset.kind, field: asset.field })}`) : null,
+			asset.can_edit ? more<{ templates: JobTemplate[] }>(`/v1/job-templates?${new URLSearchParams({ kind: asset.kind, field: asset.field, vehicle: asset.vehicle_type ?? '' })}`) : null,
 			asset.checklists_total ? more<{ checklists: Checklist[] }>(`${mine}/checklists`) : null,
 			asset.can_edit ? more<ChecklistStarts>(`${mine}/checklists/start`) : null
 		]);

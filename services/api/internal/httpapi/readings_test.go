@@ -127,6 +127,11 @@ func TestReadyOnesStayInTheirField(t *testing.T) {
 	for _, field := range workFields {
 		for _, kind := range []string{"device", "project", "tool", "part"} {
 			a := store.Asset{Kind: kind, Field: field}
+			for _, tpl := range jobTemplates {
+				if tpl.fits(a) && tpl.Field != field {
+					t.Errorf("%s is offered for a %s of %s", tpl.ID, kind, field)
+				}
+			}
 			for _, tpl := range readingTemplates {
 				if tpl.fits(a) && tpl.Field != field {
 					t.Errorf("%s is offered for a %s of %s", tpl.ID, kind, field)
@@ -136,6 +141,58 @@ func TestReadyOnesStayInTheirField(t *testing.T) {
 				if tpl.fits(a) && tpl.Field != field {
 					t.Errorf("%s is offered for a %s of %s", tpl.ID, kind, field)
 				}
+			}
+		}
+	}
+}
+
+// A car is not offered what is for a motorcycle, nor the other way round;
+// another vehicle is offered both. What is only for vehicles of some type is
+// for vehicles.
+func TestReadyOnesForEachTypeOfVehicle(t *testing.T) {
+	offered := func(vehicle string) map[string]bool {
+		a := store.Asset{Kind: "device", Field: fieldVehicle, VehicleType: optText(&vehicle)}
+		out := map[string]bool{}
+		for _, tpl := range jobTemplates {
+			out["job "+tpl.ID] = tpl.fits(a)
+		}
+		for _, tpl := range checklistTemplates {
+			out["check "+tpl.ID] = tpl.fits(a)
+		}
+		for _, tpl := range readingTemplates {
+			out["read "+tpl.ID] = tpl.fits(a)
+		}
+		return out
+	}
+	car, motorcycle, other := offered("car"), offered("motorcycle"), offered("other")
+	for id, want := range map[string][2]bool{
+		"job car-restoration": {true, false}, "job motorcycle-restoration": {false, true}, "job engine-rebuild": {true, true},
+		"check car-first-drive": {true, false}, "check motorcycle-first-ride": {false, true}, "check first-start": {true, true},
+		"read wheel-alignment": {true, false}, "read motorcycle-forks": {false, true}, "read compression": {true, true},
+		"job audio-restoration": {false, false}, "read torque-wrench-check": {false, false},
+	} {
+		if car[id] != want[0] || motorcycle[id] != want[1] || other[id] != (want[0] || want[1]) {
+			t.Errorf("%s: for a car %v, a motorcycle %v, another %v", id, car[id], motorcycle[id], other[id])
+		}
+	}
+	for _, tpl := range jobTemplates {
+		for _, v := range tpl.Vehicles {
+			if vehicleTypes[v] == "" || tpl.Field != fieldVehicle {
+				t.Errorf("%s: for %q in %s", tpl.ID, v, tpl.Field)
+			}
+		}
+	}
+	for _, tpl := range checklistTemplates {
+		for _, v := range tpl.Vehicles {
+			if vehicleTypes[v] == "" || tpl.Field != fieldVehicle {
+				t.Errorf("%s: for %q in %s", tpl.ID, v, tpl.Field)
+			}
+		}
+	}
+	for _, tpl := range readingTemplates {
+		for _, v := range tpl.Vehicles {
+			if vehicleTypes[v] == "" || tpl.Field != fieldVehicle {
+				t.Errorf("%s: for %q in %s", tpl.ID, v, tpl.Field)
 			}
 		}
 	}
