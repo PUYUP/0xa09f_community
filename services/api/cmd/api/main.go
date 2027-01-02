@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"a09f/api/internal/authn"
+	"a09f/api/internal/calibration"
 	"a09f/api/internal/config"
 	"a09f/api/internal/db"
 	"a09f/api/internal/digest"
@@ -98,6 +99,12 @@ func run() error {
 		every, wait = time.Second, time.Second
 	}
 	go news.Run(ctx, pool, every, wait)
+	// Tools due for calibration, to who keeps them.
+	look := time.Hour
+	if cfg.Debug {
+		look = time.Second
+	}
+	go calibration.Run(ctx, pool, notify.New(store.New(pool), queue, cfg.FrontendURL), look)
 	go func() {
 		backfillPhotoSizes(ctx, media, pool)
 		backfillLogoSizes(ctx, media, pool)

@@ -27,6 +27,9 @@ type History struct {
 	Summary  []Fact // what was wrong with it, why, and what fixed it
 	Only     []Fact // Private: whose it is...
 
+	Units        []Fact // a tool's: their condition
+	Calibrations []Fact // by day, the oldest first
+
 	Jobs      []HistoryJob
 	Entries   []HistoryEntry // the oldest first
 	Sheets    []HistorySheet
@@ -68,6 +71,7 @@ type HistoryEntry struct {
 
 type HistorySheet struct {
 	Name, About string
+	Columns     [2]string // what its two are called: before and after, as found and as left
 	Rows        []HistoryReading
 }
 
@@ -121,6 +125,14 @@ func WriteHistory(h History) ([]byte, error) {
 			}
 			d.entry(e)
 		}
+	}
+	if len(h.Units) > 0 {
+		d.section("Units")
+		d.facts(h.Units)
+	}
+	if len(h.Calibrations) > 0 {
+		d.section("Calibrations")
+		d.facts(h.Calibrations)
 	}
 	if len(h.Sheets) > 0 {
 		d.section("Readings")
@@ -416,7 +428,7 @@ func (d *doc) sheet(s HistorySheet) {
 		rows = append(rows, []string{r.What, r.Limits, r.Before, r.After})
 		red[[2]int{i, 2}], red[[2]int{i, 3}] = r.BeforeOut, r.AfterOut
 	}
-	d.grid([]column{{"What", 72, "L"}, {"Should be", 42, "R"}, {"Before", 30, "R"}, {"After", 30, "R"}}, rows, red)
+	d.grid([]column{{"What", 72, "L"}, {"Should be", 42, "R"}, {s.Columns[0], 30, "R"}, {s.Columns[1], 30, "R"}}, rows, red)
 	d.Ln(5)
 }
 

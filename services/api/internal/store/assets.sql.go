@@ -187,7 +187,7 @@ const addAssetUnit = `-- name: AddAssetUnit :one
 INSERT INTO asset_units (asset_id, label, serial, condition, condition_note, position)
 VALUES ($1, $2, $3, $4, $5,
         (SELECT coalesce(max(q.position), 0) + 1 FROM asset_units q WHERE q.asset_id = $1))
-RETURNING id, asset_id, label, serial, condition, condition_note, position, created_at, updated_at, field
+RETURNING id, asset_id, label, serial, condition, condition_note, position, created_at, updated_at, field, calibrated_on, calibration_due
 `
 
 type AddAssetUnitParams struct {
@@ -218,6 +218,8 @@ func (q *Queries) AddAssetUnit(ctx context.Context, arg AddAssetUnitParams) (Ass
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Field,
+		&i.CalibratedOn,
+		&i.CalibrationDue,
 	)
 	return i, err
 }
@@ -1790,7 +1792,7 @@ func (q *Queries) ListAssetPhotos(ctx context.Context, id int64) ([]ListAssetPho
 
 const listAssetUnits = `-- name: ListAssetUnits :many
 
-SELECT id, asset_id, label, serial, condition, condition_note, position, created_at, updated_at, field FROM asset_units WHERE asset_id = $1 ORDER BY position, id
+SELECT id, asset_id, label, serial, condition, condition_note, position, created_at, updated_at, field, calibrated_on, calibration_due FROM asset_units WHERE asset_id = $1 ORDER BY position, id
 `
 
 // ---- tool units ------------------------------------------------------------------
@@ -1814,6 +1816,8 @@ func (q *Queries) ListAssetUnits(ctx context.Context, assetID int64) ([]AssetUni
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Field,
+			&i.CalibratedOn,
+			&i.CalibrationDue,
 		); err != nil {
 			return nil, err
 		}
@@ -2658,6 +2662,8 @@ SELECT a.id, a.workshop_id, a.kind, a.name, a.brand, a.model, a.year, a.serial, 
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id
           AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention,
+       (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id AND calibration_overdue(u.calibration_due, u.condition))::int AS units_overdue,
+       (SELECT min(u.calibration_due) FROM asset_units u WHERE u.asset_id = a.id AND u.condition <> 'retired')::date AS calibration_due,
        (SELECT count(*) FROM help_requests h WHERE h.asset_id = a.id AND h.closed_at IS NULL)::int AS open_help,
        EXISTS (SELECT 1 FROM log_drafts d WHERE d.asset_id = a.id)::boolean AS notes_open,
        (SELECT count(*) FROM item_jobs j WHERE j.asset_id = a.id AND j.status <> 'not_needed')::int AS jobs,
@@ -2679,10 +2685,12 @@ WHERE a.workshop_id = $1
   AND (NOT $9::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT $10::boolean OR EXISTS (
       SELECT 1 FROM asset_units u WHERE u.asset_id = a.id
-        AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair')))
-  AND (NOT $11::boolean OR (a.kind = 'part' AND a.quantity < coalesce(a.min_stock, 0.001)))
+        AND (u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair') OR calibration_overdue(u.calibration_due, u.condition))))
+  AND (NOT $11::boolean OR EXISTS (
+      SELECT 1 FROM asset_units u WHERE u.asset_id = a.id AND u.condition <> 'retired' AND u.calibration_due <= (now() AT TIME ZONE 'UTC')::date + 30))
+  AND (NOT $12::boolean OR (a.kind = 'part' AND a.quantity < coalesce(a.min_stock, 0.001)))
 ORDER BY a.updated_at DESC, a.id DESC
-LIMIT $13 OFFSET $12
+LIMIT $14 OFFSET $13
 `
 
 type ListWorkshopAssetsParams struct {
@@ -2696,6 +2704,7 @@ type ListWorkshopAssetsParams struct {
 	ServiceID  int64       `json:"service_id"`
 	OpenOnly   bool        `json:"open_only"`
 	Attention  bool        `json:"attention"`
+	Due        bool        `json:"due"`
 	Low        bool        `json:"low"`
 	SkipRows   int32       `json:"skip_rows"`
 	MaxRows    int32       `json:"max_rows"`
@@ -2744,6 +2753,8 @@ type ListWorkshopAssetsRow struct {
 	PhotoCount            int32              `json:"photo_count"`
 	UnitCount             int32              `json:"unit_count"`
 	UnitsNeedingAttention int32              `json:"units_needing_attention"`
+	UnitsOverdue          int32              `json:"units_overdue"`
+	CalibrationDue        pgtype.Date        `json:"calibration_due"`
 	OpenHelp              int32              `json:"open_help"`
 	NotesOpen             bool               `json:"notes_open"`
 	Jobs                  int32              `json:"jobs"`
@@ -2756,7 +2767,8 @@ type ListWorkshopAssetsRow struct {
 // for the workshop's people.
 // words: search words (LIKE-escaped), each must appear in the name, brand,
 // model or serial, or in a tool unit's name or serial. status filters
-// devices, attention keeps tools with a unit needing attention, low the
+// devices, attention keeps tools with a unit needing attention (or past its
+// calibration date), due those to calibrate within 30 days or sooner, low the
 // parts that ran out or fell below their minimum, service_id
 // the repairs done under one service (0: any).
 func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssetsParams) ([]ListWorkshopAssetsRow, error) {
@@ -2771,6 +2783,7 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 		arg.ServiceID,
 		arg.OpenOnly,
 		arg.Attention,
+		arg.Due,
 		arg.Low,
 		arg.SkipRows,
 		arg.MaxRows,
@@ -2825,6 +2838,8 @@ func (q *Queries) ListWorkshopAssets(ctx context.Context, arg ListWorkshopAssets
 			&i.PhotoCount,
 			&i.UnitCount,
 			&i.UnitsNeedingAttention,
+			&i.UnitsOverdue,
+			&i.CalibrationDue,
 			&i.OpenHelp,
 			&i.NotesOpen,
 			&i.Jobs,
@@ -3748,7 +3763,7 @@ const updateAssetUnit = `-- name: UpdateAssetUnit :one
 UPDATE asset_units SET label = $1, serial = $2, condition = $3,
        condition_note = $4, updated_at = now()
 WHERE id = $5 AND asset_id = $6
-RETURNING id, asset_id, label, serial, condition, condition_note, position, created_at, updated_at, field
+RETURNING id, asset_id, label, serial, condition, condition_note, position, created_at, updated_at, field, calibrated_on, calibration_due
 `
 
 type UpdateAssetUnitParams struct {
@@ -3781,6 +3796,8 @@ func (q *Queries) UpdateAssetUnit(ctx context.Context, arg UpdateAssetUnitParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Field,
+		&i.CalibratedOn,
+		&i.CalibrationDue,
 	)
 	return i, err
 }

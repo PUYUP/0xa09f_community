@@ -2,7 +2,7 @@
  * Tools to pick in a logbook entry's "Select tools" dialog, as JSON: the workshop's
  * tools matching ?q= (name, brand, model, serial; all when empty), most recently
  * changed first. For those writing the logbook (the API decides what they may see).
- *   GET ?q=fluke -> {tools: [{id, name}]}
+ *   GET ?q=fluke -> {tools: [{id, name, overdue?}]}; overdue: past its calibration date
  */
 import { error, json } from '@sveltejs/kit';
 import { api, tryApi, workshopApi, type AssetList } from '#lib/server/api.js';
@@ -16,7 +16,7 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 	const r = await tryApi(() => api<AssetList>(locals, `${workshopApi(params.slug)}/assets?${qs}`));
 	if (!r.ok) return json({ message: r.message }, { status: r.status });
 	return json(
-		{ tools: r.value.assets.map((a) => ({ id: a.id, name: a.name })), total: r.value.total },
+		{ tools: r.value.assets.map((a) => ({ id: a.id, name: a.name, ...(a.units_overdue ? { overdue: true } : {}) })), total: r.value.total },
 		{ headers: { 'cache-control': 'private, no-store' } }
 	);
 };

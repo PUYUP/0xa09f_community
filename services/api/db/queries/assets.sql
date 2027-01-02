@@ -34,7 +34,8 @@ DELETE FROM assets WHERE id = $1;
 -- for the workshop's people.
 -- words: search words (LIKE-escaped), each must appear in the name, brand,
 -- model or serial, or in a tool unit's name or serial. status filters
--- devices, attention keeps tools with a unit needing attention, low the
+-- devices, attention keeps tools with a unit needing attention (or past its
+-- calibration date), due those to calibrate within 30 days or sooner, low the
 -- parts that ran out or fell below their minimum, service_id
 -- the repairs done under one service (0: any).
 SELECT a.*,
@@ -43,6 +44,8 @@ SELECT a.*,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id)::int AS unit_count,
        (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id
           AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair'))::int AS units_needing_attention,
+       (SELECT count(*) FROM asset_units u WHERE u.asset_id = a.id AND calibration_overdue(u.calibration_due, u.condition))::int AS units_overdue,
+       (SELECT min(u.calibration_due) FROM asset_units u WHERE u.asset_id = a.id AND u.condition <> 'retired')::date AS calibration_due,
        (SELECT count(*) FROM help_requests h WHERE h.asset_id = a.id AND h.closed_at IS NULL)::int AS open_help,
        EXISTS (SELECT 1 FROM log_drafts d WHERE d.asset_id = a.id)::boolean AS notes_open,
        (SELECT count(*) FROM item_jobs j WHERE j.asset_id = a.id AND j.status <> 'not_needed')::int AS jobs,
@@ -64,7 +67,9 @@ WHERE a.workshop_id = @workshop_id
   AND (NOT @open_only::boolean OR (a.kind = 'device' AND a.status <> 'done') OR (a.kind = 'project' AND a.status <> 'working'))
   AND (NOT @attention::boolean OR EXISTS (
       SELECT 1 FROM asset_units u WHERE u.asset_id = a.id
-        AND u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair')))
+        AND (u.condition IN ('needs_calibration', 'partly_working', 'broken', 'in_repair') OR calibration_overdue(u.calibration_due, u.condition))))
+  AND (NOT @due::boolean OR EXISTS (
+      SELECT 1 FROM asset_units u WHERE u.asset_id = a.id AND u.condition <> 'retired' AND u.calibration_due <= (now() AT TIME ZONE 'UTC')::date + 30))
   AND (NOT @low::boolean OR (a.kind = 'part' AND a.quantity < coalesce(a.min_stock, 0.001)))
 ORDER BY a.updated_at DESC, a.id DESC
 LIMIT @max_rows OFFSET @skip_rows;

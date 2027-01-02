@@ -130,16 +130,18 @@ type AssetLogTool struct {
 }
 
 type AssetUnit struct {
-	ID            int64     `json:"id"`
-	AssetID       int64     `json:"asset_id"`
-	Label         string    `json:"label"`
-	Serial        string    `json:"serial"`
-	Condition     string    `json:"condition"`
-	ConditionNote string    `json:"condition_note"`
-	Position      int32     `json:"position"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
-	Field         string    `json:"field"`
+	ID             int64       `json:"id"`
+	AssetID        int64       `json:"asset_id"`
+	Label          string      `json:"label"`
+	Serial         string      `json:"serial"`
+	Condition      string      `json:"condition"`
+	ConditionNote  string      `json:"condition_note"`
+	Position       int32       `json:"position"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+	Field          string      `json:"field"`
+	CalibratedOn   pgtype.Date `json:"calibrated_on"`
+	CalibrationDue pgtype.Date `json:"calibration_due"`
 }
 
 type Checklist struct {
@@ -608,6 +610,26 @@ type Thread struct {
 	AssetID   int64       `json:"asset_id"`
 	EntryID   pgtype.Int8 `json:"entry_id"`
 	PostID    pgtype.Int8 `json:"post_id"`
+}
+
+type UnitCalibration struct {
+	ID           int64              `json:"id"`
+	AssetID      int64              `json:"asset_id"`
+	Field        string             `json:"field"`
+	UnitID       int64              `json:"unit_id"`
+	CalibratedOn pgtype.Date        `json:"calibrated_on"`
+	DueOn        pgtype.Date        `json:"due_on"`
+	DoneBy       string             `json:"done_by"`
+	Reference    string             `json:"reference"`
+	Certificate  string             `json:"certificate"`
+	Found        string             `json:"found"`
+	Adjusted     bool               `json:"adjusted"`
+	Note         string             `json:"note"`
+	SheetID      pgtype.Int8        `json:"sheet_id"`
+	LogEntryID   pgtype.Int8        `json:"log_entry_id"`
+	RemindedAt   pgtype.Timestamptz `json:"reminded_at"`
+	CreatedBy    pgtype.Int8        `json:"created_by"`
+	CreatedAt    time.Time          `json:"created_at"`
 }
 
 type Workshop struct {

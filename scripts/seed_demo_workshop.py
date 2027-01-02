@@ -222,6 +222,18 @@ TOOL_UNITS = {
     "SDG1032X": [("", "partly_working", "Channel 2 output weak above 10 MHz.")],
 }
 
+# Calibrations of those units, by "model" or "model/label", the oldest first:
+# (days ago, days until the next one, done by, held against, certificate, found, adjusted, note)
+TOOL_CALIBRATIONS = {
+    "87V/Bench": [(760, 365, "Ourselves", "10 V reference and 0.01% resistors", "", "within", False, ""),
+                  (390, 365, "Ourselves", "10 V reference and 0.01% resistors", "", "outside", True, "Ohms range read 0.4% high; adjusted at 500 Ω."),
+                  (35, 365, "Ourselves", "10 V reference and 0.01% resistors", "", "within", False, "")],
+    "87V/Field bag": [(410, 365, "Ourselves", "the bench 87V", "", "within", False, "")],
+    "2465B": [(300, 365, "Northern Calibration Lab", "traceable standards", "NCL-24817", "within", False, "Vertical gain and timebase, all ranges."),],
+    "DE-5000": [(345, 365, "Ourselves", "100 nF and 10 mH references, 1%", "", "within", False, "Spare lent out at the time.")],
+    "5384A": [(1100, 730, "Northern Calibration Lab", "10 MHz rubidium reference", "NCL-19102", "outside", True, "Timebase 2 ppm low; trimmed.")],
+}
+
 # The workshop's services, and the demo repairs done under each (by "brand model").
 SERVICES = [
     ("restoration", "Valve radio restoration", "From $150",
@@ -306,6 +318,25 @@ def seed_units(db, asset_ids) -> int:
             )
             total += 1
     return total
+
+
+def seed_calibrations(db, asset_ids, owner) -> int:
+    """(Re)set the calibrations of the demo tools (TOOL_CALIBRATIONS). Units first (seed_units)."""
+    db.execute("DELETE FROM unit_calibrations WHERE asset_id = ANY(%s)", [asset_ids])
+    made = 0
+    for key, rows in TOOL_CALIBRATIONS.items():
+        model, _, label = key.partition("/")
+        unit = db.execute("""SELECT u.id, u.asset_id FROM asset_units u JOIN assets a ON a.id = u.asset_id
+                             WHERE a.id = ANY(%s) AND a.model = %s AND u.label = %s ORDER BY u.position LIMIT 1""", [asset_ids, model, label]).fetchone()
+        if not unit:
+            continue
+        for ago, good, by, reference, certificate, found, adjusted, note in rows:
+            # Already told (reminded_at): the demo sends nobody notifications.
+            db.execute("""INSERT INTO unit_calibrations (asset_id, unit_id, calibrated_on, due_on, done_by, reference, certificate, found, adjusted, note, created_by, reminded_at)
+                          VALUES (%s, %s, current_date - %s::int, current_date - %s::int + %s::int, %s, %s, %s, %s, %s, %s, %s, now())""",
+                       [unit[1], unit[0], ago, ago, good, by, reference, certificate, found, adjusted, note, owner])
+            made += 1
+    return made
 
 
 # How the finished demo repairs ended: outcome, what is left, symptom, cause, fix (by "brand model").
@@ -863,6 +894,7 @@ def main():
     ap.add_argument("slug")
     ap.add_argument("--remove", action="store_true", help="delete the demo data this script added")
     ap.add_argument("--units", action="store_true", help="(re)set the units of the demo tools only")
+    ap.add_argument("--calibrations", action="store_true", help="(re)set when the demo tools were calibrated only")
     ap.add_argument("--owners", action="store_true", help="(re)set the owners of the demo devices only")
     ap.add_argument("--log", action="store_true", help="(re)write the logbooks of the demo devices and tools only")
     ap.add_argument("--parts-used", action="store_true", help="link the demo parts' uses to their devices only")
@@ -927,7 +959,12 @@ def main():
             return
         if args.units:
             n = seed_units(db, existing)
+            seed_calibrations(db, existing, owner)
             print(f"Set {n} units on the demo tools of {args.slug}.")
+            return
+        if args.calibrations:
+            n = seed_calibrations(db, existing, owner)
+            print(f"Wrote down {n} calibrations of the demo tools of {args.slug}.")
             return
         if args.parts_needed:
             n = seed_parts_needed(db, workshop_id)
@@ -1002,7 +1039,9 @@ def main():
             add("tool", f"{brand} {model} {name.lower()}".strip() if brand else name, brand, model, year,
                 serial(), notes, None, None, created, created)
 
-        seed_units(db, [r[0] for r in db.execute("SELECT id FROM assets WHERE workshop_id = %s AND kind = 'tool'", [workshop_id]).fetchall()])
+        tools = [r[0] for r in db.execute("SELECT id FROM assets WHERE workshop_id = %s AND kind = 'tool'", [workshop_id]).fetchall()]
+        seed_units(db, tools)
+        seed_calibrations(db, tools, owner)
         seed_owners(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()])
         seed_log(db, [r[0] for r in db.execute(demo, {"w": workshop_id, "mark": MARK_US}).fetchall()], owner, now, rng)
         seed_services(db, workshop_id)

@@ -10,6 +10,7 @@
 	import StatusBadge from '#lib/components/status-badge.svelte';
 	import { assetSubtitle, kindOf } from '#lib/assets.js';
 	import { jobsDone } from '#lib/jobs.js';
+	import { boughtOn } from '#lib/receipts.js';
 	import type { Asset } from '#lib/server/api.js';
 
 	let { asset: a, href, id }: { asset: Asset; href: string; /** anchor for coming back to this card */ id?: string } = $props();
@@ -47,6 +48,11 @@
 				<Badge variant="secondary">{a.unit_count} {a.unit_count === 1 ? 'unit' : 'units'}</Badge>
 				{#if a.units_needing_attention}
 					<Badge variant="outline" class="border-amber-500/60"><span class="size-2 rounded-full bg-amber-500" aria-hidden="true"></span>{a.units_needing_attention} {a.units_needing_attention === 1 ? 'needs' : 'need'} attention</Badge>
+				{/if}
+				{#if a.units_overdue}
+					<Badge variant="outline" class="border-red-600/60"><span class="size-2 rounded-full bg-red-600" aria-hidden="true"></span>Calibration overdue{a.units_overdue > 1 ? ` (${a.units_overdue})` : ''}</Badge>
+				{:else if a.calibration_due}
+					<Badge variant="outline" class="border-amber-500/60"><span class="size-2 rounded-full bg-amber-500" aria-hidden="true"></span>Calibration due {boughtOn(a.calibration_due)}</Badge>
 				{/if}
 			{:else if a.kind === 'part' && a.quantity !== undefined}
 				<StockBadge part={a} />

@@ -30,9 +30,10 @@
 		sheet,
 		slug,
 		item,
+		cols,
 		jobs = [],
 		onclose
-	}: { sheet: ReadingSheet; slug: string; /** the item it is about */ item: number; jobs?: Job[]; /** reload: the sheet as it is now, still open */ onclose: (reload?: boolean) => void } = $props();
+	}: { sheet: ReadingSheet; slug: string; /** the item it is about */ item: number; /** what its two columns are called */ cols: { before: string; after: string }; jobs?: Job[]; /** reload: the sheet as it is now, still open */ onclose: (reload?: boolean) => void } = $props();
 
 	// As typed: limits stay text until they are saved.
 	type Row = { key: number; place: string; label: string; unit: string; min: string; max: string; expected: string; before: string; after: string; reference: string; note: string; noting: boolean };
@@ -184,7 +185,7 @@
 {#snippet value(r: Row, which: 'before' | 'after')}
 	{@const st = stateOf(r[which], limitOf(r.min), limitOf(r.max))}
 	<div class="min-w-0">
-		<label for={`${id}-${which}-${r.key}`} class="text-muted-foreground mb-1 block text-sm sm:sr-only">{which === 'before' ? 'Before' : 'After'}<span class="sr-only">: {r.place} {r.label}{r.unit ? `, ${r.unit}` : ''}</span></label>
+		<label for={`${id}-${which}-${r.key}`} class="text-muted-foreground mb-1 block text-sm sm:sr-only">{cols[which]}<span class="sr-only">: {r.place} {r.label}{r.unit ? `, ${r.unit}` : ''}</span></label>
 		<Input id={`${id}-${which}-${r.key}`} data-col={which} bind:value={r[which]} oninput={() => typed(which)} onkeydown={(e) => down(e, which)} maxlength={40} autocomplete="off" enterkeyhint="next"
 			class="h-11 font-mono text-base {st === 'low' || st === 'high' ? 'border-destructive' : st === 'ok' ? 'border-green-600' : ''}" />
 		{#if st === 'low' || st === 'high'}<p class="text-destructive mt-0.5 text-sm" role="status">{STATE_TEXT[st]}</p>{/if}
@@ -214,7 +215,7 @@
 			<p class="text-muted-foreground col-span-2 text-sm sm:col-span-1 sm:self-end">A number is held against its limits. Anything else is kept as written: OL, no signal.</p>
 			{#each ['before', 'after'] as const as which (which)}
 				<div class="space-y-1">
-					<Label for={`${id}-${which}-on`} class="text-sm" optional>{which === 'before' ? 'Before, on' : 'After, on'}</Label>
+					<Label for={`${id}-${which}-on`} class="text-sm" optional>{cols[which]}, on</Label>
 					<Input id={`${id}-${which}-on`} type="date" bind:value={head[`${which}_on`]} max={localDay()} onchange={touched} class="h-10 px-2 text-sm" />
 				</div>
 			{/each}

@@ -330,6 +330,32 @@ export type AssetUnit = {
 	serial: string;
 	condition: import('#lib/assets.js').UnitCondition;
 	condition_note: string;
+	/** of its latest calibration */
+	calibrated_on?: string;
+	calibration_due?: string;
+	/** past that day, or within 30 days of it */
+	calibration_state?: 'overdue' | 'soon';
+};
+
+/** One calibration of a tool's unit. */
+export type Calibration = {
+	id: number;
+	unit_id: number;
+	calibrated_on: string;
+	due_on?: string;
+	by?: string;
+	/** what it was held against */
+	reference?: string;
+	/** the certificate's number */
+	certificate?: string;
+	/** before anything was changed */
+	found?: 'within' | 'outside';
+	adjusted?: boolean;
+	note?: string;
+	/** the readings of it */
+	sheet?: { id: number; name: string };
+	/** in the tool's logbook */
+	entry_id?: number;
 };
 
 export type StockMovement = {
@@ -650,6 +676,11 @@ export type Asset = {
 	unit_count?: number;
 	units_needing_attention?: number;
 	units?: AssetUnit[];
+	/** tools: the calibrations of its units, the latest first */
+	calibrations?: Calibration[];
+	/** tools in a list: units past their calibration date, and the next date when it is within 30 days */
+	units_overdue?: number;
+	calibration_due?: string;
 	/** devices, and only for the workshop's own people: whose it is */
 	owner?: DeviceOwner;
 	/** repairs, the workshop's people only: what was billed for it */
@@ -824,6 +855,8 @@ export type AssetList = {
 	per_page: number;
 	total: number;
 	can_add: boolean;
+	/** the list of tools, for the workshop's people: tools past their calibration date */
+	calibrations_overdue?: number;
 };
 
 /** Who wrote a comment; badge: "author" (of the entry or item) or their workshop role. */

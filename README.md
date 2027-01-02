@@ -344,6 +344,23 @@ new one. Removing either never touches the other. Ready lists:
 Ready sheets and lists each belong to one field and are offered only there.
 Whoever sees the item reads both.
 
+**Calibrations** (`unit_calibrations`, `calibrations.go`, migration 00069) are kept
+for each unit of a tool: the day, who did it and against what, the certificate's
+number, whether it was found within its limits, whether it was adjusted, and when
+the next one is due. What was measured is a sheet of readings of the tool, whose
+columns are called "As found" and "As left"; the certificate goes under Documents.
+
+- `asset_units.calibrated_on` and `calibration_due` are those of the latest one,
+  kept by the trigger `unit_calibrated`. Past the day is *overdue* (red), within 30
+  days *soon* (amber); a retired unit is neither.
+- Tools past their day are counted above the list of tools (the workshop's people
+  only), have their own filter (`?due=true`), count as needing attention, and say
+  so where a tool is picked for an entry.
+- Saving one can also write it in the tool's logbook, and a unit marked "needs
+  calibration" works again, unless it was found off and left that way.
+- Two weeks ahead `internal/calibration` tells the owner, the admins and who wrote
+  the last one down, once for each date.
+
 ## Reading it from the start, and taking it along
 
 The logbook shows the newest entry first. **Read from the start**
@@ -411,7 +428,7 @@ transaction:
 
 | Goes along | Stays in the old workshop | Deleted |
 |---|---|---|
-| photos, logbook, readings, checklists, jobs, tags, help, discussion, followers, a tool's units | the stock (what was used stays used), receipts, estimates, invoices | the owner's details (kept when moving to one's own, if wanted) |
+| photos, logbook, readings, checklists, jobs, tags, help, discussion, followers, a tool's units and calibrations | the stock (what was used stays used), receipts, estimates, invoices | the owner's details (kept when moving to one's own, if wanted) |
 | parts still missing, as parts of the new workshop, none in stock | drafts of people who do not work in the new workshop, as quick logs | documents and costs, when left out |
 | costs, when wanted: the stock's share becomes lines of its own | | |
 

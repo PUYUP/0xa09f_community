@@ -15,6 +15,7 @@ package notify
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"a09f/api/internal/news"
 )
@@ -50,6 +51,7 @@ const (
 	HandoverOffered              = "handover.offered"
 	HandoverAccepted             = "handover.accepted"
 	HandoverDeclined             = "handover.declined"
+	CalibrationDue               = "tool.calibration_due"
 )
 
 // View is what a renderer sees: the stored row plus who did it, and for
@@ -365,6 +367,20 @@ var kinds = []Kind{
 		Description: "Someone declines an item you wanted to hand over.",
 		Render: func(v View) (string, string) {
 			return fmt.Sprintf("%s declined %s. It stays in %s.", v.actor(), v.item(), v.workshop()), v.itemURL()
+		},
+		Emailable: true,
+	},
+	// Tools to calibrate (package calibration).
+	{
+		Key:         CalibrationDue,
+		Label:       "Calibrations due",
+		Description: "A tool in a workshop you run, or one whose calibration you wrote down, is due for its next one within two weeks.",
+		Render: func(v View) (string, string) {
+			when := "soon"
+			if t, err := time.Parse(time.DateOnly, v.Data["due_on"]); err == nil {
+				when = "on " + t.Format("Jan 2, 2006")
+			}
+			return fmt.Sprintf("%s in %s is due for calibration %s.", v.item(), v.workshop(), when), v.itemURL()
 		},
 		Emailable: true,
 	},

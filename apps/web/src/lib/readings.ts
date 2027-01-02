@@ -18,6 +18,9 @@ export function stateOf(value: string, min?: number, max?: number): '' | 'ok' | 
 	const n = Number(t);
 	return min !== undefined && n < min ? 'low' : max !== undefined && n > max ? 'high' : 'ok';
 }
+/** What the two columns are called: a tool is measured as it was found and as it was left. */
+export const columnsOf = (kind: string) => (kind === 'tool' ? { before: 'As found', after: 'As left' } : { before: 'Before', after: 'After' });
+
 export const STATE_TEXT = { ok: 'Within limits', low: 'Below limit', high: 'Above limit' } as const;
 
 /** "4.75 to 5.25 V", "at most 50 mV", "expect 33.33 rpm"; "" without limits. */

@@ -40,7 +40,8 @@
 
 	let open = $state(false);
 	let q = $state('');
-	let found = $state<PickedTool[]>([]);
+	type Found = PickedTool & { /** past its calibration date */ overdue?: boolean };
+	let found = $state<Found[]>([]);
 	let total = $state(0);
 	let loading = $state(false);
 	let failed = $state('');
@@ -53,7 +54,7 @@
 		failed = '';
 		try {
 			const res = await fetch(`/w/${slug}/inventory/tools?q=${encodeURIComponent(q.trim())}`);
-			const data = (await res.json()) as { tools?: PickedTool[]; total?: number; message?: string };
+			const data = (await res.json()) as { tools?: Found[]; total?: number; message?: string };
 			if (mine !== latest) return;
 			if (!res.ok) throw new Error(data.message ?? 'The tools could not be loaded.');
 			found = (data.tools ?? []).filter((t) => t.id !== self);
@@ -112,7 +113,7 @@
 					{#each found as t (t.id)}
 						{@const on = isPicked(t.id)}
 						<li class="flex items-center justify-between gap-3 p-3">
-							<span class="min-w-0 text-base break-words">{t.name}</span>
+							<span class="min-w-0 text-base break-words">{t.name}{#if t.overdue}<span class="text-muted-foreground flex items-center gap-1.5 text-sm"><span class="size-2.5 shrink-0 rounded-full bg-red-600" aria-hidden="true"></span>Calibration overdue</span>{/if}</span>
 							<Button type="button" variant={on ? 'secondary' : 'outline'} class="h-10 shrink-0 text-base" disabled={on || (max > 1 && picked.length >= max)} onclick={() => add(t)}>
 								{#if on}<Icon.Selected data-icon="inline-start" class="size-4" aria-hidden="true" /> {max === 1 ? 'Chosen' : 'Added'}{:else if max === 1}<Icon.Accept data-icon="inline-start" class="size-4" aria-hidden="true" /> Choose{:else}<Icon.Create data-icon="inline-start" class="size-4" aria-hidden="true" /> Add{/if}
 							</Button>

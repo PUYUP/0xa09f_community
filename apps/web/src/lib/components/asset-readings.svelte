@@ -1,6 +1,6 @@
 <!--
   The Readings tab of a repair, project or tool: its sheets ("Tube voltages",
-  "Rails"), each a table of what was measured before the work and after, with
+  "Rails"), each a table of what was measured before the work and after (a tool: as found, as left), with
   the limits; a value out of them is marked. Those who can edit fill a sheet
   in (reading-editor.svelte), use one again, remove it (asks first), and add
   one: from a ready sheet, from one used before, or their own.
@@ -8,6 +8,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import * as Icon from '#lib/icons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -20,12 +21,13 @@
 	import ToolsPicker, { type PickedTool } from '#lib/components/tools-picker.svelte';
 	import { itemHref, kindOf } from '#lib/assets.js';
 	import { openFirst } from '#lib/jobs.js';
-	import { byPlace, limitsText, STATE_TEXT } from '#lib/readings.js';
+	import { byPlace, columnsOf, limitsText, STATE_TEXT } from '#lib/readings.js';
 	import { boughtOn } from '#lib/receipts.js';
 	import type { Asset, ReadingSheet, ReadingStarts, ReadingState } from '#lib/server/api.js';
 
 	let { asset: a, sheets, starts, slug, self, form }: { asset: Asset; sheets: ReadingSheet[]; starts: ReadingStarts | null; slug: string; /** the item's address */ self: string; form: Record<string, unknown> | null } = $props();
 	const word = $derived(kindOf(a.kind).label.toLowerCase());
+	const cols = $derived(columnsOf(a.kind));
 	const jobs = $derived(a.jobs ?? []);
 	const error = $derived(String(form?.sheetError ?? ''));
 
@@ -44,6 +46,12 @@
 	const own = $derived(starts?.own.find((o) => start === `own:${o.id}`));
 	let tool = $state<PickedTool[]>([]);
 	let addOpen = $state(false);
+
+	// A link to one sheet (#sheet-<id>) opens it.
+	$effect(() => {
+		const d = page.url.hash.startsWith('#sheet-') ? document.getElementById(page.url.hash.slice(1)) : null;
+		if (d instanceof HTMLDetailsElement) d.open = true;
+	});
 
 	const counted = (s: ReadingSheet) => {
 		const judged = s.rows.filter((r) => (r.after ? r.after_state : r.before_state)).length;
@@ -65,8 +73,8 @@
 			<thead class="text-muted-foreground border-y text-sm">
 				<tr>
 					<th class="px-3 py-2 font-medium">Measured</th>
-					<th class="w-1/4 px-2 py-2 text-right font-medium sm:px-3">Before{#if s.before_on}<span class="block text-xs font-normal tabular-nums">{boughtOn(s.before_on)}</span>{/if}</th>
-					<th class="w-1/4 px-2 py-2 text-right font-medium sm:px-3">After{#if s.after_on}<span class="block text-xs font-normal tabular-nums">{boughtOn(s.after_on)}</span>{/if}</th>
+					<th class="w-1/4 px-2 py-2 text-right font-medium sm:px-3">{cols.before}{#if s.before_on}<span class="block text-xs font-normal tabular-nums">{boughtOn(s.before_on)}</span>{/if}</th>
+					<th class="w-1/4 px-2 py-2 text-right font-medium sm:px-3">{cols.after}{#if s.after_on}<span class="block text-xs font-normal tabular-nums">{boughtOn(s.after_on)}</span>{/if}</th>
 				</tr>
 			</thead>
 			{#each byPlace(s.rows) as g, n (n)}
@@ -96,7 +104,7 @@
 
 	{#each sheets as s, i (s.id)}
 		{#if editing === s.id && a.can_edit}
-			{#key loaded}<ReadingEditor sheet={s} {slug} item={a.id} {jobs} onclose={(reload) => (reload ? loaded++ : (editing = 0))} />{/key}
+			{#key loaded}<ReadingEditor sheet={s} {slug} item={a.id} {cols} {jobs} onclose={(reload) => (reload ? loaded++ : (editing = 0))} />{/key}
 		{:else}
 			{@const c = counted(s)}
 			<details id={`sheet-${s.id}`} class="group scroll-mt-24 rounded-lg border" open={i < 3 || sheets.length < 5}>
@@ -133,7 +141,7 @@
 	{:else}
 		<div class="text-muted-foreground space-y-2 rounded-lg border border-dashed p-8 text-center text-base">
 			<Icon.Readings class="mx-auto size-10" aria-hidden="true" />
-			<p>{a.can_edit ? `Nothing measured yet. Keep voltages, resistances and levels of this ${word} here, before the work and after, next to their limits.` : 'Nothing measured yet.'}</p>
+			<p>{a.can_edit ? `Nothing measured yet. Keep voltages, resistances and levels of this ${word} here, ${a.kind === 'tool' ? 'as found and as left' : 'before the work and after'}, next to their limits.` : 'Nothing measured yet.'}</p>
 		</div>
 	{/each}
 

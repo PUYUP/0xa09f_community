@@ -7,6 +7,7 @@ import { parseQuantity, quantityText, stepped } from '#lib/units.js';
 import { headingOf, logEntryBody, neededOf, partLinesOf, workOf } from '#lib/server/log-form.js';
 import { jobActions } from '#lib/server/job-actions.js';
 import { sheetActions } from '#lib/server/sheet-actions.js';
+import { calibrationActions } from '#lib/server/calibration-actions.js';
 import { inSection } from '#lib/server/item-section.js';
 import { commentActions } from '#lib/server/comment-actions.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -96,6 +97,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		]);
 		sheets = all?.sheets ?? [];
 		sheetStarts = starts;
+	} else if (asset.kind === 'tool' && asset.can_edit && asset.readings_total) {
+		// A calibration can say which sheet holds what was measured.
+		sheets = (await more<{ sheets: ReadingSheet[] }>(`${mine}/readings`))?.sheets ?? [];
 	}
 	return { asset, older, usedFor, thread, job, templates, checklists, checklistStarts, sheets, sheetStarts };
 };
@@ -107,6 +111,7 @@ export const actions: Actions = {
 	...jobActions,
 	// Readings and checklists.
 	...sheetActions,
+	...calibrationActions,
 	// Help wanted: ask about one problem (a thread in the discussion; up to 3
 	// open), change what is asked, close one (solved or no longer needed).
 	askHelp: async ({ request, locals, params, cookies }) => {

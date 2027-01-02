@@ -29,6 +29,7 @@
 	import AssetJobs from '#lib/components/asset-jobs.svelte';
 	import AssetChecklists from '#lib/components/asset-checklists.svelte';
 	import AssetReadings from '#lib/components/asset-readings.svelte';
+	import UnitCalibration from '#lib/components/unit-calibration.svelte';
 	import AssetCosts from '#lib/components/asset-costs.svelte';
 	import RepairSummary from '#lib/components/repair-summary.svelte';
 	import { Paged } from '#lib/paged.svelte.js';
@@ -298,7 +299,7 @@
 						{#if (a.units?.length ?? 0) > 1}
 							<form method="POST" action="?/deleteUnit" use:enhance>
 								<input type="hidden" name="unit_id" value={u.id} />
-								<ConfirmSubmit title={`Remove ${u.label || `unit ${i + 1}`}?`} description="This unit is removed from the tool. This cannot be undone." confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-10 text-base">
+								<ConfirmSubmit title={`Remove ${u.label || `unit ${i + 1}`}?`} description={`This unit is removed from the tool${u.calibrated_on ? ', with its calibrations' : ''}. This cannot be undone.`} confirmLabel="Remove" confirmIcon={Icon.Delete} destructive variant="ghost" class="text-destructive h-10 text-base">
 									<Icon.Delete data-icon="inline-start" class="size-5" aria-hidden="true" /> Remove
 								</ConfirmSubmit>
 							</form>
@@ -315,6 +316,7 @@
 				<div class="flex items-center gap-2">{@render summary()}</div>
 			{/if}
 			{#if u.condition_note}<p class="text-muted-foreground mt-1.5 text-sm">{u.condition_note}</p>{/if}
+			<UnitCalibration unit={u} name={u.label || ((a.units?.length ?? 0) > 1 ? `unit ${i + 1}` : 'this tool')} calibrations={(a.calibrations ?? []).filter((k) => k.unit_id === u.id)} canEdit={!!a.can_edit} sheets={data.sheets} {self} {form} />
 	</li>
 {/snippet}
 

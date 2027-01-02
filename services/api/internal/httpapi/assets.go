@@ -320,10 +320,15 @@ type unitResponse struct {
 	Serial        string `json:"serial"`
 	Condition     string `json:"condition"`
 	ConditionNote string `json:"condition_note"`
+	// Of its latest calibration (calibrations.go); state: overdue or soon.
+	CalibratedOn     string `json:"calibrated_on,omitempty"`
+	CalibrationDue   string `json:"calibration_due,omitempty"`
+	CalibrationState string `json:"calibration_state,omitempty"`
 }
 
 func toUnitResponse(u store.AssetUnit) unitResponse {
-	return unitResponse{ID: u.ID, Label: u.Label, Serial: u.Serial, Condition: u.Condition, ConditionNote: u.ConditionNote}
+	return unitResponse{ID: u.ID, Label: u.Label, Serial: u.Serial, Condition: u.Condition, ConditionNote: u.ConditionNote,
+		CalibratedOn: dayText(u.CalibratedOn), CalibrationDue: dayText(u.CalibrationDue), CalibrationState: calibrationState(u.CalibrationDue, u.Condition, time.Now())}
 }
 
 type stockMovementResponse struct {
@@ -386,18 +391,24 @@ type assetResponse struct {
 	Fix           string `json:"fix,omitempty"`
 	// Tools: how many physical units, and how many need attention
 	// (needs calibration, partly working, broken or in repair).
-	UnitCount             *int32    `json:"unit_count,omitempty"`
-	UnitsNeedingAttention *int32    `json:"units_needing_attention,omitempty"`
-	PhotoCount            int32     `json:"photo_count"`
-	CreatedAt             time.Time `json:"created_at"`
-	UpdatedAt             time.Time `json:"updated_at"`
+	UnitCount             *int32 `json:"unit_count,omitempty"`
+	UnitsNeedingAttention *int32 `json:"units_needing_attention,omitempty"`
+	// Tools (lists): units past their calibration date, and the first date to
+	// come when it is within 30 days.
+	UnitsOverdue   int32     `json:"units_overdue,omitempty"`
+	CalibrationDue string    `json:"calibration_due,omitempty"`
+	PhotoCount     int32     `json:"photo_count"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 
 	// Detail only.
 	Workshop *assetWorkshop          `json:"workshop,omitempty"`
 	Photos   []assetPhotoResponse    `json:"photos,omitempty"`
 	Stock    []stockMovementResponse `json:"stock,omitempty"`
 	Units    []unitResponse          `json:"units,omitempty"`
-	Log      []logEntryResponse      `json:"log,omitempty"` // devices and tools
+	// Tools: the calibrations of its units, the latest first.
+	Calibrations []calibration      `json:"calibrations,omitempty"`
+	Log          []logEntryResponse `json:"log,omitempty"` // devices and tools
 	// The lists come a page at a time (see asset_pages.go): the first page
 	// is here, with the totals and whether older ones remain.
 	LogTotal         *int32              `json:"log_total,omitempty"`
@@ -641,6 +652,7 @@ type assetListQuery struct {
 	Outcome   string `form:"outcome"`   // repairs that ended so; "unrecorded": done, and nobody said how
 	Service   int64  `form:"service"`   // devices done under this service
 	Attention bool   `form:"attention"` // tools: only those with a unit needing attention
+	Due       bool   `form:"due"`       // tools: only those to calibrate within 30 days, or sooner
 	Low       bool   `form:"low"`       // parts: only those that ran out or fell below their minimum
 	Open      bool   `form:"open"`      // devices not done yet (on the bench)
 }
@@ -696,7 +708,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 	}
 	rows, err := s.q.ListWorkshopAssets(ctx, store.ListWorkshopAssetsParams{
 		WorkshopID: pgtype.Int8{Int64: wc.w.ID, Valid: true}, Kind: in.Kind, Field: field, Members: members,
-		Words: words, Status: in.Status, Outcome: in.Outcome, Attention: in.Attention, Low: in.Low, OpenOnly: in.Open,
+		Words: words, Status: in.Status, Outcome: in.Outcome, Attention: in.Attention, Due: in.Due, Low: in.Low, OpenOnly: in.Open,
 		ServiceID: in.Service,
 		MaxRows:   assetsPerPage, SkipRows: (in.Page - 1) * assetsPerPage,
 	})
@@ -715,7 +727,7 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 			total += k.N
 		}
 	}
-	if in.Status != "" || in.Outcome != "" || in.Attention || in.Low || in.Open || in.Service != 0 { // narrower than a kind: the list counts itself
+	if in.Status != "" || in.Outcome != "" || in.Attention || in.Due || in.Low || in.Open || in.Service != 0 { // narrower than a kind: the list counts itself
 		total = 0
 		if len(rows) > 0 {
 			total = rows[0].TotalRows
@@ -738,6 +750,10 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 		if r.Kind == "tool" {
 			n, bad := r.UnitCount, r.UnitsNeedingAttention
 			resp.UnitCount, resp.UnitsNeedingAttention = &n, &bad
+			resp.UnitsOverdue = r.UnitsOverdue
+			if calibrationState(r.CalibrationDue, "", time.Now()) == "soon" {
+				resp.CalibrationDue = dayText(r.CalibrationDue)
+			}
 		}
 		if r.CoverThumbKey != "" {
 			u := s.store.URL(r.CoverThumbKey)
@@ -745,9 +761,16 @@ func (s *Server) listWorkshopAssets(c *gin.Context) {
 		}
 		out = append(out, resp)
 	}
+	var overdue int32 // tools past their calibration date, for those who keep them
+	if in.Kind == "tool" && members {
+		if overdue, err = s.q.CountOverdueTools(ctx, store.CountOverdueToolsParams{WorkshopID: pgInt8(wc.w.ID), Field: field}); err != nil {
+			internalError(c, err)
+			return
+		}
+	}
 	s.peopleJSON(c, http.StatusOK, gin.H{
 		"assets": out, "counts": byKind, "page": in.Page, "per_page": assetsPerPage, "total": total,
-		"can_add": wc.role.Can(workshop.EditContent),
+		"can_add": wc.role.Can(workshop.EditContent), "calibrations_overdue": overdue,
 	})
 }
 
@@ -1109,6 +1132,10 @@ func (s *Server) getAsset(c *gin.Context) {
 		}
 		n := int32(len(units))
 		resp.UnitCount, resp.UnitsNeedingAttention = &n, &bad
+		if resp.Calibrations, err = s.calibrations(ctx, ac.a.ID); err != nil {
+			internalError(c, err)
+			return
+		}
 		uses, more, err := s.toolUsesPage(c, ac, 0, toolUsesPageSize)
 		if err != nil {
 			internalError(c, err)

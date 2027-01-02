@@ -135,7 +135,7 @@ func TestWriteHistory(t *testing.T) {
 		h.Entries = append(h.Entries, e)
 		h.Parts = append(h.Parts, HistoryPart{"Dec 31, 2026", "EL84", "2", long[:120], ""})
 	}
-	sheet := HistorySheet{Name: "Rails", About: "Dec 31, 2026"}
+	sheet := HistorySheet{Name: "Rails", About: "Dec 31, 2026", Columns: [2]string{"Before", "After"}}
 	checks := HistoryChecks{Name: "Safe to power up"}
 	for range 60 {
 		sheet.Rows = append(sheet.Rows, HistoryReading{What: "+5 V", Limits: "4.75 to 5.25 V", Before: "4.2 V", After: "5.02 V", BeforeOut: true})

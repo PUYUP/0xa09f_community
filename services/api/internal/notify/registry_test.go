@@ -24,7 +24,9 @@ func TestEveryKindRenders(t *testing.T) {
 		v := View{Kind: k.Key, ActorName: "Budi", Count: 1, ItemID: 7,
 			Data: map[string]string{"workshop_name": "Tube Lab", "workshop_slug": "tube-lab-ab12", "role": "admin"}}
 		text, url := k.Render(v)
-		if !strings.Contains(text, "Budi") || !strings.HasSuffix(text, ".") || !strings.HasPrefix(url, "/") {
+		// What a date tells (not a person) names nobody.
+		byNobody := k.Key == CalibrationDue
+		if strings.Contains(text, "Budi") == byNobody || !strings.HasSuffix(text, ".") || !strings.HasPrefix(url, "/") {
 			t.Errorf("%s: bad render %q %q", k.Key, text, url)
 		}
 		if k.Emailable {

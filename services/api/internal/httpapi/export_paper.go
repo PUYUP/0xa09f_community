@@ -24,8 +24,10 @@ var (
 	originLabels    = map[string]string{"new": "New", "nos": "New old stock", "reproduction": "Reproduction", "used": "Used", "donor": "From a donor", "refurbished": "Refurbished"}
 	costLabels      = map[string]string{"stock": "Parts from the stock", "part": "Parts bought for it", "material": "Materials", "outside_work": "Outside work", "shipping": "Shipping",
 		"tool_hire": "Tool hire", "other": "Other", "item": "The item itself", "money_back": "Money back"}
-	estimateLabels = map[string]string{"draft": "draft", "sent": "sent", "approved": "approved", "refused": "refused"}
-	resultLabels   = map[string]string{"pass": "Pass", "fail": "Fail", "na": "Not needed"}
+	estimateLabels  = map[string]string{"draft": "draft", "sent": "sent", "approved": "approved", "refused": "refused"}
+	conditionLabels = map[string]string{"working": "Working", "needs_calibration": "Needs calibration", "partly_working": "Partly working", "broken": "Broken", "in_repair": "In repair", "retired": "Retired"}
+	foundLabels     = map[string]string{"within": "found within its limits", "outside": "found outside its limits"}
+	resultLabels    = map[string]string{"pass": "Pass", "fail": "Fail", "na": "Not needed"}
 )
 
 func longDay(t time.Time) string { return t.UTC().Format("Jan 2, 2006") }
@@ -200,12 +202,52 @@ func (s *Server) historyPaper(ctx context.Context, ac assetCtx, h itemHistory) p
 		}
 		p.Jobs = append(p.Jobs, job)
 	}
+	unitNames := map[int64]string{}
+	for i, u := range a.Units {
+		name := cmp.Or(u.Label, fmt.Sprintf("Unit %d", i+1))
+		unitNames[u.ID] = name
+		if len(a.Units) > 1 || u.Condition != "working" || u.Serial != "" || u.ConditionNote != "" {
+			serial := ""
+			if u.Serial != "" {
+				serial = "serial " + u.Serial
+			}
+			p.Units = append(p.Units, paper.Fact{Label: name, Text: said(" · ", conditionLabels[u.Condition], serial, u.ConditionNote)})
+		}
+	}
+	for i := len(a.Calibrations) - 1; i >= 0; i-- { // the oldest first
+		k := a.Calibrations[i]
+		by, against, certificate, next, adjusted := "", "", "", "", ""
+		if k.By != "" {
+			by = "by " + k.By
+		}
+		if k.Reference != "" {
+			against = "against " + k.Reference
+		}
+		if k.Certificate != "" {
+			certificate = "certificate " + k.Certificate
+		}
+		if k.Adjusted {
+			adjusted = "adjusted"
+		}
+		if k.DueOn != "" {
+			next = "next due " + dayWords(k.DueOn)
+		}
+		unit := ""
+		if len(a.Units) > 1 {
+			unit = unitNames[k.UnitID]
+		}
+		p.Calibrations = append(p.Calibrations, paper.Fact{Label: dayWords(k.CalibratedOn), Text: said(" · ", unit, said(" ", by, against), foundLabels[k.Found], adjusted, certificate, k.Note, next)})
+	}
+	columns := [2]string{"Before", "After"}
+	if a.Kind == "tool" {
+		columns = [2]string{"As found", "As left"}
+	}
 	for _, sh := range h.Readings {
 		with := ""
 		if sh.Tool != nil {
 			with = "measured with " + sh.Tool.ToolName
 		}
-		sheet := paper.HistorySheet{Name: sh.Name, About: said(" · ", said(" and ", dayWords(sh.BeforeOn), dayWords(sh.AfterOn)), with, sh.Note)}
+		sheet := paper.HistorySheet{Name: sh.Name, About: said(" · ", said(" and ", dayWords(sh.BeforeOn), dayWords(sh.AfterOn)), with, sh.Note), Columns: columns}
 		for _, r := range sh.Rows {
 			if r.Before == "" && r.After == "" { // not measured
 				continue

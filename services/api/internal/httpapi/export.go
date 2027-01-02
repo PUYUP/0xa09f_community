@@ -157,6 +157,18 @@ func (s *Server) itemHistory(c *gin.Context, ac assetCtx, private bool) (itemHis
 		h.Item.Photos = append(h.Item.Photos, assetPhotoResponse{ID: p.ID, URL: s.store.URL(p.Key), ThumbURL: s.store.URL(p.ThumbKey), Width: p.Width, Height: p.Height, Caption: p.Caption})
 	}
 	h.Item.PhotoCount = int32(len(photos))
+	if ac.a.Kind == "tool" {
+		units, err := s.q.ListAssetUnits(ctx, ac.a.ID)
+		if err != nil {
+			return h, err
+		}
+		for _, u := range units {
+			h.Item.Units = append(h.Item.Units, toUnitResponse(u))
+		}
+		if h.Item.Calibrations, err = s.calibrations(ctx, ac.a.ID); err != nil {
+			return h, err
+		}
+	}
 	if ac.role.Valid() || (ac.w != nil && ac.w.ShowParts) {
 		if h.Item.Fitted, err = s.fittedParts(ctx, ac.a.ID, ac.role.Valid()); err != nil {
 			return h, err
@@ -420,15 +432,15 @@ func (h itemHistory) readme(tables []textFile) []byte {
 	} else {
 		b.WriteString("This export has what visitors see.\n\n")
 	}
-	b.WriteString("history.pdf   all of it in one document, to read or print\ndata.json     the same as data, for other programs\n")
-	about := map[string]string{"readings.csv": "what was measured, for a spreadsheet", "parts.csv": "what was taken out and fitted", "costs.csv": "what it cost"}
+	b.WriteString("history.pdf      all of it in one document, to read or print\ndata.json        the same as data, for other programs\n")
+	about := map[string]string{"readings.csv": "what was measured, for a spreadsheet", "parts.csv": "what was taken out and fitted", "calibrations.csv": "when it was calibrated, and how it was found", "costs.csv": "what it cost"}
 	for _, t := range tables {
-		fmt.Fprintf(&b, "%-13s %s\n", t.name, about[t.name])
+		fmt.Fprintf(&b, "%-16s %s\n", t.name, about[t.name])
 	}
 	for _, d := range []struct{ name, about string }{{"photos/", "every photo, by the day of the work"}, {"files/", "the files attached to the logbook"}, {"documents/", "manuals and schematics"}} {
 		for _, f := range h.Files {
 			if strings.HasPrefix(f.Path, d.name) {
-				fmt.Fprintf(&b, "%-13s %s\n", d.name, d.about)
+				fmt.Fprintf(&b, "%-16s %s\n", d.name, d.about)
 				break
 			}
 		}
@@ -496,6 +508,24 @@ func (h itemHistory) tables() []textFile {
 	}
 	if len(rows) > 1 {
 		out = append(out, table("parts.csv", rows))
+	}
+	rows = [][]string{{"tool_unit", "serial", "calibrated_on", "due_on", "by", "against", "found", "adjusted", "certificate", "note"}}
+	for i := len(h.Item.Calibrations) - 1; i >= 0; i-- { // the oldest first
+		k := h.Item.Calibrations[i]
+		adjusted := ""
+		if k.Adjusted {
+			adjusted = "yes"
+		}
+		var of unitResponse
+		for _, u := range h.Item.Units {
+			if u.ID == k.UnitID {
+				of = u
+			}
+		}
+		rows = append(rows, []string{of.Label, of.Serial, k.CalibratedOn, k.DueOn, k.By, k.Reference, k.Found, adjusted, k.Certificate, k.Note})
+	}
+	if len(rows) > 1 {
+		out = append(out, table("calibrations.csv", rows))
 	}
 	if h.Item.Costs != nil {
 		rows = [][]string{{"day", "kind", "description", "vendor", "amount", "currency"}}
