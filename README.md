@@ -694,8 +694,9 @@ is made up, its values are in no model page, and search engines do not list it. 
 should find invented clearances for a real car.
 
 Demo rows carry an invisible mark (`created_at` microseconds 424242), and `--remove`
-takes out those rows only. The body map on the landing page
-(`apps/web/static/landing/body-map*.webp`) is the Beetle's first one: change both together.
+takes out those rows only. The landing page shows the Beetle's first body map and its
+marked photo (`apps/web/static/landing/body-map*.webp`, `marked-vehicle*.webp`): change both
+together.
 
 ### Google sign-in
 

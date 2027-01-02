@@ -8,8 +8,8 @@
   The two fields stand side by side: one example of each, never a mix in one
   picture, and what they show is in the demo workshops (DEMO). The pictures in
   /landing are drawings made with a09f's own editor:
-  a public-domain photo with notes added, sketches, and the outline of a car
-  with its damage marked.
+  free photos (public domain, CC0) with notes added, sketches, and the outline
+  of a car with its damage marked.
 -->
 <script module lang="ts">
 	/** The public demo workshops to look around in: a bench (electronics) and a garage (a car, a motorcycle, and the car's radio). */
@@ -50,6 +50,24 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 
 	let { children }: { children?: Snippet } = $props();
+
+	// What a09f looks like at first sight: a photo with the findings written on it, one of each field.
+	const marked = [
+		{
+			name: 'Marantz 2270',
+			what: 'Repair · stereo receiver, 1972',
+			icon: Icon.Electronics,
+			text: 'ESR meter on the main filter caps: all well out of spec.',
+			picture: { name: 'electronics', width: 1008, height: 567, alt: 'Photo of a circuit board with swollen capacitors circled in red and ESR readings written next to them' }
+		},
+		{
+			name: 'VW Beetle 1303',
+			what: 'Restoration · car, 1973',
+			icon: Icon.Car,
+			text: 'Paint gauge along the right side: filler over an old patch.',
+			picture: { name: 'vehicle', width: 1190, height: 669, alt: 'Photo of a rusty car with the rear fender, the door and the sill circled in red and the thickness of paint and filler written next to them' }
+		}
+	];
 
 	// Two logbooks side by side: the bench's Grundig and the garage's Beetle.
 	const logbooks = [
@@ -92,9 +110,9 @@
 	<li class="flex gap-2.5"><Icon.Accept class="text-primary mt-1 size-5 shrink-0" aria-hidden="true" /><span>{text}</span></li>
 {/snippet}
 
-<!-- 1. What it is, and a logbook entry to show it. -->
-<section class="grid items-center gap-8 py-6 sm:py-10 lg:grid-cols-[1fr_1.1fr] lg:gap-12">
-	<div class="space-y-5">
+<!-- 1. What it is, and a logbook entry of each field to show it (the words at the top: the pictures are taller than a laptop's screen). -->
+<section class="grid items-start gap-8 py-6 sm:py-10 lg:grid-cols-[1fr_1.1fr] lg:gap-12">
+	<div class="space-y-5 lg:pt-10">
 		<p class="text-primary text-lg font-semibold sm:text-xl">For electronics, cars and motorcycles.</p>
 		<h1 class="text-4xl leading-tight font-bold tracking-tight sm:text-5xl">
 			The logbook for things worth fixing.
@@ -111,31 +129,30 @@
 		<p class="text-muted-foreground text-base">Already a member? <a href="/login" class="text-foreground font-medium underline">Log in</a></p>
 	</div>
 
-	<!-- A logbook entry as a09f shows it: status, what was found, the photo with notes drawn on. -->
-	<figure class="bg-card overflow-hidden rounded-xl border shadow-sm" aria-label="Example: a logbook entry with a marked-up photo">
-		<div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-3">
-			<span class="font-semibold">Marantz 2270</span>
-			<span class="text-muted-foreground text-sm">Repair · stereo receiver, 1972</span>
-			<span class="ml-auto inline-flex items-center gap-2 text-sm font-semibold"><span class="bg-primary size-2.5 rounded-full" aria-hidden="true"></span>Diagnosing</span>
-		</div>
-		<div class="space-y-3 p-4">
-			<p class="text-base">ESR meter on the main filter caps: all three well out of spec.</p>
-			<img
-				src="/landing/annotated-photo.webp"
-				srcset="/landing/annotated-photo-720.webp 720w, /landing/annotated-photo.webp 1200w"
-				sizes="(min-width: 1024px) 560px, 100vw"
-				width="1200"
-				height="906"
-				alt="Photo of a circuit board with swollen capacitors circled in red and ESR readings written next to each one"
-				class="w-full rounded-md border"
-				fetchpriority="high"
-			/>
-			<p class="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-				<span class="inline-flex items-center gap-1.5"><Icon.Annotate class="size-4" aria-hidden="true" />Drawn on the photo</span>
-				<span class="inline-flex items-center gap-1.5"><Icon.Tool class="size-4" aria-hidden="true" />ESR meter</span>
-			</p>
-		</div>
-	</figure>
+	<!-- A logbook entry of each field as a09f shows it: what it is, what was found, the photo with notes drawn on. -->
+	<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+		{#each marked as m, i (m.name)}
+			<figure class="bg-card overflow-hidden rounded-xl border shadow-sm" aria-label="Example: a marked-up photo in the logbook of a {m.name}">
+				<figcaption class="flex items-start gap-3 px-4 py-3">
+					<m.icon class="text-muted-foreground mt-0.5 size-5 shrink-0" aria-hidden="true" />
+					<span class="min-w-0">
+						<span class="flex flex-wrap items-baseline gap-x-3"><span class="font-semibold">{m.name}</span><span class="text-muted-foreground text-sm">{m.what}</span></span>
+						<span class="block text-base">{m.text}</span>
+					</span>
+				</figcaption>
+				<img
+					src={`/landing/marked-${m.picture.name}.webp`}
+					srcset={`/landing/marked-${m.picture.name}-720.webp 720w, /landing/marked-${m.picture.name}.webp ${m.picture.width}w`}
+					sizes="(min-width: 1024px) 590px, (min-width: 640px) 50vw, 100vw"
+					width={m.picture.width}
+					height={m.picture.height}
+					alt={m.picture.alt}
+					class="w-full border-t"
+					fetchpriority={i === 0 ? 'high' : undefined}
+				/>
+			</figure>
+		{/each}
+	</div>
 </section>
 
 <!-- 2. The problem, in one line. -->

@@ -3,6 +3,7 @@
 	{ "item": "Volkswagen Beetle 1303", "match": "", "image": "beetle-as-found-rear.jpg", "scene": "", "caption": "As it came (photo: Wikimedia Commons, CC0)" },
 	{ "item": "Volkswagen Beetle 1303", "match": "It comes home on a trailer", "image": "beetle-as-found-front.jpg", "scene": "", "caption": "As it came, from the front (photo: Wikimedia Commons, CC0)" },
 	{ "item": "Volkswagen Beetle 1303", "match": "It comes home on a trailer", "image": "beetle-as-found-rear.jpg", "scene": "", "caption": "As it came, from the rear (photo: Wikimedia Commons, CC0)" },
+	{ "item": "Volkswagen Beetle 1303", "match": "As found: where the rust is", "image": "beetle-marked.jpg", "scene": "beetle-marked.json", "caption": "The right side with the paint gauge (photo: Wikimedia Commons, CC0)" },
 	{ "item": "Volkswagen Beetle 1303", "match": "As found: where the rust is", "image": "beetle-map-as-found.jpg", "scene": "beetle-map-as-found.json", "caption": "Rust (R) 5, filler (F) 1, dent (D) 1, paint damage (P) 1, missing (M) 1" },
 	{ "item": "Volkswagen Beetle 1303", "match": "Trial fit, then the last weld", "image": "beetle-map-welded.jpg", "scene": "beetle-map-welded.json", "caption": "Welded (W) 6: what is new on the shell" },
 	{ "item": "Volkswagen Beetle 1303", "match": "Done", "image": "beetle-finished.jpg", "scene": "", "caption": "Finished (photo: Wikimedia Commons, CC0)" },
